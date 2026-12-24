@@ -1,1 +1,84 @@
 # wine-registry
+
+A wine cellar you can ask questions: photograph a label, and it knows what the bottle is, where it sits, when to
+drink it, what to eat with it and what to buy next. It runs on your computer as an [MCP](https://modelcontextprotocol.io)
+server, so you talk to it through Claude or any other MCP client.
+
+- **Your data stays yours.** Photos, prices and notes are plain files (JSONL, Parquet, images) on your computer and,
+  if you want, in a private Hugging Face dataset. This repository holds only code, contracts and wine knowledge.
+- **Nothing is overwritten.** Every photo, reading, event and note is added once and kept. The tables are rebuilt from
+  them, so any fact traces back to the photo and the prompt version it came from.
+- **It says what it doesn't know.** An unreadable vintage or an unknown appellation lands in a review list, not in a
+  guess.
+
+## Start
+
+Needs [uv](https://docs.astral.sh/uv/) and Python 3.12.
+
+```sh
+git clone https://github.com/jtouley/wine-registry && cd wine-registry
+make setup
+uv run wine-registry init      # a lake in ./lake, on this computer only
+uv run wine-registry fetch     # open datasets: appellations and reviewed wines
+uv run wine-registry seed      # optional: the seven bottles this was specified with
+uv run wine-registry build
+uv run wine-registry drink-now
+```
+
+To read labels from photos, give it access to the Claude API:
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+To keep a private copy on Hugging Face (`hf auth login` first). It refuses a dataset that is not private:
+
+```sh
+uv run wine-registry init --remote <you>/wine-registry-data --create
+uv run wine-registry sync
+```
+
+### Connect it to Claude
+
+```sh
+claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp
+```
+
+For Claude Desktop, add the same command to `claude_desktop_config.json`:
+
+```json
+{"mcpServers": {"wine-registry": {"command": "uv", "args": ["run", "--directory", "/path/to/wine-registry", "wine-registry-mcp"]}}}
+```
+
+Tools that change something ask you first, showing every field. If your client can't ask, they refuse, unless you start
+the server with `WINE_REGISTRY_MCP_WRITES=1`.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `ingest_bottle_photo` | Stores a photo, reads the label, adds the bottle |
+| `update_bottle` | Places a bottle; corrects or fills in a detail |
+| `log_tasting_event` | Opened, drunk, given away or faulty, with your score and note |
+| `query_cellar` | Finds bottles by region, grape, fridge, drinking status or your own SQL condition |
+| `get_drink_now_queue` | What to open first, and how to serve it |
+| `pair_with_food` | Three bottles for a dish, with the reasons |
+| `recommend_similar_wines` | Wines like one you own, or like a taste in words |
+| `scan_wine_shelf` | Reads a shop shelf: BUY, PASS, OVERPRICED or UNSURE |
+| `audit_cellar_health` | What is where, what is late, what is missing |
+
+## How far to trust it
+
+- **Drinking windows and structure** (acidity, tannin and so on) are typical values for the appellation or grape unless the
+  answer says they were stated for the wine. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
+- **Recommendations** search review corpora whose prices are years old. They say what is alike, not what is in stock.
+- **Label reading** is a model's reading. It is told to leave out what it can't see, and you can correct it.
+
+Settings for your own taste (oak and alcohol limits, thresholds, room temperature) go in `lake/profile.yaml`, which overrides
+`config/recommendations.yaml` and stays private.
+
+## Develop
+
+`make help` lists the commands, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design,
+[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) the outside data and its licences. The code is MIT; the datasets it downloads
+have their own terms, some of them non-commercial.
