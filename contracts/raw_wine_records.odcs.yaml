@@ -22,7 +22,7 @@ schema:
       - {property: latestBy, value: recorded_at}
     properties:
       - {name: record_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the statement.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Slug of producer, cuvée, appellation and vintage; stable once given.", logicalTypeOptions: {pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Slug of producer, cuvée, appellation, classification and vintage. When another wine has that slug: with the colour, sweetness, sparkling or grape that sets this one apart, else a number. Stable once given.", logicalTypeOptions: {pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}}
       - name: source
         logicalType: string
         physicalType: VARCHAR
@@ -40,6 +40,7 @@ schema:
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year.", logicalTypeOptions: {minimum: 1950}}
       - {name: is_nv, logicalType: boolean, physicalType: BOOLEAN, description: "True for a non-vintage wine."}
       - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated."}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva. It tells wines apart like a name, except for a classification of estates."}
       - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated."}
       - {name: country_label, logicalType: string, physicalType: VARCHAR, description: "Country as stated."}
       - name: colour
@@ -68,7 +69,11 @@ schema:
           - {value: partial_new_oak}
           - {value: new_oak}
           - {value: concrete_or_amphora}
-      - {name: soil, logicalType: string, physicalType: VARCHAR, description: "Soil id of the ontology, when stated for this wine."}
+      - name: soil
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Soil id of ontology/soils_and_climate.yaml, when stated for this wine."
+        enum: [{value: kimmeridgian_limestone}, {value: portlandian_limestone}, {value: clay_limestone}, {value: fissured_limestone}, {value: gravel}, {value: gravel_limestone}, {value: sand}, {value: clay}, {value: granite}, {value: pink_granite}, {value: schist}, {value: slate}, {value: volcanic}, {value: chalk}, {value: calcareous_marl}, {value: sandstone}, {value: loess}, {value: alluvial}, {value: galets_roules}, {value: flint}]
       - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: body, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
@@ -79,8 +84,8 @@ schema:
       - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "Owner's first peak year; overrides the computed window.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
       - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Owner's last peak year; overrides the computed window.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
       - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "Why the window was set or the bottle flagged."}
-      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, lower end, °C."}
-      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, upper end, °C."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, lower end, °C.", logicalTypeOptions: {minimum: 0, maximum: 30}}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, upper end, °C.", logicalTypeOptions: {minimum: 0, maximum: 30}}
       - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Stated decanting time.", logicalTypeOptions: {minimum: 0}}
     quality:
       - id: vintage_not_in_the_future

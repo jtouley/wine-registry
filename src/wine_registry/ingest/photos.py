@@ -1,6 +1,7 @@
 """One photo: its hashes, when it was taken, and an upright copy without metadata for the model to read.
 
-The raw bytes are kept as they came. What leaves this computer is the copy, which holds pixels and nothing else.
+The raw bytes are kept as they came, with the place where the photo was taken if the camera stored one, and a sync sends
+them like that to the owner's private dataset. What the model gets is the copy, which holds pixels and nothing else.
 """
 
 from __future__ import annotations

@@ -40,6 +40,7 @@ schema:
       - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it happened, UTC."}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "A photo of this bottle that came with the event.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - {name: photo_label, logicalType: integer, physicalType: INTEGER, description: "Which label of that photo is this bottle's, counted from 1 as in extracted_json.labels. Null when the photo is of the bottle as a whole.", logicalTypeOptions: {minimum: 1}}
       - name: storage_unit
         logicalType: string
         physicalType: VARCHAR

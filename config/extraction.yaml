@@ -19,16 +19,23 @@ model:
 # extraction_model of a stored reading names the version that made it. The last one is in use.
 prompt_versions:
   v1: a2387323b24d7c11a7a7fad7fa73ac216caa951982ccbb4fb3c32efb2094dd20
+  v2: 67c8defd127c612d00be3f0cdc7cf07366d54083527acf268cfb7b9db5626965
 
 max_text_characters: 200 # a longer string is not a name on a label, and is dropped
 
-# When is a wine one the cellar already knows? Same vintage, and producer, cuvée and appellation the same words but
-# for spelling. Two entries for one wine are easily put right; two wines under one entry are not. So: when in doubt, new.
+# When is a wine one the cellar already knows? Same vintage; producer, cuvée, appellation and classification the same
+# words but for spelling; and no colour, sweetness, sparkling or grapes that both state and that differ. Two entries for
+# one wine are easily put right; two wines under one entry are not. So: when in doubt, new.
 matching:
-  # 0 to 100, rapidfuzz ratio of two words. Measured on pairs of different wines whose other details are the same: at
-  # 90, 1 of 24,000 pairs of producers and none of 770 pairs of climats was taken for one wine, at 87 one more was.
-  # 61 % of names with one letter wrong are still recognised, against 74 %; the rest become a second wine, which shows.
+  # 0 to 100, rapidfuzz ratio of two words. Measured on pairs of wines whose other details are the same. Of pairs that had
+  # no part in choosing the number, 1 of 40,000 pairs of producers and 24 of 40,000 pairs of wines of one producer (some
+  # of them one wine under two names) were taken for one wine; of the 770 pairs of climats it was chosen with, none. 61 %
+  # of names with one letter wrong are still recognised.
   min_word_similarity: 90
+  # The same, for asking whether a label is of a bottle that is here, which costs an answer and spares a second bottle.
+  # On the same pairs a name with one letter wrong is asked about in 99 % of the cases, with two in 89 %; in vain for
+  # 0.4 % of the producers, 7 % of the wines of one producer and 5 % of the climats.
+  min_word_similarity_to_ask: 75
   ignored_words: [domaine, dom, chateau, ch, cantina, weingut, bodega, bodegas, tenuta, azienda, agricola,
     the, le, la, les, l, de, du, des, d, di, del, della, et, and, e, y, und, a, ac, vdf]
   colour_words: # said by one label and left out by another; two different ones are two wines

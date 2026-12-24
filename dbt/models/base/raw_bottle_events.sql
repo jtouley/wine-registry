@@ -8,6 +8,7 @@ select
     cast(occurred_at as TIMESTAMP) as occurred_at,
     cast(recorded_at as TIMESTAMP) as recorded_at,
     cast(photo_sha256 as VARCHAR) as photo_sha256,
+    cast(photo_label as INTEGER) as photo_label,
     cast(storage_unit as VARCHAR) as storage_unit,
     cast(storage_temp_c as DOUBLE) as storage_temp_c,
     cast(rack_slot as VARCHAR) as rack_slot,

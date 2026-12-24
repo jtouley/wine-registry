@@ -31,7 +31,11 @@ To read labels from photos, give it access to the Claude API:
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
-To keep a private copy on Hugging Face (`hf auth login` first). It refuses a dataset that is not private:
+What is sent is a smaller copy, without location or other metadata. The API may keep it for up to 30 days, and longer if it is
+flagged as a breach of the usage policy. A barcode read from a label is looked up at Open Food Facts, which gets the number only.
+
+To keep a private copy on Hugging Face (`hf auth login` first). It refuses a dataset that is not private. Photos go there as they
+were taken, with the location if your camera stores one:
 
 ```sh
 uv run wine-registry init --remote <you>/wine-registry-data --create
@@ -73,11 +77,16 @@ the server with `WINE_REGISTRY_MCP_WRITES=1`.
   answer says they were stated for the wine. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
 - **Recommendations** search review corpora whose prices are years old. They say what is alike, not what is in stock.
 - **Label reading** is a model's reading. It is told to leave out what it can't see, and you can correct it.
+- **Counting bottles**: a label that may be of a bottle you have adds nothing until you say whether it is that one or another. Two
+  labels in one group photo are two bottles.
 
 Settings for your own taste (oak and alcohol limits, thresholds, room temperature) go in `lake/profile.yaml`, which overrides
 `config/recommendations.yaml` and stays private.
 
 ## Develop
+
+Keep your own bottles out of commits: git ignores `lake/` and every file in `seeds/` but the example, and nothing else. A list
+of your cellar saved elsewhere, or written into `seeds/example.yaml`, would become public with a push.
 
 `make hooks` once per clone installs the pre-commit hooks (the copy-paste check needs Node). `make help` lists the
 commands, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design,

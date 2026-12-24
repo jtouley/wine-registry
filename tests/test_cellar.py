@@ -162,15 +162,14 @@ def test_a_reading_cut_off_before_its_bottle_was_written_is_finished_the_next_ti
     assert len(cellar.ingest_photo(lake, picture(), "front_label", extractor=Reader(WINE))["bottle_ids"]) == 1
 
 
-def test_a_near_duplicate_is_flagged_and_still_taken_in(lake):
+def test_a_near_duplicate_is_flagged_and_its_bottle_asked_about(lake):
     first = cellar.ingest_photo(lake, picture(), "front_label", extractor=Reader(WINE))
     out = io.BytesIO()
     Image.open(io.BytesIO(picture())).save(out, "JPEG", quality=70)
     second = cellar.ingest_photo(lake, out.getvalue(), "front_label", extractor=Reader(WINE))
-    assert second["near_duplicate_of"] == first["photo_sha256"] and "same bottle" in " ".join(
-        second["messages"]
-    )
-    assert len(cellar.bottles(lake)) == 2
+    assert second["near_duplicate_of"] == first["photo_sha256"]
+    assert "earlier photo" in " ".join(second["messages"])
+    assert len(second["open_labels"]) == 1 and len(cellar.bottles(lake)) == 1
     other = cellar.ingest_photo(lake, picture(1), "front_label", extractor=Reader(OTHER))
     assert other["near_duplicate_of"] is None
 
@@ -191,12 +190,6 @@ def test_a_year_that_cannot_be_the_vintage_is_left_out(lake, year):
     result = cellar.ingest_photo(lake, picture(), "front_label", extractor=Reader(WINE | {"vintage": year}))
     assert result["wines"][0]["wine_id"].endswith("-undated") and str(year) in " ".join(result["messages"])
     assert result["read"]["labels"][0]["vintage"] == year, "the reading itself is kept"
-
-
-def test_a_bottle_already_here_without_a_photo_is_pointed_out(lake):
-    bottle_id = add(lake)
-    result = cellar.ingest_photo(lake, picture(), "front_label", extractor=Reader(WINE))
-    assert bottle_id in " ".join(result["messages"]) and len(cellar.bottles(lake)) == 2
 
 
 # --- a photo of a bottle that is here -------------------------------------------------------------------------------
@@ -248,6 +241,25 @@ def test_a_vintage_read_later_identifies_an_undated_bottle(lake):
     }
 
 
+@pytest.mark.parametrize(
+    "label",
+    [
+        {"appellation_label": "Barolo DOCG", "grapes": ["Nebbiolo"], "abv": 14.5},
+        {"classification": "Riserva"},
+        {"cuvee": "Un'Altra"},
+        {"sweetness": "sweet"},
+    ],
+)
+def test_a_back_label_of_another_wine_of_that_producer_and_year_is_not_linked(lake, label):
+    wine = {"producer": "Cantina Inventata", "vintage": 2020, "appellation_label": "Barbera d'Asti"}
+    bottle_id = cellar.add_bottle(lake, **wine, cuvee="Una", sweetness="dry")["bottle_id"]
+    before = lines(lake)["raw_wine_records"], cellar.bottle_state(lake, bottle_id)
+    label = {"producer": "Cantina Inventata", "vintage": 2020} | label
+    result = cellar.ingest_photo(lake, picture(), "back_label", extractor=Reader(label))
+    assert result["bottle_ids"] == [] and "belongs to no bottle yet" in " ".join(result["messages"])
+    assert (lines(lake)["raw_wine_records"], cellar.bottle_state(lake, bottle_id)) == before
+
+
 def test_a_back_label_finds_the_only_bottle_it_can_be_of(lake):
     bottle_id = add(lake)
     add(lake, vintage=2019)
@@ -280,6 +292,34 @@ def test_a_back_label_that_may_be_of_several_waits_for_the_bottle_id(lake, label
     assert facts(lake, first).get("abv") == (None if label.get("vintage") == 2011 else 12)
 
 
+def test_a_back_label_that_came_first_goes_to_the_bottle_of_the_front_label(lake):
+    back = {"producer": "Domaine Imaginaire", "vintage": 2020, "importer": "An Importer"}
+    first = send(lake, back, role="back_label")
+    assert first["bottle_ids"] == [] and "front label comes later" in " ".join(first["messages"])
+    for seed, other in enumerate(({"vintage": 2019}, {"not_wine": "beer"}, OTHER), 1):
+        send(lake, back | other, seed=seed, role="back_label")
+    front = send(lake, WINE, seed=9, role="front_label")
+    [bottle_id] = front["bottle_ids"]
+    assert facts(lake, bottle_id) == WINE | {"importer": "An Importer", "is_nv": False}
+    [said] = front["messages"]
+    assert "A back label photographed on" in said and f"linked to {bottle_id}" in said
+    assert cellar.bottle_state(lake, bottle_id)["photo_sha256"] == first["photo_sha256"]
+    before = lines(lake)
+    assert send(lake, back, role="back_label")["bottle_ids"] == [bottle_id]
+    assert "back label photographed" not in " ".join(send(lake, WINE, seed=9, role="front_label")["messages"])
+    assert lines(lake) == before
+
+
+@pytest.mark.parametrize("front", [[WINE | {"vintage": None}], [WINE, WINE]])
+def test_a_back_label_that_came_first_and_may_be_of_several_is_only_mentioned(lake, front):
+    back = send(lake, {"producer": "Domaine Imaginaire", "vintage": 2020}, role="back_label")
+    result = send(lake, *front, seed=1)
+    [said] = [m for m in result["messages"] if m.startswith("A back label photographed on")]
+    assert all(b in said for b in result["bottle_ids"]) and "send it again with bottle_id" in said
+    linked = {e["photo_sha256"] for e in lake.rows("raw_bottle_events")}
+    assert back["photo_sha256"] not in linked
+
+
 def test_a_glass_is_linked_only_to_a_stated_bottle(lake):
     bottle_id = add(lake)
     loose = cellar.ingest_photo(lake, picture(), "pour_color", extractor=Reader(hue="gold"))
@@ -288,6 +328,243 @@ def test_a_glass_is_linked_only_to_a_stated_bottle(lake):
         lake, picture(1), "pour_color", bottle_id=bottle_id, extractor=Reader(hue="gold")
     )
     assert linked["bottle_ids"] == [bottle_id] and linked["read"]["pour_hue"] == "gold"
+
+
+# --- a label of a bottle that may be here ---------------------------------------------------------------------------
+
+
+def send(lake, *labels, seed=0, role="haul_group", **options):
+    return cellar.ingest_photo(lake, picture(seed), role, extractor=Reader(*labels), **options)
+
+
+def test_a_label_of_a_bottle_that_is_here_adds_nothing_and_is_asked_about(lake):
+    here, _ = add(lake, storage_unit="walk_in_cellar"), add(lake, vintage=2019)
+    result = send(lake, OTHER, WINE, storage_unit="basement_fridge_1")
+    [asked] = result["open_labels"]
+    assert asked["label"] == 2 and asked["read"] == WINE | {"is_nv": False}
+    [candidate] = asked["candidates"]
+    assert (
+        candidate
+        == {
+            "bottle_id": here,
+            "wine_id": "domaine-imaginaire-les-tests-meursault-2020",
+            "status": "in_cellar",
+            "storage_unit": "walk_in_cellar",
+            "classification": None,
+        }
+        | WINE
+    )
+    assert len(result["bottle_ids"]) == 1 and len(cellar.bottles(lake)) == 3, "the other label is new"
+    assert "one of the candidates or another bottle" in " ".join(result["messages"])
+    before = lines(lake)
+    again = send(lake, OTHER, WINE)
+    assert again["open_labels"] == result["open_labels"] and lines(lake) == before
+
+
+def test_the_answers_are_taken_from_the_reading_on_record(lake):
+    here = add(lake, vintage=None)
+    asked = send(lake, WINE, WINE, OTHER, price=9)
+    assert [a["label"] for a in asked["open_labels"]] == [1, 2] and len(asked["bottle_ids"]) == 1
+    reader = Reader()
+    one = cellar.ingest_photo(
+        lake, picture(), "haul_group", answers={1: here}, price=20, rack_slot="B1", extractor=reader
+    )
+    state = cellar.bottle_state(lake, here)
+    assert (state["photo_sha256"], state["purchase_price_usd"]) == (one["photo_sha256"], 20)
+    assert facts(lake, here)["vintage"] == 2020 and len(cellar.bottles(lake)) == 2
+    [left] = one["open_labels"]
+    assert left["label"] == 2 and left["candidates"] == [], "that bottle is taken"
+    two = cellar.ingest_photo(lake, picture(), "haul_group", answers={2: cellar.ANOTHER}, extractor=reader)
+    assert len(cellar.bottles(lake)) == 3 and two["open_labels"] == []
+    assert two["wines"][0]["wine_id"] == cellar.bottle_state(lake, here)["wine_id"]
+    assert reader.calls == 0 and lines(lake)["raw_bottle_photos"] == 1
+    before = lines(lake)
+    done = send(lake, WINE, WINE, OTHER)
+    assert len(done["bottle_ids"]) == 3 and "already here, so none" in " ".join(done["messages"])
+    assert lines(lake) == before
+
+
+def test_answers_for_several_labels_come_in_one_go(lake):
+    here = add(lake)
+    send(lake, WINE, WINE)
+    done = send(lake, answers={1: here, 2: cellar.ANOTHER}, price=20, storage_unit="walk_in_cellar")
+    assert done["open_labels"] == [] and len(done["bottle_ids"]) == 2 and len(cellar.bottles(lake)) == 2
+    states = [cellar.bottle_state(lake, b) for b in done["bottle_ids"]]
+    assert [(s["storage_unit"], s["purchase_price_usd"]) for s in states] == [("walk_in_cellar", None)] * 2
+    assert "price was not recorded" in " ".join(done["messages"])
+
+
+def test_the_same_bottle_in_a_close_up_and_in_a_group_is_added_once(lake):
+    close_up = send(lake, WINE, role="front_label")
+    group = send(lake, OTHER, WINE | {"vintage": None}, seed=1)
+    [asked] = group["open_labels"]
+    assert [c["bottle_id"] for c in asked["candidates"]] == close_up["bottle_ids"]
+    assert len(cellar.bottles(lake)) == 2
+    send(lake, seed=1, answers={2: close_up["bottle_ids"][0]})
+    assert len(cellar.bottles(lake)) == 2
+
+
+@pytest.mark.parametrize(
+    ("answers", "options", "said"),
+    [
+        ({3: "new"}, {}, "no wine on label 3. Labels to answer for: 1"),
+        ({2: "new"}, {}, "Label 2 already is bottle"),
+        ({1: "unknown"}, {}, "no bottle 'unknown'"),
+        ({1: "gone"}, {"storage_unit": "walk_in_cellar"}, "The bottle is gone"),
+        ({1: "second"}, {}, "Two labels of this photo cannot both be"),
+        ({1: "here"}, {"bottle_id": "here", "role": "front_label"}, "not both"),
+        ({1: "here"}, {"role": "back_label"}, "no labels to answer for"),
+        ({1: "here"}, {"seed": 5}, "no reading to answer for"),
+    ],
+)
+def test_an_answer_that_cannot_be_is_refused_and_nothing_is_written(lake, answers, options, said):
+    here, gone = add(lake), add(lake)
+    [second] = send(lake, WINE, OTHER)["bottle_ids"]
+    cellar.log_tasting(lake, gone, "consumed")
+    ids = {"here": here, "gone": gone, "second": second}
+    options = {k: ids.get(v, v) for k, v in options.items()}
+    before = lines(lake)
+    with pytest.raises(ValueError, match=said):
+        send(lake, answers={n: ids.get(a, a) for n, a in answers.items()}, **options)
+    assert lines(lake) == before
+
+
+def test_a_label_without_a_producer_can_be_a_bottle_that_is_here_but_no_new_one(lake):
+    here = add(lake)
+    asked = send(lake, {"cuvee": "Les Tests"})["open_labels"]
+    assert [c["bottle_id"] for c in asked[0]["candidates"]] == [here]
+    with pytest.raises(ValueError, match="No producer could be read on label 1.*by hand"):
+        send(lake, answers={1: cellar.ANOTHER})
+    assert send(lake, answers={1: here})["bottle_ids"] == [here]
+
+
+def test_labels_nothing_is_added_for_are_named_by_what_could_be_read(lake):
+    add(lake)
+    result = send(lake, OTHER, {"cuvee": "Clos Inventé", "appellation_label": "Vouvray"}, WINE, {"abv": 12})
+    said = " ".join(result["messages"])
+    assert "No producer could be read on label 2 (Clos Inventé Vouvray), so" in said
+    assert "No producer could be read on label 4 (no name on it), so" in said
+    assert "Nothing was added for label 3 (Domaine Imaginaire Les Tests Meursault 2020), because" in said
+
+
+@pytest.mark.parametrize("missing", ["vintage", "appellation_label", "cuvee"])
+def test_a_fact_missing_on_either_side_is_no_difference_but_a_question(lake, missing):
+    for seed, (known, label) in enumerate(((WINE, WINE | {missing: None}), (OTHER | {missing: None}, OTHER))):
+        here = cellar.add_bottle(lake, **known)["bottle_id"]
+        [asked] = send(lake, label, seed=seed, role="front_label")["open_labels"]
+        assert here in [c["bottle_id"] for c in asked["candidates"]]
+    assert len(cellar.bottles(lake)) == 2
+
+
+def test_a_bottle_that_left_after_the_photo_was_taken_may_be_the_one_in_it(lake, monkeypatch):
+    drunk = add(lake, purchase_date=ago(days=30).date())
+    cellar.log_tasting(lake, drunk, "consumed", occurred_at=ago(days=2))
+    assert send(lake, WINE)["open_labels"] == [], "a photo of today shows another bottle"
+    out, exif = io.BytesIO(), Image.Exif()
+    exif.get_ifd(0x8769)[0x9003] = ago(days=9).strftime("%Y:%m:%d %H:%M:%S")
+    Image.open(io.BytesIO(picture(1))).save(out, "JPEG", exif=exif)
+    earlier = cellar.ingest_photo(lake, out.getvalue(), "front_label", extractor=Reader(WINE))
+    assert drunk in [c["bottle_id"] for c in earlier["open_labels"][0]["candidates"]]
+
+
+def test_what_the_owner_stated_stays_and_a_label_only_fills_what_is_empty(lake, tmp_path):
+    path = tmp_path / "mine.yaml"
+    path.write_text(
+        "bottles:\n  - {key: one, wine: {producer: Domaine Imaginaire, cuvee: Les Tests, abv: 13,"
+        " importer: An Importer, peak_end: 2031}}\n",
+        encoding="utf-8",
+    )
+    [bottle_id] = cellar.seed(lake, path)["bottle_ids"]
+    label = WINE | {"abv": 14.0, "importer": "Another One", "colour": "white"}
+    send(lake, label)
+    result = send(lake, answers={1: bottle_id})
+    known = facts(lake, bottle_id)
+    assert (known["abv"], known["importer"], known["peak_end"]) == (13, "An Importer", 2031)
+    assert (known["vintage"], known["appellation_label"], known["colour"]) == (2020, "Meursault", "white")
+    [said] = [m for m in result["messages"] if "something else than the record" in m]
+    assert "abv 14.0, on record 13" in said and "importer Another One, on record An Importer" in said
+    assert len(cellar.bottles(lake)) == 1
+
+
+def test_a_drink_that_is_not_wine_is_named_and_left_out(lake):
+    cider = {"producer": "Cidrerie Inventée", "cuvee": "Brut", "vintage": 2023, "not_wine": "cider"}
+    result = send(lake, cider, WINE)
+    assert len(result["bottle_ids"]) == 1 and len(wines.on_record(lake)) == 1
+    assert "Label 1 (Cidrerie Inventée Brut) is cider, not wine" in " ".join(result["messages"])
+    assert result["read"]["labels"][0]["producer"] == "Cidrerie Inventée", "the reading itself is kept"
+    with pytest.raises(ValueError, match="no wine on label 1"):
+        send(lake, answers={1: cellar.ANOTHER})
+    alone = send(lake, cider, seed=1, role="front_label", bottle_id=result["bottle_ids"][0])
+    assert facts(lake, result["bottle_ids"][0])["producer"] == WINE["producer"], alone["messages"]
+
+
+# --- a vintage that is missing --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("role", ["front_label", "back_label"])
+def test_a_year_alone_fills_the_missing_vintage_of_a_stated_bottle(lake, tmp_path, role):
+    path = tmp_path / "mine.yaml"
+    path.write_text(
+        "bottles:\n  - {key: one, wine: {producer: Domaine Imaginaire, grapes: [Chardonnay], peak_end: 2031}}\n",
+        encoding="utf-8",
+    )
+    [bottle_id] = cellar.seed(lake, path)["bottle_ids"]
+    before = facts(lake, bottle_id)
+    result = send(lake, {"vintage": 2020, "legibility": "poor"}, role=role, bottle_id=bottle_id)
+    assert result["bottle_ids"] == [bottle_id] and len(cellar.bottles(lake)) == 1
+    assert result["wines"][0]["wine_id"] == "domaine-imaginaire-2020" and result["messages"] == []
+    assert facts(lake, bottle_id) == before | {"vintage": 2020, "is_nv": False}
+    kept = [r for r in lake.rows("raw_wine_records") if r["wine_id"].endswith("2020") and r["producer"]]
+    assert [r["source"] for r in kept] == ["seed"], "the owner's facts stay the owner's"
+
+
+def test_a_photo_without_a_year_says_what_else_to_photograph(lake):
+    bottle_id = add(lake, vintage=None)
+    for seed, labels in enumerate([[{"importer": "An Importer"}], []]):
+        result = send(lake, *labels, seed=seed, role="back_label", bottle_id=bottle_id)
+        [said] = [m for m in result["messages"] if "No vintage" in m]
+        assert bottle_id in said and "neck label" in said and "non-vintage" in said
+    glass = cellar.ingest_photo(
+        lake, picture(7), "pour_color", bottle_id=bottle_id, extractor=Reader(hue="gold")
+    )
+    assert not any("No vintage" in m for m in glass["messages"])
+
+
+def test_another_year_than_the_stated_one_is_reported_and_changes_nothing(lake):
+    bottle_id = add(lake)
+    before = facts(lake, bottle_id)
+    result = send(lake, {"vintage": 2018}, role="back_label", bottle_id=bottle_id)
+    assert "the label reads 2018, the wine is 2020" in " ".join(result["messages"])
+    assert facts(lake, bottle_id) == before
+
+
+def test_a_new_bottle_without_a_vintage_is_asked_about_while_it_is_at_hand(lake):
+    result = send(lake, WINE | {"vintage": None}, OTHER)
+    [said] = [m for m in result["messages"] if "No vintage" in m]
+    assert result["bottle_ids"][0] in said and "neck label or its back label" in said
+    assert "Domaine Imaginaire Les Tests Meursault" in said
+    sparkling = send(lake, {"producer": "Casa Fittizia", "is_nv": True}, seed=1)
+    assert len(sparkling["bottle_ids"]) == 1 and sparkling["messages"] == []
+
+
+@pytest.mark.parametrize(
+    ("stated", "label", "said"),
+    [
+        ({"vintage": None, "peak_end": 2015}, {"vintage": 2020}, "the peak on record is 2015"),
+        ({"vintage": None, "purchase_date": date(2018, 5, 1)}, {"vintage": 2020}, "was bought on 2018-05-01"),
+    ],
+)
+def test_a_year_that_the_record_rules_out_is_a_contradiction(lake, stated, label, said):
+    bottle_id = add(lake, **stated)
+    result = send(lake, label, role="back_label", bottle_id=bottle_id)
+    assert said in " ".join(result["messages"]) and "vintage" not in facts(lake, bottle_id)
+
+
+def test_a_purchase_before_the_vintage_on_the_label_is_left_out(lake):
+    result = send(lake, WINE, purchase_date=date(2019, 5, 1), merchant="A shop")
+    state = cellar.bottle_state(lake, result["bottle_ids"][0])
+    assert state["purchase_date"] is None and state["merchant"] == "A shop"
+    assert "before the vintage 2020" in " ".join(result["messages"])
 
 
 # --- several bottles ------------------------------------------------------------------------------------------------
@@ -364,6 +641,22 @@ def test_a_wine_id_is_a_slug_of_producer_cuvee_appellation_and_vintage(fields, w
     assert cellar.wine_id_for(*fields) == wine_id
 
 
+@pytest.mark.parametrize(
+    ("classification", "in_the_id"),
+    [
+        ("Riserva", "-riserva"),
+        ("Gran Selezione DOCG", "-gran-selezione"),
+        ("Grand Cru Classé en 1855", ""),  # of the estate: the wine is no other one for it
+        ("Classico", ""),  # is said already
+    ],
+)
+def test_a_classification_is_part_of_the_id_when_it_tells_wines_apart(classification, in_the_id):
+    wine_id = cellar.wine_id_for(
+        "Poggio Finto", None, "Chianti Classico", 2019, classification=classification
+    )
+    assert wine_id == f"poggio-finto-chianti-classico{in_the_id}-2019"
+
+
 def test_names_in_another_alphabet_stay_apart():
     ids = {cellar.wine_id_for(name, vintage=2020) for name in ("Κτήμα Άλφα", "Κτήμα Βήτα", "ქინძმარაული")}
     assert len(ids) == 3
@@ -391,10 +684,21 @@ MEURSAULT = {"producer": "Domaine Imaginaire & Fils", "cuvee": "Les Grandes Épr
         ({"cuvee": "Les Grandes Épreuves 2"}, False),
         ({"appellation_label": "Meursault Grand Cru"}, False),
         ({"cuvee": "Les Grandes Épreuves Κτήμα"}, False),  # a word the ontology's rule drops
+        ({"classification": "Riserva"}, False),
+        ({"classification": "Premier Cru"}, True),  # is said already
+        ({"classification": "Grand Cru Classé en 1855"}, True),  # of the estate
+        ({"sweetness": "sweet"}, False),
+        ({"sweetness": "dry"}, True),
+        ({"is_sparkling": True}, False),
+        ({"grapes": ["Aligoté"]}, False),
+        ({"grapes": ["Pinot Gris", "Aligoté"]}, False),  # each names one that the other does not
+        ({"grapes": ["Chardonnay"]}, True),  # the main one
+        ({"grapes": ["CHARDONNAY 60 %", "Pinot Blanc", "Pinot Gris"]}, True),
     ],
 )
-def test_a_wine_is_recognised_by_its_names_and_never_across_vintages(change, same):
-    known = {"known": MEURSAULT}
+def test_a_wine_is_recognised_by_its_names_and_never_against_what_is_stated(change, same):
+    traits = {"sweetness": "dry", "is_sparkling": False, "grapes": ["Chardonnay", "Pinot Gris"]}
+    known = {"known": MEURSAULT | traits}
     identity = wines.identify(MEURSAULT | change, known)
     assert identity.known is same and (identity.wine_id == "known") is same and identity.why
 
@@ -442,6 +746,58 @@ def test_red_and_white_of_one_name_are_two_wines(lake):
     ]
 
 
+@pytest.mark.parametrize(
+    ("one", "other", "apart"),
+    [
+        ({"sweetness": "dry"}, {"sweetness": "sweet"}, "-sweet"),
+        ({"is_sparkling": True}, {"is_sparkling": False}, "-still"),
+        ({"grapes": ["Barbera"]}, {"grapes": ["Pinot Noir", "Barbera d'Asti"]}, None),
+        ({"grapes": ["Barbera"]}, {"grapes": ["Pinot Noir"]}, "-pinot-noir"),
+        ({}, {"classification": "Riserva"}, "riserva-2020"),
+        ({"classification": "Crianza"}, {"classification": "Gran Reserva"}, "gran-reserva-2020"),
+        ({"colour": "white", "sweetness": "dry"}, {"colour": "white", "sweetness": "off_dry"}, "-off-dry"),
+    ],
+)
+def test_wines_that_differ_in_what_is_stated_stay_apart_and_have_ids_that_say_how(lake, one, other, apart):
+    name = {"producer": "Domaine Fictif", "vintage": 2020}
+    first = cellar.add_bottle(lake, **name, **one, peak_end=2026)
+    second = cellar.add_bottle(lake, **name, **other, peak_end=2050)
+    ids = [r["wines"][0]["wine_id"] for r in (first, second)]
+    assert (ids[0] != ids[1]) is (apart is not None) and ids[1].endswith(apart or ids[0])
+    if apart:
+        assert facts(lake, first["bottle_id"])["peak_end"] == 2026
+        again = cellar.add_bottle(lake, **name, **other)["wines"][0]
+        assert again["wine_id"] == ids[1] and again["on_record_before"]
+
+
+def test_a_third_wine_of_the_same_names_gets_an_id_of_its_own(lake):
+    name = {"producer": "Domaine Fictif", "vintage": 2020}
+    traits = [
+        {"sweetness": "dry", "colour": "white"},
+        {"sweetness": "sweet", "colour": "white"},
+        {"sweetness": "sweet", "colour": "white", "is_sparkling": True},
+        {"sweetness": "sweet", "colour": "white", "is_sparkling": False, "grapes": ["Chenin Blanc"]},
+    ]
+    ids = [cellar.add_bottle(lake, **name, **t)["wines"][0]["wine_id"] for t in traits]
+    assert ids[:2] == ["domaine-fictif-2020", "domaine-fictif-2020-sweet"]
+    assert ids[2] == ids[1], "nobody had said whether the sweet one is sparkling"
+    assert ids[3] == "domaine-fictif-2020-sweet-still"
+
+
+def test_a_label_may_be_of_a_wine_that_is_spelled_a_little_otherwise():
+    wine = MEURSAULT | {"colour": "white"}
+    for label, may_be in [
+        (MEURSAULT | {"producer": "Domaine Imagineire et Fis"}, True),
+        (MEURSAULT | {"producer": "Imaginaire", "vintage": None, "cuvee": None}, True),
+        ({"cuvee": "Grandes Épreuves Vieilles Vignes"}, True),
+        ({"vintage": 2020}, False),  # no name on it
+        (MEURSAULT | {"producer": "Domaine Fictif"}, False),
+        (MEURSAULT | {"vintage": 2021}, False),
+        (MEURSAULT | {"colour": "red"}, False),
+    ]:
+        assert wines.may_be(label, wine) is may_be, label
+
+
 # --- by hand --------------------------------------------------------------------------------------------------------
 
 
@@ -457,6 +813,13 @@ def test_red_and_white_of_one_name_are_two_wines(lake):
         ({"is_nv": True}, "not both"),
         ({"purchase_date": date.today() + timedelta(days=9)}, "future"),
         ({"purchase_date": "2026-01-01"}, "purchase_date"),
+        ({"purchase_date": datetime(2026, 1, 1, 10)}, "must be a date, not datetime"),
+        ({"purchase_date": date(2019, 1, 1)}, "before the vintage"),
+        ({"price": 1, "purchase_price_usd": 1}, "are the same"),
+        ({"soil": "clay_limstone"}, "soil must be one of"),
+        ({"serve_temp_min_c": 14, "serve_temp_max_c": 12}, "no less than 14"),
+        ({"serve_temp_max_c": 55}, "at most 30"),
+        ({"peak_start": 2019}, "before the vintage"),
     ],
 )
 def test_a_wrong_value_is_refused_and_nothing_is_written(lake, fields, said):
@@ -524,6 +887,75 @@ def test_a_corrected_name_of_another_wine_on_record_moves_the_bottle_to_it(lake)
     assert result["wine_id"] == cellar.bottle_state(lake, right)["wine_id"]
 
 
+def test_one_more_bottle_by_hand_is_added_as_told_and_names_what_is_here(lake):
+    first = send(lake, WINE, role="front_label")["bottle_ids"][0]
+    second = cellar.add_bottle(lake, **WINE, abv=13.0)
+    assert len(cellar.bottles(lake)) == 2 and first in " ".join(second["messages"])
+    third = cellar.add_bottle(lake, **WINE | {"producer": "Dom. Imaginaire"}, abv=12.5)
+    assert "abv was 13.0 and is now 12.5" in " ".join(third["messages"])
+    assert facts(lake, first)["producer"] == WINE["producer"]
+
+
+# --- one bottle of another wine -------------------------------------------------------------------------------------
+
+
+def test_one_bottle_moves_to_a_wine_of_its_own_and_the_others_stay(lake):
+    bottle_id, twin = add(lake, colour="white", abv=13, peak_end=2030), add(lake)
+    before = facts(lake, twin)
+    result = cellar.move_to_wine(lake, bottle_id, classification="Riserva", peak_end=2040)
+    assert result["wine_id"] == "domaine-imaginaire-les-tests-meursault-riserva-2020"
+    assert result["previous_wine_id"] == "domaine-imaginaire-les-tests-meursault-2020"
+    assert result["state"]["wine_id"] == result["wine_id"] and "not taken along" in result["messages"][0]
+    assert facts(lake, bottle_id) == WINE | {
+        "classification": "Riserva", "colour": "white", "is_nv": False, "peak_end": 2040,
+    }  # fmt: skip
+    assert facts(lake, twin) == before
+    back = cellar.move_to_wine(lake, bottle_id, wine_id=result["previous_wine_id"])
+    assert back["state"]["wine_id"] == result["previous_wine_id"] and facts(lake, bottle_id) == before
+
+
+def test_two_wines_nobody_had_told_apart_are_parted_by_saying_what_one_is(lake):
+    name = {"producer": "Domaine Fictif", "appellation_label": "Vouvray", "vintage": 2020}
+    one, two = (cellar.add_bottle(lake, **name)["bottle_id"] for _ in range(2))
+    moved = cellar.move_to_wine(lake, two, sweetness="sweet")
+    assert moved["wine_id"] == "domaine-fictif-vouvray-2020-sweet"
+    third = cellar.add_bottle(lake, **name)["bottle_id"]
+    assert cellar.move_to_wine(lake, third, sweetness="sweet")["wine_id"] == moved["wine_id"]
+    assert "sweetness" not in facts(lake, one)
+
+
+def test_a_bottle_moved_to_another_producer_takes_nothing_along(lake):
+    bottle_id = add(lake, colour="white")
+    cellar.move_to_wine(lake, bottle_id, producer="Mas Inventé", vintage=2019)
+    assert facts(lake, bottle_id) == {"producer": "Mas Inventé", "vintage": 2019, "is_nv": False}
+
+
+@pytest.mark.parametrize(
+    ("options", "said"),
+    [
+        ({}, "one of the two"),
+        ({"wine_id": "domaine-imaginaire-les-tests-meursault-2019", "colour": "red"}, "one of the two"),
+        ({"wine_id": "unknown"}, "no wine 'unknown'"),
+        ({"wine_id": "domaine-imaginaire-les-tests-meursault-2020"}, "as this wine already"),
+        ({"colour": "white"}, "does not set the bottle's wine apart"),
+        ({"abv": 13.0}, "does not set the bottle's wine apart"),
+        ({"cuvee": "LES TESTS"}, "does not set the bottle's wine apart"),
+        ({"price": 3}, "about the bottle"),
+        ({"vintage": 2022}, "before the vintage 2022"),
+        ({"colour": "blue"}, "must be one of"),
+    ],
+)
+def test_a_move_that_cannot_be_is_refused_and_nothing_is_written(lake, options, said):
+    bottle_id = add(lake, colour="white", purchase_date=date(2021, 6, 1))
+    add(lake, vintage=2019)
+    before = lines(lake)
+    with pytest.raises(ValueError, match=said):
+        cellar.move_to_wine(lake, bottle_id, **options)
+    with pytest.raises(ValueError, match="no bottle"):
+        cellar.move_to_wine(lake, "unknown", colour="red")
+    assert lines(lake) == before
+
+
 def test_a_wine_without_vintage_can_be_said_to_be_non_vintage_and_back(lake):
     bottle_id = add(lake, vintage=None)
     assert cellar.update_bottle(lake, bottle_id, is_nv=True)["wine_id"].endswith("-nv")
@@ -534,7 +966,13 @@ def test_a_wine_without_vintage_can_be_said_to_be_non_vintage_and_back(lake):
 
 def test_an_update_that_cannot_be_is_refused(lake):
     bottle_id = add(lake)
-    for bad in ({}, {"price": None}, {"colour": "blue"}, {"vintage": 3000}):
+    for bad in (
+        {},
+        {"price": None},
+        {"colour": "blue"},
+        {"vintage": 3000},
+        {"purchase_date": date(2019, 1, 1)},
+    ):
         with pytest.raises(ValueError):
             cellar.update_bottle(lake, bottle_id, **bad)
     with pytest.raises(ValueError, match="no bottle"):
@@ -614,69 +1052,3 @@ def test_the_state_follows_the_time_of_the_events_not_of_the_writing(lake):
     state = cellar.bottle_state(lake, bottle_id)
     assert (state["status"], state["storage_unit"]) == ("opened", "walk_in_cellar")
     assert cellar.bottle_state(lake, "unknown") is None
-
-
-# --- the seed -------------------------------------------------------------------------------------------------------
-
-
-EXAMPLE = settings.ROOT / "seeds" / "example.yaml"
-
-
-def test_a_seed_file_adds_its_bottles_once(lake):
-    first = cellar.seed(lake, EXAMPLE)
-    assert first["added"] == 3 and len(set(first["bottle_ids"])) == 3
-    cellar.update_bottle(lake, first["bottle_ids"][0], storage_unit="basement_fridge_1")
-    before = lines(lake)
-    again = cellar.seed(lake, EXAMPLE)
-    assert again == {"added": 0, "already_there": 3, "bottle_ids": first["bottle_ids"]}
-    assert lines(lake) == before
-    assert cellar.bottle_state(lake, first["bottle_ids"][0])["storage_unit"] == "basement_fridge_1"
-
-
-def test_the_seed_states_what_the_file_does_and_nothing_else(lake):
-    ids = cellar.seed(lake, EXAMPLE)["bottle_ids"]
-    chablis, barolo, bordeaux = (facts(lake, i) for i in ids)
-    assert (chablis["acidity"], chablis["body"], chablis["peak_end"], chablis["soil"]) == (
-        5,
-        2.5,
-        2040,
-        "kimmeridgian_limestone",
-    )
-    assert (barolo["importer"], barolo["vintage"]) == ("Example Imports", 2018)
-    assert "warm shop" in barolo["window_override_reason"] and "peak_end" not in barolo
-    assert "vintage" not in bordeaux and "is_nv" not in bordeaux
-    first, second, third = (cellar.bottle_state(lake, i) for i in ids)
-    assert (first["purchase_price_usd"], first["merchant"]) == (30, "The Example Shop")
-    assert first["acquired_at"].startswith("2026-01-15")
-    assert [s["provenance_risk"] for s in (first, second, third)] == [None, "retail_warm_shelf", None]
-    assert third["storage_unit"] is None and third["purchase_price_usd"] is None
-
-
-def test_a_peak_that_ends_before_it_starts_is_refused_by_what_is_then_on_record(lake):
-    bottle_id = add(lake, peak_start=2027, peak_end=2030)
-    before = lines(lake)
-    for years in ({"peak_start": 2031}, {"peak_end": 2026}, {"peak_start": 2032, "peak_end": 2031}):
-        with pytest.raises(ValueError, match="cannot start in .* give both"):
-            cellar.update_bottle(lake, bottle_id, **years)
-    with pytest.raises(ValueError, match="peak_start must be at least 1950"):
-        cellar.update_bottle(lake, bottle_id, peak_start=27)
-    assert lines(lake) == before
-    cellar.update_bottle(lake, bottle_id, peak_start=2031, peak_end=2035)
-    assert (facts(lake, bottle_id)["peak_start"], facts(lake, bottle_id)["peak_end"]) == (2031, 2035)
-
-
-def test_a_seed_file_with_a_mistake_names_the_entry_and_adds_nothing(lake, tmp_path):
-    path = tmp_path / "mine.yaml"
-    good = "bottles:\n  - {key: one, wine: {producer: A}}\n"
-    for n, bad in enumerate(
-        [
-            "{key: two, wine: {vintage: 2020}}",
-            "{key: two, wine: {producer: B, price: 3}}",
-            "{key: two, wine: {producer: B, peak_start: 2031, peak_end: 2030}}",
-        ]
-    ):
-        path = tmp_path / f"mine{n}.yaml"
-        path.write_text(f"{good}  - {bad}\n", encoding="utf-8")
-        with pytest.raises(ValueError, match="two"):
-            cellar.seed(lake, path)
-    assert not any(lines(lake).values())

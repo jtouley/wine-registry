@@ -19,6 +19,8 @@ select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_
 union all
 select 'photo_sha256_exists_in_raw_bottle_photos' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE photo_sha256 IS NOT NULL AND photo_sha256 NOT IN (SELECT photo_sha256 FROM {{ ref('raw_bottle_photos') }} WHERE photo_sha256 IS NOT NULL)) as broken_rows
 union all
+select 'photo_label_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE photo_label < 1) as broken_rows
+union all
 select 'storage_unit_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE storage_unit NOT IN ('upstairs_pantry_fridge', 'basement_fridge_1', 'basement_fridge_2', 'walk_in_cellar')) as broken_rows
 union all
 select 'storage_temp_c_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE storage_temp_c < -5 OR storage_temp_c > 40) as broken_rows

@@ -102,6 +102,7 @@ schema:
                 - {name: abv, logicalType: number, description: "Alcohol by volume in percent, as printed.", logicalTypeOptions: {minimum: 0, maximum: 25}}
                 - {name: importer, logicalType: string, description: "Importer as printed, usually on the back label."}
                 - {name: barcode, logicalType: string, description: "EAN or UPC digits printed under the barcode, digits only."}
+                - {name: not_wine, logicalType: string, description: "What the drink is, in English and in lower case, when it is not wine: for example 'cider' or 'beer'. Null for a wine, and when nothing on the bottle says."}
                 - {name: shelf_price_usd, logicalType: number, description: "Price on the shelf tag that belongs to this bottle, in US dollars.", logicalTypeOptions: {minimum: 0}}
                 - name: legibility
                   logicalType: string
