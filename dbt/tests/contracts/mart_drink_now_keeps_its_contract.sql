@@ -21,6 +21,8 @@ select 'urgency_tier_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink
 union all
 select 'urgency_tier_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE urgency_tier NOT IN ('DRINK_IMMEDIATELY', 'DRINK_WITHIN_A_YEAR', 'ENJOY_NOW', 'HOLD', 'UNKNOWN')) as broken_rows
 union all
+select 'window_source_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE window_source IS NULL) as broken_rows
+union all
 select 'storage_temp_c_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE storage_temp_c IS NULL) as broken_rows
 union all
 select 'reason_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE reason IS NULL) as broken_rows

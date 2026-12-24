@@ -1,0 +1,93 @@
+# Weights and thresholds of the recommendations, the food pairing and the shelf check.
+# The owner's private <lake>/profile.yaml may override any value here. Lines marked "spec" come from the owner's
+# specification; every other number is an estimate made for this repository, meant to be adjusted.
+
+# score = weights.structure * cosine(structure vectors) + weights.notes * cosine(note embeddings)
+weights: {structure: 0.5, notes: 0.5} # spec
+
+# A personal_score_10 at or above this counts as liked; the weight of a tasting is score - threshold + 1.
+liking_threshold: 7.0
+
+# A wine above either limit is never recommended. A wine whose value is not known passes. Null switches a limit off.
+hard_filters:
+  max_abv: 15.0 # percent by volume
+  max_oak_level: 4.0 # 0 to 5
+
+# At most this many wines of one grape and of one producer in one list, so that one style does not fill it.
+diversity: {per_grape: 2, per_producer: 1}
+
+shortlist: 100 # rows of mart_recommendations
+
+# Getting a bottle from where it is kept to its serving temperature, by Newton's law of cooling:
+# T(t) = surroundings + (start - surroundings) * exp(-t / time constant).
+# The time constants are rough estimates for a full 75 cl glass bottle; nobody measured them here.
+serving:
+  room_temp_c: 21.0
+  fridge_temp_c: 4.0 # an ordinary kitchen fridge
+  ice_water_temp_c: 1.0
+  room_time_constant_minutes: 140 # standing bottle or decanter in still air
+  fridge_time_constant_minutes: 150
+  ice_water_time_constant_minutes: 20 # bucket of ice and water up to the neck
+  round_to_minutes: 5
+
+# Prices in a corpus are as old as the corpus. `factor` brings them to today's level:
+# US CPI-U, all items, not seasonally adjusted (CUUR0000SA0, Bureau of Labor Statistics): November 2026 = 336.040, read
+# from the BLS public API on 2026-12-24. A corpus that is not listed has no usable prices. The index covers all goods, so the wine itself may have moved differently.
+prices:
+  winemag: {factor: 1.37, age: "review price from 2017 or earlier"} # 336.040 / 244.955 (June 2017)
+  vivino: {factor: 1.0, age: "offer on the day it was looked up"}
+
+# Food pairing. A score runs from 0 to 100; 50 is indifferent.
+pairing:
+  status_points: {HOLD: -12, EARLY_WINDOW: 0, PEAK: 0, DRINK_SOON: 4, PAST_PEAK: 0}
+  open_bottle_points: 4
+  poor_below: 60 # the best bottle under this is offered with the advice to look elsewhere
+  good_from: 75
+  reason_from: 0.3 # a match this far from 0 is worth a sentence
+  prior_weight: 1.0 # weight of an indifferent rule in every score, so that a dish that says little scores near 50
+  min_known: 0.5 # share of the rules' weight that must be answerable for a bottle to be scored
+  min_wines_to_buy: 10 # reference wines a grape needs to be suggested
+
+# When two producer names are the same producer. Words that many names share are dropped before they are compared.
+matching:
+  producer: 92 # 0 to 100, rapidfuzz token_sort_ratio; "Louis" and "Louise" are 91
+  colour_majority: 0.75 # share of a wine's reviews that must agree on the colour when the label doesn't show it
+  word: 85 # likeness of two words of a wine's name, from which they are one word spelled twice
+  generic_words: [
+    domaine, dom, chateau, ch, clos, maison, cave, caves, cantina, cantine, azienda, agricola, vitivinicola, tenuta, tenute,
+    podere, poderi, fattoria, castello, cascina, weingut, bodega, bodegas, vina, adega, quinta, winery, wines, wine,
+    vineyard, vineyards, cellar, cellars, estate, vignoble, vignobles, vigneron, et, e, and, y, und, fils, pere, figli,
+    di, de, du, des, della, del, la, le, les, il, lo, the, family,
+  ]
+  # Dropped as well when two wines are compared: the colour is compared on its own.
+  # "other" is how a corpus names a wine of no particular place.
+  wine_words: [
+    blanc, blanche, white, bianco, blanco, weiss, rouge, red, rosso, tinto, rot, rose, rosato, rosado, blend, vin, sec, dry,
+    trocken, other,
+  ]
+  rose_words: [rose, rosato, rosado] # on one name and not on the other, they are two wines
+
+# How a similar wine is explained.
+explain:
+  shared_from: 0.6 # product of two axes' distances from the middle of the scale, from which they count as alike
+  differs_from: 0.75 # smallest difference on an axis worth naming
+  words:
+    acidity: {high: high acidity, low: soft acidity, more: more acidity, less: less acidity}
+    minerality: {high: a mineral edge, low: little minerality, more: more mineral, less: less mineral}
+    body: {high: full body, low: light body, more: fuller body, less: lighter body}
+    tannin: {high: firm tannin, low: little tannin, more: more tannin, less: less tannin}
+    oak_level: {high: marked oak, low: little or no oak, more: more oak, less: less oak}
+    fruit_ripeness: {high: ripe fruit, low: restrained fruit, more: riper fruit, less: leaner fruit}
+    aromatic_spice: {high: aromatic and spicy, low: quiet aromas, more: spicier, less: less spicy}
+
+# The verdict on a bottle in a shop.
+shelf:
+  # Each cosine is mapped from this range onto 0 to 1 before the two are weighed into the fit. Tried on 165,660 reviews
+  # against a palate of mostly fresh whites: note cosines run from 0.31 (1st percentile) to 0.73 (99th), and a fit of
+  # 0.6 splits white grapes and light reds from full reds.
+  similarity_range: {structure: [0.0, 1.0], notes: [0.2, 0.8]}
+  fit_good: 0.6 # from here on it fits
+  # The tag is too high above this multiple of the usual price: the vaguer the comparison, the more room it leaves.
+  overpriced_factor: {vivino_offer: 1.25, same_wine: 1.35, same_appellation: 1.75, same_grape: 2.5}
+  min_prices: 5 # prices a median of an appellation or a grape needs
+  order: [BUY, OVERPRICED, UNSURE, PASS]

@@ -34,10 +34,10 @@ models:
     description: Where the bottle is kept. Null until it has been placed.
   - name: storage_temp_c
     data_type: DOUBLE
-    description: Temperature it is kept at, °C.
+    description: Temperature it is kept at, °C. It does not follow the bottle to another unit.
   - name: rack_slot
     data_type: VARCHAR
-    description: Place inside the unit.
+    description: Place inside the unit. It does not follow the bottle to another unit.
   - name: merchant
     data_type: VARCHAR
     description: Shop it was bought from.

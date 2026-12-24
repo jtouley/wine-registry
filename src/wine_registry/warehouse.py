@@ -1,0 +1,422 @@
+"""The build: stage the lake as Parquet, run dbt over it, export the marts.
+
+    <lake>/.build/staged/*.parquet      what dbt reads
+    <lake>/.build/registry.duckdb       where dbt builds and tests
+    <lake>/warehouse/*.parquet          the marts readers open, replaced only when every contract holds
+    <lake>/manifest.json                what they were built from, their row counts and hashes
+
+The outside wines and their vectors are most of the work and seldom change. They are kept from the last good build
+while the files they are made from are the same, byte for byte; everything else is rebuilt and tested every time.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import warnings
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+import duckdb
+
+from . import contracts, ontology, settings
+from .enrichment import SnapshotWarning, corpora, embeddings, stored_snapshot, vivino
+from .lake import Lake
+
+LOCK_SECONDS = 300.0
+DBT_SECONDS = 600.0
+EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
+# The marts that are kept, with the models that make them and the staged files those read.
+KEPT = {
+    "dim_reference_wines": (
+        ("int_reference_words", "dim_reference_wines"),
+        (
+            "corpus",
+            "ontology_grape_names",
+            "ontology_grapes",
+            "ontology_styles",
+            "taxonomy_negation",
+            "taxonomy_terms",
+        ),
+    ),
+    EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
+}
+_TEST = "_keeps_its_contract"
+
+
+class WarehouseError(RuntimeError):
+    """The tables could not be built, or are not there yet. The ones exported before are left as they were."""
+
+
+@dataclass(frozen=True)
+class BuildResult:
+    as_of: date
+    built_at: datetime
+    rows: Mapping[str, int]
+    sources: Mapping[str, int | None]  # rows each outside source gave, None for one that gave nothing
+    warnings: Sequence[str]  # what is in the lake and was left out, and why
+    sha256: str
+    seconds: float
+
+    def __str__(self) -> str:
+        rows = ", ".join(f"{table} {count}" for table, count in self.rows.items())
+        used = ", ".join(f"{name} {count}" for name, count in self.sources.items() if count is not None)
+        absent = ", ".join(name for name, count in self.sources.items() if count is None)
+        lines = [
+            f"{len(self.rows)} tables as of {self.as_of} in {self.seconds:.1f} s ({rows})",
+            f"outside sources used: {used or 'none'}; absent: {absent or 'none'}",
+            *(f"warning: {warning}" for warning in self.warnings),
+        ]
+        return "\n".join(lines)
+
+
+def build(lake: Lake, as_of: date | None = None) -> BuildResult:
+    """Rebuild every table for `as_of` (today by default). Raises WarehouseError naming the rules that broke."""
+    with _lock(lake):
+        return _build(lake, as_of or settings.today())
+
+
+def ensure_fresh(lake: Lake) -> None:
+    """Rebuild when a raw file, a definition, the owner's profile or the day has changed since the last build."""
+    as_of = settings.today()
+    if _is_fresh(lake, as_of):
+        return
+    with _lock(lake):
+        # Another process may have built it while this one waited.
+        if not _is_fresh(lake, as_of):
+            _build(lake, as_of)
+
+
+def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
+    """An in-memory database with one view per exported mart, typed as its contract says.
+
+    Raises WarehouseError when the tables are missing or lack a column. After `ensure_fresh` they do neither.
+    """
+    con = duckdb.connect()
+    for name in contracts.names("mart"):
+        path = _exported(lake, name)
+        if not path.exists():
+            con.close()
+            raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
+        # Parquet has no fixed-size arrays, so the vectors come back as lists.
+        columns = ", ".join(f"CAST({c} AS {t}) AS {c}" for c, t in contracts.load(name).columns.items())
+        try:
+            con.execute(f"CREATE VIEW {name} AS SELECT {columns} FROM read_parquet({_literal(path)})")
+        except duckdb.BinderException as e:  # a column of the contract that the file does not have
+            con.close()
+            raise WarehouseError(
+                "the tables were built by another version of wine-registry: run `wine-registry build` to rebuild them"
+            ) from e
+    return con
+
+
+def stage_all(lake: Lake, staged: Path) -> None:
+    """Write every file dbt reads. The corpora read the staged Vivino wines, and the embeddings read all texts."""
+    definitions = _definitions(lake)
+
+    def unless_same(out: str, read: list[Path], stage: Callable[[Lake, Path], None]) -> None:
+        """Run a slow step, unless its file was made from the same files by the same code."""
+        key, note = _key(definitions, read), staged / f"{out}.from"
+        if (staged / f"{out}.parquet").exists() and note.exists() and note.read_text() == key:
+            return
+        note.unlink(missing_ok=True)
+        stage(lake, staged)
+        note.write_text(key)
+
+    ontology.stage(lake, staged)
+    vivino.stage(lake, staged)
+    snapshots = sorted((lake.root / "raw" / "external_snapshots").glob("*.parquet"))
+    unless_same("corpus", [*snapshots, staged / "vivino_wines.parquet"], corpora.stage)
+    for table in contracts.names("raw"):
+        lake.stage(table, staged / f"{table}.parquet")
+    texts = [staged / f"{name}.parquet" for name in embeddings.TEXTS]
+    unless_same("embeddings", texts, embeddings.stage)
+
+
+# --- one build ------------------------------------------------------------------------------------------------------
+
+
+def _build(lake: Lake, as_of: date) -> BuildResult:
+    started = time.monotonic()
+    folder = _folder(lake)
+    # Taken first: a line that arrives during the build makes the result stale, not silently incomplete.
+    inputs = {"raw_sha256": lake.fingerprint(), "definitions_sha256": _definitions(lake)}
+    staged, database, memory = folder / "staged", folder / "registry.duckdb", folder / "kept.json"
+    staged.mkdir(exist_ok=True)
+    try:
+        variables = _variables(lake, staged, as_of)
+        with warnings.catch_warnings(record=True) as caught:
+            for kind in (SnapshotWarning, vivino.LeftOutWarning):
+                warnings.simplefilter("always", kind)
+            stage_all(lake, staged)
+        # Staging a corpus is skipped when nothing changed, so what it would warn about is asked for again.
+        said = dict.fromkeys([*(str(w.message) for w in caught), *_left_out(lake)])
+        sources, left_out = _sources(staged), list(said)
+    except (ValueError, OSError, duckdb.Error) as e:
+        raise WarehouseError(f"the data could not be prepared: {e}") from e
+    keys = {
+        mart: _key(inputs["definitions_sha256"], [staged / f"{name}.parquet" for name in files])
+        for mart, (_, files) in KEPT.items()
+    }
+    kept = _still_good(lake, memory, keys) if database.exists() else {}
+    # Until this build has passed, the database is not one to keep anything from.
+    memory.unlink(missing_ok=True)
+    if not kept:
+        for leftover in (database, database.with_suffix(".duckdb.wal")):
+            leftover.unlink(missing_ok=True)
+    _run_dbt(folder, database, variables, skip=[model for mart in kept for model in KEPT[mart][0]])
+    tables = _export(lake, database, staged, folder / "export", kept)
+    built_at = settings.utcnow()
+    combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
+    manifest = {
+        "as_of": as_of.isoformat(),
+        "built_at": built_at.isoformat(timespec="seconds"),
+        **inputs,
+        "sha256": combined,
+        "sources": sources,
+        "warnings": left_out,
+        "tables": tables,
+    }
+    _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
+    _write_json(memory, {mart: {"key": key, "table": tables[mart]} for mart, key in keys.items()})
+    rows = {name: t["rows"] for name, t in tables.items()}
+    return BuildResult(as_of, built_at, rows, sources, left_out, combined, time.monotonic() - started)
+
+
+def _sources(staged: Path) -> dict[str, int | None]:
+    """How many rows each source of config/corpora.yaml gave, None for one that gave nothing.
+
+    Counted in the files dbt reads: a snapshot that is in the lake but was not read must not pass for one in use.
+    """
+    config = settings.config("corpora")
+    with duckdb.connect() as con:
+
+        def rows(file: str, where: str = "true") -> int | None:
+            path = staged / f"{file}.parquet"
+            row = con.execute(f"SELECT count(*) FROM read_parquet({_literal(path)}) WHERE {where}").fetchone()
+            return row[0] or None if row else None
+
+        # A register adds the nodes that are not written by hand.
+        found = {name: rows("ontology_appellations", "source <> 'ontology'") for name in config["registers"]}
+        for name, spec in config["corpora"].items():
+            found[name] = rows(spec["staged"]) if "staged" in spec else rows("corpus", f"corpus = '{name}'")
+    return found
+
+
+def _left_out(lake: Lake) -> list[str]:
+    """What there is to say about sources the lake has, but not in the version config/corpora.yaml names."""
+    config = settings.config("corpora")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for name, spec in {**config["registers"], **config["corpora"]}.items():
+            if "staged" not in spec:
+                stored_snapshot(lake, name)
+    return [str(w.message) for w in caught]
+
+
+def _still_good(lake: Lake, memory: Path, keys: Mapping[str, str]) -> dict[str, dict[str, Any]]:
+    """The marts of the last good build whose files have not changed since, with their rows and hash."""
+    if not memory.exists():
+        return {}
+    last = json.loads(memory.read_text(encoding="utf-8"))
+    return {
+        mart: last[mart]["table"]
+        for mart, key in keys.items()
+        if mart in last and last[mart]["key"] == key and _exported(lake, mart).exists()
+    }
+
+
+def _variables(lake: Lake, staged: Path, as_of: date) -> dict[str, Any]:
+    """The dbt vars, described in dbt/dbt_project.yml."""
+    return {
+        "staged": str(staged),
+        "as_of": as_of.isoformat(),
+        "name_steps": settings.ontology("name_normalisation")["steps"],
+        "title_colours": settings.ontology("colour_words")["titles"],
+        "recommendations": settings.recommendations(lake.root),
+        "sources": list(contracts.enum("raw_wine_records", "source")),
+        "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),
+    }
+
+
+def _run_dbt(folder: Path, database: Path, variables: Mapping[str, Any], skip: Sequence[str]) -> None:
+    """`dbt build` in a process of its own: an MCP server talks over stdout, where dbt would print."""
+    results = folder / "target" / "run_results.json"
+    results.unlink(missing_ok=True)
+    command = [
+        sys.executable,
+        "-P",
+        "-m",
+        "dbt.cli.main",
+        "build",
+        "--no-use-colors",
+        "--log-level-file",
+        "warn",
+    ]
+    command += ["--project-dir", str(settings.DBT), "--profiles-dir", str(settings.DBT)]
+    command += ["--target-path", str(results.parent), "--log-path", str(folder / "logs")]
+    command += ["--vars", json.dumps(variables)]
+    if skip:
+        # Cautious: a test is only left out when everything it reads is.
+        command += ["--exclude", *skip, "--indirect-selection", "cautious"]
+    try:
+        done = subprocess.run(
+            command,
+            cwd=folder,
+            env=os.environ | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=DBT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise WarehouseError(f"dbt did not finish in {DBT_SECONDS:.0f} seconds") from e
+    if done.returncode:
+        raise WarehouseError("\n".join(["the build failed:", *_reasons(results, database, done.stdout)]))
+
+
+def _reasons(results: Path, database: Path, output: str) -> list[str]:
+    """What broke: the contract rules by name with their row counts, and dbt's own words for anything else."""
+    if not results.exists():
+        return output.strip().splitlines()[-15:]
+    bad = [
+        r
+        for r in json.loads(results.read_text(encoding="utf-8"))["results"]
+        if r["status"] in ("fail", "error")
+    ]
+    tables, reasons = [], []
+    for result in bad:
+        name = result["unique_id"].split(".")[2]
+        if result["status"] == "fail" and name.endswith(_TEST):
+            tables.append(name.removesuffix(_TEST))
+        else:
+            reasons.append(f"{name}: {result['message']}")
+    if tables:
+        with duckdb.connect(str(database), read_only=True) as con:
+            reasons += contracts.broken_rules(con, sorted(tables))
+    return reasons
+
+
+def _export(
+    lake: Lake, database: Path, staged: Path, aside: Path, kept: Mapping[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Write the marts aside, then move them into place; returns the rows and hash of each."""
+    shutil.rmtree(aside, ignore_errors=True)
+    aside.mkdir()
+    tables = {}
+    with duckdb.connect(str(database), read_only=True) as con:
+        for name in contracts.names("mart"):
+            if name in kept:
+                tables[name] = kept[name]
+                continue
+            path = aside / f"{name}.parquet"
+            if name == EMBEDDINGS:
+                shutil.copyfile(staged / "embeddings.parquet", path)
+            else:
+                order = ", ".join(contracts.load(name).primary_key)
+                con.execute(
+                    f"COPY (SELECT * FROM {name} ORDER BY {order}) TO {_literal(path)} (FORMAT parquet, COMPRESSION zstd)"
+                )
+            count = con.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()
+            tables[name] = {"rows": count[0] if count else 0, "sha256": _file_sha256(path)}
+    # Without a manifest a reader rebuilds, so a move that is cut short is not taken for a finished one.
+    _manifest(lake).unlink(missing_ok=True)
+    warehouse = lake.root / "warehouse"
+    warehouse.mkdir(exist_ok=True)
+    for path in aside.glob("*.parquet"):
+        path.replace(_exported(lake, path.stem))
+    for path in warehouse.glob("*.parquet"):
+        if path.stem not in tables:
+            path.unlink()
+    return tables
+
+
+# --- what a build rests on ------------------------------------------------------------------------------------------
+
+
+def _definitions(lake: Lake) -> str:
+    """One hash of everything besides the raw files that shapes the tables, this package's code included."""
+    files = [lake.root / "profile.yaml"]
+    folders = (settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT, Path(__file__).parent)
+    for folder in folders:
+        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql", ".py")]
+    return _key("", [p for p in files if p.exists()])
+
+
+def _key(start: str, files: Iterable[Path]) -> str:
+    return _sha256("\n".join([start, *(f"{p.name}:{_file_sha256(p)}" for p in files)]).encode())
+
+
+def _is_fresh(lake: Lake, as_of: date) -> bool:
+    try:
+        manifest = json.loads(_manifest(lake).read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return False
+    wanted = {
+        "as_of": as_of.isoformat(),
+        "raw_sha256": lake.fingerprint(),
+        "definitions_sha256": _definitions(lake),
+    }
+    return all(manifest.get(k) == v for k, v in wanted.items()) and all(
+        _exported(lake, name).exists() for name in contracts.names("mart")
+    )
+
+
+@contextmanager
+def _lock(lake: Lake) -> Iterator[None]:
+    """One build at a time per lake, across processes. The system lets go of the lock when its holder ends."""
+    with (_folder(lake) / "lock").open("w") as handle:
+        deadline = time.monotonic() + LOCK_SECONDS
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() > deadline:
+                    raise WarehouseError(
+                        f"another build has been running for more than {LOCK_SECONDS:.0f} seconds"
+                    ) from None
+                time.sleep(0.1)
+        yield
+
+
+def _folder(lake: Lake) -> Path:
+    folder = lake.root / ".build"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def _exported(lake: Lake, name: str) -> Path:
+    return lake.root / "warehouse" / f"{name}.parquet"
+
+
+def _manifest(lake: Lake) -> Path:
+    return lake.root / "manifest.json"
+
+
+def _write_json(path: Path, value: Any) -> Path:
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _literal(path: Path) -> str:
+    return contracts.literal(str(path))
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _file_sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
