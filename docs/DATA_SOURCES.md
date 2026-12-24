@@ -15,8 +15,8 @@ A new pin is stored as a new file beside the old one. Until it is fetched, the s
 
 ## Attribution
 
-- Candiago S., Tscholl S., Bassani L., Fraga H., Egarter Vigl L. (2024), *A dataset of protected designation of origin
-  specifications for quality wines in Italy and France*, Data in Brief 54, 110408,
+- Candiago S., Tscholl S., Bassani L., Fraga H., Egarter Vigl L. (2024), *Quality wines in Italy and France: A dataset
+  of protected designation of origin specifications*, Data in Brief 54, 110408,
   <https://doi.org/10.1016/j.dib.2024.110408>. Changed here: stored as Parquet, values untouched.
 - de Azambuja R.X., Morais A.J., Filipe V. (2023), *X-Wines: A Wine Dataset for Recommender Systems and Machine Learning*, Big
   Data Cogn. Comput. 7, 20, <https://doi.org/10.3390/bdcc7010020>. The authors ask for this citation, licence or not.
@@ -36,7 +36,9 @@ A new pin is stored as a new file beside the old one. Until it is fetched, the s
 
 Vivino has no public API, refuses automated clients and forbids scraping, so nothing here requests vivino.com or poses as a
 browser. What the lake has comes from Firecrawl's catalogue, under the terms the owner accepts there, is paid for once within a
-monthly budget (`config/vivino.yaml`), and stays private.
+monthly budget (`config/vivino.yaml`), and stays private. Before each paid call the budget is read again from the lake, and
+two programs never pay at the same time. A call that may have been charged counts, and a question that came to nothing is not
+asked again for some days.
 
 `wine-registry vivino-fill --max-credits N` looks up the cellar's own wines first, then loads the listings in the plan. It needs
 `FIRECRAWL_API_KEY`. The client was written from Firecrawl's documentation and has not yet run against the live service.
