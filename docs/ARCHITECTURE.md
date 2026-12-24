@@ -32,14 +32,16 @@ flowchart TD
 | `raw/external_snapshots/` | Pinned open datasets |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
 
-Two processes can write at once, because each write is a new file. A sync only ever adds raw files to the dataset.
+Two processes can write at once, because each write is a new file. A sync only ever adds raw files to the dataset, and
+sends nothing but the files above and the owner's `profile.yaml`; it names what else it found. A pull stops, with nothing
+changed, when a file here and the one of that name in the dataset differ.
 
 ## Contracts
 
 `contracts/*.odcs.yaml` (Open Data Contract Standard 3.2.0), one per table, define columns, types, allowed values, limits, keys
 and quality rules. They are used three ways, so nothing can drift:
 
-1. `contracts.complete_row` checks each line before it is written.
+1. `Lake.append` checks each line before it is written, and runs the table's own quality rules on it.
 2. `codegen` writes the dbt base models, the column types dbt enforces, and one test per table that runs every rule. CI fails
    when a generated file is out of date.
 3. The model that reads labels answers in a schema built from `raw_bottle_photos.extracted_json`.

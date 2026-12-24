@@ -1,5 +1,7 @@
+import copy
 import json
 import uuid
+from datetime import UTC, datetime, timedelta, timezone
 
 import duckdb
 import pytest
@@ -38,6 +40,126 @@ def test_a_number_must_be_a_finite_number(lake: Lake, bad):
         lake.append("raw_bottle_events", [event(storage_temp_c=bad)])
 
 
+def statement(**fields):
+    now = settings.utcnow()
+    return {"record_id": "r", "wine_id": "a-wine-2020", "source": "owner", "recorded_at": now} | fields
+
+
+@pytest.mark.parametrize(
+    ("table", "row"),
+    [
+        ("raw_wine_records", statement(vintage=20_250_000_000)),
+        ("raw_wine_records", statement(wine_id="a-wine-2020\n")),
+        ("raw_bottle_events", event(purchase_price_usd=10**400)),
+        ("raw_bottle_events", event(occurred_at=datetime(2026, 1, 1, tzinfo=UTC))),
+        ("raw_bottle_events", event(occurred_at=datetime(2026, 1, 1, tzinfo=timezone(timedelta(hours=-5))))),
+    ],
+    ids=["too large", "line end", "beyond a double", "utc zone", "other zone"],
+)
+def test_a_line_no_build_could_read_back_right_is_refused(lake: Lake, table, row):
+    with pytest.raises(contracts.ContractError):
+        lake.append(table, [row])
+    assert lake.files(table) == []
+
+
+def test_the_largest_values_taken_can_be_staged(lake: Lake, tmp_path):
+    lake.append("raw_wine_records", [statement(vintage=settings.today().year, peak_end=2**31 - 1, abv=25)])
+    assert lake.stage("raw_wine_records", tmp_path / "records.parquet") == 1
+
+
+PHOTO = "ab" * 32
+
+
+@pytest.mark.parametrize(
+    ("table", "row", "rule"),
+    [
+        ("raw_wine_records", statement(vintage=2201), "vintage_not_in_the_future"),
+        ("raw_bottle_events", event(photo_sha256="not a hash"), "photo_sha256_exists_in_raw_bottle_photos"),
+        ("raw_bottle_events", event(photo_sha256=PHOTO), "photo_sha256_exists_in_raw_bottle_photos"),
+        ("raw_bottle_events", event(wine_id=None), "acquired_names_its_wine"),
+    ],
+)
+def test_a_line_that_breaks_a_rule_of_the_build_is_refused(lake: Lake, table, row, rule):
+    # It could never be taken out again, and no table is updated while a rule is broken.
+    with pytest.raises(contracts.ContractError, match=rule):
+        lake.append(table, [row])
+    assert [p for p in lake.root.rglob("*") if p.is_file()] == []
+
+
+def test_a_later_write_corrects_a_line_but_one_write_does_not_hold_a_key_twice(lake: Lake):
+    # The build keeps the latest line of a key. Of two written together, which one that is would be left to chance.
+    with pytest.raises(contracts.ContractError, match="primary_key_unique"):
+        lake.append("raw_wine_records", [statement(vintage=2020), statement(vintage=2021)])
+    lake.append("raw_wine_records", [statement(vintage=2020)])
+    assert lake.append("raw_wine_records", [statement(vintage=2021)])
+
+
+def photo(**fields):
+    now = settings.utcnow()
+    uri = f"hf://datasets/someone/cellar/blobs/images/{PHOTO[:2]}/{PHOTO}.jpg"
+    row = {"photo_sha256": PHOTO, "hf_blob_uri": uri, "media_type": "image/jpeg", "photo_role": "haul_group"}
+    row |= {"captured_at": now, "captured_at_source": "ingest", "ingested_at": now}
+    return row | {"extraction_status": "skipped"} | fields
+
+
+def test_a_line_may_name_a_photo_the_lake_has(lake: Lake):
+    lake.append("raw_bottle_photos", [photo()])
+    assert lake.append("raw_bottle_events", [event(photo_sha256=PHOTO)])
+
+
+def test_a_line_too_long_to_be_read_back_is_refused(lake: Lake, monkeypatch):
+    monkeypatch.setattr("wine_registry.lake._LONGEST_LINE", 2000)
+    with pytest.raises(contracts.ContractError, match="too long to be read back"):
+        lake.append("raw_bottle_events", [event(note="x" * 5000)])
+    assert lake.files("raw_bottle_events") == []
+
+
+LABEL = {"producer": "Mas Inventé", "vintage": 2020, "legibility": "clear"}
+
+
+@pytest.mark.parametrize(
+    ("reading", "problem"),
+    [
+        (
+            {"labels": [LABEL | {"vintage": "two thousand"}], "unread_bottles": 0},
+            r"labels\[0\].vintage must be",
+        ),
+        (
+            {"labels": [LABEL | {"vintage": 20215}], "unread_bottles": 0},
+            r"labels\[0\].vintage must be at most",
+        ),
+        ({"labels": [LABEL | {"colour": "blue"}], "unread_bottles": 0}, r"labels\[0\].colour must be one of"),
+        ({"labels": [LABEL | {"score": 97}], "unread_bottles": 0}, r"labels\[0\] has no field score"),
+        ({"labels": [{"producer": "A"}], "unread_bottles": 0}, r"labels\[0\].legibility is required"),
+        ({"labels": []}, "unread_bottles is required"),
+        ({"labels": [], "unread_bottles": -1}, "unread_bottles must be at least 0"),
+        ('{"labels": [], "unread_bottles": 0}', "extracted_json must be a object, not str"),
+        ([1], "extracted_json must be a object, not list"),
+    ],
+)
+def test_a_reading_is_checked_against_its_contract(lake: Lake, reading, problem):
+    with pytest.raises(contracts.ContractError, match=problem):
+        lake.append("raw_bottle_photos", [photo(extraction_status="read", extracted_json=reading)])
+
+
+def test_a_reading_that_keeps_its_contract_is_taken(lake: Lake):
+    reading = {"labels": [LABEL | {"grapes": ["Testone"]}], "pour_hue": None, "unread_bottles": 1}
+    assert lake.append("raw_bottle_photos", [photo(extraction_status="read", extracted_json=reading)])
+
+
+def test_a_pattern_that_matches_only_a_part_is_a_problem(monkeypatch):
+    # Python would check a line one way before it is written, and DuckDB another way after.
+    real = contracts.load("raw_bottle_events")
+    doc = copy.deepcopy(dict(real.doc))
+    next(p for p in doc["schema"][0]["properties"] if p["name"] == "note")["logicalTypeOptions"] = {
+        "pattern": "[a-z]"
+    }
+    changed = contracts.Contract(real.name, real.path, doc)
+    monkeypatch.setattr(contracts, "names", lambda layer=None: (real.name,))
+    monkeypatch.setattr(contracts, "load", lambda name: changed)
+    assert any("raw_bottle_events.note: the pattern" in p for p in contracts.file_problems())
+
+
 def test_the_rules_find_broken_rows():
     con = duckdb.connect()
     columns = contracts.load("raw_bottle_photos").columns
@@ -59,6 +181,14 @@ def test_a_changed_column_is_a_broken_contract():
     con = duckdb.connect()
     con.execute("CREATE TABLE raw_tasting_notes (note_id VARCHAR)")
     assert "columns are" in contracts.broken_rules(con, ["raw_tasting_notes"])[0]
+
+
+def test_a_column_of_another_type_is_a_broken_contract():
+    con = duckdb.connect()
+    columns = contracts.load("raw_wine_records").columns | {"vintage": "DOUBLE"}
+    con.execute(f"CREATE TABLE raw_wine_records ({', '.join(f'{c} {t}' for c, t in columns.items())})")
+    [problem] = contracts.broken_rules(con, ["raw_wine_records"])
+    assert "['vintage DOUBLE']" in problem and "['vintage INTEGER']" in problem
 
 
 def test_the_allowed_values_are_listed_with_what_they_mean():
@@ -118,4 +248,13 @@ def test_the_fingerprint_moves_with_every_line_and_not_otherwise(lake: Lake):
     before = lake.fingerprint()
     assert lake.fingerprint() == before
     lake.append("raw_bottle_events", [event()])
-    assert lake.fingerprint() != before
+    after = lake.fingerprint()
+    assert after != before
+    # What a killed writer or a person leaves behind is not read by a build.
+    folder = lake.files("raw_bottle_events")[0].parent
+    (folder / "1.jsonl.ab.partial").write_text("{")
+    (lake.root / "raw" / "list.docx").write_text("mine")
+    assert lake.fingerprint() == after
+    (lake.root / "raw" / "external_snapshots").mkdir()
+    (lake.root / "raw" / "external_snapshots" / "invented.parquet").write_bytes(b"1")
+    assert lake.fingerprint() != after
