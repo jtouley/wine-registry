@@ -2,23 +2,27 @@
 
 This repository never requests vivino.com: the site refuses automated clients and its terms forbid scraping. Every answer
 is stored in the lake as received (raw_vivino_lookups), so nothing is paid for twice and the tables are rebuilt from the
-lake alone. Budget, matching rules and the pages to load are in config/vivino.yaml.
+lake alone. Paid calls are made one at a time, also between programs, each with what the others spent in view. Budget,
+matching rules and the pages to load are in config/vivino.yaml.
 
 Written from the provider's documentation; not yet tried against the live service.
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import sys
 import time
 import unicodedata
 import warnings
-from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -42,6 +46,7 @@ ANSWERED, FAILED = "answered", "failed"
 LOST = (httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError, httpx.DecodingError)
 # What a Bearer header can carry (RFC 6750). The HTTP library quotes the whole header, key included, when it cannot.
 _KEY = re.compile(r"[A-Za-z0-9._~+/-]+=*")
+_NUMBER = re.compile(r"\b(?:\d+|[ivx]+)\b", re.IGNORECASE)
 _HOLDS = {"INTEGER": 2**31 - 1, "BIGINT": 2**63 - 1, "DOUBLE": sys.float_info.max}
 
 
@@ -49,10 +54,19 @@ _KEPT = (
     "It is kept in the lake as failed and its credits are counted. The service may have changed: compare the answer with"
     " the provider's page before spending more."
 )
+_MAYBE = "It may have charged the call, so the usual cost is counted; try again later"
 
 
 class VivinoError(EnrichmentError):
-    """A lookup that could not be made or read."""
+    """A lookup that could not be made or read.
+
+    `why` is the lake's word for it, where the question itself came to nothing. `cost` is what the call took: None when
+    it may have been charged and nothing says so. `body` is the answer as it came.
+    """
+
+    why: str | None = None
+    cost: float | None = 0
+    body: str | None = None
 
 
 class NoKey(VivinoError):
@@ -85,17 +99,29 @@ class BudgetSpent(VivinoError):
 class Refused(VivinoError):
     """The service did not accept this request, for example an unknown grape name; others may still work."""
 
+    why = "refused"
+
+
+class AskedBefore(Refused):
+    """The question came to nothing a short while ago, and asking it again would most likely be paid for in vain."""
+
 
 class Unavailable(VivinoError):
-    """The service could not be reached or failed."""
+    """The service could not be reached."""
 
 
 class AnswerLost(Unavailable):
-    """The call was sent and no answer came, so it may have been charged."""
+    """The call was sent and the service or a gateway before it failed, so it may have been charged."""
+
+    why = "lost"
+    cost = None
 
 
 class MalformedAnswer(VivinoError):
     """An answer that does not have the documented shape."""
+
+    why = "unreadable"
+    cost = None
 
 
 class LeftOutWarning(UserWarning):
@@ -115,33 +141,35 @@ class Client:
     """Cached calls within a budget. `max_credits` limits this client on top of the monthly budget."""
 
     def __init__(
-        self, lake: Lake, *, max_credits: int | None = None, transport: httpx.BaseTransport | None = None
+        self, lake: Lake, *, max_credits: float | None = None, transport: httpx.BaseTransport | None = None
     ):
         self.config = settings.config("vivino")
         self.calls = 0
         self.credits = 0.0
         self._lake = lake
-        self._max_credits = max_credits
+        self._limit = math.inf if max_credits is None else max_credits
         self._http = httpx.Client(transport=transport, timeout=self.config["timeout_seconds"])
         self._last_call: float | None = None
-        self._lines: dict[str, dict[str, Any]] = {}
-        self._month = f"{settings.utcnow():%Y-%m}"
-        self.month_credits = 0.0
-        for line in sorted(lake.rows(TABLE), key=lambda line: line["fetched_at"]):
-            self._remember(line)
+        self._asked = lake.root / ".build" / "vivino.asked"  # the call that is out, until its line is stored
+        self._seen: set[Path] = set()
+        self._answers: dict[str, dict[str, Any]] = {}
+        self._failures: dict[str, dict[str, Any]] = {}
+        self._spent: defaultdict[str, float] = defaultdict(float)
+        self._look()
 
-    def _remember(self, line: dict[str, Any]) -> None:
-        """Every line counts against the month; only an answer with data in it is an answer to come back to."""
-        if line["outcome"] == ANSWERED:
-            self._lines[line["lookup_id"]] = line
-        if line["fetched_at"].startswith(self._month):
-            used = line["credits_used"]
-            self.month_credits += self.config["credits_per_call"] if used is None else used
+    @property
+    def month_credits(self) -> float:
+        """What the lake says was spent in the month it is now."""
+        return self._spent[f"{settings.utcnow():%Y-%m}"]
 
     @property
     def linked(self) -> set[str]:
         """The cellar wines a lookup was already made for."""
-        return {line["wine_id"] for line in self._lines.values() if line["wine_id"]}
+        return {line["wine_id"] for line in self._answers.values() if line["wine_id"]}
+
+    def limit(self, credits: float) -> None:
+        """Let this client spend at most so much from here on. A stricter limit it has already stays."""
+        self._limit = min(self._limit, self.credits + credits)
 
     def call(
         self, capability: str, options: Mapping[str, Any], *, wine_id: str | None = None, refresh: bool = True
@@ -149,49 +177,73 @@ class Client:
         """The stored line for this question, asked and paid for only when the lake has no answer to it.
 
         An answer older than max_age_days is asked for again, unless `refresh` is false. A call that gave nothing to
-        use but cost credits, or may have, is stored as failed before its error is raised.
+        use is stored as failed before its error is raised, when it may have cost credits or would only fail again.
         """
         options = {"ship_to": self.config["ship_to"], **options}
-        lookup_id = _lookup_id(capability, options)
-        stored = self._lines.get(lookup_id)
-        if stored and not (refresh and self._expired(capability, stored)):
-            return stored
-        self._check_budget()
-        row: dict[str, Any] = {
-            "lookup_id": lookup_id,
+        row = {
+            "lookup_id": _lookup_id(capability, options),
             "capability": capability,
             "options_json": options,
             "wine_id": wine_id,
-            "credits_used": None,
         }
-        try:
-            response = self._ask(capability, options)
-        except AnswerLost:
-            self._store(row | {"outcome": FAILED, "response_json": {"body": None}})
-            raise
-        data, cost, error = self._read(capability, response)
-        row["credits_used"] = cost
-        if error is None:
-            return self._store(row | {"outcome": ANSWERED, "response_json": data})
-        if cost or isinstance(error, MalformedAnswer):
-            text = response.content.decode("utf-8", "replace")
-            self._store(row | {"outcome": FAILED, "response_json": {"body": text}})
-        raise error
+        if stored := self._stored(row, refresh):
+            return stored
+        self._check_budget()
+        self._pace()
+        with self._alone():  # and look again: another program may have asked the same, or spent the rest
+            if stored := self._stored(row, refresh):
+                return stored
+            self._check_budget()
+            return self._buy(row)
 
-    def _store(self, row: Mapping[str, Any]) -> dict[str, Any]:
-        now, cost = settings.utcnow(), row["credits_used"]
-        self._lake.append(TABLE, [{**row, "fetched_at": now}])
-        line = {**row, "fetched_at": now.isoformat(timespec="microseconds")}
-        self.credits += self.config["credits_per_call"] if cost is None else cost
-        self._remember(line)
-        return line
+    def link(self, line: Mapping[str, Any], wine_id: str) -> dict[str, Any]:
+        """Give a stored answer to another wine of the cellar: a corrected label gives a wine a new id. Costs nothing.
 
-    def _expired(self, capability: str, line: Mapping[str, Any]) -> bool:
-        days = self.config["max_age_days"].get(capability)
-        return (
-            days is not None
-            and datetime.fromisoformat(line["fetched_at"]) + timedelta(days=days) < settings.utcnow()
-        )
+        The new line is dated a moment after the old one: it takes its place, and the prices in it keep their day.
+        """
+        at = _when(line) + timedelta(microseconds=1)
+        self._lake.append(TABLE, [{**line, "wine_id": wine_id, "credits_used": 0, "fetched_at": at}])
+        self._look()
+        return self._answers[line["lookup_id"]]
+
+    # --- what is stored and what was spent ---
+
+    def _look(self) -> None:
+        """Take in the lines added since the last look, by this client or by another program."""
+        for path in self._lake.files(TABLE):
+            if path not in self._seen:
+                with path.open(encoding="utf-8") as lines:
+                    for line in map(json.loads, lines):
+                        self._remember(line)
+                self._seen.add(path)
+
+    def _remember(self, line: dict[str, Any]) -> None:
+        """Every line counts against its month; only an answer with data in it is an answer to come back to."""
+        kept = self._answers if line["outcome"] == ANSWERED else self._failures
+        latest = kept.setdefault(line["lookup_id"], line)
+        if line["fetched_at"] >= latest["fetched_at"]:
+            kept[line["lookup_id"]] = line
+        self._spent[line["fetched_at"][:7]] += self._price(line["credits_used"])
+
+    def _price(self, stated: float | None) -> float:
+        return self.config["credits_per_call"] if stated is None else stated
+
+    def _stored(self, row: Mapping[str, Any], refresh: bool) -> dict[str, Any] | None:
+        """The answer to come back to, if there is one. Raises for a question that came to nothing a short while ago."""
+        answer, failure = self._answers.get(row["lookup_id"]), self._failures.get(row["lookup_id"])
+        if failure:
+            why = failure["response_json"].get("why")
+            again = _when(failure) + timedelta(days=self.config["ask_again_after_days"].get(why, 0))
+            if settings.utcnow() < again:
+                if answer:  # an old answer is better than none
+                    return answer
+                raise AskedBefore(
+                    f"asked on {_when(failure):%Y-%m-%d} and came to nothing ({why}): not asked again before"
+                    f" {again:%Y-%m-%d}, unless the question changes"
+                )
+        days = self.config["max_age_days"].get(row["capability"])
+        expired = answer and days is not None and _when(answer) + timedelta(days=days) < settings.utcnow()
+        return None if refresh and expired else answer
 
     def _check_budget(self) -> None:
         cost, budget = self.config["credits_per_call"], self.config["monthly_credits"]
@@ -200,13 +252,61 @@ class Client:
                 f"{self.month_credits:g} of the {budget} Firecrawl credits set for this month are used"
                 " (monthly_credits in config/vivino.yaml). It starts again next month; what was loaded is kept."
             )
-        if self._max_credits is not None and self.credits + cost > self._max_credits:
-            raise BudgetSpent(f"the limit of {self._max_credits} credits for this run is reached")
+        if self.credits + cost > self._limit:
+            raise BudgetSpent(f"the limit of {self._limit:g} credits for this run is reached")
+
+    # --- one paid call ---
+
+    @contextmanager
+    def _alone(self) -> Iterator[None]:
+        """One paid call at a time for a lake, also between programs, with every line stored so far in view."""
+        self._asked.parent.mkdir(parents=True, exist_ok=True)
+        with self._asked.with_suffix(".lock").open("w") as handle:
+            # The system lets go of the lock when its holder ends, however that ends.
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            self._settle()
+            self._look()
+            try:
+                yield
+            finally:
+                self._settle()
+
+    def _settle(self) -> None:
+        """Count a call that was sent and never stored: the program that made it was stopped while it waited."""
+        if self._asked.exists():
+            self._store(json.loads(self._asked.read_text(encoding="utf-8")))
+
+    def _buy(self, row: dict[str, Any]) -> dict[str, Any]:
+        """Ask, and store what came of it. The call is noted down first, so that it counts whatever happens next."""
+        failed = {**row, "outcome": FAILED, "credits_used": None}
+        lost = failed | {"response_json": {"why": AnswerLost.why, "body": None}}
+        # What the lake would refuse to store is not asked.
+        contracts.complete_row(TABLE, lost | {"fetched_at": settings.utcnow()})
+        partial = self._asked.with_suffix(".partial")
+        partial.write_text(json.dumps(lost), encoding="utf-8")
+        partial.replace(self._asked)
+        try:
+            data, cost = self._ask(row["capability"], row["options_json"])
+        except VivinoError as e:
+            if e.why or e.cost:
+                answer = {"why": e.why, "body": e.body}
+                self._store(failed | {"credits_used": e.cost, "response_json": answer})
+                self.credits += self._price(e.cost)
+            self._asked.unlink(missing_ok=True)
+            raise
+        self._store({**row, "outcome": ANSWERED, "credits_used": cost, "response_json": data})
+        self.credits += self._price(cost)
+        return self._answers[row["lookup_id"]]
+
+    def _store(self, row: Mapping[str, Any]) -> None:
+        self._lake.append(TABLE, [{**row, "fetched_at": settings.utcnow()}])
+        self._asked.unlink(missing_ok=True)
+        self._look()
 
     # --- the service ---
 
-    def _ask(self, capability: str, options: Mapping[str, Any]) -> httpx.Response:
-        """The answer, without the key should the service quote it: answers are stored, and shown in errors."""
+    def _ask(self, capability: str, options: Mapping[str, Any]) -> tuple[dict[str, Any], float | None]:
+        """The provider's data and the credits charged, if it says. Raises when there is no data to use."""
         key = os.environ.get(self.config["key_variable"], "").strip()
         if not key:
             raise NoKey(
@@ -222,15 +322,20 @@ class Client:
         response = self._post(key, {"alexandria": call})
         if response.status_code == 429:
             self._sit_out(response)
+            self._pace()
             response = self._post(key, {"alexandria": call})
-        return httpx.Response(response.status_code, content=response.content.replace(key.encode(), b"[key]"))
+        # Without the key, should the service quote it: answers are stored, and shown in errors.
+        content = response.content.replace(key.encode(), b"[key]")
+        return self._read(capability, httpx.Response(response.status_code, content=content))
 
-    def _post(self, key: str, body: Mapping[str, Any]) -> httpx.Response:
+    def _pace(self) -> None:
         if self._last_call is not None:
             pause = self._last_call + 60 / self.config["requests_per_minute"] - time.monotonic()
             if pause > 0:
                 time.sleep(pause)
         self._last_call = time.monotonic()
+
+    def _post(self, key: str, body: Mapping[str, Any]) -> httpx.Response:
         self.calls += 1
         headers = {"Authorization": f"Bearer {key}", "User-Agent": settings.USER_AGENT}
         # The library's own errors can quote what was sent, so only their names are passed on.
@@ -238,8 +343,7 @@ class Client:
             return self._http.post(self.config["endpoint"], json=body, headers=headers)
         except LOST as e:
             raise AnswerLost(
-                f"Firecrawl was asked and no answer came ({type(e).__name__}). It may have charged the call, so the"
-                " usual cost is counted; try again later"
+                f"Firecrawl was asked and no answer came ({type(e).__name__}). {_MAYBE}"
             ) from None
         except httpx.HTTPError as e:
             raise Unavailable(
@@ -254,21 +358,21 @@ class Client:
             raise RateLimited(f"Firecrawl asks to wait {seconds} seconds; run this again after that")
         time.sleep(seconds)
 
-    def _read(
-        self, capability: str, response: httpx.Response
-    ) -> tuple[dict[str, Any], float | None, VivinoError | None]:
-        """The provider's data, the credits charged if it says, and the error when there is no data to use."""
+    def _read(self, capability: str, response: httpx.Response) -> tuple[dict[str, Any], float | None]:
         body = _parse(response)
         result = _result(body)
-        cost = _cost(result, body)
-        if response.status_code >= 400 or _failed(body) or _failed(result):
-            return {}, cost, self._refusal(response.status_code, result if _failed(result) else body)
-        data = _dict(result.get("data"))
+        cost, data = _cost(result, body), _dict(result.get("data"))
         needed: tuple[str, type] = ("wine_id", int) if capability == WINE else ("results", list)
-        if isinstance(data.get(needed[0]), needed[1]):
-            return data, cost, None
-        error = MalformedAnswer(f"the answer to {capability} is not in the documented shape. {_KEPT}")
-        return {}, cost, error
+        error: VivinoError
+        if response.status_code >= 400 or _failed(body) or _failed(result):
+            error = self._refusal(response.status_code, result if _failed(result) else body)
+        elif isinstance(data.get(needed[0]), needed[1]):
+            return data, cost
+        else:
+            error = MalformedAnswer(f"the answer to {capability} is not in the documented shape. {_KEPT}")
+        error.cost = error.cost if cost is None else cost
+        error.body = response.content.decode("utf-8", "replace")
+        raise error
 
     def _refusal(self, status: int, holder: Mapping[str, Any]) -> VivinoError:
         """The error a refusal stands for."""
@@ -290,22 +394,29 @@ class Client:
         if status == 429:
             return RateLimited("Firecrawl still limits the requests after a wait; run this again later")
         if status == 408 or status >= 500:
-            return Unavailable(f"Firecrawl failed ({status}): {message}")
+            return AnswerLost(f"Firecrawl failed ({status}): {message}. {_MAYBE}")
         if not holder:
             return MalformedAnswer(f"Firecrawl answered {status} with something that is not JSON. {_KEPT}")
         return Refused(f"Firecrawl did not accept the request: {message}")
 
     def _terms_url(self, action: Any) -> str:
-        """Only a page of Firecrawl's own is passed on to the owner."""
+        """The page the answer names, when it is on the site of config's terms_page, else that page.
+
+        The start is compared as text: where an address leads is read in more than one way, up to its first slash.
+        """
+        page: str = self.config["terms_page"]
         url = _text(action.get("url")) if isinstance(action, dict) else None
-        host = (urlsplit(url).hostname or "") if url and url.startswith("https://") else ""
-        ours = host == "firecrawl.dev" or host.endswith(".firecrawl.dev")
-        return url if url and ours else self.config["terms_page"]
+        ours = url and url.startswith(f"https://{urlsplit(page).netloc}/") and " " not in url
+        return url if url and ours else page
 
 
 def _lookup_id(capability: str, options: Mapping[str, Any]) -> str:
     asked = json.dumps({"capability": capability, "options": options}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(asked.encode()).hexdigest()
+
+
+def _when(line: Mapping[str, Any]) -> datetime:
+    return datetime.fromisoformat(line["fetched_at"])
 
 
 def _parse(response: httpx.Response) -> dict[str, Any]:
@@ -344,26 +455,43 @@ def lookup_wine(lake: Lake, wine: Mapping[str, Any], client: Client | None = Non
     Takes two calls at most, a search and the wine's own page, and none when both answers are in the lake.
     """
     client = client or Client(lake)
-    producer, vintage = wine.get("producer"), wine.get("vintage")
+    producer = wine.get("producer")
     name = wine.get("cuvee") or wine.get("appellation_label")
     if not producer or not name:
         return Lookup(None, "the producer or the name of the wine is not known", [])
-    read = _Reader(client.config).rows
-    found = read(client.call(SEARCH, {"query": f"{producer} {name}", "page": 1}))
+    found = _Reader(client.config).rows(client.call(SEARCH, {"query": f"{producer} {name}", "page": 1}))
     ranked = _rank(wine, found, client.config["match"])
     candidates = [row for _, row in ranked] or found[:5]
     if not ranked:
         return Lookup(None, "no wine on Vivino is close enough in producer and name", candidates)
     if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < client.config["match"]["margin"]:
         return Lookup(None, "several wines on Vivino are equally close", candidates)
-    vivino_id = ranked[0][1]["vivino_wine_id"]
+    return _confirmed(lake, wine, client, ranked[0][1]["vivino_wine_id"], candidates)
+
+
+def _confirmed(
+    lake: Lake, wine: Mapping[str, Any], client: Client, vivino_id: int, candidates: list[dict[str, Any]]
+) -> Lookup:
+    """The match with one wine on Vivino, when its own page has that number and the vintage."""
+    vintage = wine.get("vintage")
     options = {"wine_id": vivino_id} | ({"year": vintage} if vintage else {})
-    rows = read(client.call(WINE, options, wine_id=wine["wine_id"]))
-    match = next(
-        (r for r in rows if r["wine_id"] == wine["wine_id"] and r["vivino_wine_id"] == vivino_id), None
-    )
+    line = client.call(WINE, options, wine_id=wine["wine_id"])
+    if line["wine_id"] != wine["wine_id"]:
+        # The answer was asked for under another id: the one this wine had before a correction, or a second wine's.
+        if line["wine_id"] in {w["wine_id"] for w in _cellar(lake) or []}:
+            return Lookup(
+                None, f"on Vivino it is the same wine as {line['wine_id']} of the cellar", candidates
+            )
+        line = client.link(line, wine["wine_id"])
+    rows = _Reader(client.config).rows(line)
+    match = next((row for row in rows if row["wine_id"]), None)
     if match is None:
-        return Lookup(None, f"Vivino has the wine but not the vintage {vintage}", candidates)
+        if any(row["vivino_wine_id"] == vivino_id for row in rows):
+            return Lookup(None, f"Vivino has the wine but not the vintage {vintage}", candidates)
+        return Lookup(None, "Vivino's answer is not about the wine that was asked for", candidates)
+    if not vintage:
+        why = "matched on producer and name; without a vintage, so its figures are for all vintages"
+        return Lookup(match, why, candidates)
     return Lookup(match, "matched on producer, name and vintage", candidates)
 
 
@@ -395,10 +523,9 @@ def _rank(
 
 
 def _words(text: str, rules: Mapping[str, Any]) -> set[str]:
-    """The words of a name in plain lower case; a classification in brackets is dropped."""
-    unaccented = (
-        unicodedata.normalize("NFKD", re.sub(r"\([^)]*\)", " ", text)).encode("ascii", "ignore").decode()
-    )
+    """The words of a name in plain lower case. Brackets hold a classification as a rule: only numbers in them count."""
+    text = re.sub(r"\([^)]*\)", lambda found: f" {' '.join(_NUMBER.findall(found[0]))} ", text)
+    unaccented = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return {rules["synonyms"].get(w, w) for w in re.findall(r"[a-z0-9]+", unaccented.lower())}
 
 
@@ -413,7 +540,7 @@ def _alike(a: set[str], b: set[str]) -> float:
     """
     if a == b:
         return 100.0
-    if not a or not b or any(re.fullmatch(r"\d+|[ivx]+", word) for word in a ^ b):
+    if not a or not b or any(re.fullmatch(r".*\d.*|[ivx]+", word) for word in a ^ b):
         return 0.0
     return fuzz.ratio(" ".join(sorted(a)), " ".join(sorted(b)))
 
@@ -425,9 +552,11 @@ def fill(lake: Lake, max_credits: int, *, client: Client | None = None) -> dict[
     """Load the cellar's wines and then the plan of config/vivino.yaml, until `max_credits` or the month's budget is spent.
 
     The cellar comes first so that a long plan cannot use up its credits. Pages already in the lake cost nothing, so a
-    later run goes on where this one stopped; pages whose offers expired are asked again last.
+    later run goes on where this one stopped; pages whose offers expired are asked again last. What the service refuses is
+    reported and passed over.
     """
-    client = client or Client(lake, max_credits=max_credits)
+    client = client or Client(lake)
+    client.limit(max_credits)
     wines = _cellar(lake)
     cellar: list[dict[str, Any]] = []
     refused: list[dict[str, Any]] = []
@@ -450,7 +579,10 @@ def fill(lake: Lake, max_credits: int, *, client: Client | None = None) -> dict[
 
 
 def _looked_up(lake: Lake, wine: Mapping[str, Any], client: Client) -> dict[str, Any]:
-    found = lookup_wine(lake, wine, client)
+    try:
+        found = lookup_wine(lake, wine, client)
+    except Refused as e:
+        found = Lookup(None, str(e), [])
     maybe = [] if found.wine else [f"{c['producer']}: {c['name']}" for c in found.candidates]
     return {"wine_id": wine["wine_id"], "found": bool(found.wine), "why": found.reason, "maybe": maybe}
 
@@ -494,7 +626,7 @@ def stage(lake: Lake, staged: Path) -> None:
     """
     reader = _Reader(settings.config("vivino"))
     best: dict[str, tuple[tuple[bool, str], dict[str, Any]]] = {}
-    links: dict[str, str] = {}
+    links: dict[str, tuple[str, str]] = {}
     for line in lake.rows(TABLE):
         if line["outcome"] != ANSWERED:
             continue
@@ -502,14 +634,14 @@ def stage(lake: Lake, staged: Path) -> None:
         for row in reader.rows(line):
             key = row["vivino_key"]
             if row["wine_id"]:
-                links[key] = row["wine_id"]
+                links[key] = max(links.get(key, ("", "")), (line["fetched_at"], row["wine_id"]))
             if key not in best or rank >= best[key][0]:
                 best[key] = (rank, row)
     if counts := ", ".join(f"{what} {n}" for what, n in sorted(reader.left_out.items()) if n):
         message = f"left out of the stored Vivino answers, because it does not fit its column: {counts}"
         warnings.warn(message, LeftOutWarning, stacklevel=2)
-    # A match with a cellar wine holds, whichever answer the other fields come from.
-    rows = [row | {"wine_id": links.get(key)} for key, (_, row) in best.items()]
+    # The latest match with a cellar wine holds, whichever answer the other fields come from.
+    rows = [row | {"wine_id": links[key][1] if key in links else None} for key, (_, row) in best.items()]
     columns = contracts.load(MART).columns
     with duckdb.connect() as con:
         con.execute(f"CREATE TABLE wines ({', '.join(f'{c} {t}' for c, t in columns.items())})")
@@ -543,8 +675,7 @@ class _Reader:
             found = [self._row(item, name=item.get("name"), grapes=grapes) for item in items]
         usable = [row for row in found if row["vivino_wine_id"] and row["name"]]
         self.left_out["rows without a wine number or a name"] += len(found) - len(usable)
-        fetched_at = datetime.fromisoformat(line["fetched_at"])
-        return [row | {"fetched_at": fetched_at} for row in usable]
+        return [row | {"fetched_at": _when(line)} for row in usable]
 
     def _wine_rows(self, data: Mapping[str, Any], line: Mapping[str, Any]) -> list[dict[str, Any]]:
         """The vintage asked for, and the wine across vintages, whose rating is in the same answer."""
@@ -566,18 +697,22 @@ class _Reader:
             window_start=self._number("window_start", window.get("start_year")),
             window_end=self._number("window_end", window.get("end_year")),
         )
-        # An answer for another vintage than the one asked for is not the cellar's wine.
-        if row["vintage"] == line["options_json"].get("year"):
-            row["wine_id"] = line["wine_id"]
         overall = {
             "rating": self._number("rating", data.get("wine_rating")) or None,
             "ratings_count": self._number("ratings_count", data.get("wine_ratings_count")),
         }
         if row["vintage"] is None:
-            return [row | {column: value or row[column] for column, value in overall.items()}]
-        of_one_vintage = ("vintage", "wine_id", "price_usd", "window_start", "window_end")
-        across = {"vivino_key": f"{row['vivino_wine_id']}:all"} | dict.fromkeys(of_one_vintage)
-        return [row, row | overall | across]
+            found = [row | {column: value or row[column] for column, value in overall.items()}]
+        else:
+            of_one_vintage = ("vintage", "price_usd", "window_start", "window_end")
+            across = {"vivino_key": f"{row['vivino_wine_id']}:all"} | dict.fromkeys(of_one_vintage)
+            found = [row, row | overall | across]
+        # An answer about another wine or another vintage than the one asked for is not the cellar's wine.
+        asked = line["options_json"].get("wine_id"), line["options_json"].get("year")
+        return [
+            r | {"wine_id": line["wine_id"] if (r["vivino_wine_id"], r["vintage"]) == asked else None}
+            for r in found
+        ]
 
     def _row(self, item: Mapping[str, Any], **fields: Any) -> dict[str, Any]:
         """The fields that listings and wine pages share, in the columns of dim_vivino_wines."""

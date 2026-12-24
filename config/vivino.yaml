@@ -16,6 +16,9 @@ longest_wait_seconds: 90      # a longer wait asked for by the service ends the 
 ship_to: US                   # the market whose offers are shown; US prices are in dollars
 # Days after which a stored answer is asked for again. Listings hold today's offers; what is not named here never expires.
 max_age_days: {products/explore: 90}
+# Days before a question that came to nothing is asked again: the service refused it, its answer could not be read, or the
+# answer was lost on the way. A corrected label makes another question, which is asked at once. Estimates.
+ask_again_after_days: {refused: 30, unreadable: 30, lost: 1}
 
 # A cellar wine is matched only when producer and name both score at least this much (0 to 100, rapidfuzz) and the next
 # best wine is clearly worse. Too strict only means asking the owner. Measured on 4,000 X-Wines wines against the other
