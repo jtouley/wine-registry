@@ -1,0 +1,48 @@
+# A cellar written by hand, to load with `wine-registry seed <file>`. These bottles are invented.
+#
+# Write your own beside this one, for example seeds/mine.yaml: git ignores every other file here, and nowhere else.
+# State only what you know. What you leave out is worked out from the appellation or the grape and marked as an
+# estimate, or the review queue asks for it.
+#
+# Each entry is one bottle and begins with a dash. key gives it its ids: loading the file again adds nothing twice, and
+# a key that changes is another bottle. A mistake anywhere in the file is named, and then nothing is loaded.
+# wine takes the columns of contracts/raw_wine_records.odcs.yaml, bottle those of contracts/raw_bottle_events.odcs.yaml.
+
+bottles:
+  - key: example-weingut-erfunden-2019
+    wine:
+      producer: Weingut Erfunden
+      cuvee: Beispielberg
+      vintage: 2019
+      appellation_label: Mosel
+      grapes: [Riesling]
+      sweetness: off_dry
+      soil: slate # an id of ontology/soils_and_climate.yaml
+      oak_regime: neutral_oak
+      acidity: 4 # 0 to 5, like the other axes of ontology/tasting_taxonomy.yaml
+      body: 1.5
+      peak_start: 2026 # your own years go before any computed ones
+      peak_end: 2034
+      serve_temp_min_c: 8
+      serve_temp_max_c: 10
+    bottle:
+      storage_unit: walk_in_cellar
+      merchant: The Example Shop
+      purchase_price_usd: 30
+      purchase_date: 2026-01-15
+
+  - key: example-bodega-inventada-2016
+    wine:
+      producer: Bodega Inventada
+      vintage: 2016
+      appellation_label: Rioja
+      classification: Reserva
+      colour: red
+      importer: Example Imports
+
+  - key: example-casa-fittizia
+    wine: # nobody has seen a vintage, so none is stated; for a wine that has none, write is_nv: true
+      producer: Casa Fittizia
+      appellation_label: Prosecco
+      colour: white
+      is_sparkling: true

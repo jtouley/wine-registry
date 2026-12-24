@@ -29,6 +29,8 @@ select 'barcode_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records
 union all
 select 'oak_regime_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE oak_regime NOT IN ('stainless_steel_only', 'unoaked', 'neutral_oak', 'partial_new_oak', 'new_oak', 'concrete_or_amphora')) as broken_rows
 union all
+select 'soil_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE soil NOT IN ('kimmeridgian_limestone', 'portlandian_limestone', 'clay_limestone', 'fissured_limestone', 'gravel', 'gravel_limestone', 'sand', 'clay', 'granite', 'pink_granite', 'schist', 'slate', 'volcanic', 'chalk', 'calcareous_marl', 'sandstone', 'loess', 'alluvial', 'galets_roules', 'flint')) as broken_rows
+union all
 select 'acidity_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE acidity < 0 OR acidity > 5) as broken_rows
 union all
 select 'minerality_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE minerality < 0 OR minerality > 5) as broken_rows
@@ -42,6 +44,14 @@ union all
 select 'fruit_ripeness_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE fruit_ripeness < 0 OR fruit_ripeness > 5) as broken_rows
 union all
 select 'aromatic_spice_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE aromatic_spice < 0 OR aromatic_spice > 5) as broken_rows
+union all
+select 'peak_start_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE peak_start < 1950 OR peak_start > 2200) as broken_rows
+union all
+select 'peak_end_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE peak_end < 1950 OR peak_end > 2200) as broken_rows
+union all
+select 'serve_temp_min_c_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE serve_temp_min_c < 0 OR serve_temp_min_c > 30) as broken_rows
+union all
+select 'serve_temp_max_c_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE serve_temp_max_c < 0 OR serve_temp_max_c > 30) as broken_rows
 union all
 select 'decant_minutes_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE decant_minutes < 0) as broken_rows
 union all

@@ -17,4 +17,6 @@ tools/jscpd/node_modules/
 # The cellar itself: photos, prices, places, notes, and third-party text. It lives in the private dataset.
 lake/
 data/
+seeds/*
+!seeds/example.yaml
 *.parquet

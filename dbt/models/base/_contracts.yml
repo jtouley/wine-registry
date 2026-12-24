@@ -29,6 +29,10 @@ models:
   - name: photo_sha256
     data_type: VARCHAR
     description: A photo of this bottle that came with the event.
+  - name: photo_label
+    data_type: INTEGER
+    description: Which label of that photo is this bottle's, counted from 1 as in extracted_json.labels. Null when
+      the photo is of the bottle as a whole.
   - name: storage_unit
     data_type: VARCHAR
     description: Where the bottle is kept. Null until it has been placed.
@@ -196,7 +200,8 @@ models:
     description: UUID of the statement.
   - name: wine_id
     data_type: VARCHAR
-    description: Slug of producer, cuvée, appellation and vintage; stable once given.
+    description: 'Slug of producer, cuvée, appellation, classification and vintage. When another wine has that slug:
+      with the colour, sweetness, sparkling or grape that sets this one apart, else a number. Stable once given.'
   - name: source
     data_type: VARCHAR
     description: Who made the statement, listed from the strongest to the weakest.
@@ -221,6 +226,10 @@ models:
   - name: appellation_label
     data_type: VARCHAR
     description: Appellation as stated.
+  - name: classification
+    data_type: VARCHAR
+    description: Classification stated apart from the appellation, for example Riserva. It tells wines apart like
+      a name, except for a classification of estates.
   - name: region_label
     data_type: VARCHAR
     description: Region as stated.
@@ -253,7 +262,7 @@ models:
     description: How the wine was raised.
   - name: soil
     data_type: VARCHAR
-    description: Soil id of the ontology, when stated for this wine.
+    description: Soil id of ontology/soils_and_climate.yaml, when stated for this wine.
   - name: acidity
     data_type: DOUBLE
     description: Stated structure, 0 to 5.

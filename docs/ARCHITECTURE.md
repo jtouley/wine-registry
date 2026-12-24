@@ -32,9 +32,10 @@ flowchart TD
 | `raw/external_snapshots/` | Pinned open datasets |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
 
-Two processes can write at once, because each write is a new file; only paid Vivino calls take turns. A sync only ever adds raw
-files to the dataset, and sends nothing but the files above and the owner's `profile.yaml`; it names what else it found. A pull
-stops, with nothing changed, when a file here and the one of that name in the dataset differ.
+Two processes can write at once, because each write is a new file. Changes to the cellar and paid Vivino calls take turns all the
+same, since what they write follows from what they found: on one computer, with a lock file in `.build/`. A sync only ever adds
+raw files to the dataset, and sends nothing but the files above and the owner's `profile.yaml`; it names what else it found. A
+pull stops, with nothing changed, when a file here and the one of that name in the dataset differ.
 
 ## Contracts
 
@@ -47,6 +48,19 @@ and quality rules. They are used three ways, so nothing can drift:
 3. The model that reads labels answers in a schema built from `raw_bottle_photos.extracted_json`.
 
 A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule.
+
+## Which wine, which bottle
+
+- **One wine** has one producer, cuvée, appellation, classification and vintage, but for spelling, and no colour, sweetness,
+  sparkling or grapes that two statements give differently. What only one of them states is no difference. Its `wine_id` is made
+  of the names and the vintage, and where that is taken, of what sets the wine apart.
+- **A label of a bottle that may be here** adds nothing. The answer lists it in `open_labels` with those bottles, and the person
+  says which it is, or that it is another one (`answers`, by the number of the label). To ask costs an answer; not to ask, a
+  bottle that does not exist. So a missing vintage or appellation, or a name spelled a little otherwise, is asked about too.
+- **A photo fills in** what the record lacks. Where the two differ the record stays, and the answer says so.
+- **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
+- **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
+  completed by the next.
 
 ## From a label to a drinking window
 
@@ -78,5 +92,10 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 - Write tools ask the person first, in the client, with every field that will be written.
 - `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
   and extensions switched off, and a time limit.
-- Photos sent to the model are re-encoded without EXIF, so no location leaves the computer. The original stays in the lake.
+- A photo is kept byte for byte, and so with the place where it was taken, if the camera wrote that into it. A sync sends it like
+  that to the owner's private dataset, and nowhere else.
+- The copy sent to the model to be read is made anew from the pixels: smaller, and without location or any other metadata. The
+  API may keep it for up to 30 days, which the configured model requires, and longer when it is flagged as a breach of the usage
+  policy.
+- A barcode read from a label is looked up at Open Food Facts. Only the number is sent.
 - Text read from labels, sites and reviews is passed on as data, with a note that says so.

@@ -829,13 +829,14 @@ def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str
     """Names one file uses that another, or the contract, does not have."""
     places, charts = files["soils_and_climate"], files["vintage_charts"]["charts"]
     contract = contracts.load("dim_appellations")
-    known = {
-        "soils": contracts.enum_of(contract.spec("soils")["items"]),
-        "climates": contract.enum("climate"),
-    }
-    for kind, ids in known.items():
+    known = (
+        ("soils", "dim_appellations", contracts.enum_of(contract.spec("soils")["items"])),
+        ("soils", "raw_wine_records", contracts.enum("raw_wine_records", "soil")),
+        ("climates", "dim_appellations", contract.enum("climate")),
+    )
+    for kind, table, ids in known:
         if set(places[kind]) != set(ids):
-            yield f"soils_and_climate.yaml: its {kind} are not those of the contract of dim_appellations"
+            yield f"soils_and_climate.yaml: its {kind} are not those of the contract of {table}"
     named = {
         "soils_and_climate.yaml": [*places["node_soils"], *places["node_climates"]],
         "vintage_charts.yaml": [c["node"] for c in charts],
