@@ -26,5 +26,7 @@ union all
 select 'purchase_price_usd_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE purchase_price_usd < 0) as broken_rows
 union all
 select 'provenance_risk_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE provenance_risk NOT IN ('none', 'retail_warm_shelf')) as broken_rows
+union all
+select 'acquired_names_its_wine' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE event_type = 'acquired' AND wine_id IS NULL) AS q(n)) as broken_rows
 )
 where broken_rows > 0

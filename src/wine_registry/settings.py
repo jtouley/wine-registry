@@ -51,7 +51,11 @@ def recommendations(lake_root: Path) -> dict[str, Any]:
     private = lake_root / "profile.yaml"
     if not private.exists():
         return base
-    return _merge(base, yaml.safe_load(private.read_text(encoding="utf-8")) or {}, "profile.yaml")
+    try:
+        own = yaml.safe_load(private.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as e:
+        raise ValueError(f"profile.yaml cannot be read: {' '.join(str(e).split())}") from e
+    return _merge(base, own or {}, "profile.yaml")
 
 
 def _merge(base: dict[str, Any], over: Any, where: str) -> dict[str, Any]:
@@ -61,6 +65,14 @@ def _merge(base: dict[str, Any], over: Any, where: str) -> dict[str, Any]:
     for key, value in over.items():
         if key not in base:
             raise ValueError(f"{where}: unknown setting {key!r}")
-        nested = isinstance(base[key], dict)
-        merged[key] = _merge(base[key], value, f"{where}: {key}") if nested else value
+        if isinstance(base[key], dict):
+            merged[key] = _merge(base[key], value, f"{where}: {key}")
+        elif value is None or _kind(value) == _kind(base[key]):  # null switches a limit off
+            merged[key] = value
+        else:
+            raise ValueError(f"{where}: {key} must be a {_kind(base[key])}, not {value!r}")
     return merged
+
+
+def _kind(value: Any) -> str:
+    return "number" if type(value) in (int, float) else type(value).__name__

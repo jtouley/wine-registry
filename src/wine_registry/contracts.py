@@ -77,6 +77,15 @@ class Contract:
         keys = [p for p in self.properties if p.get("primaryKey")]
         return [p["name"] for p in sorted(keys, key=lambda p: p["primaryKeyPosition"])]
 
+    @property
+    def references(self) -> dict[str, str]:
+        """The tables its relationships point to, with the column they name."""
+        return {
+            table: column
+            for p in self.properties
+            for table, column in (r["to"].split(".") for r in p.get("relationships", []))
+        }
+
     def spec(self, column: str) -> Mapping[str, Any]:
         for p in self.properties:
             if p["name"] == column:
@@ -130,8 +139,11 @@ def enum_text(table: str, column: str) -> str:
 # --- rows ---------------------------------------------------------------------------------------------------------
 
 
-def _is_a(kind: str, value: Any) -> bool:
+def _is_a(prop: Mapping[str, Any], value: Any) -> bool:
     """To Python a bool is an int and a datetime is a date; to a contract they are not."""
+    kind = prop["logicalType"]
+    if prop.get("properties"):
+        return isinstance(value, dict)  # JSON text would be stored as one string
     lookalikes: dict[str, type] = {"integer": bool, "number": bool, "date": datetime}
     return isinstance(value, _PYTHON_TYPES[kind]) and not (
         kind in lookalikes and isinstance(value, lookalikes[kind])
@@ -144,7 +156,7 @@ def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
             yield f"{where} is required"
         return
     kind = prop["logicalType"]
-    if not _is_a(kind, value):
+    if not _is_a(prop, value):
         yield f"{where} must be a {kind}, not {type(value).__name__}"
         return
     if kind == "timestamp" and value.tzinfo is not None:
@@ -157,9 +169,18 @@ def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
         yield f"{where} must match {pattern}"
     if kind in ("integer", "number"):
         yield from _limit_problems(prop, value, where)
+    yield from _nested_problems(prop, value, where)
+
+
+def _nested_problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
     if items := prop.get("items"):
         for i, item in enumerate(value):
             yield from _problems({"required": True, **items}, item, f"{where}[{i}]")
+    if fields := prop.get("properties"):
+        known = {p["name"] for p in fields}
+        yield from (f"{where} has no field {str(name)[:80]}" for name in value if name not in known)
+        for p in fields:
+            yield from _problems(p, value.get(p["name"]), f"{where}.{p['name']}")
 
 
 def _limit_problems(prop: Mapping[str, Any], value: float, where: str) -> Iterable[str]:
@@ -191,7 +212,8 @@ def complete_row(table: str, row: Mapping[str, Any]) -> dict[str, Any]:
 def pydantic_model(table: str, column: str) -> type[BaseModel]:
     """The Pydantic model of an object column, built from its nested properties.
 
-    Numeric limits are left to `check_nested`: the structured-output endpoint does not take them.
+    Numeric limits are left out, because the structured-output endpoint does not take them. A caller clears what is
+    outside them (`null_out_of_range`), and the lake refuses a reading that still breaks one.
     """
     return _model(load(table).spec(column), "".join(w.title() for w in column.split("_")))
 
@@ -218,7 +240,10 @@ def _annotation(p: Mapping[str, Any], name: str) -> Any:
 
 
 def null_out_of_range(prop: Mapping[str, Any], value: Any) -> Any:
-    """`value` with every number outside its contract's limits set to null, at any depth."""
+    """`value` with every number outside its contract's limits set to null, at any depth.
+
+    Also a required one: only the caller knows what to put there, and the lake refuses the row until it has.
+    """
     if value is None:
         return None
     if prop["logicalType"] == "object" and prop.get("properties"):
@@ -328,10 +353,12 @@ def broken_rules(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[
     """Run every rule of `tables` on a connection that has them as tables or views; one line per broken rule."""
     broken = []
     for table in tables:
-        want = load(table).columns
-        have = {r[0]: r[1] for r in con.execute(f"DESCRIBE {table}").fetchall()}
-        if list(have) != list(want):
-            broken.append(f"{table}: columns are {list(have)}, the contract says {list(want)}")
+        want = list(load(table).columns.items())
+        have = [(r[0], r[1]) for r in con.execute(f"DESCRIBE {table}").fetchall()]
+        if have != want:
+            wrong = [f"{c} {t}" for c, t in have if (c, t) not in want] or "in another order"
+            absent = [f"{c} {t}" for c, t in want if (c, t) not in have]
+            broken.append(f"{table}: columns are {wrong}, the contract says {absent or 'otherwise'}")
             continue
         for check in checks(table):
             row = con.execute(check.sql).fetchone()
