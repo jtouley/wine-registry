@@ -19,13 +19,14 @@ Needs [uv](https://docs.astral.sh/uv/) and Python 3.12.
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
 make setup
 uv run wine-registry init      # a lake in ./lake, on this computer only
-uv run wine-registry fetch     # open datasets: appellations and reviewed wines
+uv run wine-registry fetch     # open datasets, and the small model that compares tasting notes
 uv run wine-registry seed seeds/mine.yaml    # optional: bottles you have; write the file like seeds/example.yaml
 uv run wine-registry build
 uv run wine-registry drink-now
 ```
 
-To read labels from photos, give it access to the Claude API:
+`wine-registry ingest` only stores photos. With `--read-with-api` it sends them to the Claude API to read their labels, on a
+key of your own:
 
 ```sh
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
@@ -74,7 +75,8 @@ the server with `WINE_REGISTRY_MCP_WRITES=1`.
 ## How far to trust it
 
 - **Drinking windows and structure** (acidity, tannin and so on) are typical values for the appellation or grape unless the
-  answer says they were stated for the wine. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
+  answer says they were stated for the wine: beside each year of a window stands whether it `is_estimate`, and
+  `structure_basis` is then `stated`. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
 - **Recommendations** search review corpora whose prices are years old. They say what is alike, not what is in stock.
 - **Label reading** is a model's reading. It is told to leave out what it can't see, and you can correct it.
 - **Counting bottles**: a label that may be of a bottle you have adds nothing until you say whether it is that one or another. Two
