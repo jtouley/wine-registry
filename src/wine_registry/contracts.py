@@ -77,6 +77,15 @@ class Contract:
         keys = [p for p in self.properties if p.get("primaryKey")]
         return [p["name"] for p in sorted(keys, key=lambda p: p["primaryKeyPosition"])]
 
+    @property
+    def references(self) -> dict[str, str]:
+        """The tables its relationships point to, with the column they name."""
+        return {
+            table: column
+            for p in self.properties
+            for table, column in (r["to"].split(".") for r in p.get("relationships", []))
+        }
+
     def spec(self, column: str) -> Mapping[str, Any]:
         for p in self.properties:
             if p["name"] == column:
@@ -130,8 +139,11 @@ def enum_text(table: str, column: str) -> str:
 # --- rows ---------------------------------------------------------------------------------------------------------
 
 
-def _is_a(kind: str, value: Any) -> bool:
+def _is_a(prop: Mapping[str, Any], value: Any) -> bool:
     """To Python a bool is an int and a datetime is a date; to a contract they are not."""
+    kind = prop["logicalType"]
+    if prop.get("properties"):
+        return isinstance(value, dict)  # JSON text would be stored as one string
     lookalikes: dict[str, type] = {"integer": bool, "number": bool, "date": datetime}
     return isinstance(value, _PYTHON_TYPES[kind]) and not (
         kind in lookalikes and isinstance(value, lookalikes[kind])
@@ -144,7 +156,7 @@ def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
             yield f"{where} is required"
         return
     kind = prop["logicalType"]
-    if not _is_a(kind, value):
+    if not _is_a(prop, value):
         yield f"{where} must be a {kind}, not {type(value).__name__}"
         return
     if kind == "timestamp" and value.tzinfo is not None:
@@ -157,9 +169,18 @@ def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
         yield f"{where} must match {pattern}"
     if kind in ("integer", "number"):
         yield from _limit_problems(prop, value, where)
+    yield from _nested_problems(prop, value, where)
+
+
+def _nested_problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
     if items := prop.get("items"):
         for i, item in enumerate(value):
             yield from _problems({"required": True, **items}, item, f"{where}[{i}]")
+    if fields := prop.get("properties"):
+        known = {p["name"] for p in fields}
+        yield from (f"{where} has no field {str(name)[:80]}" for name in value if name not in known)
+        for p in fields:
+            yield from _problems(p, value.get(p["name"]), f"{where}.{p['name']}")
 
 
 def _limit_problems(prop: Mapping[str, Any], value: float, where: str) -> Iterable[str]:
@@ -191,7 +212,8 @@ def complete_row(table: str, row: Mapping[str, Any]) -> dict[str, Any]:
 def pydantic_model(table: str, column: str) -> type[BaseModel]:
     """The Pydantic model of an object column, built from its nested properties.
 
-    Numeric limits are left to `check_nested`: the structured-output endpoint does not take them.
+    Numeric limits are left out, because the structured-output endpoint does not take them. A caller clears what is
+    outside them (`null_out_of_range`), and the lake refuses a reading that still breaks one.
     """
     return _model(load(table).spec(column), "".join(w.title() for w in column.split("_")))
 
@@ -218,7 +240,10 @@ def _annotation(p: Mapping[str, Any], name: str) -> Any:
 
 
 def null_out_of_range(prop: Mapping[str, Any], value: Any) -> Any:
-    """`value` with every number outside its contract's limits set to null, at any depth."""
+    """`value` with every number outside its contract's limits set to null, at any depth.
+
+    Also a required one: only the caller knows what to put there, and the lake refuses the row until it has.
+    """
     if value is None:
         return None
     if prop["logicalType"] == "object" and prop.get("properties"):
@@ -265,57 +290,53 @@ def _operator(rule: Mapping[str, Any], n: str) -> str:
 def checks(table: str) -> tuple[Check, ...]:
     """Every executable rule of a contract: keys, required, enums, patterns, limits, relationships, SQL rules."""
     contract = load(table)
-    found = [_unique(table, "primary_key_unique", contract.primary_key)] if contract.primary_key else []
+    found: list[Check] = []
+
+    def add(id_: str, description: str, condition: str) -> None:
+        found.append(Check(table, id_, description, f"SELECT COUNT(*) FROM {table} WHERE {condition}"))
+
+    def duplicates(id_: str, columns: list[str]) -> None:
+        cols = ", ".join(columns)
+        inner = (
+            f"SELECT {cols} FROM {table} WHERE {columns[0]} IS NOT NULL GROUP BY {cols} HAVING COUNT(*) > 1"
+        )
+        found.append(Check(table, id_, f"{cols} is unique", f"SELECT COUNT(*) FROM ({inner})"))
+
+    if contract.primary_key:
+        duplicates("primary_key_unique", contract.primary_key)
     for p in contract.properties:
-        found += _column_checks(table, p, is_key=contract.primary_key == [p["name"]])
+        c = p["name"]
+        if p.get("required"):
+            add(f"{c}_required", f"{c} is never null", f"{c} IS NULL")
+        if p.get("unique") and contract.primary_key != [c]:
+            duplicates(f"{c}_unique", [c])
+        if enum_of(p):
+            allowed = ", ".join(literal(v) for v in enum_of(p))
+            add(f"{c}_allowed_values", f"{c} holds only allowed values", f"{c} NOT IN ({allowed})")
+        if p["logicalType"] == "array" and enum_of(p.get("items", {})):
+            allowed = ", ".join(literal(v) for v in enum_of(p["items"]))
+            add(
+                f"{c}_allowed_values", f"{c} holds only allowed values", f"NOT list_has_all([{allowed}], {c})"
+            )
+        options = p.get("logicalTypeOptions", {})
+        if "pattern" in options:
+            pattern = literal(options["pattern"])
+            add(f"{c}_pattern", f"{c} matches {options['pattern']}", f"NOT regexp_matches({c}, {pattern})")
+        if p["logicalType"] in ("integer", "number") and ("minimum" in options or "maximum" in options):
+            sides = [f"{c} < {options['minimum']}"] if "minimum" in options else []
+            sides += [f"{c} > {options['maximum']}"] if "maximum" in options else []
+            limits = f"{options.get('minimum', '')} to {options.get('maximum', '')}".strip()
+            add(f"{c}_limits", f"{c} within {limits}", " OR ".join(sides))
+        for r in p.get("relationships", []):
+            other, key = r["to"].split(".")
+            condition = f"{c} IS NOT NULL AND {c} NOT IN (SELECT {key} FROM {other} WHERE {key} IS NOT NULL)"
+            add(f"{c}_exists_in_{other}", f"{c} exists in {r['to']}", condition)
+        found += [_sql_rule(table, rule, c) for rule in p.get("quality", [])]
     found += [_sql_rule(table, rule) for rule in contract.object.get("quality", [])]
     ids = [c.id for c in found]
     if len(ids) != len(set(ids)):
         raise ContractError(f"{table}: two rules share an id")
     return tuple(found)
-
-
-def _rows_where(table: str, id_: str, description: str, condition: str) -> Check:
-    return Check(table, id_, description, f"SELECT COUNT(*) FROM {table} WHERE {condition}")
-
-
-def _unique(table: str, id_: str, columns: list[str]) -> Check:
-    cols = ", ".join(columns)
-    inner = f"SELECT {cols} FROM {table} WHERE {columns[0]} IS NOT NULL GROUP BY {cols} HAVING COUNT(*) > 1"
-    return Check(table, id_, f"{cols} is unique", f"SELECT COUNT(*) FROM ({inner})")
-
-
-def _column_checks(table: str, p: Mapping[str, Any], *, is_key: bool) -> Iterable[Check]:
-    c = p["name"]
-    if p.get("required"):
-        yield _rows_where(table, f"{c}_required", f"{c} is never null", f"{c} IS NULL")
-    if p.get("unique") and not is_key:
-        yield _unique(table, f"{c}_unique", [c])
-    yield from _value_checks(table, p)
-    for r in p.get("relationships", []):
-        other, key = r["to"].split(".")
-        condition = f"{c} IS NOT NULL AND {c} NOT IN (SELECT {key} FROM {other} WHERE {key} IS NOT NULL)"
-        yield _rows_where(table, f"{c}_exists_in_{other}", f"{c} exists in {r['to']}", condition)
-    for rule in p.get("quality", []):
-        yield _sql_rule(table, rule, c)
-
-
-def _value_checks(table: str, p: Mapping[str, Any]) -> Iterable[Check]:
-    """What the values of one column may be: of a list, like a pattern, between limits."""
-    c, options = p["name"], p.get("logicalTypeOptions", {})
-    allowed = ", ".join(literal(v) for v in enum_of(p) or enum_of(p.get("items", {})))
-    if allowed:
-        condition = f"{c} NOT IN ({allowed})" if enum_of(p) else f"NOT list_has_all([{allowed}], {c})"
-        yield _rows_where(table, f"{c}_allowed_values", f"{c} holds only allowed values", condition)
-    if "pattern" in options:
-        condition = f"NOT regexp_matches({c}, {literal(options['pattern'])})"
-        yield _rows_where(table, f"{c}_pattern", f"{c} matches {options['pattern']}", condition)
-    sides = [
-        f"{c} {sign} {options[end]}" for end, sign in (("minimum", "<"), ("maximum", ">")) if end in options
-    ]
-    if sides:
-        limits = f"{options.get('minimum', '')} to {options.get('maximum', '')}".strip()
-        yield _rows_where(table, f"{c}_limits", f"{c} within {limits}", " OR ".join(sides))
 
 
 def _sql_rule(table: str, rule: Mapping[str, Any], column: str = "") -> Check:
@@ -332,10 +353,12 @@ def broken_rules(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[
     """Run every rule of `tables` on a connection that has them as tables or views; one line per broken rule."""
     broken = []
     for table in tables:
-        want = load(table).columns
-        have = {r[0]: r[1] for r in con.execute(f"DESCRIBE {table}").fetchall()}
-        if list(have) != list(want):
-            broken.append(f"{table}: columns are {list(have)}, the contract says {list(want)}")
+        want = list(load(table).columns.items())
+        have = [(r[0], r[1]) for r in con.execute(f"DESCRIBE {table}").fetchall()]
+        if have != want:
+            wrong = [f"{c} {t}" for c, t in have if (c, t) not in want] or "in another order"
+            absent = [f"{c} {t}" for c, t in want if (c, t) not in have]
+            broken.append(f"{table}: columns are {wrong}, the contract says {absent or 'otherwise'}")
             continue
         for check in checks(table):
             row = con.execute(check.sql).fetchone()
