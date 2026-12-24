@@ -7,9 +7,15 @@ select 'vivino_key_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_w
 union all
 select 'vivino_wine_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE vivino_wine_id IS NULL) as broken_rows
 union all
+select 'vivino_wine_id_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE vivino_wine_id < 1) as broken_rows
+union all
 select 'name_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE name IS NULL) as broken_rows
 union all
+select 'vintage_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE vintage < 1800 OR vintage > 2100) as broken_rows
+union all
 select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE grapes IS NULL) as broken_rows
+union all
+select 'abv_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE abv < 0 OR abv > 100) as broken_rows
 union all
 select 'rating_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE rating < 0 OR rating > 5) as broken_rows
 union all
@@ -24,6 +30,10 @@ union all
 select 'tannin_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE tannin < 0 OR tannin > 5) as broken_rows
 union all
 select 'sweetness_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE sweetness < 0 OR sweetness > 5) as broken_rows
+union all
+select 'window_start_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE window_start < 1800 OR window_start > 2200) as broken_rows
+union all
+select 'window_end_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE window_end < 1800 OR window_end > 2200) as broken_rows
 union all
 select 'foods_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_vivino_wines') }} WHERE foods IS NULL) as broken_rows
 union all

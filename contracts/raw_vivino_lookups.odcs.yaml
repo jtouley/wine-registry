@@ -14,8 +14,8 @@ schema:
     physicalName: raw_vivino_lookups
     physicalType: table
     logicalType: object
-    description: "One row per call that was answered."
-    dataGranularityDescription: "One row per lookup_id."
+    description: "One row per question asked. Calls that came to nothing are kept too: see outcome."
+    dataGranularityDescription: "One row per lookup_id: its latest line. The lake keeps every line, and the credits of every line count."
     customProperties:
       - {property: layer, value: raw}
       - {property: lakePath, value: raw/vivino}
@@ -29,7 +29,15 @@ schema:
         description: "What was asked."
         enum: [{value: products/search}, {value: products/explore}, {value: products/wine}]
       - {name: options_json, logicalType: object, physicalType: JSON, required: true, description: "The options sent; their shape depends on the capability."}
-      - {name: response_json, logicalType: object, physicalType: JSON, required: true, description: "The data part of the answer, unchanged; its shape depends on the capability."}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The cellar wine the lookup was made for, once matched."}
-      - {name: credits_used, logicalType: number, physicalType: DOUBLE, description: "Firecrawl credits charged, when the answer says.", logicalTypeOptions: {minimum: 0}}
+      - name: outcome
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whether the answer can be used."
+        enum:
+          - {value: answered, description: "The answer has the documented shape."}
+          - {value: failed, description: "Nothing to use: a refusal, an answer in another shape, or no answer after the call was sent. Kept for the budget, so that the question is not soon asked again, and for a person to look at; never a source of wine data."}
+      - {name: response_json, logicalType: object, physicalType: JSON, required: true, description: "The data part of the answer, unchanged; its shape depends on the capability. When the outcome is failed: why (refused, unreadable or lost; null when the account was refused, not the question), and the whole answer as text, under body, or null there when none came."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The cellar wine the lookup was made for. When its id changes, the answer is stored again under the new one, at no cost."}
+      - {name: credits_used, logicalType: number, physicalType: DOUBLE, description: "Firecrawl credits charged, when the answer says; 0 for a refusal that names none. Null counts as the usual price of a call.", logicalTypeOptions: {minimum: 0}}
       - {name: fetched_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was answered, UTC."}

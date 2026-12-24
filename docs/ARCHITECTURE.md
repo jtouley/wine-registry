@@ -32,9 +32,9 @@ flowchart TD
 | `raw/external_snapshots/` | Pinned open datasets |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
 
-Two processes can write at once, because each write is a new file. A sync only ever adds raw files to the dataset, and
-sends nothing but the files above and the owner's `profile.yaml`; it names what else it found. A pull stops, with nothing
-changed, when a file here and the one of that name in the dataset differ.
+Two processes can write at once, because each write is a new file; only paid Vivino calls take turns. A sync only ever adds raw
+files to the dataset, and sends nothing but the files above and the owner's `profile.yaml`; it names what else it found. A pull
+stops, with nothing changed, when a file here and the one of that name in the dataset differ.
 
 ## Contracts
 

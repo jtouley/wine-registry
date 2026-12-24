@@ -1,0 +1,146 @@
+"""Vectors of tasting text, with a model made up for the test."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import numpy as np
+import pytest
+
+from wine_registry import contracts
+from wine_registry.enrichment import EnrichmentError, embeddings
+from wine_registry.lake import Lake
+
+SIZE = contracts.load("mart_wine_embeddings").spec("embedding")["logicalTypeOptions"]["dimensions"]
+
+
+class Letters:
+    """Counts letters: texts with the same letters get the same vector, and a text without any gets zeros."""
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def encode(self, texts: Sequence[str]) -> np.ndarray:
+        self.seen += texts
+        vectors = np.zeros((len(texts), SIZE))
+        for row, text in zip(vectors, texts, strict=True):
+            for letter in filter(str.isalpha, text):
+                row[ord(letter) % SIZE] += 1
+        return vectors
+
+
+@pytest.fixture
+def model(monkeypatch: pytest.MonkeyPatch) -> Letters:
+    made = Letters()
+    monkeypatch.setattr(embeddings, "_model", lambda: made)
+    return made
+
+
+def write(folder: Path, **texts: list[str | None]) -> None:
+    for name, column in embeddings.TEXTS.items():
+        with duckdb.connect() as con:
+            con.execute(f"CREATE TABLE t ({column} VARCHAR)")
+            con.executemany("INSERT INTO t VALUES (?)", [[t] for t in texts.get(name, [])] or [[None]])
+            con.execute(f"COPY t TO '{folder / f'{name}.parquet'}'")
+
+
+def stored(folder: Path) -> dict[str, dict[str, Any]]:
+    rows = duckdb.sql(f"FROM '{folder / 'embeddings.parquet'}'").to_arrow_table().to_pylist()
+    assert len({row["text_sha"] for row in rows}) == len(rows)
+    return {row["text_sha"]: row for row in rows}
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def test_every_distinct_text_of_every_source_gets_one_vector(
+    lake: Lake, tmp_path: Path, model: Letters
+) -> None:
+    write(
+        tmp_path,
+        corpus=["cherry", "cherry", None],
+        ontology_styles=["chalk"],
+        vivino_wines=["cherry", ""],
+        raw_tasting_notes=["crisp"],
+    )
+    embeddings.stage(lake, tmp_path)
+    rows = stored(tmp_path)
+    assert set(rows) == {sha("cherry"), sha("chalk"), sha("crisp")}
+    assert np.linalg.norm(rows[sha("cherry")]["embedding"]) == pytest.approx(1)
+    options = contracts.load("mart_wine_embeddings").spec("embedding")["logicalTypeOptions"]
+    assert (
+        rows[sha("chalk")]["embedding_model"]
+        == f"{options['embeddingModel']}@{options['embeddingModelVersion']}"
+    )
+    assert list(rows[sha("chalk")]) == list(contracts.load("mart_wine_embeddings").columns)
+
+
+def test_only_new_texts_are_embedded_and_old_ones_go(lake: Lake, tmp_path: Path, model: Letters) -> None:
+    write(tmp_path, corpus=["cherry", "chalk"])
+    embeddings.stage(lake, tmp_path)
+    write(tmp_path, corpus=["cherry", "plum"])
+    embeddings.stage(lake, tmp_path)
+    assert model.seen == ["chalk", "cherry", "plum"]
+    assert set(stored(tmp_path)) == {sha("cherry"), sha("plum")}
+
+
+def test_another_model_embeds_everything_again(
+    lake: Lake, tmp_path: Path, model: Letters, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path, corpus=["cherry"])
+    embeddings.stage(lake, tmp_path)
+    monkeypatch.setattr(embeddings, "model_name", lambda: "invented/model@2")
+    embeddings.stage(lake, tmp_path)
+    assert model.seen == ["cherry", "cherry"]
+    assert stored(tmp_path)[sha("cherry")]["embedding_model"] == "invented/model@2"
+
+
+def test_batches_give_the_same_vectors(
+    lake: Lake, tmp_path: Path, model: Letters, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(embeddings, "BATCH", 2)
+    texts = ["cherry", "chalk", "plum", "lemon", "12"]
+    write(tmp_path, corpus=list(texts))
+    embeddings.stage(lake, tmp_path)
+    rows = stored(tmp_path)
+    assert set(rows) == {sha(t) for t in texts[:4]}, "a text without a known word has no direction"
+    np.testing.assert_allclose(rows[sha("plum")]["embedding"], embeddings.embed(["plum"])[0], rtol=1e-6)
+
+
+def test_without_texts_the_model_is_not_needed(
+    lake: Lake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(embeddings, "_model", lambda: pytest.fail("the model was loaded"))
+    write(tmp_path)
+    embeddings.stage(lake, tmp_path)
+    assert stored(tmp_path) == {}
+    assert embeddings.embed([]).shape == (0, SIZE)
+
+
+def test_a_model_that_cannot_be_had_is_an_error_with_the_command(
+    lake: Lake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offline(*args: Any, **kwargs: Any) -> str:
+        raise OSError("no network")
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", offline)
+    embeddings._model.cache_clear()
+    write(tmp_path, corpus=["cherry"])
+    with pytest.raises(EnrichmentError, match="hf download minishlab/potion-base-8M --revision"):
+        embeddings.stage(lake, tmp_path)
+    assert not (tmp_path / "embeddings.parquet").exists()
+
+
+def test_a_model_of_another_size_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Small:
+        def encode(self, texts: Sequence[str]) -> np.ndarray:
+            return np.ones((len(texts), 8))
+
+    monkeypatch.setattr(embeddings, "_model", Small)
+    with pytest.raises(EnrichmentError, match="shape"):
+        embeddings.embed(["cherry"])
