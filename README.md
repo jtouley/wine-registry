@@ -79,6 +79,7 @@ Settings for your own taste (oak and alcohol limits, thresholds, room temperatur
 
 ## Develop
 
-`make help` lists the commands, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design,
+`make hooks` once per clone installs the pre-commit hooks (the copy-paste check needs Node). `make help` lists the
+commands, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design,
 [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) the outside data and its licences. The code is MIT; the datasets it downloads
 have their own terms, some of them non-commercial.

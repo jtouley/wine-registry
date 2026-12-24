@@ -13,8 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Full history: the complexipy hook compares each function with the merge base of the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with: {version: "0.13.5", python-version: "3.12"}  # the uv of the uv-lock hook
       - run: uv sync --locked
@@ -35,3 +36,6 @@ jobs:
         with: {version: "0.13.5", python-version: "3.12"}  # the uv of the uv-lock hook
       - run: uv sync --locked
       - run: make test
+      # Every fixture some test requests, against .sprawl-baseline.json. It collects the whole suite, so it is not a
+      # commit hook; the lint job's hooks run the other sprawl checks.
+      - run: uv run python scripts/check_sprawl.py --only dead-fixtures

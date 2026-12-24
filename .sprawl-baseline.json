@@ -1,0 +1,13 @@
+{
+  "test-imports": [],
+  "fixture-dupes": [],
+  "dead-code": [
+    "src/wine_registry/contracts.py: unused function 'enum_text'",
+    "src/wine_registry/settings.py: unused function 'ontology'",
+    "src/wine_registry/settings.py: unused function 'recommendations'"
+  ],
+  "dead-fixtures": [
+    "tests/conftest.py::tables"
+  ],
+  "_settings_sha256": "d0589b400c90314b796881a56979694ac6190ccd2a4dc8a0d43eeed76674a9eb"
+}

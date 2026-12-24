@@ -1,10 +1,10 @@
 # make help lists the targets.
 .DEFAULT_GOAL := help
 RUN := uv run wine-registry
-.PHONY: help setup hooks lint test test-fast ingest dbt-build validate-odcs codegen fetch sync-hf serve-mcp
+.PHONY: help setup hooks lint fmt sprawl sprawl-update sprawl-accept-new test test-fast ingest dbt-build validate-odcs codegen fetch sync-hf serve-mcp
 
 help:            ## this list
-	@grep -hE '^[a-z-]+: *.*##' $(MAKEFILE_LIST) | sed -E 's/: *.*## */\t/' | expand -t 16
+	@grep -hE '^[a-z-]+: *.*##' $(MAKEFILE_LIST) | sed -E 's/: *.*## */\t/' | expand -t 20
 
 setup:           ## install the locked environment
 	uv sync --locked
@@ -14,6 +14,24 @@ hooks: setup     ## install the pre-commit hooks
 
 lint:            ## every pre-commit hook on every file
 	uv run pre-commit run --all-files
+
+fmt:             ## fix lint findings and format the code
+	uv run ruff check --fix src scripts tests
+	uv run ruff format src scripts tests
+
+sprawl:          ## no new test-to-test imports, duplicate fixtures, dead code, dead fixtures or copy-paste
+	uv run python scripts/check_sprawl.py --ci
+	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	uv run python scripts/check_jscpd_baseline.py
+
+sprawl-update:   ## after fixing findings: drop them from both baselines (never adds an entry)
+	uv run python scripts/check_sprawl.py --update
+	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline --silent
+
+sprawl-accept-new: ## add today's new findings to both baselines and record changed settings (say why in the PR)
+	uv run python scripts/check_sprawl.py --accept-new
+	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
 
 test:            ## every test
 	uv run pytest -n auto
