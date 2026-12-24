@@ -76,8 +76,8 @@ schema:
       - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "Owner's first peak year; overrides the computed window."}
-      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Owner's last peak year; overrides the computed window."}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "Owner's first peak year; overrides the computed window.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Owner's last peak year; overrides the computed window.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
       - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "Why the window was set or the bottle flagged."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, upper end, °C."}

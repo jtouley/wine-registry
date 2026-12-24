@@ -20,7 +20,7 @@ git clone https://github.com/jtouley/wine-registry && cd wine-registry
 make setup
 uv run wine-registry init      # a lake in ./lake, on this computer only
 uv run wine-registry fetch     # open datasets: appellations and reviewed wines
-uv run wine-registry seed      # optional: the seven bottles this was specified with
+uv run wine-registry seed seeds/mine.yaml    # optional: bottles you have; write the file like seeds/example.yaml
 uv run wine-registry build
 uv run wine-registry drink-now
 ```

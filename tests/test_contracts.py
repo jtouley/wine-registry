@@ -63,7 +63,9 @@ def test_a_line_no_build_could_read_back_right_is_refused(lake: Lake, table, row
 
 
 def test_the_largest_values_taken_can_be_staged(lake: Lake, tmp_path):
-    lake.append("raw_wine_records", [statement(vintage=settings.today().year, peak_end=2**31 - 1, abv=25)])
+    lake.append(
+        "raw_wine_records", [statement(vintage=settings.today().year, decant_minutes=2**31 - 1, abv=25)]
+    )
     assert lake.stage("raw_wine_records", tmp_path / "records.parquet") == 1
 
 
@@ -114,7 +116,7 @@ def test_a_line_too_long_to_be_read_back_is_refused(lake: Lake, monkeypatch):
     assert lake.files("raw_bottle_events") == []
 
 
-LABEL = {"producer": "Mas Inventé", "vintage": 2020, "legibility": "clear"}
+LABEL = {"producer": "Mas Inventé", "vintage": 2020, "grapes": [], "legibility": "clear"}
 
 
 @pytest.mark.parametrize(
@@ -201,16 +203,14 @@ def test_the_extraction_model_is_built_from_the_contract():
     model = contracts.pydantic_model("raw_bottle_photos", "extracted_json")
     schema = json.dumps(model.model_json_schema())
     assert "shelf_price_usd" in schema and "pale_lemon" in schema
-    label = {"legibility": "clear"} | {
-        p["name"]: None
-        for p in contracts.load("raw_bottle_photos").spec("extracted_json")["properties"][0]["items"][
-            "properties"
-        ]
-        if p["name"] != "legibility"
-    }
+    fields = contracts.load("raw_bottle_photos").spec("extracted_json")["properties"][0]["items"][
+        "properties"
+    ]
+    label = {p["name"]: None for p in fields} | {"legibility": "clear", "grapes": []}
     model.model_validate({"labels": [label], "pour_hue": None, "unread_bottles": 0})
-    with pytest.raises(ValueError):
-        model.model_validate({"labels": [label | {"colour": "blue"}], "pour_hue": None, "unread_bottles": 0})
+    for wrong in ({"colour": "blue"}, {"grapes": None}):
+        with pytest.raises(ValueError):
+            model.model_validate({"labels": [label | wrong], "pour_hue": None, "unread_bottles": 0})
 
 
 def test_a_reading_outside_the_limits_becomes_null():

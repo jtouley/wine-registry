@@ -1,0 +1,47 @@
+# A cellar written by hand, to load with `wine-registry seed <file>`. These bottles are invented.
+#
+# Write your own beside this one, for example seeds/mine.yaml: git ignores every other file here. State only what you
+# know. What you leave out is worked out from the appellation or the grape and marked as an estimate, or the review queue
+# asks for it.
+#
+# key gives the entry its ids: loading the file again adds nothing twice, and a key that changes is another bottle.
+# wine takes the columns of contracts/raw_wine_records.odcs.yaml, bottle those of contracts/raw_bottle_events.odcs.yaml.
+
+bottles:
+  - key: example-domaine-imaginaire-2021
+    wine:
+      producer: Domaine Imaginaire
+      cuvee: Les Exemples
+      vintage: 2021
+      appellation_label: Chablis 1er Cru
+      grapes: [Chardonnay]
+      soil: kimmeridgian_limestone # an id of ontology/soils_and_climate.yaml
+      oak_regime: stainless_steel_only
+      acidity: 5 # 0 to 5, like the other axes of ontology/tasting_taxonomy.yaml
+      body: 2.5
+      peak_start: 2027 # your own years go before any computed ones
+      peak_end: 2040
+      serve_temp_min_c: 12
+      serve_temp_max_c: 14
+    bottle:
+      storage_unit: walk_in_cellar
+      merchant: The Example Shop
+      purchase_price_usd: 30
+      purchase_date: 2026-01-15
+
+  - key: example-cantina-inventata-2018
+    wine:
+      producer: Cantina Inventata
+      vintage: 2018
+      appellation_label: Barolo DOCG
+      importer: Example Imports
+      window_override_reason: Stood upright in a warm shop; drink early.
+    bottle:
+      provenance_risk: retail_warm_shelf
+
+  - key: example-chateau-fictif
+    wine: # the label shows no vintage, so none is stated
+      producer: Château Fictif
+      appellation_label: Bordeaux Blanc
+      colour: white
+      sweetness: dry

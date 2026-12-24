@@ -43,6 +43,10 @@ select 'fruit_ripeness_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_r
 union all
 select 'aromatic_spice_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE aromatic_spice < 0 OR aromatic_spice > 5) as broken_rows
 union all
+select 'peak_start_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE peak_start < 1950 OR peak_start > 2200) as broken_rows
+union all
+select 'peak_end_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE peak_end < 1950 OR peak_end > 2200) as broken_rows
+union all
 select 'decant_minutes_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE decant_minutes < 0) as broken_rows
 union all
 select 'vintage_not_in_the_future' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE vintage > EXTRACT(YEAR FROM CURRENT_DATE)) AS q(n)) as broken_rows

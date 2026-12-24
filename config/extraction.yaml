@@ -1,0 +1,56 @@
+# Reading photos: limits, the vision model and its prompt, how an earlier wine is recognised, and what is taken from
+# Open Food Facts. The limits and thresholds are choices made for this repository, meant to be adjusted.
+
+photo:
+  max_bytes: 52428800 # 50 MiB
+  max_pixels: 80000000 # width x height; a full-size phone photo has 12 to 50 million
+  preview_longest_side: 2576 # px; the model scales a larger image down to this itself
+  preview_quality: 88 # JPEG
+  near_duplicate_distance: 10 # of the 64 bits of photo_dhash; only a flag, so rather one too many
+
+model:
+  id: claude-opus-5-6
+  max_tokens: 16000
+  effort: low
+  betas: [server-side-fallback-2026-07-01]
+  fallbacks: default # a request the model declines is tried on the fallback model Anthropic chooses
+
+# Every version of config/label_prompt.md by its SHA-256. A changed prompt gets a new version, never an old one's name:
+# extraction_model of a stored reading names the version that made it. The last one is in use.
+prompt_versions:
+  v1: a2387323b24d7c11a7a7fad7fa73ac216caa951982ccbb4fb3c32efb2094dd20
+
+max_text_characters: 200 # a longer string is not a name on a label, and is dropped
+
+# When is a wine one the cellar already knows? Same vintage, and producer, cuvée and appellation the same words but
+# for spelling. Two entries for one wine are easily put right; two wines under one entry are not. So: when in doubt, new.
+matching:
+  # 0 to 100, rapidfuzz ratio of two words. Measured on pairs of different wines whose other details are the same: at
+  # 90, 1 of 24,000 pairs of producers and none of 770 pairs of climats was taken for one wine, at 87 one more was.
+  # 61 % of names with one letter wrong are still recognised, against 74 %; the rest become a second wine, which shows.
+  min_word_similarity: 90
+  ignored_words: [domaine, dom, chateau, ch, cantina, weingut, bodega, bodegas, tenuta, azienda, agricola,
+    the, le, la, les, l, de, du, des, d, di, del, della, et, and, e, y, und, a, ac, vdf]
+  colour_words: # said by one label and left out by another; two different ones are two wines
+    white: [blanc, blanco, bianco, branco, white, weiss, weisswein]
+    red: [rouge, tinto, rosso, red, rot, rotwein]
+    rose: [rose, rosado, rosato]
+
+openfoodfacts:
+  url: https://world.openfoodfacts.org/api/v2/product/{barcode}.json
+  timeout_seconds: 10
+  fields: [code, categories_tags, nutriments]
+  wine: en:wines
+  not_wine: [en:condiments, en:sauces, en:cooking-wines] # cooking wine is filed under wines too
+  colour:
+    white: [en:white-wines]
+    red: [en:red-wines]
+    rose: [en:rose-wines, fr:champagnes-roses]
+  sparkling: [en:sparkling-wines, en:champagnes]
+  country:
+    France: en:wines-from-france
+    Italy: en:wines-from-italy
+    Spain: en:wines-from-spain
+    Portugal: en:wines-from-portugal
+    Germany: en:wines-from-germany
+    Chile: en:wines-from-chile
