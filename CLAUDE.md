@@ -43,5 +43,7 @@ How it fits together is in `docs/ARCHITECTURE.md`; where outside data comes from
 (with `make fetch` done), and the PR says what came out. A change whose quality is "how often is it right" (matching,
 label reading) is measured on held-out examples, not argued.
 
+One review round and one fix round per PR.
+
 Branches are `<type>/<topic>`; PR titles `Area: what changed`, under 72 characters; no notes, scratch files or local paths in
 the tree.
