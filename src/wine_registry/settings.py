@@ -47,3 +47,22 @@ def today() -> date:
     """The day drink_status is worked out for: $WINE_REGISTRY_AS_OF, else today on this computer."""
     as_of = os.environ.get("WINE_REGISTRY_AS_OF")
     return date.fromisoformat(as_of) if as_of else date.today()
+
+
+def recommendations(lake_root: Path) -> dict[str, Any]:
+    """config/recommendations.yaml with the owner's private <lake>/profile.yaml laid over it."""
+    base = config("recommendations")
+    private = lake_root / "profile.yaml"
+    if not private.exists():
+        return base
+    return _merge(base, yaml.safe_load(private.read_text(encoding="utf-8")) or {}, "profile.yaml")
+
+
+def _merge(base: dict[str, Any], over: dict[str, Any], where: str) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in over.items():
+        if key not in base:
+            raise ValueError(f"{where}: unknown setting {key!r}")
+        nested = isinstance(base[key], dict)
+        merged[key] = _merge(base[key], value, f"{where}: {key}") if nested else value
+    return merged

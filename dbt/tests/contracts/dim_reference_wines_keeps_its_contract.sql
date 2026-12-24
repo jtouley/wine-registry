@@ -31,6 +31,6 @@ select 'aromatic_spice_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_refere
 union all
 select 'structure_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_reference_wines') }} WHERE structure_basis IS NULL) as broken_rows
 union all
-select 'structure_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_reference_wines') }} WHERE structure_basis NOT IN ('vivino', 'grape', 'unknown')) as broken_rows
+select 'structure_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_reference_wines') }} WHERE structure_basis NOT IN ('source', 'grape', 'unknown')) as broken_rows
 )
 where broken_rows > 0

@@ -60,4 +60,4 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "Where the axes come from; the words of the review shift every one of them."
-        enum: [{value: vivino}, {value: grape}, {value: unknown, description: "Grape not in the ontology; the axes are null and it is never recommended on structure."}]
+        enum: [{value: source, description: "Acidity, body or tannin given by the corpus itself; the rest from the grape."}, {value: grape}, {value: unknown, description: "Grape not in the ontology; the axes are null and it is never recommended on structure."}]
