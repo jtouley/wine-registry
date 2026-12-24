@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -33,6 +34,8 @@ _PYTHON_TYPES: dict[str, tuple[type, ...]] = {
     "vector": (list, tuple),
     "object": (dict, list, str),
 }
+# A larger number could be written to the lake, and then no build could read it back.
+_LARGEST = {"INTEGER": 2**31 - 1, "BIGINT": 2**63 - 1, "DOUBLE": sys.float_info.max}
 _PYDANTIC_TYPES: dict[str, type] = {"string": str, "integer": int, "number": float, "boolean": bool}
 
 
@@ -127,36 +130,47 @@ def enum_text(table: str, column: str) -> str:
 # --- rows ---------------------------------------------------------------------------------------------------------
 
 
+def _is_a(kind: str, value: Any) -> bool:
+    """To Python a bool is an int and a datetime is a date; to a contract they are not."""
+    lookalikes: dict[str, type] = {"integer": bool, "number": bool, "date": datetime}
+    return isinstance(value, _PYTHON_TYPES[kind]) and not (
+        kind in lookalikes and isinstance(value, lookalikes[kind])
+    )
+
+
 def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
     if value is None:
         if prop.get("required"):
             yield f"{where} is required"
         return
     kind = prop["logicalType"]
-    ok = isinstance(value, _PYTHON_TYPES[kind])
-    if ok and kind in ("integer", "number") and isinstance(value, bool):
-        ok = False
-    if ok and kind == "date" and isinstance(value, datetime):
-        ok = False
-    if not ok:
+    if not _is_a(kind, value):
         yield f"{where} must be a {kind}, not {type(value).__name__}"
         return
+    if kind == "timestamp" and value.tzinfo is not None:
+        yield f"{where} must be UTC without a zone: DuckDB would drop the offset"
     allowed = enum_of(prop)
     if allowed and value not in allowed:
         yield f"{where} must be one of {', '.join(map(str, allowed))}, not {str(value)[:80]!r}"
-    options = prop.get("logicalTypeOptions", {})
-    if "pattern" in options and not re.search(options["pattern"], value):
-        yield f"{where} must match {options['pattern']}"
+    pattern = prop.get("logicalTypeOptions", {}).get("pattern")
+    if pattern and not re.fullmatch(pattern, value):
+        yield f"{where} must match {pattern}"
     if kind in ("integer", "number"):
-        if value != value or value in (float("inf"), float("-inf")):
-            yield f"{where} must be a finite number"
-        if "minimum" in options and value < options["minimum"]:
-            yield f"{where} must be at least {options['minimum']}"
-        if "maximum" in options and value > options["maximum"]:
-            yield f"{where} must be at most {options['maximum']}"
-    if kind == "array" and "items" in prop:
+        yield from _limit_problems(prop, value, where)
+    if items := prop.get("items"):
         for i, item in enumerate(value):
-            yield from _problems({"required": True, **prop["items"]}, item, f"{where}[{i}]")
+            yield from _problems({"required": True, **items}, item, f"{where}[{i}]")
+
+
+def _limit_problems(prop: Mapping[str, Any], value: float, where: str) -> Iterable[str]:
+    options = prop.get("logicalTypeOptions", {})
+    largest = _LARGEST.get(prop.get("physicalType", ""), sys.float_info.max)
+    if not -largest <= value <= largest:  # false for NaN too
+        yield f"{where} must be a finite number its column can hold"
+    if "minimum" in options and value < options["minimum"]:
+        yield f"{where} must be at least {options['minimum']}"
+    if "maximum" in options and value > options["maximum"]:
+        yield f"{where} must be at most {options['maximum']}"
 
 
 def complete_row(table: str, row: Mapping[str, Any]) -> dict[str, Any]:
@@ -333,7 +347,6 @@ def file_problems() -> list[str]:
     """Problems of the contract files: ODCS schema errors, and this repository's own few rules."""
     validator = jsonschema.Draft201909Validator(json.loads(JSON_SCHEMA.read_text(encoding="utf-8")))
     problems = []
-    vocabularies: dict[str, tuple[str, set[Any]]] = {}
     for name in names():
         contract = load(name)
         for error in validator.iter_errors(contract.doc):
@@ -343,20 +356,33 @@ def file_problems() -> list[str]:
         if contract.layer not in ("raw", "mart", "interface"):
             problems.append(f"{name}: customProperty layer is missing")
         for p in contract.properties:
-            if not p.get("description"):
-                problems.append(f"{name}.{p['name']}: no description")
-            for r in p.get("relationships", []):
-                table, _, column = r["to"].partition(".")
-                if table not in names() or column not in load(table).columns:
-                    problems.append(f"{name}.{p['name']}: relationship to {r['to']}, which does not exist")
+            problems += _column_problems(f"{name}.{p['name']}", p)
         checks(name)  # raises on a rule that cannot run
-        for p in contract.properties:
+    return [*problems, *_vocabulary_problems()]
+
+
+def _column_problems(where: str, p: Mapping[str, Any]) -> Iterable[str]:
+    if not p.get("description"):
+        yield f"{where}: no description"
+    for r in p.get("relationships", []):
+        table, _, column = r["to"].partition(".")
+        if table not in names() or column not in load(table).columns:
+            yield f"{where}: relationship to {r['to']}, which does not exist"
+    pattern = p.get("logicalTypeOptions", {}).get("pattern", "^$")
+    if not (pattern.startswith("^") and pattern.endswith("$")):
+        # Python checks a line before it is written and DuckDB after: on whole values they agree.
+        yield f"{where}: the pattern must match a whole value (^...$)"
+
+
+def _vocabulary_problems() -> Iterable[str]:
+    first: dict[str, tuple[str, set[Any]]] = {}
+    for name in names():
+        for p in load(name).properties:
             values = set(enum_of(p))
             if values and p["name"] in _SHARED:
-                first, seen = vocabularies.setdefault(p["name"], (name, values))
+                other, seen = first.setdefault(p["name"], (name, values))
                 if seen != values:
-                    problems.append(f"{p['name']}: {name} and {first} allow different values")
-    return problems
+                    yield f"{p['name']}: {name} and {other} allow different values"
 
 
 # Columns that mean the same thing wherever they appear, so their vocabularies must agree.

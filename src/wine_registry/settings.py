@@ -58,7 +58,9 @@ def recommendations(lake_root: Path) -> dict[str, Any]:
     return _merge(base, yaml.safe_load(private.read_text(encoding="utf-8")) or {}, "profile.yaml")
 
 
-def _merge(base: dict[str, Any], over: dict[str, Any], where: str) -> dict[str, Any]:
+def _merge(base: dict[str, Any], over: Any, where: str) -> dict[str, Any]:
+    if not isinstance(over, dict):
+        raise ValueError(f"{where}: must hold settings by name, not {over!r}")
     merged = dict(base)
     for key, value in over.items():
         if key not in base:

@@ -18,6 +18,7 @@ import os
 import re
 import uuid
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -29,11 +30,16 @@ from . import contracts, settings
 
 REMOTE_FILE = ".remote.json"
 UNSET_REMOTE = "<owner>/<dataset>"
-REPLACED = ("manifest.json", "profile.yaml")  # with warehouse/*.parquet, the only files a sync may replace
+PROFILE = "profile.yaml"
+REPLACED = ("manifest.json", PROFILE)  # with warehouse/*.parquet, the only files a sync may replace
 
 
 class LakeError(RuntimeError):
     """The lake or its remote cannot be used as asked."""
+
+
+class HubError(LakeError):
+    """Hugging Face could not be reached, or refused the request."""
 
 
 @dataclass(frozen=True)
@@ -63,16 +69,15 @@ class Lake:
         full = [contracts.complete_row(table, row) for row in rows]
         if not full:
             return None
+        lines = (json.dumps(r, ensure_ascii=False, default=_encode, allow_nan=False) + "\n" for r in full)
+        data = "".join(lines).encode()
         now = settings.utcnow()
         folder = self.root / self.folder(table) / f"dt={now:%Y-%m-%d}"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{now:%H%M%S%f}-{uuid.uuid4().hex[:8]}.jsonl"
-        text = "".join(
-            json.dumps(r, ensure_ascii=False, default=_encode, allow_nan=False) + "\n" for r in full
-        )
         # Written aside and renamed, so a reader never sees half a file.
         partial = path.with_suffix(".partial")
-        partial.write_text(text, encoding="utf-8")
+        partial.write_bytes(data)
         partial.rename(path)
         return path
 
@@ -142,10 +147,11 @@ class Lake:
         """Use `dataset` as the remote. Refuses one that is not private; creates it, private, when asked."""
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", dataset):
             raise LakeError(f"{dataset!r} is not '<owner>/<dataset>'")
-        api = _api()
-        if create:
-            api.create_repo(dataset, repo_type="dataset", private=True, exist_ok=True)
-        self._require_private(api, dataset)
+        with _hub(dataset):
+            api = _api()
+            if create:
+                api.create_repo(dataset, repo_type="dataset", private=True, exist_ok=True)
+            self._require_private(api, dataset)
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / REMOTE_FILE).write_text(json.dumps({"dataset": dataset}) + "\n", encoding="utf-8")
 
@@ -157,43 +163,50 @@ class Lake:
             )
 
     def push(self, message: str) -> Sync:
-        """Add the new raw files and replace the rebuilt tables, in one commit. Never replaces a raw file."""
+        """Add the new raw files and replace the rebuilt tables, in one commit. Never replaces a raw file.
+
+        Without a connection this returns the reason instead of raising: what was written is safe on this computer.
+        """
         dataset = self.remote
         if not dataset:
             return Sync(None, "not synced: no dataset is set (wine-registry init --remote <owner>/<dataset>)")
         from huggingface_hub import CommitOperationAdd
-        from huggingface_hub.errors import HfHubHTTPError
 
-        api = _api()
         try:
-            self._require_private(api, dataset)
-            there = set(api.list_repo_files(dataset, repo_type="dataset"))
-            local = [p for d in ("blobs", "raw") for p in (self.root / d).rglob("*") if _is_data(p)]
-            new = [p for p in sorted(local) if p.relative_to(self.root).as_posix() not in there]
-            derived = sorted((self.root / "warehouse").glob("*.parquet"))
-            derived += [p for n in REPLACED if (p := self.root / n).exists()]
-            if not new and not derived:
-                return Sync(None, "nothing to sync")
-            operations = [
-                CommitOperationAdd(p.relative_to(self.root).as_posix(), str(p)) for p in [*new, *derived]
-            ]
-            commit = api.create_commit(dataset, operations, commit_message=message, repo_type="dataset")
-        except (HfHubHTTPError, OSError, ValueError) as e:
-            # The write itself is safe on this computer; the next push takes it along.
-            return Sync(None, f"not synced ({type(e).__name__}); saved here, and the next sync will send it")
+            with _hub(dataset):
+                api = _api()
+                self._require_private(api, dataset)
+                there = set(api.list_repo_files(dataset, repo_type="dataset"))
+                local = [p for d in ("blobs", "raw") for p in (self.root / d).rglob("*") if _is_data(p)]
+                new = [p for p in sorted(local) if p.relative_to(self.root).as_posix() not in there]
+                derived = sorted((self.root / "warehouse").glob("*.parquet"))
+                derived += [p for n in REPLACED if (p := self.root / n).exists()]
+                if not new and not derived:
+                    return Sync(None, "nothing to sync")
+                operations = [
+                    CommitOperationAdd(p.relative_to(self.root).as_posix(), str(p)) for p in [*new, *derived]
+                ]
+                commit = api.create_commit(dataset, operations, commit_message=message, repo_type="dataset")
+        except HubError as e:
+            return Sync(None, f"not synced ({e}); saved here, and the next sync will send it")
         return Sync(commit.commit_url, f"{len(new)} new files")
 
     def pull(self) -> int:
-        """Fetch every file of the dataset this computer does not have; returns how many raw files were new."""
+        """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
+
+        Returns how many raw files were new. The tables are not fetched: they are rebuilt from the raw files.
+        """
         dataset = self.remote
         if not dataset:
             raise LakeError("no dataset is set: wine-registry init --remote <owner>/<dataset>")
         from huggingface_hub import snapshot_download
 
+        wanted = ["blobs/*", "raw/*"]
+        if not (self.root / PROFILE).exists():
+            wanted.append(PROFILE)
         before = sum(1 for p in (self.root / "raw").rglob("*") if _is_data(p))
-        snapshot_download(
-            dataset, repo_type="dataset", local_dir=self.root, allow_patterns=["blobs/*", "raw/*"]
-        )
+        with _hub(dataset):
+            snapshot_download(dataset, repo_type="dataset", local_dir=self.root, allow_patterns=wanted)
         return sum(1 for p in (self.root / "raw").rglob("*") if _is_data(p)) - before
 
 
@@ -203,6 +216,18 @@ def _is_data(path: Path) -> bool:
 
 def _quote(path: Path) -> str:
     return str(path).replace("'", "''")
+
+
+@contextmanager
+def _hub(dataset: str) -> Iterator[None]:
+    """One error for whatever goes wrong with the Hub: its client also lets the errors of its HTTP library through."""
+    try:
+        yield
+    except LakeError:
+        raise
+    except Exception as e:
+        reason = (str(e).strip().splitlines() or ["no reason given"])[0][:200]
+        raise HubError(f"{dataset}: {type(e).__name__}: {reason}") from e
 
 
 def _api() -> Any:

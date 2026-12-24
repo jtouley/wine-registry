@@ -1,5 +1,7 @@
+import copy
 import json
 import uuid
+from datetime import UTC, datetime, timedelta, timezone
 
 import duckdb
 import pytest
@@ -36,6 +38,46 @@ def test_a_row_that_breaks_its_contract_is_refused_with_every_problem_and_nothin
 def test_a_number_must_be_a_finite_number(lake: Lake, bad):
     with pytest.raises(contracts.ContractError, match="storage_temp_c"):
         lake.append("raw_bottle_events", [event(storage_temp_c=bad)])
+
+
+def statement(**fields):
+    now = settings.utcnow()
+    return {"record_id": "r", "wine_id": "a-wine-2020", "source": "owner", "recorded_at": now} | fields
+
+
+@pytest.mark.parametrize(
+    ("table", "row"),
+    [
+        ("raw_wine_records", statement(vintage=20_250_000_000)),
+        ("raw_wine_records", statement(wine_id="a-wine-2020\n")),
+        ("raw_bottle_events", event(purchase_price_usd=10**400)),
+        ("raw_bottle_events", event(occurred_at=datetime(2026, 1, 1, tzinfo=UTC))),
+        ("raw_bottle_events", event(occurred_at=datetime(2026, 1, 1, tzinfo=timezone(timedelta(hours=-5))))),
+    ],
+    ids=["too large", "line end", "beyond a double", "utc zone", "other zone"],
+)
+def test_a_line_no_build_could_read_back_right_is_refused(lake: Lake, table, row):
+    with pytest.raises(contracts.ContractError):
+        lake.append(table, [row])
+    assert lake.files(table) == []
+
+
+def test_the_largest_values_taken_can_be_staged(lake: Lake, tmp_path):
+    lake.append("raw_wine_records", [statement(vintage=2**31 - 1, abv=25)])
+    assert lake.stage("raw_wine_records", tmp_path / "records.parquet") == 1
+
+
+def test_a_pattern_that_matches_only_a_part_is_a_problem(monkeypatch):
+    # Python would check a line one way before it is written, and DuckDB another way after.
+    real = contracts.load("raw_bottle_events")
+    doc = copy.deepcopy(dict(real.doc))
+    next(p for p in doc["schema"][0]["properties"] if p["name"] == "note")["logicalTypeOptions"] = {
+        "pattern": "[a-z]"
+    }
+    changed = contracts.Contract(real.name, real.path, doc)
+    monkeypatch.setattr(contracts, "names", lambda layer=None: (real.name,))
+    monkeypatch.setattr(contracts, "load", lambda name: changed)
+    assert any("raw_bottle_events.note: the pattern" in p for p in contracts.file_problems())
 
 
 def test_the_rules_find_broken_rows():
