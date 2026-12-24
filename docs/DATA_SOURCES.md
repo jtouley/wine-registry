@@ -1,0 +1,70 @@
+# Data sources
+
+The code is public. No outside data is in this repository: `wine-registry fetch` downloads the datasets into the private lake,
+and Vivino answers are stored there as they arrive. Pins, licences and column mappings are in `config/corpora.yaml`.
+A new pin is stored as a new file beside the old one. Until it is fetched, the source is left out with a warning.
+
+| Source | What we take | Licence as verified | Use |
+|---|---|---|---|
+| [Quality wines in Italy and France](https://doi.org/10.6084/m9.figshare.25393261.v2), version 2 | 5,489 rows of PDO rules: colours, grapes, yields, density | CC BY 4.0 (see below) | Checks and fills appellations. Private snapshot |
+| [Wine Reviews](https://huggingface.co/datasets/spawn99/wine-reviews), Hugging Face copy | 169,760 reviews: text, price, points, up to vintage 2017 | CC BY-NC-SA 4.0, as stated on the copy and on [Kaggle](https://www.kaggle.com/datasets/zynicide/wine-reviews) | Similar wines, usual prices. Private only |
+| [X-Wines](https://github.com/rogerioxavier/X-Wines), full version | 89,686 still wines: grapes, region, alcohol, average of at least 5 ratings | CC0 1.0 (`LICENSE` in the repository) | Similar wines. Private snapshot |
+| [Vivino through Firecrawl](https://alexandria.firecrawl.dev/providers/vivino-com) | Ratings, community taste, US prices, drinking windows | Vivino's terms; no open licence | Fills gaps. Private only |
+| [Open Food Facts](https://world.openfoodfacts.org) | Colour, country, alcohol by barcode | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | One barcode at a time, when asked |
+| [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) | A text model, run locally | MIT | Vectors of tasting text |
+
+## Attribution
+
+- Candiago S., Tscholl S., Bassani L., Fraga H., Egarter Vigl L. (2024), *Quality wines in Italy and France: A dataset
+  of protected designation of origin specifications*, Data in Brief 54, 110408,
+  <https://doi.org/10.1016/j.dib.2024.110408>. Changed here: stored as Parquet, values untouched.
+- de Azambuja R.X., Morais A.J., Filipe V. (2023), *X-Wines: A Wine Dataset for Recommender Systems and Machine Learning*, Big
+  Data Cogn. Comput. 7, 20, <https://doi.org/10.3390/bdcc7010020>. The authors ask for this citation, licence or not.
+- Wine Reviews was collected by zackthoutt from Wine Enthusiast.
+- Open Food Facts contributors.
+
+## What the licences do and do not settle
+
+- **The PDO register.** Figshare's own interface gives no licence for the file. The DataCite record of its DOI says CC BY 4.0, for
+  version 2 and for the dataset as a whole, and so does the paper that describes it. We rely on the DataCite record.
+- **Wine Reviews.** The licence is the collector's. The reviews were written by Wine Enthusiast, which did not grant it. So the
+  text stays in the private lake, and no review is quoted in code, tests or documentation.
+- **X-Wines.** The authors gathered it from the open web in 2022 and waived their own rights; the sites' are not mentioned. Of the
+  21 million ratings only the average and the count per wine are kept, and no user number.
+
+## Vivino
+
+Vivino has no public API, refuses automated clients and forbids scraping, so nothing here requests vivino.com or poses as a
+browser. What the lake has comes from Firecrawl's catalogue, under the terms the owner accepts there, is paid for once within a
+monthly budget (`config/vivino.yaml`), and stays private. Before each paid call the budget is read again from the lake, and
+two programs never pay at the same time. A call that may have been charged counts, and a question that came to nothing is not
+asked again for some days.
+
+`wine-registry vivino-fill --max-credits N` looks up the cellar's own wines first, then loads the listings in the plan. It needs
+`FIRECRAWL_API_KEY`. The client was written from Firecrawl's documentation and has not yet run against the live service.
+
+## Limits worth knowing
+
+- Reviews end in 2017, and their prices with them. We found no dataset with a stated licence that has tasting text
+  for named wines of later vintages.
+- X-Wines has labels for body and acidity, which are not used: 91 % of the wines carry the value most common for their type, grape
+  and region, and Chablis, Schiava and Grignolino are all "Full-bodied".
+- Sparkling, sweet and fortified wines of X-Wines are left out, because the reference table cannot tell them from still ones.
+- X-Wines names some regions by village and others by a wide area, so a region is a hint, not an appellation.
+- The matching of cellar wines with Vivino was measured on X-Wines, not on Vivino's own answers.
+
+## Looked at and left out
+
+| Dataset | Licence stated | Why not |
+|---|---|---|
+| [WineSensed](https://doi.org/10.11583/DTU.23376560.v1) | CC BY-NC 4.0; its Hugging Face copy says CC BY-NC-ND 4.0 | Of 421,672 vintages only 108 come with a name, region, grape and price. The rest is text without a wine |
+| [Zenodo 19473017](https://zenodo.org/records/19473017), Vivino reds | CC BY-NC 4.0 | 4,760 red wines without taste or text, scraped from vivino.com against its terms |
+| Kaggle budnyak/wine-rating-and-price | CC BY-NC-ND 4.0 | Scraped from Vivino; no grape per wine, no currency |
+| Kaggle joshuakalobbowles, top 10 countries | CC BY 4.0 | Mislabelled: the grape is assigned by country, so Chablis is Pinot Noir |
+| Kaggle joshuakalobbowles/vivino-wine-data, fredericqiu, frotfl1pp; Hugging Face multabench (Vivino, Spain); Zenodo 24837264 | None, "unknown" or "other" | No stated licence |
+| Hugging Face cipher982/wine-text-126k | CC BY 4.0 by the compiler | Shop texts whose own card says the shops keep their rights; no producer or grape |
+| Kaggle manyregression, everyinfra | CC0 | Wine Enthusiast's reviews again, under a waiver the collector could not give |
+| Hugging Face weaviate/xWinesWeb | | 1,000 wines of X-Wines |
+| Zenodo 24458093 (GRAPE) | CC BY 4.0, restricted | No file to download |
+| Zenodo 7339749, 7930185; Mendeley dtbm7n6npz | Not checked | Too small, rankings only, or ratings without wine names |
+| Kaggle nikitatkachenko, ricardoh15, zhenyulin | CDLA-Permissive, ODbL, CC BY-NC-SA | Not examined: Kaggle limited anonymous downloads |
