@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The outside wines the recommendation engine searches, from every corpus, in one shape."
   usage: "Compare structure_vector with a palate or a wine, and join mart_wine_embeddings on text_sha for the tasting note. Prices are typical retail prices at the time of the review, not today's."
-  limitations: "Third-party text under each corpus's own licence (docs/DATA_SOURCES.md): private use, never republished. Structure is worked out from the grape, the appellation and the words of the review; nobody measured it."
+  limitations: "Third-party text under each corpus's own licence (docs/DATA_SOURCES.md): private use, never republished. Structure is the usual one of the grape, moved by the words of the review, except for an axis the source gives; the appellation is not taken into account, and nobody measured the wine itself."
 schema:
   - name: dim_reference_wines
     physicalName: dim_reference_wines
@@ -62,5 +62,5 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         required: true
-        description: "Where the axes come from; the words of the review shift every one of them."
+        description: "Where the axes come from; the words of the review move those that come from the grape."
         enum: [{value: source, description: "Acidity, body or tannin given by the corpus itself; the rest from the grape."}, {value: grape}, {value: unknown, description: "Grape not in the ontology; the axes are null and it is never recommended on structure."}]
