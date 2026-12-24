@@ -1,0 +1,27 @@
+import pytest
+
+from wine_registry import settings
+
+
+@pytest.fixture(autouse=True)
+def defaults(monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "config",
+        lambda name: {"liking_threshold": 7.0, "weights": {"structure": 0.5, "notes": 0.5}},
+    )
+
+
+def test_the_owners_settings_are_laid_over_the_defaults(tmp_path):
+    assert settings.recommendations(tmp_path)["liking_threshold"] == 7.0
+    (tmp_path / "profile.yaml").write_text("weights: {notes: 0.8}")
+    assert settings.recommendations(tmp_path) == {
+        "liking_threshold": 7.0,
+        "weights": {"structure": 0.5, "notes": 0.8},
+    }
+
+
+def test_a_setting_that_does_not_exist_is_refused(tmp_path):
+    (tmp_path / "profile.yaml").write_text("weights: {looks: 2}")
+    with pytest.raises(ValueError, match="profile.yaml"):
+        settings.recommendations(tmp_path)

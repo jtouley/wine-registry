@@ -13,6 +13,7 @@ build/
 dbt/target/
 dbt/logs/
 dbt/dbt_packages/
+tools/jscpd/node_modules/
 # The cellar itself: photos, prices, places, notes, and third-party text. It lives in the private dataset.
 lake/
 data/

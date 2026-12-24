@@ -39,6 +39,13 @@ How it fits together is in `docs/ARCHITECTURE.md`; where outside data comes from
 
 ## Before pushing
 
+`make hooks` once per clone: every commit goes through the pre-commit hooks, and `make lint` runs them on every file.
+
+The hooks refuse a new or worsened function over 15 in cognitive complexity, and new sprawl: copy-paste, dead code, a
+test module importing another (shared setup goes in `tests/conftest.py`), a fixture defined twice. `make sprawl` adds
+fixtures no test uses. A fixed finding still listed in a baseline fails too: `make sprawl-update` drops it. Adding one
+takes `make sprawl-accept-new`, said why in the PR.
+
 `make lint`, `make test`, `make validate-odcs`. A change to the models, the ontology or the engines is also run on a real lake
 (with `make fetch` done), and the PR says what came out. A change whose quality is "how often is it right" (matching,
 label reading) is measured on held-out examples, not argued.

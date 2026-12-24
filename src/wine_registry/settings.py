@@ -34,10 +34,6 @@ def config(name: str) -> dict[str, Any]:
     return read_yaml(CONFIG / f"{name}.yaml")
 
 
-def ontology(name: str) -> dict[str, Any]:
-    return read_yaml(ONTOLOGY / f"{name}.yaml")
-
-
 def utcnow() -> datetime:
     """Now, UTC, without a zone: every timestamp in the lake is UTC."""
     return datetime.now(UTC).replace(tzinfo=None)
