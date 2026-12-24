@@ -1,0 +1,303 @@
+# Soils and climates, given only where they are well established and characteristic. No entry means not stated here.
+# Cru tiers and climats without their own soils take those of the node above; a climate holds for everything below it.
+
+soils:
+  kimmeridgian_limestone: {name: Kimmeridgian limestone, description: "Marl and limestone of the Upper Jurassic, full of small fossil oysters."}
+  portlandian_limestone: {name: Portlandian limestone, description: "Harder limestone lying above the Kimmeridgian, with fewer fossils and less marl."}
+  clay_limestone: {name: Clay-limestone, description: "Clay mixed with or lying on limestone (argilo-calcaire)."}
+  fissured_limestone: {name: Fissured limestone, description: "Limestone bedrock cracked enough for roots and water to pass, under a thin layer of soil."}
+  gravel: {name: Gravel, description: "River-laid pebbles that drain fast and hold warmth."}
+  gravel_limestone: {name: Gravel and limestone, description: "Gravel over limestone."}
+  sand: {name: Sand, description: "Light, poor, fast-draining soil."}
+  clay: {name: Clay, description: "Cool, heavy soil that holds water."}
+  granite: {name: Granite, description: "Crystalline rock that weathers to a coarse, acid sand."}
+  pink_granite: {name: Pink granite, description: "Granite coloured by pink feldspar, as in the northern Beaujolais."}
+  schist: {name: Schist, description: "Layered crystalline rock that splits into plates."}
+  slate: {name: Slate, description: "Fine-grained rock that splits into thin sheets and holds warmth; llicorella in Priorat."}
+  volcanic: {name: Volcanic, description: "Soil from lava, ash, basalt, porphyry or tuff."}
+  chalk: {name: Chalk, description: "Soft, porous limestone; also the tuffeau of Saumur and the albariza of Jerez."}
+  calcareous_marl: {name: Calcareous marl, description: "Clay rich in lime."}
+  sandstone: {name: Sandstone, description: "Cemented sand."}
+  loess: {name: Loess, description: "Wind-blown silt, deep and rich in lime."}
+  alluvial: {name: Alluvial, description: "Mixed sediment laid down by rivers."}
+  galets_roules: {name: Galets roulés, description: "Large rounded quartzite pebbles left by the Rhône."}
+  flint: {name: Flint, description: "Clay with flint stones (silex)."}
+
+climates:
+  cool_continental: "Cold winters and a short, cool growing season."
+  continental: "Cold winters and warm summers."
+  moderate_maritime: "Mild and moist, tempered by the sea."
+  mediterranean: "Mild winters and warm, dry summers."
+  alpine: "Mountain valleys with warm days and cold nights."
+  warm_dry: "Hot or very sunny, and dry."
+
+node_soils:
+  fr-burgundy-petit-chablis: [portlandian_limestone]
+  fr-burgundy-chablis: [kimmeridgian_limestone]
+  fr-burgundy-cote-de-nuits: [clay_limestone]
+  fr-burgundy-cote-de-nuits-gevrey-chambertin: [clay_limestone]
+  fr-burgundy-cote-de-nuits-morey-saint-denis: [clay_limestone]
+  fr-burgundy-cote-de-nuits-chambolle-musigny: [clay_limestone]
+  fr-burgundy-cote-de-nuits-vosne-romanee: [clay_limestone]
+  fr-burgundy-cote-de-nuits-nuits-saint-georges: [clay_limestone]
+  fr-burgundy-cote-de-nuits-grand-cru: [clay_limestone]
+  fr-burgundy-cote-de-beaune: [clay_limestone]
+  fr-burgundy-cote-de-beaune-pommard: [clay_limestone]
+  fr-burgundy-cote-de-beaune-volnay: [clay_limestone]
+  fr-burgundy-cote-de-beaune-meursault: [clay_limestone]
+  fr-burgundy-cote-de-beaune-puligny-montrachet: [clay_limestone]
+  fr-burgundy-cote-de-beaune-chassagne-montrachet: [clay_limestone]
+  fr-burgundy-cote-de-beaune-saint-aubin: [clay_limestone]
+  fr-burgundy-cote-de-beaune-grand-cru: [clay_limestone]
+  fr-burgundy-maconnais-pouilly-fuisse: [clay_limestone]
+  fr-beaujolais-beaujolais-blanc: [clay_limestone]
+  fr-beaujolais-beaujolais-villages: [granite]
+  fr-beaujolais-cru-chenas: [granite]
+  fr-beaujolais-cru-chiroubles: [granite]
+  fr-beaujolais-cru-fleurie: [pink_granite]
+  fr-beaujolais-cru-morgon: [schist, granite]
+  fr-beaujolais-cru-morgon-cote-du-py: [schist]
+  fr-beaujolais-cru-moulin-a-vent: [pink_granite]
+  fr-beaujolais-cru-regnie: [pink_granite]
+  fr-bordeaux-entre-deux-mers: [clay_limestone]
+  fr-bordeaux-medoc: [gravel]
+  fr-bordeaux-medoc-haut-medoc: [gravel]
+  fr-bordeaux-medoc-saint-estephe: [gravel, clay]
+  fr-bordeaux-medoc-pauillac: [gravel]
+  fr-bordeaux-medoc-saint-julien: [gravel]
+  fr-bordeaux-medoc-margaux: [gravel]
+  fr-bordeaux-graves: [gravel]
+  fr-bordeaux-graves-pessac-leognan: [gravel, gravel_limestone]
+  fr-bordeaux-sauternes: [gravel, clay]
+  fr-bordeaux-barsac: [fissured_limestone, clay_limestone]
+  fr-bordeaux-saint-emilion: [clay_limestone]
+  fr-bordeaux-pomerol: [clay, gravel]
+  fr-champagne: [chalk]
+  fr-champagne-cote-des-blancs: [chalk]
+  fr-champagne-montagne-de-reims: [chalk]
+  fr-champagne-cote-des-bar: [kimmeridgian_limestone]
+  fr-alsace-grand-cru-brand: [granite]
+  fr-alsace-grand-cru-kastelberg: [schist]
+  fr-alsace-grand-cru-rangen: [volcanic]
+  fr-alsace-grand-cru-schlossberg: [granite]
+  fr-alsace-grand-cru-sommerberg: [granite]
+  fr-alsace-grand-cru-wineck-schlossberg: [granite]
+  # Mostly gneiss, micaschist and green rocks, with much less granite: https://www.inao.gouv.fr/node/8995
+  fr-loire-pays-nantais-muscadet-sevre-et-maine: [schist]
+  fr-loire-anjou-saumur-anjou: [schist]
+  fr-loire-anjou-saumur-anjou-villages: [schist]
+  fr-loire-anjou-saumur-savennieres: [schist]
+  fr-loire-anjou-saumur-savennieres-coulee-de-serrant: [schist]
+  fr-loire-anjou-saumur-savennieres-roche-aux-moines: [schist]
+  fr-loire-anjou-saumur-coteaux-du-layon: [schist]
+  fr-loire-anjou-saumur-bonnezeaux: [schist]
+  fr-loire-anjou-saumur-quarts-de-chaume: [schist]
+  fr-loire-anjou-saumur-saumur: [chalk]
+  fr-loire-anjou-saumur-saumur-champigny: [chalk]
+  fr-loire-touraine-chinon: [gravel, clay_limestone]
+  fr-loire-touraine-bourgueil: [gravel, clay_limestone]
+  fr-loire-touraine-saint-nicolas-de-bourgueil: [gravel]
+  fr-loire-touraine-vouvray: [clay_limestone, flint]
+  fr-loire-centre-loire-sancerre: [kimmeridgian_limestone, clay_limestone, flint]
+  fr-loire-centre-loire-pouilly-fume: [kimmeridgian_limestone, flint]
+  fr-loire-centre-loire-menetou-salon: [kimmeridgian_limestone]
+  fr-loire-centre-loire-quincy: [gravel, sand]
+  fr-rhone-northern-rhone-cote-rotie: [schist]
+  fr-rhone-northern-rhone-condrieu: [granite]
+  fr-rhone-northern-rhone-chateau-grillet: [granite]
+  fr-rhone-northern-rhone-saint-joseph: [granite]
+  # Granite in the west, old river terraces in the east: https://extranet.inao.gouv.fr/fichier/PNO2024AOPHermitage.pdf
+  fr-rhone-northern-rhone-hermitage: [granite, alluvial]
+  fr-rhone-northern-rhone-cornas: [granite]
+  fr-rhone-southern-rhone-chateauneuf-du-pape: [galets_roules, sand, clay_limestone]
+  fr-rhone-southern-rhone-gigondas: [clay_limestone]
+  fr-rhone-southern-rhone-lirac: [galets_roules]
+  fr-rhone-southern-rhone-costieres-de-nimes: [galets_roules]
+  fr-jura: [calcareous_marl]
+  fr-jura-arbois: [calcareous_marl, clay_limestone]
+  fr-jura-cotes-du-jura: [calcareous_marl]
+  fr-jura-chateau-chalon: [calcareous_marl]
+  fr-jura-l-etoile: [calcareous_marl]
+  fr-languedoc-roussillon-faugeres: [schist]
+  # Schist in the north, clay and limestone in the south: https://www.inao.gouv.fr/node/7644
+  fr-languedoc-roussillon-saint-chinian: [schist, clay_limestone]
+  fr-languedoc-roussillon-collioure: [schist]
+  fr-languedoc-roussillon-banyuls: [schist]
+  fr-languedoc-roussillon-maury: [schist]
+  fr-corsica-patrimonio: [clay_limestone]
+  fr-corsica-ajaccio: [granite]
+  it-piedmont-langhe: [calcareous_marl]
+  it-piedmont-langhe-verduno-pelaverga: [calcareous_marl]
+  it-piedmont-langhe-barolo: [calcareous_marl]
+  it-piedmont-langhe-barbaresco: [calcareous_marl]
+  it-piedmont-langhe-langhe-nebbiolo: [calcareous_marl]
+  it-piedmont-roero: [sand]
+  it-piedmont-roero-roero-arneis: [sand]
+  it-piedmont-monferrato-grignolino-d-asti: [sand]
+  it-piedmont-alto-piemonte-gattinara: [volcanic]
+  it-piedmont-alto-piemonte-lessona: [sand]
+  it-lombardy-lugana: [clay]
+  it-trentino-teroldego-rotaliano: [alluvial]
+  it-veneto-soave: [volcanic, clay_limestone]
+  it-friuli-venezia-giulia-collio: [calcareous_marl, sandstone]
+  it-friuli-venezia-giulia-friuli-colli-orientali: [calcareous_marl, sandstone]
+  it-friuli-venezia-giulia-friuli-isonzo: [alluvial]
+  it-friuli-venezia-giulia-friuli-grave: [gravel]
+  it-tuscany-chianti-classico: [calcareous_marl, clay_limestone, sandstone]
+  # "Rich in clay and limestone", with ash and pumice in places, say the rules of Taurasi (article 9).
+  it-campania-taurasi: [clay_limestone, volcanic]
+  it-campania-vesuvio: [volcanic]
+  it-campania-campi-flegrei: [volcanic]
+  it-sicily-etna: [volcanic]
+  it-sicily-pantelleria: [volcanic]
+  it-sardinia-vermentino-di-gallura: [granite]
+  # Old and recent alluvium, sand on the coast, say the rules of Carignano del Sulcis (article 9).
+  it-sardinia-carignano-del-sulcis: [alluvial, sand]
+  it-basilicata-aglianico-del-vulture: [volcanic]
+  it-lazio-frascati: [volcanic]
+  es-rioja-rioja-alavesa: [clay_limestone]
+  es-catalonia-priorat: [slate]
+  es-galicia-rias-baixas: [granite]
+  es-galicia-ribeiro: [granite]
+  # https://www.mapa.gob.es/images/es/ribeira_sacra_2020_08_05_tcm30-210160.pdf
+  es-galicia-ribeira-sacra: [slate, granite]
+  es-galicia-valdeorras: [slate]
+  es-jerez: [chalk]
+  es-jerez-manzanilla: [chalk]
+  es-bierzo: [slate]
+  pt-douro: [schist]
+  pt-douro-porto: [schist]
+  pt-vinho-verde: [granite]
+  pt-vinho-verde-moncao-e-melgaco: [granite]
+  pt-dao: [granite]
+  pt-madeira: [volcanic]
+  de-mosel: [slate]
+  de-mosel-saar: [slate]
+  de-mosel-ruwer: [slate]
+  de-ahr: [slate]
+  at-lower-austria-kamptal: [loess]
+  at-lower-austria-kremstal: [loess]
+  at-lower-austria-wagram: [loess]
+  us-california-napa-valley-stags-leap-district: [volcanic]
+  us-california-napa-valley-howell-mountain: [volcanic]
+  us-california-napa-valley-diamond-mountain-district: [volcanic]
+  us-california-napa-valley-calistoga: [volcanic]
+  us-california-napa-valley-coombsville: [volcanic]
+  us-california-napa-valley-atlas-peak: [volcanic]
+  us-california-sonoma-county-knights-valley: [volcanic]
+  us-oregon-willamette-valley-dundee-hills: [volcanic]
+  us-oregon-willamette-valley-eola-amity-hills: [volcanic]
+  us-washington-columbia-valley-walla-walla-valley: [loess]
+  nz-marlborough-wairau-valley: [alluvial]
+  nz-central-otago: [schist]
+  nz-hawke-s-bay-gimblett-gravels: [gravel]
+  ar-mendoza: [alluvial]
+  ar-mendoza-lujan-de-cuyo: [alluvial]
+  ar-mendoza-uco-valley: [alluvial]
+  cl-itata-valley: [granite]
+  gr-santorini: [volcanic]
+  hu-tokaj: [volcanic]
+
+node_climates:
+  fr-burgundy: continental
+  fr-burgundy-petit-chablis: cool_continental
+  fr-burgundy-chablis: cool_continental
+  fr-burgundy-saint-bris: cool_continental
+  fr-burgundy-irancy: cool_continental
+  fr-beaujolais: continental
+  fr-bordeaux: moderate_maritime
+  fr-champagne: cool_continental
+  fr-alsace: continental
+  fr-loire-pays-nantais: moderate_maritime
+  fr-loire-anjou-saumur: moderate_maritime
+  fr-loire-centre-loire: cool_continental
+  fr-rhone-northern-rhone: continental
+  fr-rhone-southern-rhone: mediterranean
+  fr-jura: cool_continental
+  fr-savoie: alpine
+  fr-provence: mediterranean
+  fr-languedoc-roussillon: mediterranean
+  fr-corsica: mediterranean
+  it-piedmont: continental
+  it-piedmont-carema: alpine
+  it-valle-d-aosta: alpine
+  it-lombardy-valtellina-superiore: alpine
+  it-lombardy-rosso-di-valtellina: alpine
+  it-lombardy-sforzato-di-valtellina: alpine
+  it-trentino: alpine
+  it-alto-adige: alpine
+  it-liguria: mediterranean
+  it-tuscany: mediterranean
+  it-campania: mediterranean
+  it-puglia: mediterranean
+  it-sicily: mediterranean
+  it-sardinia: mediterranean
+  es-ribera-del-duero: continental
+  es-rueda: continental
+  es-catalonia: mediterranean
+  es-galicia: moderate_maritime
+  es-jerez: warm_dry
+  es-toro: continental
+  es-castilla-y-leon: continental
+  es-jumilla: warm_dry
+  es-yecla: warm_dry
+  es-alicante: mediterranean
+  es-basque-country-txakoli: moderate_maritime
+  pt-vinho-verde: moderate_maritime
+  pt-bairrada: moderate_maritime
+  pt-alentejo: warm_dry
+  de-mosel: cool_continental
+  de-nahe: cool_continental
+  de-pfalz: cool_continental
+  de-rheingau: cool_continental
+  de-rheinhessen: cool_continental
+  de-baden: continental
+  de-franken: cool_continental
+  de-ahr: cool_continental
+  at-lower-austria: continental
+  at-burgenland: continental
+  us-california-carneros: moderate_maritime
+  us-california-sonoma-county-russian-river-valley: moderate_maritime
+  us-california-sonoma-county-sonoma-coast: moderate_maritime
+  us-california-anderson-valley: moderate_maritime
+  us-california-lodi: mediterranean
+  us-california-central-coast-santa-lucia-highlands: moderate_maritime
+  us-california-central-coast-paso-robles: warm_dry
+  us-california-central-coast-edna-valley: moderate_maritime
+  us-california-central-coast-santa-maria-valley: moderate_maritime
+  us-california-central-coast-sta-rita-hills: moderate_maritime
+  us-oregon-willamette-valley: moderate_maritime
+  us-washington-columbia-valley: warm_dry
+  us-washington-columbia-valley-walla-walla-valley: warm_dry
+  us-washington-columbia-valley-red-mountain: warm_dry
+  us-washington-columbia-valley-yakima-valley: warm_dry
+  us-washington-columbia-valley-horse-heaven-hills: warm_dry
+  us-washington-columbia-valley-wahluke-slope: warm_dry
+  us-finger-lakes: cool_continental
+  au-south-australia-barossa-barossa-valley: warm_dry
+  au-south-australia-mclaren-vale: mediterranean
+  au-south-australia-coonawarra: moderate_maritime
+  au-victoria-mornington-peninsula: moderate_maritime
+  au-margaret-river: moderate_maritime
+  au-tasmania: moderate_maritime
+  nz-marlborough: moderate_maritime
+  nz-central-otago: continental
+  nz-hawke-s-bay: moderate_maritime
+  nz-martinborough: moderate_maritime
+  ar-mendoza: warm_dry
+  ar-salta: warm_dry
+  ar-salta-cafayate: warm_dry
+  ar-san-juan: warm_dry
+  cl-central-valley: mediterranean
+  cl-casablanca-valley: moderate_maritime
+  cl-san-antonio-valley: moderate_maritime
+  cl-san-antonio-valley-leyda-valley: moderate_maritime
+  za-stellenbosch: mediterranean
+  za-swartland: mediterranean
+  za-paarl: mediterranean
+  za-franschhoek: mediterranean
+  za-constantia: moderate_maritime
+  za-walker-bay: moderate_maritime
+  za-elgin: moderate_maritime
+  gr-santorini: warm_dry
+  hu-tokaj: continental

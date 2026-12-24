@@ -1,0 +1,886 @@
+"""The wine ontology: regions, grapes, soils, vintages and tasting words, read from ontology/*.yaml.
+
+The same graph answers in Python and is staged as Parquet for dbt. When the snapshot of the EU register (France and
+Italy) is in the lake, it adds names, colours and grapes to the nodes written by hand, and one node for every file of
+the register that they do not cover.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from functools import cache, lru_cache
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+import yaml
+
+from . import contracts, settings
+from .enrichment import pdo, stored_snapshot
+from .lake import Lake
+
+FILES = (
+    "name_normalisation",
+    "regions_hierarchy",
+    "soils_and_climate",
+    "grapes",
+    "tasting_taxonomy",
+    "vintage_charts",
+)
+
+# The ends of an ageing curve, in the order of a `window`.
+_CURVE = ("drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years")
+_SERVE = ("serve_temp_min_c", "serve_temp_max_c")
+_STYLE_FIELDS = {"structure", "window", "serve_c", "decant_minutes", "glass", "style_text"}
+_LEVELS_WITHIN = ("cru_tier", "climat")  # parts of one appellation: what it is made of, they are made of
+_LOW, _MIDDLE, _HIGH = 0.0, 2.5, 5.0  # every axis runs from 0 to 5
+
+# How good a claim to a name is, best first. A worse claim gives way; two equal ones cancel out.
+_OWN, _QUALIFIED, _WITH_COLOUR, _REGISTER, _REGISTER_WITH_COLOUR = range(5)
+
+_ARROW = {
+    "VARCHAR": pa.string(),
+    "INTEGER": pa.int32(),
+    "DOUBLE": pa.float64(),
+    "BOOLEAN": pa.bool_(),
+    "VARCHAR[]": pa.list_(pa.string()),
+}
+
+
+# --- names ----------------------------------------------------------------------------------------------------------
+
+
+def _plain(text: str) -> str:
+    """Lower case without accents, as strip_accents(lower(...)) in DuckDB."""
+    split = unicodedata.normalize("NFD", text.lower())
+    return "".join(c for c in split if unicodedata.category(c) != "Mn")
+
+
+@cache
+def _steps(folder: Path) -> tuple[tuple[re.Pattern[str], str], ...]:
+    steps = settings.read_yaml(folder / "name_normalisation.yaml")["steps"]
+    return tuple((re.compile(pattern), replacement) for pattern, replacement in steps)
+
+
+def normalise(text: str, folder: Path = settings.ONTOLOGY) -> str:
+    """A name in the form names are matched in. The dbt macro of the same name applies the same steps."""
+    out = _plain(text)
+    for pattern, replacement in _steps(folder):
+        out = pattern.sub(replacement, out)
+    return " ".join(out.split())
+
+
+# --- the graph ------------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Graph:
+    """Everything the files and the register say together. Rows are shared: callers copy before they change one."""
+
+    nodes: dict[str, dict[str, Any]]  # id to its dim_appellations row
+    paths: dict[str, tuple[str, ...]]  # id to the ids from its country down to itself
+    names: dict[str, str]  # normalised name to id
+    grapes: dict[str, dict[str, Any]]  # id to its entry in grapes.yaml
+    grape_names: dict[str, str]
+    styles: dict[tuple[str, str, str], dict[str, Any]]  # (scope, id, colour) to its row
+
+
+def _current(lake: Lake | None = None) -> _Graph:
+    return _graph(settings.ONTOLOGY, stored_snapshot(lake or Lake(settings.lake_dir()), pdo.SNAPSHOT))
+
+
+@lru_cache(maxsize=4)
+def _graph(folder: Path, snapshot: Path | None) -> _Graph:
+    """Kept per snapshot file: another version of the register has another name."""
+    regions, grape_file = (settings.read_yaml(folder / f"{f}.yaml") for f in ("regions_hierarchy", "grapes"))
+    grapes = {g["id"]: g for g in grape_file["grapes"]}
+    grape_names = _grape_names(grapes, folder)
+    nodes = {n["id"]: n for n in regions["nodes"]}
+    paths = _paths(nodes)
+    own = {i: _own_names(i, nodes, paths, folder) for i in nodes}
+
+    skip = {normalise(n, folder) for n in grape_file["not_in_register"]}
+    register = _register(snapshot, grapes, {n: g for n, g in grape_names.items() if n not in skip}, folder)
+    added, register_names = _place(register, nodes, paths, own, folder)
+    rows = _rows(nodes, paths, added, settings.read_yaml(folder / "soils_and_climate.yaml"))
+    for file in register:
+        if (new := file.pdo_id.lower()) in added:
+            country = file.country.lower()
+            paths[new] = (country, new)
+            rows[new] = _register_row(file, new, rows[country], added[new])
+    names = _names(own, register_names, rows, paths, folder)
+    styles = (
+        _appellation_styles(regions["styles"], rows, paths)
+        | _empty_styles(regions["unlike_their_grape"], rows)
+        | _grape_styles(grapes, grape_file["made_as"])
+    )
+    return _Graph(rows, paths, names, grapes, grape_names, styles)
+
+
+def _paths(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, ...]]:
+    paths: dict[str, tuple[str, ...]] = {}
+
+    def walk(node: str) -> tuple[str, ...]:
+        if node not in paths:
+            parent = nodes[node].get("parent")
+            paths[node] = (*(walk(parent) if parent else ()), node)
+        return paths[node]
+
+    for node in nodes:
+        walk(node)
+    return paths
+
+
+def _rows(
+    nodes: Mapping[str, Mapping[str, Any]],
+    paths: Mapping[str, tuple[str, ...]],
+    added: Mapping[str, _Added],
+    places: Mapping[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """The dim_appellations row of every node of the files, parents first so that each can take from the one above."""
+    rows: dict[str, dict[str, Any]] = {}
+    for i in sorted(nodes, key=lambda i: len(paths[i])):
+        node, more = nodes[i], added.get(i, _Added())
+        above = rows.get(node.get("parent") or "", {})
+        within = above if node["level"] in _LEVELS_WITHIN else {}
+        named = {
+            "colours": _merged(node.get("colours", []), more.colours),
+            "grapes": _merged(node.get("grapes", []), more.grapes),
+            "soils": places["node_soils"].get(i, []),
+        }
+        rows[i] = {
+            "appellation_id": i,
+            "name": node["name"],
+            "level": node["level"],
+            "parent_id": node.get("parent"),
+            "country": above.get("country", node["name"]),
+            "region": node["name"] if node["level"] == "region" else above.get("region"),
+            "hierarchy": " → ".join(nodes[p]["name"] for p in paths[i]),
+            "aliases": node.get("aliases", []),
+            **{field: value or within.get(field, []) for field, value in named.items()},
+            "climate": places["node_climates"].get(i, above.get("climate")),
+            "pdo_id": node.get("pdo_id", within.get("pdo_id")),
+            "source": "ontology",
+        }
+    return rows
+
+
+def _merged(first: Iterable[str], second: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys([*first, *second]))
+
+
+# --- the EU register ------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Wine:
+    names: tuple[str, ...]
+    colours: tuple[str, ...]
+    grapes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _File:
+    """One file of the register: an appellation and the wines its rules allow."""
+
+    pdo_id: str
+    country: str
+    names: tuple[str, ...]
+    wines: tuple[_Wine, ...]
+
+
+@dataclass(frozen=True)
+class _Added:
+    """What the register adds to a node."""
+
+    colours: tuple[str, ...] = ()
+    grapes: tuple[str, ...] = ()
+
+
+def _register(
+    snapshot: Path | None,
+    grapes: Mapping[str, Mapping[str, Any]],
+    grape_names: Mapping[str, str],
+    folder: Path,
+) -> list[_File]:
+    if snapshot is None:
+        return []
+    con = duckdb.connect()
+    try:
+        # One row per wine name; "na" stands for missing.
+        found = con.execute(
+            "SELECT PDOid, min(Country), min(PDOnam), WineNam, list(DISTINCT Color ORDER BY Color),"
+            " list(Main_var ORDER BY Color, Main_var) FILTER (WHERE Main_var <> 'na')"
+            " FROM read_parquet(?) WHERE PDOid IS NOT NULL AND WineNam IS NOT NULL"
+            " GROUP BY PDOid, WineNam ORDER BY PDOid, WineNam",
+            [str(snapshot)],
+        ).fetchall()
+    finally:
+        con.close()
+    known = contracts.enum("dim_wines", "colour")
+    files: dict[str, tuple[str, str, list[_Wine]]] = {}
+    for pdo_id, country, name, wine, colours, varieties in found:
+        written = {_plain(c or "") for c in colours}
+        ids = (
+            _register_grape(v, grapes, grape_names, folder)
+            for text in varieties or []
+            for v in text.split(";")
+        )
+        files.setdefault(pdo_id, (country, name, []))[2].append(
+            _Wine(
+                tuple(_wine_names(wine, name.split("/"))),
+                tuple(c for c in known if c in written),
+                tuple(dict.fromkeys(i for i in ids if i)),
+            )
+        )
+    return [
+        _File(pdo_id, country, tuple(p.strip() for p in name.split("/")), tuple(wines))
+        for pdo_id, (country, name, wines) in files.items()
+    ]
+
+
+def _register_grape(
+    text: str, grapes: Mapping[str, Mapping[str, Any]], names: Mapping[str, str], folder: Path
+) -> str | None:
+    """'Pinot Noir N' to pinot_noir. The code behind the name is the berry's colour; it tells Malvasia N, a red
+    grape, from the white ones of the same name."""
+    name, _, code = text.strip().rpartition(" ")
+    if not re.fullmatch("[A-Z][a-z]?", code):
+        name, code = text, ""
+    grape = names.get(normalise(name, folder))
+    if grape and code and (code == "N") != (grapes[grape]["colour"] == "red"):
+        return None
+    return grape
+
+
+def _wine_names(wine: str, files: Sequence[str]) -> Iterator[str]:
+    """The names in 'Coteaux du Layon Saint-Aubin-de-Luigné/Saint-Aubin'. What follows a slash replaces only the end
+    of the first name, so it is given back with the appellation in front: 'Saint-Aubin' alone is another wine."""
+    first, *others = (part.strip() for part in wine.split("/"))
+    yield first
+    starts = tuple(f.strip() for f in files)
+    for other in others:
+        if other.startswith(starts):
+            yield other
+        else:
+            yield from (f"{start} {other}" for start in starts if first.startswith(start))
+
+
+def _place(
+    register: Sequence[_File],
+    nodes: Mapping[str, Mapping[str, Any]],
+    paths: Mapping[str, tuple[str, ...]],
+    own: Mapping[str, Mapping[str, int]],
+    folder: Path,
+) -> tuple[dict[str, _Added], list[tuple[str, str]]]:
+    """What each wine of the register adds, and to which node: the one its name names among those of its file, else
+    the highest of them, else a new node of its own. Returns that, and (name, node) for the names in the register."""
+    of_file: dict[str, list[str]] = {}
+    for i in sorted(nodes, key=lambda i: len(paths[i])):
+        if "pdo_id" in nodes[i]:
+            of_file.setdefault(nodes[i]["pdo_id"], []).append(i)
+    added: dict[str, _Added] = {}
+    names: list[tuple[str, str]] = []
+    for file in register:
+        candidates = of_file.get(file.pdo_id, [file.pdo_id.lower()])
+        names += [(name, candidates[0]) for name in file.names]
+        places = [normalise(n, folder) for n in file.names] + [n for c in candidates for n in own.get(c, {})]
+        for wine in file.wines:
+            wanted = {normalise(n, folder) for n in wine.names}
+            node = next((c for c in reversed(candidates) if wanted & own.get(c, {}).keys()), candidates[0])
+            before = added.get(node, _Added())
+            added[node] = _Added(
+                tuple(_merged(before.colours, wine.colours)), tuple(_merged(before.grapes, wine.grapes))
+            )
+            names += [(n, node) for n in wine.names if _names_one_of(normalise(n, folder), places)]
+    return added, names
+
+
+def _names_one_of(name: str, places: Iterable[str]) -> bool:
+    """Whether a name holds every word of a place's name, in any order and not counting those as short as "di". Some
+    rows of the register name only a grape, a colour or a type, "Chardonnay" or "Vino Bianco Secco", or another file's
+    wine: on a label that is no name of this place."""
+    words = set(name.split())
+    return any({w for w in place.split() if len(w) > 2} <= words for place in places if place)
+
+
+def _register_row(file: _File, node: str, country: Mapping[str, Any], added: _Added) -> dict[str, Any]:
+    return {
+        "appellation_id": node,
+        "name": file.names[0],
+        "level": "appellation",
+        "parent_id": country["appellation_id"],
+        "country": country["name"],
+        "region": None,
+        "hierarchy": f"{country['name']} → {file.names[0]}",
+        "aliases": list(file.names[1:]),
+        "colours": list(added.colours),
+        "grapes": list(added.grapes),
+        "soils": [],
+        "climate": None,
+        "pdo_id": file.pdo_id,
+        "source": "pdo_register",
+    }
+
+
+# --- which name means which node ------------------------------------------------------------------------------------
+
+
+def _own_names(
+    node: str, nodes: Mapping[str, Mapping[str, Any]], paths: Mapping[str, tuple[str, ...]], folder: Path
+) -> dict[str, int]:
+    """The normalised names of a node and how good its claim to each is. A climat is also known by its name behind
+    that of its appellation or tier, and with its tier behind; a country is not something a label is matched to."""
+
+    def written(i: str) -> list[str]:
+        return [normalise(n, folder) for n in (nodes[i]["name"], *nodes[i].get("aliases", []))]
+
+    level = nodes[node]["level"]
+    if level == "country":
+        return {}
+    if level != "climat":
+        return dict.fromkeys(written(node), _OWN)
+    above = [i for i in paths[node][:-1] if nodes[i]["level"] in ("appellation", "cru_tier")]
+    fronts = ["", *(f"{name} " for i in above for name in written(i))]
+    crus = [normalise(w, folder) for w in settings.read_yaml(folder / "name_normalisation.yaml")["cru_words"]]
+    tier = next((f" {c}" for c in crus if any(front.endswith(f"{c} ") for front in fronts)), "")
+    return {
+        f"{front}{name}{back}": _QUALIFIED
+        for name in written(node)
+        for front in fronts
+        for back in ("", tier)
+    }
+
+
+def _names(
+    own: Mapping[str, Mapping[str, int]],
+    register: Iterable[tuple[str, str]],
+    rows: Mapping[str, Mapping[str, Any]],
+    paths: Mapping[str, tuple[str, ...]],
+    folder: Path,
+) -> dict[str, str]:
+    words = settings.read_yaml(folder / "name_normalisation.yaml")["colour_words"]
+    claims: dict[str, dict[str, int]] = {}
+
+    def claim(name: str, node: str, rank: int) -> None:
+        held = claims.setdefault(name, {})
+        held[node] = min(rank, held.get(node, rank))
+
+    def claim_all(name: str, node: str, rank: int, with_colour: int) -> None:
+        if not name:
+            return
+        claim(name, node, rank)
+        for colour, written in words.get(paths[node][0], {}).items():
+            if colour in rows[node]["colours"]:
+                for word in written:
+                    claim(f"{name} {normalise(word, folder)}", node, with_colour)
+
+    for node, names in own.items():
+        for name, rank in names.items():
+            claim_all(name, node, rank, _WITH_COLOUR)
+    for name, node in register:
+        claim_all(normalise(name, folder), node, _REGISTER, _REGISTER_WITH_COLOUR)
+    won = {name: _winner(held, paths) for name, held in claims.items()}
+    return {name: node for name, node in won.items() if node}
+
+
+def _winner(held: Mapping[str, int], paths: Mapping[str, tuple[str, ...]]) -> str | None:
+    """The node with the best claim. Of a node and its own ancestor the deeper one; of strangers, none."""
+    best = [node for node, rank in held.items() if rank == min(held.values())]
+    deepest = max(best, key=lambda node: len(paths[node]))
+    return deepest if set(best) <= set(paths[deepest]) else None
+
+
+def _grape_names(grapes: Mapping[str, Mapping[str, Any]], folder: Path) -> dict[str, str]:
+    return {normalise(n, folder): i for i, g in grapes.items() for n in (g["name"], *g.get("aliases", []))}
+
+
+# --- styles ---------------------------------------------------------------------------------------------------------
+
+
+@cache
+def axes() -> tuple[str, ...]:
+    """The structure axes, in the order of every structure_vector."""
+    return tuple(settings.ontology("tasting_taxonomy")["axes"])
+
+
+def _style(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """The columns of ontology_styles an entry gives; a column it says nothing about is left out."""
+    out: dict[str, Any] = dict(entry.get("structure", {}))
+    out |= dict(zip(_CURVE, entry.get("window", ()), strict=False))
+    out |= dict(zip(_SERVE, entry.get("serve_c", ()), strict=False))
+    out |= {field: entry[field] for field in ("decant_minutes", "glass", "style_text") if field in entry}
+    if "style_text" in out:
+        out["text_sha"] = hashlib.sha256(out["style_text"].encode()).hexdigest()
+    return out
+
+
+def _style_row(scope: str, scope_id: str, colour: str, found: Mapping[str, Any]) -> dict[str, Any]:
+    empty = dict.fromkeys(_staged_columns()["ontology_styles"]) | {"unlike_grape": False}
+    return empty | {"scope": scope, "scope_id": scope_id, "colour": colour} | dict(found)
+
+
+def _appellation_styles(
+    entries: Iterable[Mapping[str, Any]],
+    rows: Mapping[str, Mapping[str, Any]],
+    paths: Mapping[str, tuple[str, ...]],
+) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """Every node in every colour it makes: each column from the nearest node, itself first, that gives it."""
+    given = {(node, e["colour"]): _style(e) for e in entries for node in e["nodes"]}
+    styles = {}
+    for node, path in paths.items():
+        for colour in rows[node]["colours"] or contracts.enum("dim_wines", "colour"):
+            found: dict[str, Any] = {}
+            for above in path:
+                found |= given.get((above, colour), {})
+            if found:
+                styles["appellation", node, colour] = _style_row("appellation", node, colour, found)
+    return styles
+
+
+def _empty_styles(
+    files: Iterable[str], rows: Mapping[str, Mapping[str, Any]]
+) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """For a place of the register whose wine is not what its grapes suggest: a row that says only that."""
+    return {
+        ("appellation", node, colour): _style_row("appellation", node, colour, {"unlike_grape": True})
+        for node in (pdo_id.lower() for pdo_id in files)
+        if node in rows
+        for colour in rows[node]["colours"]
+    }
+
+
+def _grape_styles(
+    grapes: Mapping[str, Mapping[str, Any]], made_as: Mapping[str, Mapping[str, str]]
+) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """Every grape in its own colour, and in the colours it can also be made into."""
+    styles = {}
+    for grape, entry in grapes.items():
+        found = {entry["colour"]: _style(entry)}
+        for colour, rule in made_as.items():
+            if entry["colour"] == rule["from"]:
+                found[colour] = _style(grapes[rule["style"]])
+        for colour, given in found.items():
+            if given:
+                styles["grape", grape, colour] = _style_row("grape", grape, colour, given)
+    return styles
+
+
+# --- questions ------------------------------------------------------------------------------------------------------
+
+
+def resolve(appellation_label: str | None, cuvee: str | None = None) -> str | None:
+    """The deepest node that a reading of the label names; of two as deep, the one read first. A reading that names
+    nothing is tried again without the words on ageing and sweetness. The dbt model int_wine_appellations does the
+    same."""
+    if not appellation_label:
+        return None
+    graph = _current()
+    _, added = _label_words()
+    found = []
+    for name in _readings(appellation_label, cuvee):
+        plainer = " ".join(word for word in name.split() if word not in added)
+        if node := graph.names.get(name) or graph.names.get(plainer):
+            found.append(node)
+    return max(found, key=lambda node: len(graph.paths[node])) if found else None
+
+
+@cache
+def _label_words() -> tuple[tuple[str, ...], frozenset[str]]:
+    """The cru tiers, normalised, and the words a label may add to a place."""
+    words = settings.ontology("name_normalisation")
+    return tuple(normalise(tier) for tier in words["cru_words"]), frozenset(words["added_words"])
+
+
+def _readings(label: str, cuvee: str | None) -> list[str]:
+    """The names a label may give, normalised: that of the appellation with the cuvée behind it; with the tier that
+    the cuvée states, for a climat not known here ("Chablis" and "Les Inconnus Premier Cru"); and alone."""
+    tiers, _ = _label_words()
+    alone, names = normalise(label), []
+    if cuvee:
+        names.append(normalise(f"{label} {cuvee}"))
+        inside = f" {normalise(cuvee)} "
+        for tier in tiers:
+            if f" {tier} " in inside:
+                front = alone if alone.endswith(tier) else f"{alone} {tier}"
+                names += [f"{front} {inside.replace(f' {tier} ', ' ').strip()}", front]
+    return [*names, alone]
+
+
+def grape_id(name: str | None) -> str | None:
+    """The id of a grape, or of a blend a source names in its place; None when the ontology does not know it."""
+    return _current().grape_names.get(normalise(name)) if name else None
+
+
+def style(appellation_id: str | None, grape_ids: Sequence[str], colour: str | None) -> dict[str, Any] | None:
+    """What an appellation implies about a wine of a colour, with the gaps filled from its main grape.
+
+    The main grape is the first with a style in that colour. Without a colour, it is the only one the appellation
+    makes, else that of the first grape. Returns a row of ontology_styles, or None when nothing is known, or when the
+    appellation makes another kind of wine than its grapes suggest.
+    """
+    graph = _current()
+    if colour is None:
+        made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
+        first = next((graph.grapes[g]["colour"] for g in grape_ids if g in graph.grapes), None)
+        colour = made[0] if len(made) == 1 else first
+    if colour is None:
+        return None
+    grape = next((s for g in grape_ids if (s := graph.styles.get(("grape", g, colour)))), None)
+    own = graph.styles.get(("appellation", appellation_id or "", colour))
+    if own and own["unlike_grape"]:
+        return None
+    if own is None or grape is None:
+        found = own or grape
+        return dict(found) if found else None
+    return {column: grape[column] if value is None else value for column, value in own.items()}
+
+
+@cache
+def _terms() -> dict[str, tuple[str, float]]:
+    by_axis = settings.ontology("tasting_taxonomy")["terms"]
+    return {term: (axis, effect) for axis, terms in by_axis.items() for term, effect in terms.items()}
+
+
+@cache
+def _negation() -> tuple[float, frozenset[str], frozenset[str]]:
+    rule = settings.ontology("tasting_taxonomy")["negation"]
+    return rule["factor"], frozenset(rule["negating"]), frozenset(rule["passed_over"])
+
+
+def text_axes(text: str) -> dict[str, float]:
+    """The axes a description speaks about, 0 to 5: the middle of the scale moved by its words.
+
+    The rules are those of the dbt model int_reference_words: a two-word term uses up its words, a term behind a
+    negating word counts the other way, and either counts once however often it is written. An axis no word speaks
+    about is left out.
+    """
+    terms = _terms()
+    factor, negating, passed_over = _negation()
+    words = [w for w in re.findall("[a-z0-9]+", _plain(text)) if w not in passed_over]
+    found = {i: f"{a} {b}" for i, (a, b) in enumerate(pairwise(words)) if f"{a} {b}" in terms}
+    used = {place for i in found for place in (i, i + 1)}
+    found |= {i: w for i, w in enumerate(words) if i not in used and w in terms}
+    moved: dict[str, float] = {}
+    for term, denied in {(term, words[i - 1] in negating if i else False) for i, term in found.items()}:
+        axis, effect = terms[term]
+        moved[axis] = moved.get(axis, 0) + effect * (factor if denied else 1)
+    return {a: round(min(_HIGH, max(_LOW, _MIDDLE + moved[a])), 3) for a in axes() if a in moved}
+
+
+# --- the files dbt reads --------------------------------------------------------------------------------------------
+
+
+@cache
+def _staged_columns() -> dict[str, dict[str, str]]:
+    def columns(kind: str, *names: str) -> dict[str, str]:
+        return dict.fromkeys(names, kind)
+
+    return {
+        "ontology_appellations": contracts.load("dim_appellations").columns,
+        "ontology_names": columns("VARCHAR", "name_norm", "appellation_id") | columns("INTEGER", "depth"),
+        # The role is tier or added.
+        "ontology_label_words": columns("VARCHAR", "word", "role"),
+        "ontology_styles": columns("VARCHAR", "scope", "scope_id", "colour")
+        | columns("INTEGER", *_CURVE)
+        | columns("DOUBLE", *axes(), *_SERVE)
+        | columns("INTEGER", "decant_minutes")
+        | columns("VARCHAR", "glass", "style_text", "text_sha")
+        | columns("BOOLEAN", "unlike_grape"),
+        "ontology_grapes": columns("VARCHAR", "grape_id", "name", "colour") | columns("BOOLEAN", "is_blend"),
+        "ontology_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
+        "vintage_shifts": columns("VARCHAR", "appellation_id", "colour")
+        | columns("INTEGER", "vintage", "shift_years")
+        | columns("VARCHAR", "note"),
+        "taxonomy_terms": columns("VARCHAR", "term", "axis") | columns("DOUBLE", "effect"),
+        # A negating word with its factor; a word that is passed over has none.
+        "taxonomy_negation": columns("VARCHAR", "word") | columns("DOUBLE", "factor"),
+    }
+
+
+def stage(lake: Lake, staged: Path) -> None:
+    """Write the ontology, with the register's snapshot when the lake has one, as the Parquet files dbt reads.
+
+    Raises ValueError for a broken ontology, before anything is written.
+    """
+    if broken := problems():
+        raise ValueError(f"the ontology has {len(broken)} problems: " + "; ".join(broken[:10]))
+    graph = _current(lake)
+    factor, negating, passed_over = _negation()
+    tiers, added = _label_words()
+    rows: dict[str, list[dict[str, Any]]] = {
+        "ontology_appellations": list(graph.nodes.values()),
+        "ontology_names": [
+            {"name_norm": n, "appellation_id": i, "depth": len(graph.paths[i])}
+            for n, i in graph.names.items()
+        ],
+        "ontology_label_words": [
+            *({"word": w, "role": "tier"} for w in tiers),
+            *({"word": w, "role": "added"} for w in sorted(added)),
+        ],
+        "ontology_styles": list(graph.styles.values()),
+        "ontology_grapes": [
+            {"grape_id": i, "name": g["name"], "colour": g["colour"], "is_blend": g.get("is_blend", False)}
+            for i, g in graph.grapes.items()
+        ],
+        "ontology_grape_names": [{"name_norm": n, "grape_id": i} for n, i in graph.grape_names.items()],
+        "vintage_shifts": _shifts(graph),
+        "taxonomy_terms": [{"term": t, "axis": a, "effect": e} for t, (a, e) in _terms().items()],
+        "taxonomy_negation": [
+            {"word": w, "factor": factor if w in negating else None} for w in sorted(negating | passed_over)
+        ],
+    }
+    for table, columns in _staged_columns().items():
+        schema = pa.schema([(column, _ARROW[kind]) for column, kind in columns.items()])
+        pq.write_table(pa.Table.from_pylist(rows[table], schema), staged / f"{table}.parquet")
+
+
+def _shifts(graph: _Graph) -> list[dict[str, Any]]:
+    """The vintage charts for every node below the ones they name. The chart of the nearest node counts."""
+    charts: dict[tuple[str, str, int], Mapping[str, Any]] = {
+        (c["node"], colour, vintage): c
+        for c in settings.ontology("vintage_charts")["charts"]
+        for colour in c["colours"]
+        for vintage in c["vintages"]
+    }
+    nearest = {
+        (node, colour, vintage): chart
+        for node, path in graph.paths.items()
+        for above in path
+        for (charted, colour, vintage), chart in charts.items()
+        if charted == above and colour in (graph.nodes[node]["colours"] or [colour])
+    }
+    return [
+        {"appellation_id": n, "colour": c, "vintage": v, "shift_years": x["shift_years"], "note": x["note"]}
+        for (n, c, v), x in nearest.items()
+    ]
+
+
+# --- validation -----------------------------------------------------------------------------------------------------
+
+
+def problems(folder: Path = settings.ONTOLOGY) -> list[str]:
+    """What is wrong with the ontology files, one line each; empty when they are sound."""
+    return list(_problems(folder))
+
+
+@cache
+def _problems(folder: Path) -> tuple[str, ...]:
+    files: dict[str, Any] = {}
+    found: list[str] = []
+    for name in FILES:
+        try:
+            files[name] = yaml.load((folder / f"{name}.yaml").read_text(encoding="utf-8"), _NoDuplicates)
+        except (OSError, yaml.YAMLError) as e:
+            found.append(f"{name}.yaml: {' '.join(str(e).split())}")
+    if found:
+        return tuple(found)
+    try:
+        _steps(folder)
+    except re.error as e:
+        return (f"name_normalisation.yaml: {e.pattern!r} is not a pattern: {e}",)
+    regions, grapes = files["regions_hierarchy"], files["grapes"]
+    # The rest needs a tree and grapes to refer to, so when those are broken they are all that is reported.
+    if found := [*_tree_problems(regions["nodes"]), *_grape_problems(grapes, folder)]:
+        return tuple(found)
+    graph = _graph(folder, None)
+    return (
+        *_node_problems(graph, regions["nodes"]),
+        *_name_problems(graph, regions["nodes"], folder),
+        *_style_problems(regions, graph),
+        *_reference_problems(files, graph),
+        *_taxonomy_problems(files["tasting_taxonomy"]),
+    )
+
+
+class _NoDuplicates(settings.YAML_LOADER):
+    """YAML keeps the last of two equal keys without a word; here that is an error."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, Any]:
+        keys = [self.construct_object(key, deep=True) for key, _ in node.value]
+        if repeated := _repeated(keys):
+            raise yaml.constructor.ConstructorError(None, None, f"written twice: {repeated}", node.start_mark)
+        return super().construct_mapping(node, deep)
+
+
+def _repeated(values: Iterable[Any]) -> list[Any]:
+    seen: set[Any] = set()
+    twice = []
+    for value in values:
+        if value in seen:
+            twice.append(value)
+        seen.add(value)
+    return twice
+
+
+def _tree_problems(nodes: Sequence[Mapping[str, Any]]) -> Iterator[str]:
+    parents = {n["id"]: n.get("parent") for n in nodes}
+    yield from (f"node {i} is there twice" for i in _repeated(n["id"] for n in nodes))
+    for i, parent in parents.items():
+        if parent and parent not in parents:
+            yield f"node {i}: its parent {parent} does not exist"
+        above, seen = parent, {i}
+        while above and above not in seen:
+            seen.add(above)
+            above = parents.get(above)
+        if above == i:
+            yield f"node {i} is its own ancestor"
+
+
+def _node_problems(graph: _Graph, nodes: Iterable[Mapping[str, Any]]) -> Iterator[str]:
+    levels = contracts.enum("dim_appellations", "level")
+    colours = contracts.enum("dim_wines", "colour")
+    for i, parent, level in ((n["id"], n.get("parent"), n["level"]) for n in nodes):
+        row = graph.nodes[i]
+        try:
+            # The contract knows the regions, levels, soils, climates and the form of a PDO number.
+            contracts.complete_row("dim_appellations", row)
+        except contracts.ContractError as e:
+            yield f"node {i}: {e}"
+            continue
+        if (parent is None) != (level == "country") or not i.startswith(f"{parent}-" if parent else i):
+            yield f"node {i}: only a country has no parent, and an id starts with its parent's"
+        elif parent and levels.index(level) < levels.index(graph.nodes[parent]["level"]):
+            yield f"node {i}: a {level} cannot be under a {graph.nodes[parent]['level']}"
+        yield from (f"node {i}: unknown colour {c}" for c in row["colours"] if c not in colours)
+        yield from (f"node {i}: unknown grape {g}" for g in row["grapes"] if g not in graph.grapes)
+
+
+def _name_problems(graph: _Graph, nodes: Iterable[Mapping[str, Any]], folder: Path) -> Iterator[str]:
+    """Names that nobody gets because several have an equal claim. Two villages may each have a climat of one name:
+    it then only counts with the village in front."""
+    claims: dict[str, list[str]] = {}
+    for node in nodes:
+        if node["level"] not in ("country", "climat"):
+            for name in {normalise(n, folder) for n in (node["name"], *node.get("aliases", []))}:
+                claims.setdefault(name, []).append(node["id"])
+    yield from (
+        f"the name {name!r} could be {' or '.join(held)}"
+        for name, held in claims.items()
+        if name not in graph.names
+    )
+    yield from (
+        f"name_normalisation.yaml: added word {word!r} is not one word as normalised"
+        for word in settings.read_yaml(folder / "name_normalisation.yaml")["added_words"]
+        if " " in word or normalise(word, folder) != word
+    )
+
+
+def _style_problems(regions: Mapping[str, Any], graph: _Graph) -> Iterator[str]:
+    held = {row["pdo_id"] for row in graph.nodes.values()}
+    for pdo_id in regions["unlike_their_grape"]:
+        if pdo_id in held or not re.fullmatch("PDO-[A-Z]{2}-[A-Z]?[0-9]+", pdo_id):
+            yield f"unlike_their_grape: {pdo_id} is not a file of the register without a node here"
+    entries = regions["styles"]
+    for entry in entries:
+        for node in entry["nodes"]:
+            if node not in graph.nodes:
+                yield f"style of {node}: there is no such node"
+            elif entry["colour"] not in graph.nodes[node]["colours"]:
+                yield f"style of {node}: it makes no {entry['colour']} wine"
+        yield from _value_problems(
+            f"{entry['colour']} style of {entry['nodes'][0]}", entry, {"nodes", "colour"}
+        )
+    twice = _repeated((node, e["colour"]) for e in entries for node in e["nodes"])
+    yield from (f"style of {node}: {colour} is there twice" for node, colour in twice)
+
+
+def _value_problems(where: str, entry: Mapping[str, Any], others: set[str]) -> Iterator[str]:
+    for axis, value in entry.get("structure", {}).items():
+        if axis not in axes():
+            yield f"{where}: unknown axis {axis}"
+        elif not _LOW <= value <= _HIGH:
+            yield f"{where}: {axis} {value} is outside 0 to 5"
+    for field, length in (("window", len(_CURVE)), ("serve_c", len(_SERVE))):
+        values = entry.get(field, [0] * length)
+        if len(values) != length or list(values) != sorted(values) or values[0] < 0:
+            yield f"{where}: {field} {values} is not {length} numbers in order"
+    if entry.get("glass", "universal") not in contracts.enum("dim_wines", "glass"):
+        yield f"{where}: unknown glass {entry['glass']}"
+    if unknown := entry.keys() - _STYLE_FIELDS - others:
+        yield f"{where}: unknown fields {sorted(unknown)}"
+
+
+def _grape_problems(file: Mapping[str, Any], folder: Path) -> Iterator[str]:
+    entries = file["grapes"]
+    yield from (f"grape {i} is there twice" for i in _repeated(g["id"] for g in entries))
+    held: dict[str, str] = {}
+    for grape in entries:
+        where = f"grape {grape['id']}"
+        if grape["colour"] not in contracts.enum("dim_wines", "colour"):
+            yield f"{where}: unknown colour {grape['colour']}"
+        yield from _value_problems(where, grape, {"id", "name", "colour", "is_blend", "aliases"})
+        for name in {normalise(n, folder) for n in (grape["name"], *grape.get("aliases", []))}:
+            if held.setdefault(name, grape["id"]) != grape["id"]:
+                yield f"the name {name!r} could be grape {held[name]} or {grape['id']}"
+    ids = {g["id"] for g in entries}
+    named = [rule["style"] for rule in file["made_as"].values()] + [b["grape"] for b in file["legal_blends"]]
+    yield from (f"grapes.yaml names the grape {g}, which does not exist" for g in named if g not in ids)
+
+
+def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str]:
+    """Names one file uses that another, or the contract, does not have."""
+    places, charts = files["soils_and_climate"], files["vintage_charts"]["charts"]
+    contract = contracts.load("dim_appellations")
+    known = {
+        "soils": contracts.enum_of(contract.spec("soils")["items"]),
+        "climates": contract.enum("climate"),
+    }
+    for kind, ids in known.items():
+        if set(places[kind]) != set(ids):
+            yield f"soils_and_climate.yaml: its {kind} are not those of the contract of dim_appellations"
+    named = {
+        "soils_and_climate.yaml": [*places["node_soils"], *places["node_climates"]],
+        "vintage_charts.yaml": [c["node"] for c in charts],
+        "grapes.yaml": [b["appellation"] for b in files["grapes"]["legal_blends"]],
+    }
+    for file, nodes in named.items():
+        yield from (f"{file} names the node {n}, which does not exist" for n in nodes if n not in graph.nodes)
+    colours = contracts.enum("dim_wines", "colour")
+    entries = [
+        (c["node"], colour, vintage) for c in charts for colour in c["colours"] for vintage in c["vintages"]
+    ]
+    yield from (f"vintage chart of {node}: unknown colour {c}" for node, c, _ in entries if c not in colours)
+    yield from (
+        f"vintage chart of {node}: {c} {vintage} is there twice" for node, c, vintage in _repeated(entries)
+    )
+
+
+def _taxonomy_problems(file: Mapping[str, Any]) -> Iterator[str]:
+    columns = contracts.load("dim_wines").columns
+    yield from (
+        f"tasting_taxonomy.yaml: {a} is not an axis of dim_wines" for a in file["axes"] if a not in columns
+    )
+    yield from (
+        f"tasting_taxonomy.yaml: terms for an unknown axis {a}"
+        for a in file["terms"]
+        if a not in file["axes"]
+    )
+    terms = [str(term) for of_axis in file["terms"].values() for term in of_axis]
+    yield from (
+        f"tasting_taxonomy.yaml: {term!r} is not one or two plain lower-case words"
+        for term in terms
+        if not re.fullmatch("[a-z0-9]+( [a-z0-9]+)?", term)
+    )
+    yield from (f"tasting_taxonomy.yaml: {term!r} is there twice" for term in _repeated(terms))
+    negation = file["negation"]
+    words = [*negation["negating"], *negation["passed_over"]]
+    yield from (
+        # An unquoted no is false to YAML.
+        f"tasting_taxonomy.yaml: negation: {word!r} is not one plain lower-case word"
+        for word in words
+        if not re.fullmatch("[a-z0-9]+", str(word)) or not isinstance(word, str)
+    )
+    yield from (f"tasting_taxonomy.yaml: negation: {word!r} is there twice" for word in _repeated(words))
+    yield from (
+        f"tasting_taxonomy.yaml: {term!r} is never found, because one of its words is passed over"
+        for term in terms
+        if set(term.split()) & set(negation["passed_over"])
+    )

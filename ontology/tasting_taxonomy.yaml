@@ -1,0 +1,318 @@
+# The words wine is described in: seven structure axes, aroma families, and what a word in a review says about an axis.
+# In the manner of WSET and Court of Master Sommeliers tasting grids, put into numbers by this project (estimates).
+
+# Every structure is a number from 0 to 5 on each axis, in this order.
+axes:
+  acidity: {low: "Flat, soft.", middle: "Fresh enough to balance the wine.", high: "Racy, mouth-watering, tart."}
+  minerality: {low: "Only fruit.", middle: "A hint of stone or salt.", high: "Chalk, flint, wet stone or sea salt lead."}
+  body: {low: "Light as water.", middle: "Medium.", high: "Full, dense, high in alcohol or extract."}
+  tannin: {low: "None felt, as in most whites.", middle: "Noticeable, supple.", high: "Drying, grippy, built to age."}
+  oak_level: {low: "Steel, concrete or old wood only.", middle: "Some toast or vanilla.", high: "New oak leads."}
+  fruit_ripeness: {low: "Tart, green or only just ripe fruit.", middle: "Ripe fresh fruit.", high: "Jammy, dried or sweet fruit."}
+  aromatic_spice: {low: "Neutral.", middle: "Some flowers, herbs or spice.", high: "Pepper, spice or perfume lead."}
+
+# Aroma families, for people and prompts. Nothing is computed from them.
+aroma_families:
+  citrus: [lemon, lime, grapefruit, orange peel]
+  orchard_fruit: [green apple, yellow apple, pear, quince]
+  stone_fruit: [white peach, apricot, nectarine]
+  tropical_fruit: [pineapple, mango, passion fruit, lychee]
+  red_fruit: [strawberry, raspberry, red cherry, cranberry, redcurrant]
+  black_fruit: [blackberry, blackcurrant, black cherry, plum, blueberry]
+  dried_fruit: [raisin, fig, prune, dried cherry]
+  flowers: [violet, rose, orange blossom, honeysuckle, chamomile]
+  herbs_and_vegetables: [mint, fennel, cut grass, bell pepper, garrigue]
+  spice: [white pepper, black pepper, licorice, cinnamon, ginger]
+  mineral: [wet stone, chalk, flint, oyster shell, sea salt]
+  oak: [vanilla, toast, cedar, coconut, clove]
+  yeast_and_butter: [brioche, bread dough, butter, cream]
+  earth_and_age: [forest floor, mushroom, leather, tobacco, tar, honey, walnut]
+
+# How a word is denied: "not too heavy", "without any oak", "isn't crisp". The words of a text are first taken without the
+# passed-over ones, so "low in acidity" reads "low acidity" and "not too heavy" reads "not heavy". A term below right
+# behind a negating word then counts times the factor: the other way, and half as much. A negation listed as a term of
+# its own ("no oak") is a term like any other and has its own effect. A term counts once plain and once denied.
+negation:
+  factor: -0.5
+  # Apostrophes separate words: "isn't" is "isn" and "t", which stands for every contraction with "not".
+  negating: [not, "no", never, without, nor, neither, t, cannot, hardly, barely, less, lack, lacks, lacking, absence, devoid]
+  passed_over: [
+    a, an, the, that, any, much, enough, lot, of, in, at, all, as, than, so, too, very, quite, really, exactly, entirely,
+    fully, especially, particularly, overly, overtly, terribly, excessively, deeply, hugely, super, over, be, being, ever,
+    have, having, seem, seems, seeming, taste, tastes, feel, feels, feeling, becoming, hint, trace, sign, overt, obvious,
+    noticeable, apparent, discernible,
+  ]
+
+# What a review term adds to an axis, by axis. A term is one or two lower-case words, without accents or hyphens
+# ("full bodied" also finds "full-bodied"). A two-word term uses up its words, so its effect stands alone: "no oak"
+# does not also count as "oak". Each term counts once per text, however often it is written.
+# A noun is listed in the singular and the plural where people write both; no rule derives one from the other. Left out
+# are plurals that mean something else: "aromatics" is the nose of a wine, "peppers" are the vegetable.
+terms:
+  acidity:
+    acidic: 1
+    acidity: 0.25
+    crisp: 0.75
+    tart: 0.75
+    racy: 1
+    zesty: 0.75
+    zippy: 0.75
+    tangy: 0.5
+    vibrant: 0.25
+    lively: 0.25
+    fresh: 0.25
+    refreshing: 0.5
+    mouthwatering: 0.75
+    bright acidity: 0.75
+    crisp acidity: 1
+    high acidity: 1.25
+    brisk acidity: 1
+    vibrant acidity: 1
+    firm acidity: 0.75
+    juicy acidity: 0.75
+    soft acidity: -0.75
+    low acidity: -1.25
+    lacks acidity: -1.25
+    low acid: -1.25
+    high acid: 1.25
+    no acidity: -1.25
+    less acidity: -0.75
+    little acidity: -0.75
+    less acidic: -0.75
+    not acidic: -0.75
+    flat: -1
+    flabby: -1.5
+    not flabby: 0
+    green apple: 0.5
+    green apples: 0.5
+    lemon: 0.25
+    lemons: 0.25
+    lime: 0.25
+    limes: 0.25
+  minerality:
+    mineral: 1
+    minerals: 0.75
+    minerality: 1
+    stony: 1
+    flinty: 1.25
+    flint: 1
+    chalky: 0.75
+    chalk: 0.75
+    slate: 1
+    saline: 1
+    salty: 0.75
+    briny: 0.75
+    steely: 1
+    wet stone: 1.25
+    wet stones: 1.25
+    crushed stone: 1
+    crushed stones: 1
+    crushed rock: 1
+    crushed rocks: 1
+    sea salt: 1
+    oyster shell: 1.25
+    oyster shells: 1.25
+    volcanic: 0.75
+    graphite: 0.5
+  body:
+    light bodied: -1.25
+    medium bodied: 0
+    full bodied: 1.25
+    light body: -1.25
+    medium body: 0
+    full body: 1.25
+    light: -0.5
+    delicate: -0.75
+    lean: -0.75
+    thin: -1
+    airy: -0.75
+    weightless: -1
+    rich: 0.75
+    not rich: -0.5
+    dense: 1
+    concentrated: 0.75
+    powerful: 1
+    not powerful: -0.5
+    massive: 1.25
+    big: 0.75
+    not big: -0.5
+    heavy: 1
+    not heavy: -0.75
+    never heavy: -0.75
+    thick: 1
+    opulent: 1
+    creamy: 0.5
+    high alcohol: 0.75
+    low alcohol: -0.75
+  tannin:
+    tannic: 1.25
+    less tannic: -0.75
+    not tannic: -1
+    tannin: 0.25
+    tannins: 0.25
+    grippy: 1
+    chewy: 0.75
+    astringent: 1.25
+    structured: 0.5
+    firm tannin: 1
+    firm tannins: 1
+    grippy tannin: 1.25
+    grippy tannins: 1.25
+    chewy tannin: 1
+    chewy tannins: 1
+    big tannin: 1.25
+    big tannins: 1.25
+    high tannin: 1.25
+    high tannins: 1.25
+    powerful tannin: 1.25
+    powerful tannins: 1.25
+    drying tannin: 1.25
+    drying tannins: 1.25
+    dusty tannin: 0.75
+    dusty tannins: 0.75
+    fine tannin: 0
+    fine tannins: 0
+    silky tannin: -0.5
+    silky tannins: -0.5
+    soft tannin: -0.75
+    soft tannins: -0.75
+    supple tannin: -0.5
+    supple tannins: -0.5
+    smooth tannin: -0.5
+    smooth tannins: -0.5
+    velvety tannin: -0.25
+    velvety tannins: -0.25
+    light tannin: -1
+    light tannins: -1
+    gentle tannin: -0.75
+    gentle tannins: -0.75
+    low tannin: -1
+    low tannins: -1
+    no tannin: -1.5
+    no tannins: -1.5
+    without tannin: -1.5
+    without tannins: -1.5
+    minimal tannin: -1
+    minimal tannins: -1
+    little tannin: -1
+    less tannin: -0.75
+    silky: -0.5
+    smooth: -0.5
+  oak_level:
+    oak: 0.75
+    oaky: 1.25
+    less oaky: -0.75
+    not oaky: -1
+    oaked: 1
+    lightly oaked: 0.25
+    heavily oaked: 1.75
+    toast: 0.75
+    toasty: 0.75
+    toasted: 0.5
+    vanilla: 0.75
+    vanillin: 0.75
+    vanillins: 0.75
+    cedar: 0.5
+    coconut: 0.5
+    mocha: 0.5
+    espresso: 0.5
+    caramel: 0.5
+    buttery: 0.5
+    barrel: 0.5
+    barrels: 0.5
+    new oak: 1.5
+    french oak: 1
+    american oak: 1.25
+    heavy oak: 1.75
+    oak driven: 1.5
+    light oak: 0.25
+    subtle oak: 0.25
+    restrained oak: 0.25
+    little oak: -0.5  # also what is left of "a little oak"
+    less oak: -0.75
+    low oak: -1
+    minimal oak: -1
+    neutral oak: -1
+    old oak: -0.5
+    unoaked: -2.5
+    no oak: -2.5
+    without oak: -2.5
+    no barrel: -1.5
+    stainless steel: -1.5
+  fruit_ripeness:
+    ripe: 0.5
+    less ripe: -0.5
+    barely ripe: -0.75
+    not ripe: -1
+    overripe: 1.5
+    not overripe: 0
+    jammy: 1.25
+    not jammy: -0.75
+    jam: 1
+    baked: 0.75
+    stewed: 1
+    raisin: 1.25
+    raisins: 1.25
+    raisiny: 1.5
+    fig: 0.75
+    figs: 0.75
+    prune: 1
+    prunes: 1
+    lush: 0.75
+    candied: 0.75
+    sweet fruit: 0.75
+    sweet fruits: 0.75
+    dried fruit: 1
+    dried fruits: 1
+    tropical: 0.75
+    pineapple: 0.5
+    pineapples: 0.5
+    unripe: -1.5
+    underripe: -1.5
+    green: -0.75
+    cranberry: -0.5
+    cranberries: -0.5
+    sour cherry: -0.5
+    sour cherries: -0.5
+    tart cherry: -0.5
+    tart cherries: -0.5
+    rhubarb: -0.5
+    rhubarbs: -0.5
+    bell pepper: -0.5
+    bell peppers: -0.5
+    green pepper: -0.5
+    green peppers: -0.5
+    austere: -0.75
+  aromatic_spice:
+    pepper: 0.75
+    peppery: 1
+    white pepper: 1.5
+    black pepper: 1
+    cracked pepper: 1.25
+    pink peppercorn: 1.25
+    pink peppercorns: 1.25
+    peppercorn: 1
+    peppercorns: 1
+    spicy: 1
+    spice: 0.75
+    spices: 0.75
+    cinnamon: 0.75
+    clove: 0.5
+    cloves: 0.5
+    anise: 0.75
+    ginger: 0.75
+    licorice: 0.5
+    herbal: 0.5
+    herbs: 0.5
+    herb: 0.5
+    aromatic: 0.75
+    perfumed: 1
+    floral: 0.75
+    florals: 0.75
+    violet: 0.75
+    violets: 0.75
+    rose petal: 1
+    rose petals: 1
+    lychee: 1
+    lychees: 1
+    neutral: -0.75
