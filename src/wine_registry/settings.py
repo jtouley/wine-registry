@@ -25,13 +25,13 @@ def lake_dir() -> Path:
 
 
 # Five times as fast, where PyYAML was built with it: half a second less for the regions.
-_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+YAML_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 @cache
 def read_yaml(path: Path) -> Any:
     """A YAML file, read once. Callers must not change what it returns."""
-    return yaml.load(path.read_text(encoding="utf-8"), Loader=_LOADER)
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=YAML_LOADER)
 
 
 def config(name: str) -> dict[str, Any]:
