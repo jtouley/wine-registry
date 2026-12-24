@@ -57,6 +57,7 @@ nodes:
   - {id: fr-burgundy-cote-de-nuits-cote-de-nuits-villages, name: Côte de Nuits-Villages, level: appellation, parent: fr-burgundy-cote-de-nuits, pdo_id: PDO-FR-A0409, colours: [white, red], grapes: [pinot_noir, chardonnay]}
   - {id: fr-burgundy-cote-de-nuits-marsannay, name: Marsannay, level: appellation, parent: fr-burgundy-cote-de-nuits, pdo_id: PDO-FR-A0175, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: fr-burgundy-cote-de-nuits-fixin, name: Fixin, level: appellation, parent: fr-burgundy-cote-de-nuits, pdo_id: PDO-FR-A0642, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-de-nuits-fixin-1er-cru, name: Fixin 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-nuits-fixin}
   - {id: fr-burgundy-cote-de-nuits-gevrey-chambertin, name: Gevrey-Chambertin, level: appellation, parent: fr-burgundy-cote-de-nuits, pdo_id: PDO-FR-A0168, colours: [red], grapes: [pinot_noir]}
   - {id: fr-burgundy-cote-de-nuits-gevrey-chambertin-1er-cru, name: Gevrey-Chambertin 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-nuits-gevrey-chambertin}
   - {id: fr-burgundy-cote-de-nuits-gevrey-chambertin-1er-cru-clos-saint-jacques, name: Clos Saint-Jacques, level: climat, parent: fr-burgundy-cote-de-nuits-gevrey-chambertin-1er-cru}
@@ -69,6 +70,7 @@ nodes:
   - {id: fr-burgundy-cote-de-nuits-chambolle-musigny-1er-cru-les-amoureuses, name: Les Amoureuses, level: climat, parent: fr-burgundy-cote-de-nuits-chambolle-musigny-1er-cru}
   - {id: fr-burgundy-cote-de-nuits-chambolle-musigny-1er-cru-les-charmes, name: Les Charmes, level: climat, parent: fr-burgundy-cote-de-nuits-chambolle-musigny-1er-cru}
   - {id: fr-burgundy-cote-de-nuits-vougeot, name: Vougeot, level: appellation, parent: fr-burgundy-cote-de-nuits, pdo_id: PDO-FR-A0176, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-de-nuits-vougeot-1er-cru, name: Vougeot 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-nuits-vougeot}
   - {id: fr-burgundy-cote-de-nuits-vosne-romanee, name: Vosne-Romanée, level: appellation, parent: fr-burgundy-cote-de-nuits, pdo_id: PDO-FR-A0504, colours: [red], grapes: [pinot_noir]}
   - {id: fr-burgundy-cote-de-nuits-vosne-romanee-1er-cru, name: Vosne-Romanée 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-nuits-vosne-romanee}
   - {id: fr-burgundy-cote-de-nuits-vosne-romanee-1er-cru-les-suchots, name: Les Suchots, level: climat, parent: fr-burgundy-cote-de-nuits-vosne-romanee-1er-cru, aliases: [Suchots]}
@@ -108,9 +110,11 @@ nodes:
   - {id: fr-burgundy-cote-de-beaune, name: Côte de Beaune, level: subregion, parent: fr-burgundy, pdo_id: PDO-FR-A0592, colours: [white, red], grapes: [chardonnay, pinot_noir]}
   - {id: fr-burgundy-cote-de-beaune-cote-de-beaune-villages, name: Côte de Beaune-Villages, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0401, colours: [red], grapes: [pinot_noir]}
   - {id: fr-burgundy-cote-de-beaune-ladoix, name: Ladoix, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0590, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-de-beaune-ladoix-1er-cru, name: Ladoix 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-ladoix}
   - {id: fr-burgundy-cote-de-beaune-pernand-vergelesses, name: Pernand-Vergelesses, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0643, colours: [white, red], grapes: [pinot_noir, chardonnay]}
   - {id: fr-burgundy-cote-de-beaune-pernand-vergelesses-1er-cru, name: Pernand-Vergelesses 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-pernand-vergelesses}
   - {id: fr-burgundy-cote-de-beaune-aloxe-corton, name: Aloxe-Corton, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0932, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-de-beaune-aloxe-corton-1er-cru, name: Aloxe-Corton 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-aloxe-corton}
   - {id: fr-burgundy-cote-de-beaune-savigny-les-beaune, name: Savigny-lès-Beaune, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0660, colours: [white, red], grapes: [pinot_noir, chardonnay]}
   - {id: fr-burgundy-cote-de-beaune-savigny-les-beaune-1er-cru, name: Savigny-lès-Beaune 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-savigny-les-beaune}
   - {id: fr-burgundy-cote-de-beaune-chorey-les-beaune, name: Chorey-lès-Beaune, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0659, colours: [white, red], grapes: [pinot_noir, chardonnay]}
@@ -130,7 +134,9 @@ nodes:
   - {id: fr-burgundy-cote-de-beaune-volnay-1er-cru-taillepieds, name: Taillepieds, level: climat, parent: fr-burgundy-cote-de-beaune-volnay-1er-cru}
   - {id: fr-burgundy-cote-de-beaune-volnay-1er-cru-santenots, name: Santenots, level: climat, parent: fr-burgundy-cote-de-beaune-volnay-1er-cru, aliases: [Les Santenots]}
   - {id: fr-burgundy-cote-de-beaune-monthelie, name: Monthélie, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0654, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-de-beaune-monthelie-1er-cru, name: Monthélie 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-monthelie}
   - {id: fr-burgundy-cote-de-beaune-auxey-duresses, name: Auxey-Duresses, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0647, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-de-beaune-auxey-duresses-1er-cru, name: Auxey-Duresses 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-auxey-duresses}
   - {id: fr-burgundy-cote-de-beaune-saint-romain, name: Saint-Romain, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0167, colours: [white, red], grapes: [chardonnay, pinot_noir]}
   - {id: fr-burgundy-cote-de-beaune-meursault, name: Meursault, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A1017, colours: [white, red], grapes: [chardonnay, pinot_noir]}
   - {id: fr-burgundy-cote-de-beaune-meursault-1er-cru, name: Meursault 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-meursault}
@@ -163,6 +169,7 @@ nodes:
   - {id: fr-burgundy-cote-de-beaune-santenay, name: Santenay, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0589, colours: [white, red], grapes: [pinot_noir, chardonnay]}
   - {id: fr-burgundy-cote-de-beaune-santenay-1er-cru, name: Santenay 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-santenay}
   - {id: fr-burgundy-cote-de-beaune-maranges, name: Maranges, level: appellation, parent: fr-burgundy-cote-de-beaune, pdo_id: PDO-FR-A0718, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-de-beaune-maranges-1er-cru, name: Maranges 1er Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune-maranges}
   - {id: fr-burgundy-cote-de-beaune-grand-cru, name: Côte de Beaune Grand Cru, level: cru_tier, parent: fr-burgundy-cote-de-beaune, colours: [white, red], grapes: [chardonnay, pinot_noir]}
   - {id: fr-burgundy-cote-de-beaune-grand-cru-corton, name: Corton, level: climat, parent: fr-burgundy-cote-de-beaune-grand-cru, pdo_id: PDO-FR-A0319, colours: [red, white], grapes: [pinot_noir, chardonnay]}
   - {id: fr-burgundy-cote-de-beaune-grand-cru-corton-charlemagne, name: Corton-Charlemagne, level: climat, parent: fr-burgundy-cote-de-beaune-grand-cru, pdo_id: PDO-FR-A0307, colours: [white], grapes: [chardonnay]}
@@ -174,12 +181,17 @@ nodes:
   - {id: fr-burgundy-cote-chalonnaise, name: Côte Chalonnaise, level: subregion, parent: fr-burgundy, colours: [white, red], grapes: [pinot_noir, chardonnay, aligote]}
   - {id: fr-burgundy-cote-chalonnaise-bouzeron, name: Bouzeron, level: appellation, parent: fr-burgundy-cote-chalonnaise, pdo_id: PDO-FR-A0576, colours: [white], grapes: [aligote]}
   - {id: fr-burgundy-cote-chalonnaise-rully, name: Rully, level: appellation, parent: fr-burgundy-cote-chalonnaise, pdo_id: PDO-FR-A0937, colours: [white, red], grapes: [chardonnay, pinot_noir]}
+  - {id: fr-burgundy-cote-chalonnaise-rully-1er-cru, name: Rully 1er Cru, level: cru_tier, parent: fr-burgundy-cote-chalonnaise-rully}
   - {id: fr-burgundy-cote-chalonnaise-mercurey, name: Mercurey, level: appellation, parent: fr-burgundy-cote-chalonnaise, pdo_id: PDO-FR-A0404, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-chalonnaise-mercurey-1er-cru, name: Mercurey 1er Cru, level: cru_tier, parent: fr-burgundy-cote-chalonnaise-mercurey}
   - {id: fr-burgundy-cote-chalonnaise-givry, name: Givry, level: appellation, parent: fr-burgundy-cote-chalonnaise, pdo_id: PDO-FR-A0578, colours: [white, red], grapes: [pinot_noir, chardonnay]}
+  - {id: fr-burgundy-cote-chalonnaise-givry-1er-cru, name: Givry 1er Cru, level: cru_tier, parent: fr-burgundy-cote-chalonnaise-givry}
   - {id: fr-burgundy-cote-chalonnaise-montagny, name: Montagny, level: appellation, parent: fr-burgundy-cote-chalonnaise, pdo_id: PDO-FR-A0403, colours: [white], grapes: [chardonnay]}
+  - {id: fr-burgundy-cote-chalonnaise-montagny-1er-cru, name: Montagny 1er Cru, level: cru_tier, parent: fr-burgundy-cote-chalonnaise-montagny}
   - {id: fr-burgundy-maconnais, name: Mâconnais, level: subregion, parent: fr-burgundy, colours: [white, red, rose], grapes: [chardonnay, gamay, pinot_noir]}
   - {id: fr-burgundy-maconnais-macon, name: Mâcon, level: appellation, parent: fr-burgundy-maconnais, aliases: [Mâcon-Villages], pdo_id: PDO-FR-A0649, colours: [white, red, rose], grapes: [chardonnay, gamay, pinot_noir]}
   - {id: fr-burgundy-maconnais-pouilly-fuisse, name: Pouilly-Fuissé, level: appellation, parent: fr-burgundy-maconnais, pdo_id: PDO-FR-A0653, colours: [white], grapes: [chardonnay]}
+  - {id: fr-burgundy-maconnais-pouilly-fuisse-1er-cru, name: Pouilly-Fuissé 1er Cru, level: cru_tier, parent: fr-burgundy-maconnais-pouilly-fuisse}
   - {id: fr-burgundy-maconnais-pouilly-loche, name: Pouilly-Loché, level: appellation, parent: fr-burgundy-maconnais, pdo_id: PDO-FR-A0652, colours: [white], grapes: [chardonnay]}
   - {id: fr-burgundy-maconnais-pouilly-vinzelles, name: Pouilly-Vinzelles, level: appellation, parent: fr-burgundy-maconnais, pdo_id: PDO-FR-A0936, colours: [white], grapes: [chardonnay]}
   - {id: fr-burgundy-maconnais-saint-veran, name: Saint-Véran, level: appellation, parent: fr-burgundy-maconnais, pdo_id: PDO-FR-A0577, colours: [white], grapes: [chardonnay]}
@@ -236,7 +248,7 @@ nodes:
   - {id: fr-bordeaux-cotes-de-bourg, name: Côtes de Bourg, level: appellation, parent: fr-bordeaux, aliases: [Bourg], pdo_id: PDO-FR-A0828, colours: [white, red], grapes: [merlot, cabernet_sauvignon, malbec]}
   - {id: fr-bordeaux-blaye, name: Blaye, level: appellation, parent: fr-bordeaux, aliases: [Premières Côtes de Blaye], pdo_id: PDO-FR-A0712, colours: [red], grapes: [merlot, cabernet_sauvignon]}
 
-  - {id: fr-champagne, name: Champagne, level: region, parent: fr, pdo_id: PDO-FR-A1359, colours: [white, rose], grapes: [chardonnay, pinot_noir, meunier]}
+  - {id: fr-champagne, name: Champagne, level: region, parent: fr, aliases: [Champagne Premier Cru, Champagne Grand Cru], pdo_id: PDO-FR-A1359, colours: [white, rose], grapes: [chardonnay, pinot_noir, meunier]}
   - {id: fr-champagne-cote-des-blancs, name: Côte des Blancs, level: subregion, parent: fr-champagne, colours: [white], grapes: [chardonnay]}
   - {id: fr-champagne-montagne-de-reims, name: Montagne de Reims, level: subregion, parent: fr-champagne, colours: [white, rose], grapes: [pinot_noir, chardonnay, meunier]}
   - {id: fr-champagne-vallee-de-la-marne, name: Vallée de la Marne, level: subregion, parent: fr-champagne, colours: [white, rose], grapes: [meunier, pinot_noir, chardonnay]}
@@ -280,6 +292,7 @@ nodes:
   - {id: fr-loire-anjou-saumur-savennieres-coulee-de-serrant, name: Savennières Coulée de Serrant, level: appellation, parent: fr-loire-anjou-saumur, aliases: [Coulée de Serrant], pdo_id: PDO-FR-A0983, colours: [white], grapes: [chenin_blanc]}
   - {id: fr-loire-anjou-saumur-savennieres-roche-aux-moines, name: Savennières Roche aux Moines, level: appellation, parent: fr-loire-anjou-saumur, aliases: [Roche aux Moines], pdo_id: PDO-FR-A0982, colours: [white], grapes: [chenin_blanc]}
   - {id: fr-loire-anjou-saumur-coteaux-du-layon, name: Coteaux du Layon, level: appellation, parent: fr-loire-anjou-saumur, pdo_id: PDO-FR-A0826, colours: [white], grapes: [chenin_blanc]}
+  - {id: fr-loire-anjou-saumur-coteaux-de-l-aubance, name: Coteaux de l'Aubance, level: appellation, parent: fr-loire-anjou-saumur, pdo_id: PDO-FR-A0149, colours: [white], grapes: [chenin_blanc]}
   - {id: fr-loire-anjou-saumur-bonnezeaux, name: Bonnezeaux, level: appellation, parent: fr-loire-anjou-saumur, pdo_id: PDO-FR-A0926, colours: [white], grapes: [chenin_blanc]}
   - {id: fr-loire-anjou-saumur-quarts-de-chaume, name: Quarts de Chaume, level: appellation, parent: fr-loire-anjou-saumur, pdo_id: PDO-FR-A0829, colours: [white], grapes: [chenin_blanc]}
   - {id: fr-loire-anjou-saumur-cabernet-d-anjou, name: Cabernet d'Anjou, level: appellation, parent: fr-loire-anjou-saumur, pdo_id: PDO-FR-A1005, colours: [rose], grapes: [cabernet_franc, cabernet_sauvignon]}
@@ -320,7 +333,7 @@ nodes:
   - {id: fr-rhone-southern-rhone-gigondas, name: Gigondas, level: appellation, parent: fr-rhone-southern-rhone, pdo_id: PDO-FR-A0143, colours: [red, rose], grapes: [grenache, syrah, mourvedre]}
   - {id: fr-rhone-southern-rhone-vacqueyras, name: Vacqueyras, level: appellation, parent: fr-rhone-southern-rhone, pdo_id: PDO-FR-A0151, colours: [white, red, rose], grapes: [grenache, syrah, mourvedre]}
   - {id: fr-rhone-southern-rhone-cairanne, name: Cairanne, level: appellation, parent: fr-rhone-southern-rhone, pdo_id: PDO-FR-02175, colours: [white, red], grapes: [grenache, syrah, mourvedre]}
-  - {id: fr-rhone-southern-rhone-rasteau, name: Rasteau, level: appellation, parent: fr-rhone-southern-rhone, pdo_id: PDO-FR-A0720, colours: [red], grapes: [grenache, syrah, mourvedre]}
+  - {id: fr-rhone-southern-rhone-rasteau, name: Rasteau, level: appellation, parent: fr-rhone-southern-rhone, pdo_id: PDO-FR-A0720, colours: [red, white, rose], grapes: [grenache, syrah, mourvedre, grenache_blanc]}
   - {id: fr-rhone-southern-rhone-vinsobres, name: Vinsobres, level: appellation, parent: fr-rhone-southern-rhone, pdo_id: PDO-FR-A0690, colours: [red], grapes: [grenache, syrah]}
   - {id: fr-rhone-southern-rhone-beaumes-de-venise, name: Beaumes de Venise, level: appellation, parent: fr-rhone-southern-rhone, pdo_id: PDO-FR-A0724, colours: [red], grapes: [grenache, syrah]}
   - {id: fr-rhone-southern-rhone-muscat-de-beaumes-de-venise, name: Muscat de Beaumes-de-Venise, level: appellation, parent: fr-rhone-southern-rhone, pdo_id: PDO-FR-A0716, colours: [white], grapes: [muscat]}
@@ -348,7 +361,7 @@ nodes:
   - {id: fr-provence-cassis, name: Cassis, level: appellation, parent: fr-provence, pdo_id: PDO-FR-A0396, colours: [white, red, rose], grapes: [marsanne, clairette]}
   - {id: fr-provence-les-baux-de-provence, name: Les Baux de Provence, level: appellation, parent: fr-provence, pdo_id: PDO-FR-A0272, colours: [white, red, rose], grapes: [grenache, syrah, cabernet_sauvignon]}
   - {id: fr-provence-palette, name: Palette, level: appellation, parent: fr-provence, pdo_id: PDO-FR-A0185, colours: [white, red, rose], grapes: [mourvedre, grenache, clairette]}
-  - {id: fr-provence-bellet, name: Bellet, level: appellation, parent: fr-provence, pdo_id: PDO-FR-A0663, colours: [white, red, rose], grapes: [vermentino]}
+  - {id: fr-provence-bellet, name: Bellet, level: appellation, parent: fr-provence, pdo_id: PDO-FR-A0663, colours: [white, red, rose], grapes: [vermentino, braquet, fuella]}
 
   - {id: fr-languedoc-roussillon, name: Languedoc-Roussillon, level: region, parent: fr, colours: [white, red, rose], grapes: [grenache, syrah, carignan, mourvedre, cinsault]}
   - {id: fr-languedoc-roussillon-languedoc, name: Languedoc, level: appellation, parent: fr-languedoc-roussillon, aliases: [Coteaux du Languedoc], pdo_id: PDO-FR-A0922, colours: [white, red, rose], grapes: [grenache, syrah, mourvedre]}
@@ -367,8 +380,15 @@ nodes:
   - {id: fr-languedoc-roussillon-cotes-du-roussillon, name: Côtes du Roussillon, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0919, colours: [white, red, rose], grapes: [grenache, syrah, carignan]}
   - {id: fr-languedoc-roussillon-cotes-du-roussillon-villages, name: Côtes du Roussillon Villages, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0999, colours: [red], grapes: [grenache, syrah, carignan]}
   - {id: fr-languedoc-roussillon-collioure, name: Collioure, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A1049, colours: [white, red, rose], grapes: [grenache, mourvedre, syrah]}
-  - {id: fr-languedoc-roussillon-banyuls, name: Banyuls, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0672, colours: [white, red], grapes: [grenache]}
-  - {id: fr-languedoc-roussillon-maury, name: Maury, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0719, colours: [white, red], grapes: [grenache]}
+  - {id: fr-languedoc-roussillon-banyuls, name: Banyuls, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0672, colours: [white, red, rose], grapes: [grenache, grenache_blanc, macabeo]}
+  - {id: fr-languedoc-roussillon-maury, name: Maury, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0719, colours: [white, red], grapes: [grenache, grenache_blanc, macabeo]}
+  - {id: fr-languedoc-roussillon-banyuls-grand-cru, name: Banyuls Grand Cru, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0673, colours: [red], grapes: [grenache]}
+  - {id: fr-languedoc-roussillon-rivesaltes, name: Rivesaltes, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0623, colours: [white, red, rose], grapes: [grenache, grenache_blanc, macabeo]}
+  - {id: fr-languedoc-roussillon-muscat-de-rivesaltes, name: Muscat de Rivesaltes, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A1102, colours: [white], grapes: [muscat, muscat_of_alexandria]}
+  - {id: fr-languedoc-roussillon-muscat-de-frontignan, name: Muscat de Frontignan, level: appellation, parent: fr-languedoc-roussillon, aliases: [Frontignan], pdo_id: PDO-FR-A0675, colours: [white], grapes: [muscat]}
+  - {id: fr-languedoc-roussillon-muscat-de-lunel, name: Muscat de Lunel, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0717, colours: [white], grapes: [muscat]}
+  - {id: fr-languedoc-roussillon-muscat-de-mireval, name: Muscat de Mireval, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0715, colours: [white], grapes: [muscat]}
+  - {id: fr-languedoc-roussillon-muscat-de-saint-jean-de-minervois, name: Muscat de Saint-Jean-de-Minervois, level: appellation, parent: fr-languedoc-roussillon, pdo_id: PDO-FR-A0666, colours: [white], grapes: [muscat]}
 
   - {id: fr-southwest, name: Southwest France, level: region, parent: fr, aliases: [Sud-Ouest], colours: [white, red, rose], grapes: [malbec, tannat, cabernet_franc, petit_manseng]}
   - {id: fr-southwest-cahors, name: Cahors, level: appellation, parent: fr-southwest, pdo_id: PDO-FR-A0302, colours: [red], grapes: [malbec, merlot, tannat]}
@@ -378,6 +398,7 @@ nodes:
   - {id: fr-southwest-irouleguy, name: Irouléguy, level: appellation, parent: fr-southwest, pdo_id: PDO-FR-A0708, colours: [white, red, rose], grapes: [tannat, cabernet_franc]}
   - {id: fr-southwest-bergerac, name: Bergerac, level: appellation, parent: fr-southwest, aliases: [Bergerac Sec], pdo_id: PDO-FR-A0190, colours: [white, red, rose], grapes: [merlot, cabernet_sauvignon, sauvignon_blanc, semillon]}
   - {id: fr-southwest-monbazillac, name: Monbazillac, level: appellation, parent: fr-southwest, pdo_id: PDO-FR-A0153, colours: [white], grapes: [semillon, muscadelle, sauvignon_blanc]}
+  - {id: fr-southwest-saussignac, name: Saussignac, level: appellation, parent: fr-southwest, pdo_id: PDO-FR-A0189, colours: [white], grapes: [semillon, muscadelle, sauvignon_blanc]}
   - {id: fr-southwest-gaillac, name: Gaillac, level: appellation, parent: fr-southwest, pdo_id: PDO-FR-A0502, colours: [white, red, rose], grapes: [duras, fer, mauzac]}
   - {id: fr-southwest-fronton, name: Fronton, level: appellation, parent: fr-southwest, pdo_id: PDO-FR-A0595, colours: [red, rose], grapes: [negrette]}
   - {id: fr-southwest-marcillac, name: Marcillac, level: appellation, parent: fr-southwest, pdo_id: PDO-FR-A0818, colours: [red, rose], grapes: [fer]}
@@ -387,6 +408,7 @@ nodes:
   - {id: fr-corsica-corse, name: Corse, level: appellation, parent: fr-corsica, aliases: [Vin de Corse], pdo_id: PDO-FR-A0145, colours: [white, red, rose], grapes: [sangiovese, sciaccarello, vermentino]}
   - {id: fr-corsica-patrimonio, name: Patrimonio, level: appellation, parent: fr-corsica, pdo_id: PDO-FR-A0157, colours: [white, red, rose], grapes: [sangiovese, vermentino]}
   - {id: fr-corsica-ajaccio, name: Ajaccio, level: appellation, parent: fr-corsica, pdo_id: PDO-FR-A0156, colours: [white, red, rose], grapes: [sciaccarello, vermentino]}
+  - {id: fr-corsica-muscat-du-cap-corse, name: Muscat du Cap Corse, level: appellation, parent: fr-corsica, pdo_id: PDO-FR-A0722, colours: [white], grapes: [muscat]}
   - {id: fr-vin-de-france, name: Vin de France, level: appellation, parent: fr}
 
   # Italy
@@ -444,7 +466,7 @@ nodes:
   - {id: it-piedmont-alto-piemonte-boca, name: Boca, level: appellation, parent: it-piedmont-alto-piemonte, pdo_id: PDO-IT-A1074, colours: [red], grapes: [nebbiolo, vespolina]}
   - {id: it-piedmont-alto-piemonte-bramaterra, name: Bramaterra, level: appellation, parent: it-piedmont-alto-piemonte, pdo_id: PDO-IT-A1075, colours: [red], grapes: [nebbiolo, croatina, vespolina]}
   - {id: it-piedmont-alto-piemonte-lessona, name: Lessona, level: appellation, parent: it-piedmont-alto-piemonte, pdo_id: PDO-IT-A1191, colours: [red], grapes: [nebbiolo]}
-  - {id: it-piedmont-alto-piemonte-coste-della-sesia, name: Coste della Sesia, level: appellation, parent: it-piedmont-alto-piemonte, pdo_id: PDO-IT-A1138, colours: [white, red, rose], grapes: [nebbiolo]}
+  - {id: it-piedmont-alto-piemonte-coste-della-sesia, name: Coste della Sesia, level: appellation, parent: it-piedmont-alto-piemonte, pdo_id: PDO-IT-A1138, colours: [white, red, rose], grapes: [nebbiolo, erbaluce]}
   - {id: it-piedmont-alto-piemonte-colline-novaresi, name: Colline Novaresi, level: appellation, parent: it-piedmont-alto-piemonte, pdo_id: PDO-IT-A1100, colours: [white, red, rose], grapes: [nebbiolo, vespolina]}
   - {id: it-piedmont-carema, name: Carema, level: appellation, parent: it-piedmont, pdo_id: PDO-IT-A1084, colours: [red], grapes: [nebbiolo]}
   - {id: it-piedmont-erbaluce-di-caluso, name: Erbaluce di Caluso, level: appellation, parent: it-piedmont, aliases: [Caluso], pdo_id: PDO-IT-A1315, colours: [white], grapes: [erbaluce]}
@@ -479,6 +501,7 @@ nodes:
   - {id: it-veneto-soave, name: Soave, level: appellation, parent: it-veneto, pdo_id: PDO-IT-A0472, colours: [white], grapes: [garganega, turbiana]}
   - {id: it-veneto-soave-superiore, name: Soave Superiore, level: appellation, parent: it-veneto, aliases: [Soave Classico Superiore, Soave Superiore Classico], pdo_id: PDO-IT-A0473, colours: [white], grapes: [garganega, turbiana]}
   - {id: it-veneto-recioto-di-soave, name: Recioto di Soave, level: appellation, parent: it-veneto, pdo_id: PDO-IT-A0465, colours: [white], grapes: [garganega]}
+  - {id: it-veneto-recioto-di-gambellara, name: Recioto di Gambellara, level: appellation, parent: it-veneto, pdo_id: PDO-IT-A0470, colours: [white], grapes: [garganega]}
   - {id: it-veneto-prosecco, name: Prosecco, level: appellation, parent: it-veneto, aliases: [Prosecco Treviso, Prosecco del Veneto], pdo_id: PDO-IT-A0516, colours: [white, rose], grapes: [glera]}
   - {id: it-veneto-conegliano-valdobbiadene, name: Conegliano Valdobbiadene Prosecco, level: appellation, parent: it-veneto, aliases: [Valdobbiadene Prosecco Superiore, Conegliano Valdobbiadene Prosecco Superiore, Prosecco di Valdobbiadene, Prosecco Superiore di Conegliano Valdobbiadene, Valdobbiadene, Prosecco di Conegliano e Valdobbiadene, Prosecco di Conegliano, Prosecco Superiore di Cartizze, Valdobbiadene Superiore di Cartizze, Cartizze], pdo_id: PDO-IT-A0515, colours: [white], grapes: [glera]}
   - {id: it-veneto-asolo-prosecco, name: Asolo Prosecco, level: appellation, parent: it-veneto, aliases: [Asolo Prosecco Superiore], pdo_id: PDO-IT-A0514, colours: [white], grapes: [glera]}
@@ -496,14 +519,15 @@ nodes:
   - {id: it-liguria-riviera-ligure-di-ponente, name: Riviera Ligure di Ponente, level: appellation, parent: it-liguria, pdo_id: PDO-IT-A0357, colours: [white, red, rose], grapes: [vermentino, rossese]}
   - {id: it-liguria-rossese-di-dolceacqua, name: Rossese di Dolceacqua, level: appellation, parent: it-liguria, aliases: [Dolceacqua], pdo_id: PDO-IT-A0358, colours: [red], grapes: [rossese]}
   - {id: it-liguria-cinque-terre, name: Cinque Terre, level: appellation, parent: it-liguria, pdo_id: PDO-IT-A0352, colours: [white], grapes: [vermentino]}
+  - {id: it-liguria-cinque-terre-sciacchetra, name: Cinque Terre Sciacchetrà, level: appellation, parent: it-liguria-cinque-terre, aliases: [Sciacchetrà, Cinque Terre Sciacchetrà Riserva], pdo_id: PDO-IT-A0352, colours: [white], grapes: [vermentino]}
   - {id: it-liguria-colli-di-luni, name: Colli di Luni, level: appellation, parent: it-liguria, pdo_id: PDO-IT-A0353, colours: [white, red], grapes: [vermentino, sangiovese]}
 
   - {id: it-emilia-romagna, name: Emilia-Romagna, level: region, parent: it, colours: [white, red, rose], grapes: [lambrusco, sangiovese, albana]}
   - {id: it-emilia-romagna-lambrusco-di-sorbara, name: Lambrusco di Sorbara, level: appellation, parent: it-emilia-romagna, pdo_id: PDO-IT-A0332, colours: [red, rose], grapes: [lambrusco]}
   - {id: it-emilia-romagna-lambrusco-grasparossa-di-castelvetro, name: Lambrusco Grasparossa di Castelvetro, level: appellation, parent: it-emilia-romagna, pdo_id: PDO-IT-A0337, colours: [red, rose], grapes: [lambrusco]}
   - {id: it-emilia-romagna-lambrusco-salamino-di-santa-croce, name: Lambrusco Salamino di Santa Croce, level: appellation, parent: it-emilia-romagna, pdo_id: PDO-IT-A0342, colours: [red, rose], grapes: [lambrusco]}
-  - {id: it-emilia-romagna-reggiano, name: Reggiano, level: appellation, parent: it-emilia-romagna, pdo_id: PDO-IT-A0351, colours: [white, red, rose], grapes: [lambrusco]}
-  - {id: it-emilia-romagna-romagna, name: Romagna, level: appellation, parent: it-emilia-romagna, aliases: [Sangiovese di Romagna, Sangiovese di Romagna Superiore, Romagna Sangiovese Superiore], pdo_id: PDO-IT-A0507, colours: [white, red, rose], grapes: [sangiovese]}
+  - {id: it-emilia-romagna-reggiano, name: Reggiano, level: appellation, parent: it-emilia-romagna, pdo_id: PDO-IT-A0351, colours: [white, red, rose], grapes: [lambrusco, ancellotta]}
+  - {id: it-emilia-romagna-romagna, name: Romagna, level: appellation, parent: it-emilia-romagna, aliases: [Sangiovese di Romagna, Sangiovese di Romagna Superiore, Romagna Sangiovese Superiore], pdo_id: PDO-IT-A0507, colours: [white, red, rose], grapes: [sangiovese, albana, trebbiano]}
   - {id: it-emilia-romagna-gutturnio, name: Gutturnio, level: appellation, parent: it-emilia-romagna, pdo_id: PDO-IT-A0327, colours: [red], grapes: [barbera, croatina]}
 
   - {id: it-tuscany, name: Tuscany, level: region, parent: it, colours: [white, red, rose], grapes: [sangiovese, cabernet_sauvignon, merlot, vernaccia, vermentino]}
@@ -517,16 +541,20 @@ nodes:
   - {id: it-tuscany-carmignano, name: Carmignano, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1220, colours: [red], grapes: [sangiovese, cabernet_sauvignon, cabernet_franc]}
   - {id: it-tuscany-morellino-di-scansano, name: Morellino di Scansano, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1260, colours: [red], grapes: [sangiovese]}
   - {id: it-tuscany-maremma-toscana, name: Maremma Toscana, level: appellation, parent: it-tuscany, aliases: [Maremma], pdo_id: PDO-IT-A1413, colours: [white, red, rose], grapes: [sangiovese, vermentino]}
-  - {id: it-tuscany-montecucco, name: Montecucco, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1433, colours: [white, red, rose], grapes: [sangiovese]}
+  - {id: it-tuscany-montecucco, name: Montecucco, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1433, colours: [white, red, rose], grapes: [sangiovese, vermentino]}
   - {id: it-tuscany-bolgheri, name: Bolgheri, level: appellation, parent: it-tuscany, aliases: [Bolgheri Superiore], pdo_id: PDO-IT-A1348, colours: [white, red, rose], grapes: [cabernet_sauvignon, merlot, cabernet_franc]}
   - {id: it-tuscany-bolgheri-sassicaia, name: Bolgheri Sassicaia, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1671, colours: [red], grapes: [cabernet_sauvignon]}
   - {id: it-tuscany-vernaccia-di-san-gimignano, name: Vernaccia di San Gimignano, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1292, colours: [white], grapes: [vernaccia]}
+  - {id: it-tuscany-vin-santo-del-chianti, name: Vin Santo del Chianti, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1513, colours: [white, red], grapes: [trebbiano, malvasia, sangiovese]}
+  - {id: it-tuscany-vin-santo-del-chianti-classico, name: Vin Santo del Chianti Classico, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1514, colours: [white, red], grapes: [trebbiano, malvasia, sangiovese]}
+  - {id: it-tuscany-vin-santo-di-montepulciano, name: Vin Santo di Montepulciano, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1515, colours: [white, red], grapes: [malvasia, grechetto, trebbiano, sangiovese]}
+  - {id: it-tuscany-vin-santo-di-carmignano, name: Vin Santo di Carmignano, level: appellation, parent: it-tuscany, pdo_id: PDO-IT-A1669, colours: [white, red], grapes: [trebbiano, malvasia, sangiovese]}
 
   - {id: it-umbria, name: Umbria, level: region, parent: it, colours: [white, red, rose], grapes: [sangiovese, sagrantino, grechetto]}
   - {id: it-umbria-montefalco, name: Montefalco, level: appellation, parent: it-umbria, pdo_id: PDO-IT-A0845, colours: [white, red], grapes: [sangiovese, sagrantino]}
   - {id: it-umbria-montefalco-sagrantino, name: Montefalco Sagrantino, level: appellation, parent: it-umbria, aliases: [Sagrantino di Montefalco], pdo_id: PDO-IT-A0833, colours: [red], grapes: [sagrantino]}
   - {id: it-umbria-orvieto, name: Orvieto, level: appellation, parent: it-umbria, pdo_id: PDO-IT-A0846, colours: [white], grapes: [grechetto, trebbiano]}
-  - {id: it-umbria-torgiano, name: Torgiano, level: appellation, parent: it-umbria, pdo_id: PDO-IT-A0851, colours: [white, red, rose], grapes: [sangiovese]}
+  - {id: it-umbria-torgiano, name: Torgiano, level: appellation, parent: it-umbria, pdo_id: PDO-IT-A0851, colours: [white, red, rose], grapes: [sangiovese, trebbiano, grechetto]}
 
   - {id: it-marche, name: Marche, level: region, parent: it, colours: [white, red, rose], grapes: [verdicchio, montepulciano, sangiovese]}
   - {id: it-marche-verdicchio-dei-castelli-di-jesi, name: Verdicchio dei Castelli di Jesi, level: appellation, parent: it-marche, aliases: [Verdicchio dei Castelli di Jesi Classico Superiore], pdo_id: PDO-IT-A0482, colours: [white], grapes: [verdicchio]}
@@ -555,9 +583,9 @@ nodes:
 
   - {id: it-puglia, name: Puglia, level: region, parent: it, aliases: [Apulia], colours: [white, red, rose], grapes: [zinfandel, negroamaro, uva_di_troia, bombino_bianco]}
   - {id: it-puglia-primitivo-di-manduria, name: Primitivo di Manduria, level: appellation, parent: it-puglia, pdo_id: PDO-IT-A0565, colours: [red], grapes: [zinfandel]}
-  - {id: it-puglia-salice-salentino, name: Salice Salentino, level: appellation, parent: it-puglia, pdo_id: PDO-IT-A0567, colours: [white, red, rose], grapes: [negroamaro]}
+  - {id: it-puglia-salice-salentino, name: Salice Salentino, level: appellation, parent: it-puglia, pdo_id: PDO-IT-A0567, colours: [white, red, rose], grapes: [negroamaro, chardonnay]}
   - {id: it-puglia-salento, name: Salento, level: appellation, parent: it-puglia, colours: [white, red, rose], grapes: [negroamaro, zinfandel]}
-  - {id: it-puglia-castel-del-monte, name: Castel del Monte, level: appellation, parent: it-puglia, pdo_id: PDO-IT-A0545, colours: [white, red, rose], grapes: [uva_di_troia]}
+  - {id: it-puglia-castel-del-monte, name: Castel del Monte, level: appellation, parent: it-puglia, pdo_id: PDO-IT-A0545, colours: [white, red, rose], grapes: [uva_di_troia, bombino_bianco]}
 
   - {id: it-sicily, name: Sicily, level: region, parent: it, colours: [white, red, rose], grapes: [nero_d_avola, frappato, grillo, catarratto, ansonica, nerello_mascalese]}
   - {id: it-sicily-sicilia, name: Sicilia, level: appellation, parent: it-sicily, pdo_id: PDO-IT-A0801, colours: [white, red, rose], grapes: [nero_d_avola, grillo, catarratto, ansonica]}
@@ -590,7 +618,7 @@ nodes:
   - {id: es-rioja-rioja-alavesa, name: Rioja Alavesa, level: subregion, parent: es-rioja, colours: [white, red, rose], grapes: [tempranillo, macabeo]}
   - {id: es-rioja-rioja-oriental, name: Rioja Oriental, level: subregion, parent: es-rioja, aliases: [Rioja Baja], colours: [white, red, rose], grapes: [grenache, tempranillo]}
 
-  - {id: es-ribera-del-duero, name: Ribera del Duero, level: region, parent: es, colours: [white, red, rose], grapes: [tempranillo]}
+  - {id: es-ribera-del-duero, name: Ribera del Duero, level: region, parent: es, colours: [white, red, rose], grapes: [tempranillo, albillo_mayor]}
 
   - {id: es-rueda, name: Rueda, level: region, parent: es, colours: [white, red, rose], grapes: [verdejo, sauvignon_blanc]}
 
@@ -602,29 +630,29 @@ nodes:
   - {id: es-catalonia-emporda, name: Empordà, level: appellation, parent: es-catalonia, colours: [white, red, rose], grapes: [carignan, grenache]}
 
   - {id: es-galicia, name: Galicia, level: region, parent: es, colours: [white, red, rose], grapes: [albarino, godello, mencia]}
-  - {id: es-galicia-rias-baixas, name: Rías Baixas, level: appellation, parent: es-galicia, colours: [white, red], grapes: [albarino]}
+  - {id: es-galicia-rias-baixas, name: Rías Baixas, level: appellation, parent: es-galicia, colours: [white, red], grapes: [albarino, mencia]}
   - {id: es-galicia-ribeiro, name: Ribeiro, level: appellation, parent: es-galicia, colours: [white, red], grapes: [treixadura, albarino]}
   - {id: es-galicia-ribeira-sacra, name: Ribeira Sacra, level: appellation, parent: es-galicia, colours: [white, red], grapes: [mencia, godello]}
-  - {id: es-galicia-valdeorras, name: Valdeorras, level: appellation, parent: es-galicia, colours: [white, red], grapes: [godello, mencia]}
-  - {id: es-galicia-monterrei, name: Monterrei, level: appellation, parent: es-galicia, colours: [white, red], grapes: [godello, mencia]}
+  - {id: es-galicia-valdeorras, name: Valdeorras, level: appellation, parent: es-galicia, colours: [white, red, rose], grapes: [godello, mencia]}
+  - {id: es-galicia-monterrei, name: Monterrei, level: appellation, parent: es-galicia, colours: [white, red, rose], grapes: [godello, mencia]}
 
   - {id: es-jerez, name: Jerez, level: region, parent: es, aliases: [Sherry, Jerez-Xérès-Sherry], colours: [white], grapes: [palomino, pedro_ximenez]}
   - {id: es-jerez-manzanilla, name: Manzanilla-Sanlúcar de Barrameda, level: appellation, parent: es-jerez, aliases: [Manzanilla], colours: [white], grapes: [palomino]}
   - {id: es-cava, name: Cava, level: appellation, parent: es, colours: [white, rose], grapes: [macabeo, xarel_lo, parellada, chardonnay]}
   - {id: es-bierzo, name: Bierzo, level: region, parent: es, colours: [white, red, rose], grapes: [mencia, godello]}
-  - {id: es-toro, name: Toro, level: region, parent: es, colours: [white, red, rose], grapes: [tempranillo]}
-  - {id: es-castilla-y-leon, name: Castilla y León, level: region, parent: es, aliases: [Vino de la Tierra de Castilla y León], colours: [white, red, rose], grapes: [tempranillo]}
+  - {id: es-toro, name: Toro, level: region, parent: es, colours: [white, red, rose], grapes: [tempranillo, verdejo]}
+  - {id: es-castilla-y-leon, name: Castilla y León, level: region, parent: es, aliases: [Vino de la Tierra de Castilla y León], colours: [white, red, rose], grapes: [tempranillo, verdejo]}
   - {id: es-navarra, name: Navarra, level: region, parent: es, colours: [white, red, rose], grapes: [grenache, tempranillo]}
-  - {id: es-campo-de-borja, name: Campo de Borja, level: region, parent: es, colours: [white, red, rose], grapes: [grenache]}
-  - {id: es-calatayud, name: Calatayud, level: region, parent: es, colours: [white, red, rose], grapes: [grenache]}
+  - {id: es-campo-de-borja, name: Campo de Borja, level: region, parent: es, colours: [white, red, rose], grapes: [grenache, macabeo]}
+  - {id: es-calatayud, name: Calatayud, level: region, parent: es, colours: [white, red, rose], grapes: [grenache, macabeo]}
   - {id: es-carinena, name: Cariñena, level: region, parent: es, colours: [white, red, rose], grapes: [grenache, carignan]}
   - {id: es-la-mancha, name: La Mancha, level: region, parent: es, colours: [white, red, rose], grapes: [tempranillo, airen]}
-  - {id: es-jumilla, name: Jumilla, level: region, parent: es, colours: [white, red, rose], grapes: [mourvedre]}
-  - {id: es-yecla, name: Yecla, level: region, parent: es, colours: [white, red, rose], grapes: [mourvedre]}
-  - {id: es-alicante, name: Alicante, level: region, parent: es, colours: [white, red, rose], grapes: [mourvedre]}
-  - {id: es-utiel-requena, name: Utiel-Requena, level: region, parent: es, colours: [white, red, rose], grapes: [bobal]}
+  - {id: es-jumilla, name: Jumilla, level: region, parent: es, colours: [white, red, rose], grapes: [mourvedre, airen, macabeo]}
+  - {id: es-yecla, name: Yecla, level: region, parent: es, colours: [white, red, rose], grapes: [mourvedre, macabeo]}
+  - {id: es-alicante, name: Alicante, level: region, parent: es, colours: [white, red, rose], grapes: [mourvedre, muscat_of_alexandria]}
+  - {id: es-utiel-requena, name: Utiel-Requena, level: region, parent: es, colours: [white, red, rose], grapes: [bobal, macabeo]}
   - {id: es-basque-country, name: Basque Country, level: region, parent: es, colours: [white, red, rose]}
-  - {id: es-basque-country-txakoli, name: Txakoli, level: appellation, parent: es-basque-country, aliases: [Txakolina, Getariako Txakolina, Bizkaiko Txakolina, Chacolí], colours: [white, red, rose], grapes: [hondarrabi_zuri]}
+  - {id: es-basque-country-txakoli, name: Txakoli, level: appellation, parent: es-basque-country, aliases: [Txakolina, Getariako Txakolina, Bizkaiko Txakolina, Chacolí], colours: [white, red, rose], grapes: [hondarrabi_zuri, hondarrabi_beltza]}
 
   # Portugal
   - {id: pt, name: Portugal, level: country}
@@ -632,8 +660,8 @@ nodes:
   - {id: pt-douro, name: Douro, level: region, parent: pt, colours: [white, red, rose], grapes: [touriga_nacional, touriga_franca, tempranillo, tinta_barroca, tinto_cao]}
   - {id: pt-douro-porto, name: Porto, level: appellation, parent: pt-douro, aliases: [Port, Vinho do Porto], colours: [white, red, rose], grapes: [touriga_nacional, touriga_franca, tempranillo, tinta_barroca]}
 
-  - {id: pt-vinho-verde, name: Vinho Verde, level: region, parent: pt, colours: [white, red, rose], grapes: [loureiro, arinto, albarino, treixadura]}
-  - {id: pt-vinho-verde-moncao-e-melgaco, name: Monção e Melgaço, level: subregion, parent: pt-vinho-verde, colours: [white, red], grapes: [albarino]}
+  - {id: pt-vinho-verde, name: Vinho Verde, level: region, parent: pt, colours: [white, red, rose], grapes: [loureiro, arinto, albarino, treixadura, vinhao]}
+  - {id: pt-vinho-verde-moncao-e-melgaco, name: Monção e Melgaço, level: subregion, parent: pt-vinho-verde, colours: [white, red], grapes: [albarino, vinhao]}
   - {id: pt-dao, name: Dão, level: region, parent: pt, colours: [white, red, rose], grapes: [touriga_nacional, mencia, tempranillo, encruzado]}
   - {id: pt-bairrada, name: Bairrada, level: region, parent: pt, colours: [white, red, rose], grapes: [baga, bical]}
   - {id: pt-alentejo, name: Alentejo, level: region, parent: pt, aliases: [Alentejano], colours: [white, red, rose], grapes: [tempranillo, trincadeira, alicante_bouschet]}
@@ -658,7 +686,7 @@ nodes:
   - {id: de-rheinhessen, name: Rheinhessen, level: region, parent: de, colours: [white, red, rose], grapes: [riesling, sylvaner, pinot_noir]}
   - {id: de-baden, name: Baden, level: region, parent: de, colours: [white, red, rose], grapes: [pinot_noir, pinot_gris, pinot_blanc]}
   - {id: de-franken, name: Franken, level: region, parent: de, colours: [white, red, rose], grapes: [sylvaner, riesling]}
-  - {id: de-ahr, name: Ahr, level: region, parent: de, colours: [white, red, rose], grapes: [pinot_noir]}
+  - {id: de-ahr, name: Ahr, level: region, parent: de, colours: [white, red, rose], grapes: [pinot_noir, riesling]}
 
   # Austria
   - {id: at, name: Austria, level: country}
@@ -668,51 +696,51 @@ nodes:
   - {id: at-lower-austria-kamptal, name: Kamptal, level: appellation, parent: at-lower-austria, colours: [white, red, rose], grapes: [gruner_veltliner, riesling]}
   - {id: at-lower-austria-kremstal, name: Kremstal, level: appellation, parent: at-lower-austria, colours: [white, red, rose], grapes: [gruner_veltliner, riesling]}
   - {id: at-lower-austria-traisental, name: Traisental, level: appellation, parent: at-lower-austria, colours: [white, red, rose], grapes: [gruner_veltliner, riesling]}
-  - {id: at-lower-austria-wagram, name: Wagram, level: appellation, parent: at-lower-austria, colours: [white, red, rose], grapes: [gruner_veltliner]}
+  - {id: at-lower-austria-wagram, name: Wagram, level: appellation, parent: at-lower-austria, colours: [white, red, rose], grapes: [gruner_veltliner, zweigelt]}
   - {id: at-lower-austria-weinviertel, name: Weinviertel, level: appellation, parent: at-lower-austria, colours: [white], grapes: [gruner_veltliner]}
 
   - {id: at-burgenland, name: Burgenland, level: region, parent: at, colours: [white, red, rose], grapes: [blaufrankisch, zweigelt, st_laurent]}
-  - {id: at-burgenland-neusiedlersee, name: Neusiedlersee, level: appellation, parent: at-burgenland, colours: [white, red, rose], grapes: [zweigelt]}
+  - {id: at-burgenland-neusiedlersee, name: Neusiedlersee, level: appellation, parent: at-burgenland, colours: [white, red, rose], grapes: [zweigelt, welschriesling]}
   - {id: at-burgenland-leithaberg, name: Leithaberg, level: appellation, parent: at-burgenland, colours: [white, red, rose], grapes: [blaufrankisch, pinot_blanc, chardonnay]}
   - {id: at-burgenland-mittelburgenland, name: Mittelburgenland, level: appellation, parent: at-burgenland, colours: [red], grapes: [blaufrankisch]}
-  - {id: at-burgenland-eisenberg, name: Eisenberg, level: appellation, parent: at-burgenland, colours: [red], grapes: [blaufrankisch]}
+  - {id: at-burgenland-eisenberg, name: Eisenberg, level: appellation, parent: at-burgenland, colours: [red, white], grapes: [blaufrankisch, welschriesling]}
   - {id: at-styria, name: Styria, level: region, parent: at, colours: [white, red, rose]}
   - {id: at-styria-sudsteiermark, name: Südsteiermark, level: appellation, parent: at-styria, aliases: [South Styria], colours: [white, red, rose], grapes: [sauvignon_blanc, chardonnay]}
-  - {id: at-vienna, name: Vienna, level: region, parent: at, aliases: [Wien, Wiener Gemischter Satz], colours: [white, red, rose], grapes: [gruner_veltliner]}
+  - {id: at-vienna, name: Vienna, level: region, parent: at, aliases: [Wien, Wiener Gemischter Satz], colours: [white, red, rose], grapes: [gruner_veltliner, zweigelt, pinot_noir]}
 
   # United States
   - {id: us, name: United States, level: country}
 
   - {id: us-california, name: California, level: region, parent: us, colours: [white, red, rose]}
   - {id: us-california-napa-valley, name: Napa Valley, level: subregion, parent: us-california, aliases: [Napa, Napa County], colours: [white, red, rose], grapes: [cabernet_sauvignon, merlot, chardonnay]}
-  - {id: us-california-napa-valley-oakville, name: Oakville, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-rutherford, name: Rutherford, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-st-helena, name: St. Helena, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-stags-leap-district, name: Stags Leap District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-howell-mountain, name: Howell Mountain, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-mount-veeder, name: Mount Veeder, level: appellation, parent: us-california-napa-valley, aliases: [Mt. Veeder], colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-spring-mountain-district, name: Spring Mountain District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-diamond-mountain-district, name: Diamond Mountain District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-yountville, name: Yountville, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-calistoga, name: Calistoga, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-coombsville, name: Coombsville, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-napa-valley-atlas-peak, name: Atlas Peak, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon]}
+  - {id: us-california-napa-valley-oakville, name: Oakville, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-rutherford, name: Rutherford, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-st-helena, name: St. Helena, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-stags-leap-district, name: Stags Leap District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-howell-mountain, name: Howell Mountain, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-mount-veeder, name: Mount Veeder, level: appellation, parent: us-california-napa-valley, aliases: [Mt. Veeder], colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-spring-mountain-district, name: Spring Mountain District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-diamond-mountain-district, name: Diamond Mountain District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-yountville, name: Yountville, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-calistoga, name: Calistoga, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-coombsville, name: Coombsville, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-atlas-peak, name: Atlas Peak, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
   - {id: us-california-napa-valley-oak-knoll-district, name: Oak Knoll District, level: appellation, parent: us-california-napa-valley, aliases: [Oak Knoll District of Napa Valley], colours: [white, red], grapes: [cabernet_sauvignon, chardonnay]}
   - {id: us-california-carneros, name: Los Carneros, level: appellation, parent: us-california, aliases: [Carneros], colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: us-california-sonoma-county, name: Sonoma County, level: subregion, parent: us-california, aliases: [Sonoma], colours: [white, red, rose], grapes: [pinot_noir, chardonnay, cabernet_sauvignon, zinfandel]}
   - {id: us-california-sonoma-county-russian-river-valley, name: Russian River Valley, level: appellation, parent: us-california-sonoma-county, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: us-california-sonoma-county-sonoma-coast, name: Sonoma Coast, level: appellation, parent: us-california-sonoma-county, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: us-california-sonoma-county-dry-creek-valley, name: Dry Creek Valley, level: appellation, parent: us-california-sonoma-county, colours: [white, red, rose], grapes: [zinfandel, cabernet_sauvignon]}
-  - {id: us-california-sonoma-county-alexander-valley, name: Alexander Valley, level: appellation, parent: us-california-sonoma-county, colours: [white, red, rose], grapes: [cabernet_sauvignon]}
+  - {id: us-california-sonoma-county-alexander-valley, name: Alexander Valley, level: appellation, parent: us-california-sonoma-county, colours: [white, red, rose], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
   - {id: us-california-sonoma-county-sonoma-valley, name: Sonoma Valley, level: appellation, parent: us-california-sonoma-county, colours: [white, red, rose], grapes: [cabernet_sauvignon, zinfandel, chardonnay]}
-  - {id: us-california-sonoma-county-sonoma-mountain, name: Sonoma Mountain, level: appellation, parent: us-california-sonoma-county, colours: [white, red], grapes: [cabernet_sauvignon]}
-  - {id: us-california-sonoma-county-knights-valley, name: Knights Valley, level: appellation, parent: us-california-sonoma-county, colours: [white, red], grapes: [cabernet_sauvignon]}
+  - {id: us-california-sonoma-county-sonoma-mountain, name: Sonoma Mountain, level: appellation, parent: us-california-sonoma-county, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay]}
+  - {id: us-california-sonoma-county-knights-valley, name: Knights Valley, level: appellation, parent: us-california-sonoma-county, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay]}
   - {id: us-california-north-coast, name: North Coast, level: subregion, parent: us-california, colours: [white, red, rose]}
   - {id: us-california-mendocino, name: Mendocino, level: appellation, parent: us-california, aliases: [Mendocino County], colours: [white, red, rose], grapes: [pinot_noir, chardonnay, zinfandel]}
   - {id: us-california-anderson-valley, name: Anderson Valley, level: appellation, parent: us-california, colours: [white, red, rose], grapes: [pinot_noir, chardonnay, gewurztraminer]}
-  - {id: us-california-lodi, name: Lodi, level: appellation, parent: us-california, colours: [white, red, rose], grapes: [zinfandel]}
+  - {id: us-california-lodi, name: Lodi, level: appellation, parent: us-california, colours: [white, red, rose], grapes: [zinfandel, chardonnay]}
   - {id: us-california-sierra-foothills, name: Sierra Foothills, level: subregion, parent: us-california, colours: [white, red, rose], grapes: [zinfandel, syrah]}
-  - {id: us-california-sierra-foothills-amador-county, name: Amador County, level: appellation, parent: us-california-sierra-foothills, colours: [white, red, rose], grapes: [zinfandel]}
+  - {id: us-california-sierra-foothills-amador-county, name: Amador County, level: appellation, parent: us-california-sierra-foothills, colours: [white, red, rose], grapes: [zinfandel, sauvignon_blanc]}
   - {id: us-california-sierra-foothills-el-dorado, name: El Dorado, level: appellation, parent: us-california-sierra-foothills, colours: [white, red, rose], grapes: [zinfandel, syrah]}
   - {id: us-california-livermore-valley, name: Livermore Valley, level: appellation, parent: us-california, colours: [white, red, rose], grapes: [cabernet_sauvignon, chardonnay]}
   - {id: us-california-central-coast, name: Central Coast, level: subregion, parent: us-california, colours: [white, red, rose], grapes: [chardonnay, pinot_noir, syrah]}
@@ -733,7 +761,7 @@ nodes:
   - {id: us-oregon-willamette-valley-chehalem-mountains, name: Chehalem Mountains, level: appellation, parent: us-oregon-willamette-valley, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: us-oregon-willamette-valley-ribbon-ridge, name: Ribbon Ridge, level: appellation, parent: us-oregon-willamette-valley, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: us-oregon-willamette-valley-yamhill-carlton, name: Yamhill-Carlton, level: appellation, parent: us-oregon-willamette-valley, aliases: [Yamhill-Carlton District], colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
-  - {id: us-oregon-willamette-valley-mcminnville, name: McMinnville, level: appellation, parent: us-oregon-willamette-valley, colours: [white, red, rose], grapes: [pinot_noir]}
+  - {id: us-oregon-willamette-valley-mcminnville, name: McMinnville, level: appellation, parent: us-oregon-willamette-valley, colours: [white, red, rose], grapes: [pinot_noir, pinot_gris, chardonnay]}
   - {id: us-oregon-southern-oregon, name: Southern Oregon, level: subregion, parent: us-oregon, colours: [white, red, rose]}
   - {id: us-oregon-southern-oregon-rogue-valley, name: Rogue Valley, level: appellation, parent: us-oregon-southern-oregon, colours: [white, red, rose]}
   - {id: us-oregon-southern-oregon-umpqua-valley, name: Umpqua Valley, level: appellation, parent: us-oregon-southern-oregon, colours: [white, red, rose]}
@@ -763,7 +791,7 @@ nodes:
   - {id: au-victoria, name: Victoria, level: region, parent: au, colours: [white, red, rose], grapes: [pinot_noir, chardonnay, syrah]}
   - {id: au-victoria-yarra-valley, name: Yarra Valley, level: appellation, parent: au-victoria, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: au-victoria-mornington-peninsula, name: Mornington Peninsula, level: appellation, parent: au-victoria, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
-  - {id: au-victoria-heathcote, name: Heathcote, level: appellation, parent: au-victoria, colours: [white, red, rose], grapes: [syrah]}
+  - {id: au-victoria-heathcote, name: Heathcote, level: appellation, parent: au-victoria, colours: [white, red, rose], grapes: [syrah, chardonnay]}
   - {id: au-victoria-rutherglen, name: Rutherglen, level: appellation, parent: au-victoria, colours: [white, red], grapes: [muscat, syrah]}
   - {id: au-margaret-river, name: Margaret River, level: region, parent: au, colours: [white, red, rose], grapes: [cabernet_sauvignon, chardonnay, semillon, sauvignon_blanc]}
   - {id: au-hunter-valley, name: Hunter Valley, level: region, parent: au, colours: [white, red, rose], grapes: [semillon, syrah]}
@@ -777,10 +805,10 @@ nodes:
   - {id: nz-marlborough-awatere-valley, name: Awatere Valley, level: subregion, parent: nz-marlborough, colours: [white, red, rose], grapes: [sauvignon_blanc, pinot_noir]}
 
   - {id: nz-central-otago, name: Central Otago, level: region, parent: nz, colours: [white, red, rose], grapes: [pinot_noir, pinot_gris, riesling]}
-  - {id: nz-central-otago-bannockburn, name: Bannockburn, level: subregion, parent: nz-central-otago, colours: [white, red, rose], grapes: [pinot_noir]}
+  - {id: nz-central-otago-bannockburn, name: Bannockburn, level: subregion, parent: nz-central-otago, colours: [white, red, rose], grapes: [pinot_noir, chardonnay, pinot_gris, riesling]}
   - {id: nz-hawke-s-bay, name: Hawke's Bay, level: region, parent: nz, aliases: [Hawkes Bay], colours: [white, red, rose], grapes: [merlot, cabernet_sauvignon, syrah, chardonnay]}
   - {id: nz-hawke-s-bay-gimblett-gravels, name: Gimblett Gravels, level: appellation, parent: nz-hawke-s-bay, colours: [white, red], grapes: [merlot, syrah, cabernet_sauvignon]}
-  - {id: nz-martinborough, name: Martinborough, level: region, parent: nz, colours: [white, red, rose], grapes: [pinot_noir]}
+  - {id: nz-martinborough, name: Martinborough, level: region, parent: nz, colours: [white, red, rose], grapes: [pinot_noir, sauvignon_blanc, chardonnay]}
   - {id: nz-waipara, name: Waipara Valley, level: region, parent: nz, aliases: [Waipara, North Canterbury, Canterbury], colours: [white, red, rose], grapes: [pinot_noir, riesling]}
 
   # Argentina
@@ -792,8 +820,8 @@ nodes:
   - {id: ar-mendoza-maipu, name: Maipú, level: subregion, parent: ar-mendoza, colours: [white, red, rose], grapes: [malbec, cabernet_sauvignon]}
   - {id: ar-mendoza-uco-valley, name: Uco Valley, level: subregion, parent: ar-mendoza, aliases: [Valle de Uco], colours: [white, red, rose], grapes: [malbec, chardonnay, cabernet_franc]}
   - {id: ar-mendoza-uco-valley-gualtallary, name: Gualtallary, level: appellation, parent: ar-mendoza-uco-valley, colours: [white, red, rose], grapes: [malbec, chardonnay]}
-  - {id: ar-salta, name: Salta, level: region, parent: ar, colours: [white, red, rose], grapes: [torrontes, malbec]}
-  - {id: ar-salta-cafayate, name: Cafayate, level: appellation, parent: ar-salta, aliases: [Calchaquí Valley], colours: [white, red, rose], grapes: [torrontes, malbec]}
+  - {id: ar-salta, name: Salta, level: region, parent: ar, aliases: [Calchaquí Valley], colours: [white, red, rose], grapes: [torrontes, malbec]}
+  - {id: ar-salta-cafayate, name: Cafayate, level: appellation, parent: ar-salta, colours: [white, red, rose], grapes: [torrontes, malbec]}
   - {id: ar-san-juan, name: San Juan, level: region, parent: ar, colours: [white, red, rose], grapes: [syrah, malbec]}
   - {id: ar-patagonia, name: Patagonia, level: region, parent: ar, aliases: [Río Negro, Neuquén], colours: [white, red, rose], grapes: [pinot_noir, malbec]}
 
@@ -831,7 +859,7 @@ nodes:
   # Greece
   - {id: gr, name: Greece, level: country}
   - {id: gr-santorini, name: Santorini, level: region, parent: gr, colours: [white], grapes: [assyrtiko]}
-  - {id: gr-nemea, name: Nemea, level: region, parent: gr, colours: [red, rose], grapes: [agiorgitiko]}
+  - {id: gr-nemea, name: Nemea, level: region, parent: gr, colours: [red], grapes: [agiorgitiko]}
   - {id: gr-naoussa, name: Naoussa, level: region, parent: gr, colours: [red], grapes: [xinomavro]}
 
   # Hungary
@@ -850,6 +878,41 @@ nodes:
 # The glass "tulip" also tells the warehouse that the appellation makes sparkling wine.
 #
 # Numbers marked "spec" are the owner's. All others are this project's estimates of a typical wine, not measurements.
+
+# Files of the register without a node here, by number, whose wines are sweet, fortified or aged under a film of yeast.
+# Their grapes are nearly always made into a dry wine of another kind, so nothing is taken from the grape: no window
+# rather than a wrong one. A node with a style of its own needs no entry.
+unlike_their_grape:
+  PDO-FR-A0152: "Haut-Montravel"
+  PDO-FR-A0163: "Rosette"
+  PDO-FR-A0179: "Coteaux de Saumur"
+  PDO-FR-A0188: "Côtes de Montravel"
+  PDO-FR-A0192: "Macvin du Jura"
+  PDO-FR-A0274: "Premières Côtes de Bordeaux"
+  PDO-FR-A0405: "Anjou-Coteaux de la Loire"
+  PDO-FR-A0489: "Pineau des Charentes"
+  PDO-FR-A0503: "Floc de Gascogne"
+  PDO-FR-A0721: "Grand Roussillon"
+  PDO-IT-A0535: "Primitivo di Manduria Dolce Naturale"
+  PDO-IT-A0540: "Aleatico di Puglia"
+  PDO-IT-A0555: "Moscato di Trani"
+  PDO-IT-A0617: "Greco di Bianco"
+  PDO-IT-A0678: "Cannellino di Frascati"
+  PDO-IT-A0689: "Aleatico di Gradoli"
+  PDO-IT-A0782: "Malvasia delle Lipari"
+  PDO-IT-A0907: "Malvasia di Bosa"
+  PDO-IT-A0909: "Moscato di Sorso-Sennori"
+  PDO-IT-A0938: "Colli Orientali del Friuli Picolit"
+  PDO-IT-A0939: "Ramandolo"
+  PDO-IT-A0949: "Scanzo"
+  PDO-IT-A0979: "Sangue di Giuda"
+  PDO-IT-A1122: "Girò di Cagliari"
+  PDO-IT-A1170: "Vernaccia di Oristano"
+  PDO-IT-A1192: "Loazzolo"
+  PDO-IT-A1194: "Malvasia di Casorzo d'Asti"
+  PDO-IT-A1201: "Malvasia di Castelnuovo Don Bosco"
+  PDO-IT-A1237: "Elba Aleatico Passito"
+  PDO-IT-A1238: "Strevi"
 
 styles:
   # Burgundy
@@ -911,7 +974,7 @@ styles:
   - {nodes: [fr-bordeaux-graves-pessac-leognan], colour: red, window: [5, 8, 22, 30], structure: {acidity: 3.5, minerality: 4, body: 4, tannin: 4, oak_level: 3.5, fruit_ripeness: 3, aromatic_spice: 3}, serve_c: [17, 18], decant_minutes: 60, glass: bordeaux, style_text: 'blackcurrant, plum, smoke, tobacco, cedar, earth and hot gravel, full bodied, fine firm tannins, long finish'}
   - {nodes: [fr-bordeaux-sauternes], colour: white, window: [3, 8, 30, 45], structure: {acidity: 3.5, minerality: 3, body: 5, tannin: 0, oak_level: 3, fruit_ripeness: 5, aromatic_spice: 2.5}, serve_c: [10, 12], decant_minutes: 0, glass: dessert, style_text: 'apricot, honey, candied orange peel, marmalade, saffron and vanilla, lusciously sweet, full bodied, long finish'}
   - {nodes: [fr-bordeaux-barsac], colour: white, window: [3, 8, 30, 45], structure: {acidity: 4, minerality: 3.5, body: 4.5, tannin: 0, oak_level: 2.5, fruit_ripeness: 5, aromatic_spice: 2.5}, serve_c: [10, 12], decant_minutes: 0, glass: dessert, style_text: 'apricot, honey, candied citrus, acacia and ginger, sweet, lively acidity, long finish'}
-  - {nodes: [fr-bordeaux-cadillac, fr-bordeaux-loupiac, fr-bordeaux-sainte-croix-du-mont, fr-bordeaux-graves-cerons, fr-bordeaux-graves-graves-superieures, fr-southwest-monbazillac], colour: white, window: [2, 4, 15, 22], structure: {acidity: 3.5, minerality: 2.5, body: 4, tannin: 0, oak_level: 1, fruit_ripeness: 4.5, aromatic_spice: 2}, serve_c: [10, 12], decant_minutes: 0, glass: dessert, style_text: 'apricot, honey, candied citrus and acacia, sweet, rounded'}
+  - {nodes: [fr-bordeaux-cadillac, fr-bordeaux-loupiac, fr-bordeaux-sainte-croix-du-mont, fr-bordeaux-graves-cerons, fr-bordeaux-graves-graves-superieures, fr-southwest-monbazillac, fr-southwest-saussignac], colour: white, window: [2, 4, 15, 22], structure: {acidity: 3.5, minerality: 2.5, body: 4, tannin: 0, oak_level: 1, fruit_ripeness: 4.5, aromatic_spice: 2}, serve_c: [10, 12], decant_minutes: 0, glass: dessert, style_text: 'apricot, honey, candied citrus and acacia, sweet, rounded'}
   - {nodes: [fr-bordeaux-saint-emilion], colour: red, window: [3, 5, 14, 18], structure: {acidity: 3.5, minerality: 3, body: 4, tannin: 3.5, oak_level: 3, fruit_ripeness: 3.5, aromatic_spice: 2.5}, serve_c: [16, 18], decant_minutes: 30, glass: bordeaux, style_text: 'plum, black cherry, raspberry, tobacco, violet, cedar and chocolate, full bodied, velvety tannins'}
   - {nodes: [fr-bordeaux-saint-emilion-grand-cru], colour: red, window: [4, 7, 20, 28], structure: {body: 4.5, oak_level: 3.5}, serve_c: [17, 18], decant_minutes: 60}
   - {nodes: [fr-bordeaux-pomerol], colour: red, window: [4, 7, 20, 28], structure: {acidity: 3.5, minerality: 3, body: 4.5, tannin: 3.5, oak_level: 3.5, fruit_ripeness: 4, aromatic_spice: 2.5}, serve_c: [17, 18], decant_minutes: 60, glass: bordeaux, style_text: 'plum, black cherry, truffle, violet, chocolate and iron, full bodied, rich, velvety tannins, long finish'}
@@ -937,7 +1000,7 @@ styles:
   - {nodes: [fr-loire-anjou-saumur], colour: white, window: [1, 2, 7, 10], structure: {acidity: 4, minerality: 3.5, body: 3, tannin: 0, oak_level: 1, fruit_ripeness: 2.5, aromatic_spice: 1.5}, serve_c: [10, 12], decant_minutes: 0, glass: ap_white, style_text: 'apple, quince, pear, chamomile and honey, medium bodied, fresh, mineral, dry'}
   - {nodes: [fr-loire-anjou-saumur], colour: red, window: [1, 2, 7, 11], structure: {acidity: 4, minerality: 3, body: 2.5, tannin: 3, oak_level: 1, fruit_ripeness: 2.5, aromatic_spice: 3}, serve_c: [14, 16], decant_minutes: 15, glass: universal, style_text: 'raspberry, red cherry, violet, bell pepper and pencil shavings, medium bodied, fresh acidity'}
   - {nodes: [fr-loire-anjou-saumur-savennieres, fr-loire-anjou-saumur-savennieres-coulee-de-serrant, fr-loire-anjou-saumur-savennieres-roche-aux-moines], colour: white, window: [3, 5, 18, 25], structure: {acidity: 4.5, minerality: 4.5, body: 3.5, tannin: 0, oak_level: 1, fruit_ripeness: 2.5, aromatic_spice: 1.5}, serve_c: [12, 14], decant_minutes: 30, glass: universal, style_text: 'quince, yellow apple, honey, chamomile, beeswax and slate, full bodied, dry, austere, high acidity, mineral'}
-  - {nodes: [fr-loire-anjou-saumur-coteaux-du-layon, fr-loire-anjou-saumur-bonnezeaux, fr-loire-anjou-saumur-quarts-de-chaume], colour: white, window: [3, 6, 25, 40], structure: {acidity: 4.5, minerality: 3.5, body: 4.5, tannin: 0, oak_level: 1, fruit_ripeness: 5, aromatic_spice: 2}, serve_c: [9, 11], decant_minutes: 0, glass: dessert, style_text: 'apricot, quince, honey, candied citrus and saffron, sweet, vibrant acidity, long finish'}
+  - {nodes: [fr-loire-anjou-saumur-coteaux-du-layon, fr-loire-anjou-saumur-coteaux-de-l-aubance, fr-loire-anjou-saumur-bonnezeaux, fr-loire-anjou-saumur-quarts-de-chaume], colour: white, window: [3, 6, 25, 40], structure: {acidity: 4.5, minerality: 3.5, body: 4.5, tannin: 0, oak_level: 1, fruit_ripeness: 5, aromatic_spice: 2}, serve_c: [9, 11], decant_minutes: 0, glass: dessert, style_text: 'apricot, quince, honey, candied citrus and saffron, sweet, vibrant acidity, long finish'}
   - {nodes: [fr-loire-touraine-chinon, fr-loire-touraine-bourgueil, fr-loire-touraine-saint-nicolas-de-bourgueil], colour: red, window: [1, 3, 12, 18], structure: {acidity: 4, minerality: 3.5, body: 3, tannin: 3, oak_level: 1, fruit_ripeness: 2.5, aromatic_spice: 3.5}, serve_c: [15, 17], decant_minutes: 15, glass: universal, style_text: 'raspberry, red cherry, violet, bell pepper, graphite and tobacco leaf, medium bodied, fresh acidity, fine firm tannins'}
   - {nodes: [fr-loire-touraine-vouvray, fr-loire-touraine-montlouis-sur-loire, fr-loire-touraine-jasnieres], colour: white, window: [2, 4, 18, 28], structure: {acidity: 5, minerality: 4, body: 3, tannin: 0, oak_level: 0.5, fruit_ripeness: 3, aromatic_spice: 1.5}, serve_c: [10, 12], decant_minutes: 0, glass: ap_white, style_text: 'apple, quince, pear, honey, chamomile and wet wool, medium bodied, high acidity, mineral, dry to sweet'}
   - {nodes: [fr-loire-centre-loire], colour: white, window: [0, 1, 4, 6], structure: {acidity: 4.5, minerality: 4, body: 2, tannin: 0, oak_level: 0, fruit_ripeness: 2, aromatic_spice: 2}, serve_c: [9, 11], decant_minutes: 0, glass: ap_white, style_text: 'grapefruit, lime, gooseberry, cut grass and chalk, light bodied, crisp acidity, mineral'}
@@ -958,7 +1021,7 @@ styles:
   - {nodes: [fr-rhone-southern-rhone-chateauneuf-du-pape], colour: white, window: [1, 2, 9, 14], structure: {acidity: 2.5, minerality: 3, body: 4.5, tannin: 0, oak_level: 1.5, fruit_ripeness: 3.5, aromatic_spice: 2}, serve_c: [11, 13], decant_minutes: 0, glass: universal, style_text: 'pear, white peach, fennel, honey and almond, full bodied, rich, soft acidity'}
   - {nodes: [fr-rhone-southern-rhone-gigondas, fr-rhone-southern-rhone-vacqueyras], colour: red, window: [3, 5, 15, 20], structure: {acidity: 3, minerality: 3, body: 4.5, tannin: 3.5, oak_level: 1.5, fruit_ripeness: 4, aromatic_spice: 4}, serve_c: [16, 18], decant_minutes: 45, glass: universal, style_text: 'blackberry, plum, garrigue, black pepper, leather and licorice, full bodied, warm, firm tannins'}
   - {nodes: [fr-rhone-southern-rhone-tavel], colour: rose, window: [0, 1, 3, 5], structure: {acidity: 3.5, minerality: 2.5, body: 3, tannin: 1, oak_level: 0, fruit_ripeness: 3, aromatic_spice: 2.5}, serve_c: [10, 12], decant_minutes: 0, glass: universal, style_text: 'strawberry, red cherry, orange peel, spice and almond, full bodied for a rosé, dry'}
-  - {nodes: [fr-rhone-southern-rhone-muscat-de-beaumes-de-venise], colour: white, window: [0, 0, 4, 7], structure: {acidity: 3, minerality: 2, body: 4, tannin: 0, oak_level: 0, fruit_ripeness: 5, aromatic_spice: 4.5}, serve_c: [8, 10], decant_minutes: 0, glass: dessert, style_text: 'orange blossom, grape, apricot and honey, fortified, sweet, floral'}
+  - {nodes: [fr-rhone-southern-rhone-muscat-de-beaumes-de-venise, fr-languedoc-roussillon-muscat-de-rivesaltes, fr-languedoc-roussillon-muscat-de-frontignan, fr-languedoc-roussillon-muscat-de-lunel, fr-languedoc-roussillon-muscat-de-mireval, fr-languedoc-roussillon-muscat-de-saint-jean-de-minervois, fr-corsica-muscat-du-cap-corse], colour: white, window: [0, 0, 4, 7], structure: {acidity: 3, minerality: 2, body: 4, tannin: 0, oak_level: 0, fruit_ripeness: 5, aromatic_spice: 4.5}, serve_c: [8, 10], decant_minutes: 0, glass: dessert, style_text: 'orange blossom, grape, apricot and honey, fortified, sweet, floral'}
 
   # Jura and Savoie
   - {nodes: [fr-jura], colour: red, window: [1, 2, 7, 10], structure: {acidity: 4, minerality: 3, body: 2, tannin: 1.5, oak_level: 0.5, fruit_ripeness: 2, aromatic_spice: 3}, serve_c: [13, 15], decant_minutes: 0, glass: burgundy_bowl, style_text: 'pale, translucent, redcurrant, cranberry, wild strawberry, dried rose, earth and pepper, light bodied, bright acidity, soft tannins'}
@@ -979,7 +1042,12 @@ styles:
   - {nodes: [fr-languedoc-roussillon-picpoul-de-pinet], colour: white, window: [0, 0, 2, 3], structure: {acidity: 4.5, minerality: 3.5, body: 2, tannin: 0, oak_level: 0, fruit_ripeness: 2, aromatic_spice: 1}, serve_c: [8, 10], decant_minutes: 0, glass: ap_white, style_text: 'lemon, green apple, white flowers and sea salt, light bodied, crisp, saline'}
   - {nodes: [fr-languedoc-roussillon-cremant-de-limoux], colour: white, window: [0, 0, 3, 5], structure: {acidity: 4.5, minerality: 2.5, body: 2, tannin: 0, oak_level: 0.5, fruit_ripeness: 2.5, aromatic_spice: 1.5}, serve_c: [7, 9], decant_minutes: 0, glass: tulip, style_text: 'apple, lemon, white flowers and brioche, fine bubbles, crisp'}
   - {nodes: [fr-languedoc-roussillon-cremant-de-limoux], colour: rose, window: [0, 0, 3, 5], structure: {acidity: 4.5, minerality: 2.5, body: 2, tannin: 0.5, oak_level: 0, fruit_ripeness: 3, aromatic_spice: 1.5}, serve_c: [7, 9], decant_minutes: 0, glass: tulip, style_text: 'strawberry, raspberry and citrus, fine bubbles, crisp'}
-  - {nodes: [fr-languedoc-roussillon-banyuls, fr-languedoc-roussillon-maury], colour: red, window: [2, 4, 25, 40], structure: {acidity: 3, minerality: 3, body: 4.5, tannin: 3, oak_level: 2, fruit_ripeness: 5, aromatic_spice: 3}, serve_c: [14, 16], decant_minutes: 0, glass: dessert, style_text: 'dried fig, black cherry, cocoa, coffee and orange peel, fortified, sweet, full bodied, warming'}
+  - {nodes: [fr-languedoc-roussillon-banyuls, fr-languedoc-roussillon-maury, fr-languedoc-roussillon-rivesaltes], colour: red, window: [2, 4, 25, 40], structure: {acidity: 3, minerality: 3, body: 4.5, tannin: 3, oak_level: 2, fruit_ripeness: 5, aromatic_spice: 3}, serve_c: [14, 16], decant_minutes: 0, glass: dessert, style_text: 'dried fig, black cherry, cocoa, coffee and orange peel, fortified, sweet, full bodied, warming'}
+  # At least 30 months in wood before it is sold: https://www.inao.gouv.fr/produit/banyuls-grand-cru-7807
+  - {nodes: [fr-languedoc-roussillon-banyuls-grand-cru], colour: red, window: [3, 6, 30, 50], structure: {acidity: 3, minerality: 3, body: 4.5, tannin: 2.5, oak_level: 3.5, fruit_ripeness: 5, aromatic_spice: 3.5}, serve_c: [14, 16], decant_minutes: 0, glass: dessert, style_text: 'dried fig, prune, cocoa, coffee, walnut and candied orange, fortified, sweet, very long finish'}
+  - {nodes: [fr-languedoc-roussillon-banyuls, fr-languedoc-roussillon-maury, fr-languedoc-roussillon-rivesaltes, fr-rhone-southern-rhone-rasteau], colour: white, window: [1, 3, 20, 35], structure: {acidity: 2.5, minerality: 3, body: 4.5, tannin: 0, oak_level: 2, fruit_ripeness: 4.5, aromatic_spice: 2.5}, serve_c: [11, 13], decant_minutes: 0, glass: dessert, style_text: 'dried apricot, honey, walnut, caramel and candied orange peel, fortified, sweet, full bodied'}
+  # Dry Rasteau is red: the white and the rosé are fortified.
+  - {nodes: [fr-languedoc-roussillon-rivesaltes, fr-languedoc-roussillon-banyuls, fr-rhone-southern-rhone-rasteau], colour: rose, window: [0, 0, 2, 4], structure: {acidity: 3, minerality: 2, body: 4, tannin: 0.5, oak_level: 0, fruit_ripeness: 4.5, aromatic_spice: 2}, serve_c: [10, 12], decant_minutes: 0, glass: dessert, style_text: 'strawberry, raspberry and grenadine, fortified, sweet, fresh'}
   - {nodes: [fr-southwest-cahors], colour: red, window: [3, 5, 15, 20], structure: {acidity: 3.5, minerality: 3, body: 4.5, tannin: 4.5, oak_level: 2.5, fruit_ripeness: 3.5, aromatic_spice: 2.5}, serve_c: [16, 18], decant_minutes: 60, glass: bordeaux, style_text: 'blackberry, black plum, violet, licorice, cocoa and earth, full bodied, dark, firm tannins'}
   - {nodes: [fr-southwest-madiran], colour: red, window: [4, 7, 18, 25], structure: {acidity: 3.5, minerality: 3, body: 4.5, tannin: 5, oak_level: 3, fruit_ripeness: 3.5, aromatic_spice: 2.5}, serve_c: [17, 18], decant_minutes: 90, glass: bordeaux, style_text: 'black plum, blackberry, licorice, dark chocolate and smoke, full bodied, massive tannins'}
   - {nodes: [fr-southwest-marcillac], colour: red, window: [0, 1, 5, 8], structure: {acidity: 4, minerality: 3, body: 2.5, tannin: 2.5, oak_level: 0.5, fruit_ripeness: 2.5, aromatic_spice: 4.5}, serve_c: [14, 16], decant_minutes: 0, glass: universal, style_text: 'redcurrant, blackcurrant, violet, green pepper and black pepper, light to medium bodied, fresh, rustic'}
@@ -1022,7 +1090,7 @@ styles:
   - {nodes: [it-veneto-recioto-della-valpolicella], colour: red, window: [2, 5, 20, 30], structure: {acidity: 3.5, minerality: 2, body: 5, tannin: 3, oak_level: 2.5, fruit_ripeness: 5, aromatic_spice: 3}, serve_c: [14, 16], decant_minutes: 0, glass: dessert, style_text: 'dried cherry, raisin, plum, dark chocolate and spice, sweet, very full bodied'}
   - {nodes: [it-veneto-bardolino], colour: red, window: [0, 1, 3, 5], structure: {acidity: 4, minerality: 2, body: 1.5, tannin: 1.5, oak_level: 0, fruit_ripeness: 2.5, aromatic_spice: 2.5}, serve_c: [12, 14], decant_minutes: 0, glass: burgundy_bowl, style_text: 'pale red, red cherry, strawberry, almond and pepper, light bodied, fresh, soft tannins'}
   - {nodes: [it-veneto-soave, it-veneto-soave-superiore], colour: white, window: [0, 1, 6, 9], structure: {acidity: 3.5, minerality: 3.5, body: 2.5, tannin: 0, oak_level: 0.5, fruit_ripeness: 2.5, aromatic_spice: 1.5}, serve_c: [9, 11], decant_minutes: 0, glass: ap_white, style_text: 'yellow apple, lemon, almond, chamomile and wet stone, medium bodied, fresh, mineral'}
-  - {nodes: [it-veneto-recioto-di-soave], colour: white, window: [1, 3, 12, 18], structure: {acidity: 3.5, minerality: 3, body: 4, tannin: 0, oak_level: 1, fruit_ripeness: 5, aromatic_spice: 2}, serve_c: [10, 12], decant_minutes: 0, glass: dessert, style_text: 'apricot, honey, almond and candied citrus, sweet, rounded'}
+  - {nodes: [it-veneto-recioto-di-soave, it-veneto-recioto-di-gambellara, it-liguria-cinque-terre-sciacchetra], colour: white, window: [1, 3, 12, 18], structure: {acidity: 3.5, minerality: 3, body: 4, tannin: 0, oak_level: 1, fruit_ripeness: 5, aromatic_spice: 2}, serve_c: [10, 12], decant_minutes: 0, glass: dessert, style_text: 'apricot, honey, almond and candied citrus, sweet, rounded'}
   - {nodes: [it-veneto-prosecco, it-veneto-conegliano-valdobbiadene, it-veneto-asolo-prosecco], colour: white, window: [0, 0, 1, 2], structure: {acidity: 3.5, minerality: 2, body: 1.5, tannin: 0, oak_level: 0, fruit_ripeness: 3, aromatic_spice: 2}, serve_c: [6, 8], decant_minutes: 0, glass: tulip, style_text: 'green apple, pear, white peach and acacia, light bodied, frothy bubbles, fresh'}
   - {nodes: [it-veneto-prosecco], colour: rose, window: [0, 0, 1, 2], structure: {acidity: 3.5, minerality: 1.5, body: 1.5, tannin: 0, oak_level: 0, fruit_ripeness: 3, aromatic_spice: 2}, serve_c: [6, 8], decant_minutes: 0, glass: tulip, style_text: 'strawberry, raspberry, apple and pear, light bodied, frothy bubbles, fresh'}
 
@@ -1038,6 +1106,9 @@ styles:
   - {nodes: [it-tuscany-vino-nobile-di-montepulciano, it-tuscany-carmignano], colour: red, window: [3, 5, 15, 20], structure: {acidity: 4, minerality: 3, body: 3.5, tannin: 4, oak_level: 2.5, fruit_ripeness: 3, aromatic_spice: 3}, serve_c: [16, 18], decant_minutes: 30, glass: bordeaux, style_text: 'dark cherry, plum, violet, leather, tobacco and spice, medium to full bodied, firm tannins'}
   - {nodes: [it-tuscany-bolgheri], colour: red, window: [4, 6, 18, 25], structure: {acidity: 3.5, minerality: 2.5, body: 4.5, tannin: 4, oak_level: 4, fruit_ripeness: 4, aromatic_spice: 2.5}, serve_c: [17, 18], decant_minutes: 45, glass: bordeaux, style_text: 'blackcurrant, black cherry, plum, cedar, tobacco, vanilla and mediterranean herbs, full bodied, polished tannins'}
   - {nodes: [it-tuscany-bolgheri-sassicaia], colour: red, window: [6, 10, 28, 38], structure: {acidity: 4, minerality: 3, body: 4, tannin: 4.5, oak_level: 4, fruit_ripeness: 3, aromatic_spice: 2.5}, serve_c: [17, 18], decant_minutes: 60, glass: bordeaux, style_text: 'cassis, black cherry, cedar, graphite, mediterranean herbs and tobacco, full bodied, fine firm tannins, long finish'}
+  # Raisined grapes, then years in small casks before it is sold: the window starts late.
+  - {nodes: [it-tuscany-vin-santo-del-chianti, it-tuscany-vin-santo-del-chianti-classico, it-tuscany-vin-santo-di-montepulciano, it-tuscany-vin-santo-di-carmignano], colour: white, window: [4, 6, 25, 40], structure: {acidity: 3.5, minerality: 2.5, body: 4.5, tannin: 0.5, oak_level: 2.5, fruit_ripeness: 5, aromatic_spice: 2.5}, serve_c: [13, 15], decant_minutes: 0, glass: dessert, style_text: 'dried apricot, raisin, honey, walnut, caramel and candied orange, amber, sweet, full bodied, very long finish'}
+  - {nodes: [it-tuscany-vin-santo-del-chianti, it-tuscany-vin-santo-del-chianti-classico, it-tuscany-vin-santo-di-montepulciano, it-tuscany-vin-santo-di-carmignano], colour: red, window: [4, 6, 25, 40], structure: {acidity: 3.5, minerality: 2.5, body: 4.5, tannin: 1.5, oak_level: 2.5, fruit_ripeness: 5, aromatic_spice: 3}, serve_c: [13, 15], decant_minutes: 0, glass: dessert, style_text: 'dried cherry, prune, fig, chocolate, walnut and sweet spice, sweet, full bodied, very long finish'}
   - {nodes: [it-umbria-montefalco], colour: red, window: [2, 3, 10, 13], structure: {acidity: 3.5, minerality: 2.5, body: 3.5, tannin: 4, oak_level: 2, fruit_ripeness: 3.5, aromatic_spice: 3}, serve_c: [16, 18], decant_minutes: 30, glass: bordeaux, style_text: 'red cherry, blackberry, licorice, leather and spice, medium to full bodied, firm tannins'}
   - {nodes: [it-marche-lacrima-di-morro-d-alba], colour: red, window: [0, 1, 3, 5], structure: {acidity: 3, minerality: 2, body: 2.5, tannin: 2.5, oak_level: 0.5, fruit_ripeness: 3, aromatic_spice: 4.5}, serve_c: [14, 16], decant_minutes: 0, glass: burgundy_bowl, style_text: 'intense rose, violet, lavender, blackberry and sweet spice, perfumed, medium bodied, soft'}
   - {nodes: [it-abruzzo-cerasuolo-d-abruzzo], colour: rose, window: [0, 0, 2, 4], structure: {acidity: 4, minerality: 2.5, body: 2.5, tannin: 1, oak_level: 0, fruit_ripeness: 3, aromatic_spice: 2}, serve_c: [10, 12], decant_minutes: 0, glass: ap_white, style_text: 'red cherry, strawberry, pomegranate, orange peel and herbs, full bodied for a rosé, dry, fresh'}
@@ -1050,6 +1121,7 @@ styles:
   - {nodes: [it-sicily-etna], colour: white, window: [1, 2, 8, 12], structure: {acidity: 5, minerality: 4.5, body: 2.5, tannin: 0, oak_level: 0.5, fruit_ripeness: 2, aromatic_spice: 1.5}, serve_c: [10, 12], decant_minutes: 0, glass: ap_white, style_text: 'lemon, green apple, orange blossom, anise and volcanic smoke, high acidity, saline, mineral'}
   - {nodes: [it-sicily-cerasuolo-di-vittoria], colour: red, window: [1, 2, 7, 10], structure: {acidity: 4, minerality: 2.5, body: 2.5, tannin: 2, oak_level: 1, fruit_ripeness: 3, aromatic_spice: 3.5}, serve_c: [14, 16], decant_minutes: 0, glass: burgundy_bowl, style_text: 'red cherry, strawberry, pomegranate, violet, herbs and spice, medium bodied, fresh, soft tannins'}
   - {nodes: [it-sicily-marsala], colour: white, window: [0, 0, 20, 40], structure: {acidity: 3.5, minerality: 3, body: 4, tannin: 0, oak_level: 3, fruit_ripeness: 4, aromatic_spice: 3}, serve_c: [12, 14], decant_minutes: 0, glass: dessert, style_text: 'dried apricot, walnut, caramel, tobacco and orange peel, fortified, amber, warming'}
+  - {nodes: [it-sicily-marsala], colour: red, window: [0, 0, 20, 40], structure: {acidity: 3.5, minerality: 2.5, body: 4, tannin: 2, oak_level: 3, fruit_ripeness: 4, aromatic_spice: 3}, serve_c: [13, 15], decant_minutes: 0, glass: dessert, style_text: 'dried cherry, plum, walnut, cocoa and orange peel, fortified, ruby turning amber, dry to sweet'}
   - {nodes: [it-sicily-pantelleria], colour: white, window: [1, 2, 14, 20], structure: {acidity: 3, minerality: 3, body: 4.5, tannin: 0, oak_level: 0.5, fruit_ripeness: 5, aromatic_spice: 4.5}, serve_c: [10, 12], decant_minutes: 0, glass: dessert, style_text: 'dried apricot, orange blossom, raisin, honey and candied citrus, sweet, rich, aromatic'}
 
   # Spain and Portugal

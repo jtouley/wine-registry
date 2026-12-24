@@ -19,9 +19,11 @@ steps:
   - ['\bsainte\b', 'ste']
   - ['\b(1er|1ers|premier|premiers) (cru|crus)\b', '1er cru']
   - ['\bgrands crus\b', 'grand cru']
+  - ['\bvinsanto\b', 'vin santo']
   # A classification of estates is not part of the appellation's name, but Saint-Émilion Grand Cru is an appellation.
   - ['\bst emilion ((1er|premier) )?grand cru classe\b', 'st emilion grand cru']
-  - ['\b((1er|premier|deuxieme|troisieme|quatrieme|cinquieme|grand) )*cru classe( de graves| en 1855)?\b', ' ']
+  # At most three words in front: without a limit, a long run of them takes time that grows with its square.
+  - ['\b((1er|premier|deuxieme|troisieme|quatrieme|cinquieme|grand) ){0,3}cru classe( de graves| en 1855)?\b', ' ']
   - ['\bcru bourgeois( superieur| exceptionnel)?\b', ' ']
   # The words of the law.
   - ['\bappellation d origine (controlee|protegee)\b', ' ']
@@ -40,5 +42,10 @@ colour_words:
   es: {white: [Blanco], red: [Tinto], rose: [Rosado]}
   pt: {white: [Branco], red: [Tinto], rose: [Rosé, Rosado]}
 
-# The tier a climat's label may repeat: "Meursault Les Charmes Premier Cru".
+# The tier a climat's label may repeat, "Meursault Les Charmes Premier Cru", or name for a climat not known here.
 cru_words: [Premier Cru, Grand Cru]
+
+# Words on how a wine is aged or how dry it is, which a label may add to a place: "Rioja Reserva", "Champagne Brut".
+# A name that is not found is looked for again without them.
+added_words: [brut, extra, dry, nature, sec, secco, seco, trocken, crianza, reserva, riserva, reserve, gran, selezione,
+  roble, joven]
