@@ -265,53 +265,57 @@ def _operator(rule: Mapping[str, Any], n: str) -> str:
 def checks(table: str) -> tuple[Check, ...]:
     """Every executable rule of a contract: keys, required, enums, patterns, limits, relationships, SQL rules."""
     contract = load(table)
-    found: list[Check] = []
-
-    def add(id_: str, description: str, condition: str) -> None:
-        found.append(Check(table, id_, description, f"SELECT COUNT(*) FROM {table} WHERE {condition}"))
-
-    def duplicates(id_: str, columns: list[str]) -> None:
-        cols = ", ".join(columns)
-        inner = (
-            f"SELECT {cols} FROM {table} WHERE {columns[0]} IS NOT NULL GROUP BY {cols} HAVING COUNT(*) > 1"
-        )
-        found.append(Check(table, id_, f"{cols} is unique", f"SELECT COUNT(*) FROM ({inner})"))
-
-    if contract.primary_key:
-        duplicates("primary_key_unique", contract.primary_key)
+    found = [_unique(table, "primary_key_unique", contract.primary_key)] if contract.primary_key else []
     for p in contract.properties:
-        c = p["name"]
-        if p.get("required"):
-            add(f"{c}_required", f"{c} is never null", f"{c} IS NULL")
-        if p.get("unique") and contract.primary_key != [c]:
-            duplicates(f"{c}_unique", [c])
-        if enum_of(p):
-            allowed = ", ".join(literal(v) for v in enum_of(p))
-            add(f"{c}_allowed_values", f"{c} holds only allowed values", f"{c} NOT IN ({allowed})")
-        if p["logicalType"] == "array" and enum_of(p.get("items", {})):
-            allowed = ", ".join(literal(v) for v in enum_of(p["items"]))
-            add(
-                f"{c}_allowed_values", f"{c} holds only allowed values", f"NOT list_has_all([{allowed}], {c})"
-            )
-        options = p.get("logicalTypeOptions", {})
-        if "pattern" in options:
-            pattern = literal(options["pattern"])
-            add(f"{c}_pattern", f"{c} matches {options['pattern']}", f"NOT regexp_matches({c}, {pattern})")
-        if p["logicalType"] in ("integer", "number") and ("minimum" in options or "maximum" in options):
-            sides = [f"{c} < {options['minimum']}"] if "minimum" in options else []
-            sides += [f"{c} > {options['maximum']}"] if "maximum" in options else []
-            limits = f"{options.get('minimum', '')} to {options.get('maximum', '')}".strip()
-            add(f"{c}_limits", f"{c} within {limits}", " OR ".join(sides))
-        for r in p.get("relationships", []):
-            other, key = r["to"].split(".")
-            condition = f"{c} IS NOT NULL AND {c} NOT IN (SELECT {key} FROM {other} WHERE {key} IS NOT NULL)"
-            add(f"{c}_exists_in_{other}", f"{c} exists in {r['to']}", condition)
-        found += [_sql_rule(table, rule, c) for rule in p.get("quality", [])]
+        found += _column_checks(table, p, is_key=contract.primary_key == [p["name"]])
     found += [_sql_rule(table, rule) for rule in contract.object.get("quality", [])]
     ids = [c.id for c in found]
     if len(ids) != len(set(ids)):
         raise ContractError(f"{table}: two rules share an id")
     return tuple(found)
+
+
+def _rows_where(table: str, id_: str, description: str, condition: str) -> Check:
+    return Check(table, id_, description, f"SELECT COUNT(*) FROM {table} WHERE {condition}")
+
+
+def _unique(table: str, id_: str, columns: list[str]) -> Check:
+    cols = ", ".join(columns)
+    inner = f"SELECT {cols} FROM {table} WHERE {columns[0]} IS NOT NULL GROUP BY {cols} HAVING COUNT(*) > 1"
+    return Check(table, id_, f"{cols} is unique", f"SELECT COUNT(*) FROM ({inner})")
+
+
+def _column_checks(table: str, p: Mapping[str, Any], *, is_key: bool) -> Iterable[Check]:
+    c = p["name"]
+    if p.get("required"):
+        yield _rows_where(table, f"{c}_required", f"{c} is never null", f"{c} IS NULL")
+    if p.get("unique") and not is_key:
+        yield _unique(table, f"{c}_unique", [c])
+    yield from _value_checks(table, p)
+    for r in p.get("relationships", []):
+        other, key = r["to"].split(".")
+        condition = f"{c} IS NOT NULL AND {c} NOT IN (SELECT {key} FROM {other} WHERE {key} IS NOT NULL)"
+        yield _rows_where(table, f"{c}_exists_in_{other}", f"{c} exists in {r['to']}", condition)
+    for rule in p.get("quality", []):
+        yield _sql_rule(table, rule, c)
+
+
+def _value_checks(table: str, p: Mapping[str, Any]) -> Iterable[Check]:
+    """What the values of one column may be: of a list, like a pattern, between limits."""
+    c, options = p["name"], p.get("logicalTypeOptions", {})
+    allowed = ", ".join(literal(v) for v in enum_of(p) or enum_of(p.get("items", {})))
+    if allowed:
+        condition = f"{c} NOT IN ({allowed})" if enum_of(p) else f"NOT list_has_all([{allowed}], {c})"
+        yield _rows_where(table, f"{c}_allowed_values", f"{c} holds only allowed values", condition)
+    if "pattern" in options:
+        condition = f"NOT regexp_matches({c}, {literal(options['pattern'])})"
+        yield _rows_where(table, f"{c}_pattern", f"{c} matches {options['pattern']}", condition)
+    sides = [
+        f"{c} {sign} {options[end]}" for end, sign in (("minimum", "<"), ("maximum", ">")) if end in options
+    ]
+    if sides:
+        limits = f"{options.get('minimum', '')} to {options.get('maximum', '')}".strip()
+        yield _rows_where(table, f"{c}_limits", f"{c} within {limits}", " OR ".join(sides))
 
 
 def _sql_rule(table: str, rule: Mapping[str, Any], column: str = "") -> Check:
