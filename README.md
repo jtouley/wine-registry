@@ -20,7 +20,7 @@ git clone https://github.com/jtouley/wine-registry && cd wine-registry
 make setup
 uv run wine-registry init      # a lake in ./lake, on this computer only
 uv run wine-registry fetch     # open datasets: appellations and reviewed wines
-uv run wine-registry seed      # optional: the seven bottles this was specified with
+uv run wine-registry seed seeds/mine.yaml    # optional: bottles you have; write the file like seeds/example.yaml
 uv run wine-registry build
 uv run wine-registry drink-now
 ```
@@ -70,9 +70,12 @@ the server with `WINE_REGISTRY_MCP_WRITES=1`.
 ## How far to trust it
 
 - **Drinking windows and structure** (acidity, tannin and so on) are typical values for the appellation or grape unless the
-  answer says they were stated for the wine. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
+  answer says they were stated for the wine: `window_source` is then `owner_override`, `structure_basis` is `stated`. The
+  curves in `ontology/` are estimates to adjust, except where marked `# spec`.
 - **Recommendations** search review corpora whose prices are years old. They say what is alike, not what is in stock.
 - **Label reading** is a model's reading. It is told to leave out what it can't see, and you can correct it.
+- **Counting bottles** from photos has two traps. A photo of a bottle that is already in the cellar adds a second one unless
+  it comes with its `bottle_id`; the answer then names the first. Two identical bottles in one group photo count as one.
 
 Settings for your own taste (oak and alcohol limits, thresholds, room temperature) go in `lake/profile.yaml`, which overrides
 `config/recommendations.yaml` and stays private.

@@ -135,6 +135,8 @@ def _drink_now(args: argparse.Namespace) -> int:
 
     lake = Lake()
     warehouse.ensure_fresh(lake)
+    for warning in queries.build_warnings(lake):
+        print(f"left out: {warning}", file=sys.stderr)
     _print(queries.drink_now(warehouse.connect(lake), limit=args.limit, style=args.style))
     return 0
 
@@ -165,8 +167,8 @@ def _parser() -> argparse.ArgumentParser:
     p = command("init", _init, "Create the lake folder and, with --remote, tie it to a private dataset.")
     p.add_argument("--remote", nargs="?", const=DEFAULT_REMOTE, help=f"dataset (default {DEFAULT_REMOTE})")
     p.add_argument("--create", action="store_true", help="create the dataset, private, if it does not exist")
-    p = command("seed", _seed, "Add the bottles of a seed file; running it again adds nothing.")
-    p.add_argument("file", nargs="?", type=Path, help="seed file (default seeds/first_seven.yaml)")
+    p = command("seed", _seed, "Add the bottles of a file like seeds/example.yaml; again adds nothing.")
+    p.add_argument("file", type=Path)
     p = command("ingest", _ingest, "Store and read photos, then rebuild the tables.")
     p.add_argument("photos", nargs="+", type=Path)
     p.add_argument("--role", required=True, choices=contracts.enum("raw_bottle_photos", "photo_role"))

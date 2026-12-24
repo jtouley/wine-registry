@@ -64,6 +64,14 @@ def test_what_went_wrong_is_said_in_one_line(lake, monkeypatch, capsys):
     assert capsys.readouterr().err == "wine-registry build: dim_wines.window_monotonicity: 1 rows break it\n"
 
 
+def test_a_cellar_file_is_named(lake, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["seed"])
+    assert "required: file" in capsys.readouterr().err
+    assert cli.main(["seed", "seeds/example.yaml"]) == 0
+    assert json.loads(capsys.readouterr().out)["added"] == 3
+
+
 def test_a_day_is_written_year_first(lake, capsys):
     with pytest.raises(SystemExit):
         cli.main(["ingest", "a.jpg", "--role", "front_label", "--purchase-date", "24/12/2026"])

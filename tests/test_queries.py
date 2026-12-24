@@ -13,9 +13,7 @@ def bottle(n: int, **fields):
         "status": "in_cellar",
     }
     return (
-        base
-        | {"grapes": [], "is_sparkling": False, "provenance_risk": "none", "needs_review": False}
-        | fields
+        base | {"grapes": [], "is_sparkling": False, "provenance_risk": None, "needs_review": False} | fields
     )
 
 

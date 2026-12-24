@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from datetime import date, datetime
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import duckdb
 
 from . import contracts, ontology
+from .lake import Lake
 
 FILTER_SECONDS = 5.0
 _PLACES = "country, region, appellation, hierarchy"
@@ -25,6 +27,11 @@ def rows(
     cursor = con.execute(sql, params or [])
     names = [d[0] for d in cursor.description or []]
     return [dict(zip(names, map(_plain, row), strict=True)) for row in cursor.fetchall()]
+
+
+def build_warnings(lake: Lake) -> list[str]:
+    """What is in the lake but was left out of its tables, and why: `warnings` of the last build's manifest."""
+    return json.loads((lake.root / "manifest.json").read_text(encoding="utf-8"))["warnings"]
 
 
 def _plain(value: Any) -> Any:
@@ -159,7 +166,8 @@ def audit(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
     )
     alerts = rows(
         con,
-        "SELECT bottle_id, display_name, drink_status, storage_unit, reason, serving_warning FROM mart_drink_now"
+        "SELECT bottle_id, display_name, drink_status, window_source, storage_unit, reason, serving_warning"
+        " FROM mart_drink_now"
         " WHERE urgency_tier = 'DRINK_IMMEDIATELY' ORDER BY queue_position",
     )
     open_items = rows(

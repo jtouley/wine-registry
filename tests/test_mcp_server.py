@@ -14,7 +14,7 @@ from fastmcp.exceptions import ToolError
 from mcp_types import ElicitResult
 from PIL import Image
 
-from wine_registry import contracts, mcp_server, warehouse
+from wine_registry import contracts, mcp_server, settings, warehouse
 from wine_registry.ingest import cellar, extract
 from wine_registry.lake import Lake
 
@@ -27,6 +27,7 @@ READ_TOOLS = {
     "audit_cellar_health",
 }
 WRITE_TOOLS = {"ingest_bottle_photo", "update_bottle", "log_tasting_event"}
+EXAMPLE = settings.ROOT / "seeds" / "example.yaml"  # three invented bottles
 LABEL = {
     "producer": "Domaine Imaginaire",
     "cuvee": "Les Tests",
@@ -48,7 +49,7 @@ class FakeExtractor:
             ]
         ]
         self.data = {
-            "labels": [dict.fromkeys(names) | label for label in labels],
+            "labels": [dict.fromkeys(names) | {"grapes": []} | label for label in labels],
             "pour_hue": None,
             "unread_bottles": 0,
         }
@@ -121,6 +122,9 @@ def test_the_tools_and_their_vocabularies_come_from_the_contracts():
     assert vintage["minimum"] == 1950
     outcomes = tools["log_tasting_event"].input_schema["properties"]["status"]["enum"]
     assert outcomes == ["opened", "consumed", "gifted", "flawed_premox"]
+    [colour, _null] = tools["pair_with_food"].input_schema["properties"]["colour"]["anyOf"]
+    assert tuple(colour["enum"]) == contracts.enum("dim_wines", "colour")
+    assert "Never your own guess" in change["peak_end"]["description"]
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
@@ -251,8 +255,11 @@ def test_a_bottle_from_its_label_to_the_last_glass(lake, photo, monkeypatch):
 
     queue, _ = call("get_drink_now_queue")
     assert queue["queue"][0]["storage_unit"] == "walk_in_cellar"
-    paired, _ = call("pair_with_food", {"dish_description": "seared scallops in butter"})
-    assert bottle["bottle_id"] in str(paired) or bottle["display_name"] in str(paired)
+    scallops = {"dish_description": "seared scallops in butter, with a white"}
+    paired, _ = call("pair_with_food", scallops)
+    assert [p["bottle_id"] for p in paired["pairings"]] == [bottle["bottle_id"]]
+    assert "colour='white'" in paired["remarks"][0], "names the option this tool has"
+    assert call("pair_with_food", scallops | {"colour": "red"})[0]["pairings"] == []
 
     drunk = {"bottle_id": bottle["bottle_id"], "status": "consumed", "score": 9, "notes": "Chalk and lemon."}
     call("log_tasting_event", drunk, answer=mcp_server.WRITE_IT)
@@ -264,8 +271,43 @@ def test_a_bottle_from_its_label_to_the_last_glass(lake, photo, monkeypatch):
 
 
 @pytest.mark.dbt
+def test_the_owners_peak_years_go_before_the_computed_ones_and_both_are_kept(lake):
+    [_, _, bottle_id] = cellar.seed(lake, EXAMPLE)["bottle_ids"]
+    cellar.update_bottle(lake, bottle_id, vintage=2022)
+    [computed] = call("query_cellar", {"sql_filter": "vintage = 2022"})[0]["bottles"]
+    assert computed["window_source"] == "appellation" and computed["peak_end"] != 2040
+    years = {"peak_start": 2030, "peak_end": 2040, "window_override_reason": "It aged well before."}
+    changed, [question] = call(
+        "update_bottle", {"bottle_id": computed["bottle_id"]} | years, answer=mcp_server.WRITE_IT
+    )
+    assert "- peak_end: 2040" in question.splitlines()
+    [stated] = changed["bottles"]
+    assert (stated["window_source"], stated["peak_start"], stated["peak_end"]) == (
+        "owner_override",
+        2030,
+        2040,
+    )
+    con = warehouse.connect(lake)
+    kept = con.execute(
+        "SELECT computed_peak_start, computed_peak_end, window_note FROM dim_wines WHERE wine_id = ?",
+        [stated["wine_id"]],
+    ).fetchone()
+    assert kept == (computed["peak_start"], computed["peak_end"], "It aged well before.")
+
+
+@pytest.mark.dbt
+def test_an_answer_says_what_the_tables_were_built_without(lake):
+    assert "build_warnings" not in call("audit_cellar_health")[0]
+    manifest = lake.root / "manifest.json"
+    stated = json.loads(manifest.read_text()) | {"warnings": ["corpus: another version"]}
+    manifest.write_text(json.dumps(stated))
+    for tool in ("audit_cellar_health", "query_cellar", "get_drink_now_queue"):
+        assert call(tool)[0]["build_warnings"] == ["corpus: another version"], tool
+
+
+@pytest.mark.dbt
 def test_a_failed_build_keeps_the_change_and_says_so(lake, monkeypatch):
-    seeded = cellar.seed(lake)
+    seeded = cellar.seed(lake, EXAMPLE)
     warehouse.build(lake)
 
     def broken(_lake):
@@ -280,7 +322,7 @@ def test_a_failed_build_keeps_the_change_and_says_so(lake, monkeypatch):
 
 @pytest.mark.dbt
 def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake):
-    cellar.seed(lake)
+    cellar.seed(lake, EXAMPLE)
 
     def message(method, params, id_=None):
         return json.dumps(
@@ -315,4 +357,4 @@ def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake):
     finally:
         server.kill()
     assert [a["id"] for a in answers] == [1, 2] and rest == ""
-    assert answers[1]["result"]["structuredContent"]["count"] == 7
+    assert answers[1]["result"]["structuredContent"]["count"] == 3
