@@ -1,0 +1,288 @@
+# Generated from contracts/ by `wine-registry codegen --write`. Do not edit.
+version: 2
+models:
+- name: raw_bottle_events
+  description: The event log of the cellar. The state of a bottle is worked out from its events; no row is ever
+    changed.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: event_id
+    data_type: VARCHAR
+    description: UUID of the event.
+  - name: bottle_id
+    data_type: VARCHAR
+    description: UUID of the physical bottle.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine in the bottle. Required on acquired; on corrected it re-identifies the bottle.
+  - name: event_type
+    data_type: VARCHAR
+    description: What happened.
+  - name: occurred_at
+    data_type: TIMESTAMP
+    description: When it happened, UTC.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: A photo of this bottle that came with the event.
+  - name: storage_unit
+    data_type: VARCHAR
+    description: Where the bottle is kept. Null until it has been placed.
+  - name: storage_temp_c
+    data_type: DOUBLE
+    description: Temperature it is kept at, °C.
+  - name: rack_slot
+    data_type: VARCHAR
+    description: Place inside the unit.
+  - name: merchant
+    data_type: VARCHAR
+    description: Shop it was bought from.
+  - name: purchase_price_usd
+    data_type: DOUBLE
+    description: Price paid for this bottle, US dollars.
+  - name: purchase_date
+    data_type: DATE
+    description: Day it was bought.
+  - name: provenance_risk
+    data_type: VARCHAR
+    description: Known risk in how the bottle was kept before it was bought.
+  - name: note
+    data_type: VARCHAR
+    description: Free text.
+- name: raw_bottle_photos
+  description: 'Immutable provenance: one row per photo, with its hashes, where the bytes are stored and the validated
+    answer of the vision model that read it.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: SHA-256 of the raw image bytes, in lower-case hex.
+  - name: photo_dhash
+    data_type: VARCHAR
+    description: 64-bit difference hash of the upright image, in hex. Null when the image could not be decoded.
+      A small Hamming distance flags a re-photographed bottle.
+  - name: hf_blob_uri
+    data_type: VARCHAR
+    description: 'Where the raw bytes are: hf://datasets/<owner>/<repo>/blobs/images/<first two hex digits>/<sha256>.<ext>.
+      The local mirror has the same path below the lake folder.'
+  - name: media_type
+    data_type: VARCHAR
+    description: Image type found in the bytes, not in the file name.
+  - name: photo_role
+    data_type: VARCHAR
+    description: What the photo shows.
+  - name: extraction_status
+    data_type: VARCHAR
+    description: How the reading ended.
+  - name: extracted_json
+    data_type: JSON
+    description: The validated reading. Null unless extraction_status is read or illegible. A field is null when
+      it is not printed or not legible; the model is told never to fill one in from knowledge.
+  - name: extraction_model
+    data_type: VARCHAR
+    description: Model and prompt version that read the photo, as '<model>@<prompt version>'. Null when it was not
+      read.
+  - name: near_duplicate_of
+    data_type: VARCHAR
+    description: photo_sha256 of an earlier photo with a close photo_dhash. A flag for review, never a merge.
+  - name: captured_at
+    data_type: TIMESTAMP
+    description: When the photo was taken, from EXIF; the time of ingestion when EXIF has none. EXIF carries no
+      zone, so an EXIF time is the camera's local time.
+  - name: captured_at_source
+    data_type: VARCHAR
+    description: Where captured_at came from.
+  - name: ingested_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+- name: raw_tasting_notes
+  description: What the owner thought of a bottle, as logged.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: note_id
+    data_type: VARCHAR
+    description: UUID of the note.
+  - name: bottle_id
+    data_type: VARCHAR
+    description: The bottle tasted.
+  - name: opened_at
+    data_type: TIMESTAMP
+    description: When it was opened, UTC.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: Photo of the wine in the glass.
+  - name: acidity
+    data_type: DOUBLE
+    description: Perceived, 0 to 5.
+  - name: minerality
+    data_type: DOUBLE
+    description: Perceived, 0 to 5.
+  - name: tannin
+    data_type: DOUBLE
+    description: Perceived, 0 to 5.
+  - name: oak_perception
+    data_type: DOUBLE
+    description: Perceived oak, 0 to 5.
+  - name: finish_length
+    data_type: DOUBLE
+    description: Length of the finish, 0 to 5.
+  - name: personal_score_10
+    data_type: DOUBLE
+    description: The owner's score out of 10.
+  - name: note_text
+    data_type: VARCHAR
+    description: Free-text note.
+  - name: would_rebuy
+    data_type: BOOLEAN
+    description: Would the owner buy it again.
+  - name: paired_dish
+    data_type: VARCHAR
+    description: What it was drunk with.
+- name: raw_vivino_lookups
+  description: Every answer from Vivino, kept as received, so that a paid lookup is never made twice and every rating
+    or price traces to the call it came from.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: lookup_id
+    data_type: VARCHAR
+    description: SHA-256 of the capability and its options, written with sorted keys. The cache key.
+  - name: capability
+    data_type: VARCHAR
+    description: What was asked.
+  - name: options_json
+    data_type: JSON
+    description: The options sent; their shape depends on the capability.
+  - name: response_json
+    data_type: JSON
+    description: The data part of the answer, unchanged; its shape depends on the capability.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The cellar wine the lookup was made for, once matched.
+  - name: credits_used
+    data_type: DOUBLE
+    description: Firecrawl credits charged, when the answer says.
+  - name: fetched_at
+    data_type: TIMESTAMP
+    description: When it was answered, UTC.
+- name: raw_wine_records
+  description: Every statement made about a wine, by whom and when. dim_wines is worked out from these lines and
+    the ontology.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: record_id
+    data_type: VARCHAR
+    description: UUID of the statement.
+  - name: wine_id
+    data_type: VARCHAR
+    description: Slug of producer, cuvée, appellation and vintage; stable once given.
+  - name: source
+    data_type: VARCHAR
+    description: Who made the statement, listed from the strongest to the weakest.
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: The photo it was read from, for source extraction.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: producer
+    data_type: VARCHAR
+    description: Producer.
+  - name: cuvee
+    data_type: VARCHAR
+    description: Cuvée, vineyard or climat.
+  - name: vintage
+    data_type: INTEGER
+    description: Vintage year.
+  - name: is_nv
+    data_type: BOOLEAN
+    description: True for a non-vintage wine.
+  - name: appellation_label
+    data_type: VARCHAR
+    description: Appellation as stated.
+  - name: region_label
+    data_type: VARCHAR
+    description: Region as stated.
+  - name: country_label
+    data_type: VARCHAR
+    description: Country as stated.
+  - name: colour
+    data_type: VARCHAR
+    description: Colour.
+  - name: sweetness
+    data_type: VARCHAR
+    description: Sweetness.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for a sparkling wine.
+  - name: grapes
+    data_type: VARCHAR[]
+    description: Grapes as stated, main one first.
+  - name: abv
+    data_type: DOUBLE
+    description: Alcohol by volume, percent.
+  - name: importer
+    data_type: VARCHAR
+    description: Importer.
+  - name: barcode
+    data_type: VARCHAR
+    description: EAN or UPC digits.
+  - name: oak_regime
+    data_type: VARCHAR
+    description: How the wine was raised.
+  - name: soil
+    data_type: VARCHAR
+    description: Soil id of the ontology, when stated for this wine.
+  - name: acidity
+    data_type: DOUBLE
+    description: Stated structure, 0 to 5.
+  - name: minerality
+    data_type: DOUBLE
+    description: Stated structure, 0 to 5.
+  - name: body
+    data_type: DOUBLE
+    description: Stated structure, 0 to 5.
+  - name: tannin
+    data_type: DOUBLE
+    description: Stated structure, 0 to 5.
+  - name: oak_level
+    data_type: DOUBLE
+    description: Stated structure, 0 to 5.
+  - name: fruit_ripeness
+    data_type: DOUBLE
+    description: Stated structure, 0 to 5.
+  - name: aromatic_spice
+    data_type: DOUBLE
+    description: Stated structure, 0 to 5.
+  - name: peak_start
+    data_type: INTEGER
+    description: Owner's first peak year; overrides the computed window.
+  - name: peak_end
+    data_type: INTEGER
+    description: Owner's last peak year; overrides the computed window.
+  - name: window_override_reason
+    data_type: VARCHAR
+    description: Why the window was set or the bottle flagged.
+  - name: serve_temp_min_c
+    data_type: DOUBLE
+    description: Stated serving temperature, lower end, °C.
+  - name: serve_temp_max_c
+    data_type: DOUBLE
+    description: Stated serving temperature, upper end, °C.
+  - name: decant_minutes
+    data_type: INTEGER
+    description: Stated decanting time.

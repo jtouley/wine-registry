@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.env
+.DS_Store
+.user.yml
+*.duckdb
+*.duckdb.wal
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+# The cellar itself: photos, prices, places, notes, and third-party text. It lives in the private dataset.
+lake/
+data/
+*.parquet

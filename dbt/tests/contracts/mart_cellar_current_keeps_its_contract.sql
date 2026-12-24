@@ -1,0 +1,48 @@
+-- Generated from contracts/ by `wine-registry codegen --write`. Do not edit.
+select rule, broken_rows
+from (
+select 'primary_key_unique' as rule, (SELECT COUNT(*) FROM (SELECT bottle_id FROM {{ ref('mart_cellar_current') }} WHERE bottle_id IS NOT NULL GROUP BY bottle_id HAVING COUNT(*) > 1)) as broken_rows
+union all
+select 'bottle_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE bottle_id IS NULL) as broken_rows
+union all
+select 'wine_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE wine_id IS NULL) as broken_rows
+union all
+select 'display_name_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE display_name IS NULL) as broken_rows
+union all
+select 'is_sparkling_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE is_sparkling IS NULL) as broken_rows
+union all
+select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE grapes IS NULL) as broken_rows
+union all
+select 'status_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status IS NULL) as broken_rows
+union all
+select 'status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status NOT IN ('in_cellar', 'opened')) as broken_rows
+union all
+select 'storage_temp_c_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE storage_temp_c IS NULL) as broken_rows
+union all
+select 'provenance_risk_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE provenance_risk IS NULL) as broken_rows
+union all
+select 'window_source_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE window_source IS NULL) as broken_rows
+union all
+select 'drink_status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE drink_status NOT IN ('HOLD', 'EARLY_WINDOW', 'PEAK', 'DRINK_SOON', 'PAST_PEAK')) as broken_rows
+union all
+select 'acidity_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE acidity < 0 OR acidity > 5) as broken_rows
+union all
+select 'minerality_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE minerality < 0 OR minerality > 5) as broken_rows
+union all
+select 'body_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE body < 0 OR body > 5) as broken_rows
+union all
+select 'tannin_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE tannin < 0 OR tannin > 5) as broken_rows
+union all
+select 'oak_level_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE oak_level < 0 OR oak_level > 5) as broken_rows
+union all
+select 'fruit_ripeness_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE fruit_ripeness < 0 OR fruit_ripeness > 5) as broken_rows
+union all
+select 'aromatic_spice_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE aromatic_spice < 0 OR aromatic_spice > 5) as broken_rows
+union all
+select 'needs_review_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE needs_review IS NULL) as broken_rows
+union all
+select 'as_of_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE as_of IS NULL) as broken_rows
+union all
+select 'every_bottle_is_listed' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} AS f WHERE f.is_current AND f.status IN ('in_cellar', 'opened') AND NOT EXISTS (SELECT 1 FROM {{ ref('mart_cellar_current') }} AS c WHERE c.bottle_id = f.bottle_id)) AS q(n)) as broken_rows
+)
+where broken_rows > 0

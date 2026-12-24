@@ -1,0 +1,92 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_wine_records
+name: Statements about wines
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every statement made about a wine, by whom and when. dim_wines is worked out from these lines and the ontology."
+  usage: "For each field, the strongest source that states it wins, then the latest line: owner, then seed, then extraction, then openfoodfacts. A null means the line says nothing about the field."
+  limitations: "Append-only. A wrong statement is corrected by a new line from the owner, never by editing an old one."
+schema:
+  - name: raw_wine_records
+    physicalName: raw_wine_records
+    physicalType: table
+    logicalType: object
+    description: "One row per statement."
+    dataGranularityDescription: "One row per record_id."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/wine_records}
+      - {property: latestBy, value: recorded_at}
+    properties:
+      - {name: record_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the statement.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Slug of producer, cuvée, appellation and vintage; stable once given.", logicalTypeOptions: {pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}}
+      - name: source
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Who made the statement, listed from the strongest to the weakest."
+        enum:
+          - {value: owner, description: "The cellar's owner."}
+          - {value: seed, description: "The owner's seed file."}
+          - {value: extraction, description: "Read from a photo by a vision model."}
+          - {value: openfoodfacts, description: "Looked up by barcode in Open Food Facts (ODbL)."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo it was read from, for source extraction.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year.", logicalTypeOptions: {minimum: 1950}}
+      - {name: is_nv, logicalType: boolean, physicalType: BOOLEAN, description: "True for a non-vintage wine."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated."}
+      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated."}
+      - {name: country_label, logicalType: string, physicalType: VARCHAR, description: "Country as stated."}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - name: sweetness
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Sweetness."
+        enum: [{value: dry}, {value: off_dry}, {value: sweet}]
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for a sparkling wine."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes as stated, main one first.", items: {logicalType: string}}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent.", logicalTypeOptions: {minimum: 0, maximum: 25}}
+      - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}
+      - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits.", logicalTypeOptions: {pattern: "^[0-9]{8,14}$"}}
+      - name: oak_regime
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How the wine was raised."
+        enum:
+          - {value: stainless_steel_only}
+          - {value: unoaked, description: "No oak; the vessel is not stated."}
+          - {value: neutral_oak}
+          - {value: partial_new_oak}
+          - {value: new_oak}
+          - {value: concrete_or_amphora}
+      - {name: soil, logicalType: string, physicalType: VARCHAR, description: "Soil id of the ontology, when stated for this wine."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "Owner's first peak year; overrides the computed window."}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Owner's last peak year; overrides the computed window."}
+      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "Why the window was set or the bottle flagged."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, lower end, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, upper end, °C."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Stated decanting time.", logicalTypeOptions: {minimum: 0}}
+    quality:
+      - id: vintage_not_in_the_future
+        dimension: accuracy
+        severity: error
+        type: sql
+        description: "No vintage is later than the current year."
+        query: "SELECT COUNT(*) FROM {object} WHERE vintage > EXTRACT(YEAR FROM CURRENT_DATE)"
+        mustBe: 0

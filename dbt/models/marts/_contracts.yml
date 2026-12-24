@@ -1,0 +1,778 @@
+# Generated from contracts/ by `wine-registry codegen --write`. Do not edit.
+version: 2
+models:
+- name: dim_appellations
+  description: 'The regional ontology: every country, region, appellation, cru tier and climat a bottle can resolve
+    to, with its parents, soils and authorised grapes.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: appellation_id
+    data_type: VARCHAR
+    description: 'Canonical id: a path of slugs such as fr-burgundy-chablis-1er-cru, or the PDO file number in lower
+      case for rows known only from the PDO dataset.'
+  - name: name
+    data_type: VARCHAR
+    description: Name as commonly written.
+  - name: level
+    data_type: VARCHAR
+    description: Level in the hierarchy.
+  - name: parent_id
+    data_type: VARCHAR
+    description: The node above; null for a country.
+  - name: country
+    data_type: VARCHAR
+    description: Country, in English.
+  - name: region
+    data_type: VARCHAR
+    description: Region, in English. Null for a country and for rows known only from the PDO dataset.
+  - name: hierarchy
+    data_type: VARCHAR
+    description: Names from the country down to this node, joined by ' → '.
+  - name: aliases
+    data_type: VARCHAR[]
+    description: Other names a label may print. May be empty.
+  - name: colours
+    data_type: VARCHAR[]
+    description: Colours the appellation covers, when known. May be empty.
+  - name: grapes
+    data_type: VARCHAR[]
+    description: Grape ids (ontology/grapes.yaml) of the main authorised varieties over all colours. May be empty.
+  - name: soils
+    data_type: VARCHAR[]
+    description: Characteristic soils. May be empty.
+  - name: climate
+    data_type: VARCHAR
+    description: Broad climate type.
+  - name: pdo_id
+    data_type: VARCHAR
+    description: EU file number.
+  - name: source
+    data_type: VARCHAR
+    description: Where the node comes from.
+- name: dim_reference_wines
+  description: The outside wines the recommendation engine searches, from every corpus, in one shape.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: reference_id
+    data_type: VARCHAR
+    description: '''<corpus>:<hash or id>''.'
+  - name: corpus
+    data_type: VARCHAR
+    description: Where it comes from (config/corpora.yaml).
+  - name: title
+    data_type: VARCHAR
+    description: Name for people.
+  - name: producer
+    data_type: VARCHAR
+    description: Producer.
+  - name: vintage
+    data_type: INTEGER
+    description: Vintage, when the source gives one.
+  - name: grape_id
+    data_type: VARCHAR
+    description: Main grape or blend of ontology/grapes.yaml; null when it has none for the name.
+  - name: variety
+    data_type: VARCHAR
+    description: Variety as the source writes it.
+  - name: colour
+    data_type: VARCHAR
+    description: Colour, from the grape.
+  - name: country
+    data_type: VARCHAR
+    description: Country as the source writes it.
+  - name: region
+    data_type: VARCHAR
+    description: Province or region as the source writes it.
+  - name: appellation_label
+    data_type: VARCHAR
+    description: Appellation as the source writes it.
+  - name: price_usd
+    data_type: DOUBLE
+    description: Price in the source, US dollars.
+  - name: rating
+    data_type: DOUBLE
+    description: 'Rating on the source''s own scale (winemag: points out of 100; vivino and winesensed: 1 to 5).'
+  - name: abv
+    data_type: DOUBLE
+    description: Alcohol by volume, percent, when the source gives it.
+  - name: note_text
+    data_type: VARCHAR
+    description: Review or flavour words.
+  - name: text_sha
+    data_type: VARCHAR
+    description: SHA-256 of the embedded text; key of mart_wine_embeddings.
+  - name: acidity
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: minerality
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: body
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: tannin
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: oak_level
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: fruit_ripeness
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: aromatic_spice
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: structure_vector
+    data_type: FLOAT[7]
+    description: The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice,
+      each less 2.5 so that the cosine compares shape around the middle of the scale.
+  - name: structure_basis
+    data_type: VARCHAR
+    description: Where the axes come from; the words of the review shift every one of them.
+- name: dim_vivino_wines
+  description: Ratings, community taste profile, drinking window and US offer price for wines looked up on Vivino.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: vivino_key
+    data_type: VARCHAR
+    description: '''<Vivino wine id>:<vintage>'', with ''all'' for a wine across vintages.'
+  - name: vivino_wine_id
+    data_type: BIGINT
+    description: Vivino's wine id.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The cellar wine it was matched to.
+  - name: name
+    data_type: VARCHAR
+    description: Name on Vivino.
+  - name: producer
+    data_type: VARCHAR
+    description: Winery.
+  - name: vintage
+    data_type: INTEGER
+    description: Vintage; null for the wine across vintages.
+  - name: country
+    data_type: VARCHAR
+    description: Country.
+  - name: region
+    data_type: VARCHAR
+    description: Region or appellation on Vivino.
+  - name: style
+    data_type: VARCHAR
+    description: Vivino's regional style.
+  - name: wine_type
+    data_type: VARCHAR
+    description: Vivino's wine type.
+  - name: grapes
+    data_type: VARCHAR[]
+    description: Grape names as Vivino lists them. May be empty.
+  - name: abv
+    data_type: DOUBLE
+    description: Alcohol by volume, percent.
+  - name: rating
+    data_type: DOUBLE
+    description: Average user rating, 1 to 5.
+  - name: ratings_count
+    data_type: BIGINT
+    description: How many users rated it.
+  - name: price_usd
+    data_type: DOUBLE
+    description: Cheapest US offer for a 75 cl bottle, or of unstated size, on the day of the lookup; null when
+      there was none or the currency was not US dollars.
+  - name: acidity
+    data_type: DOUBLE
+    description: Community taste profile, 0 to 5.
+  - name: body
+    data_type: DOUBLE
+    description: Community taste profile (Vivino's intensity, light to bold), 0 to 5.
+  - name: tannin
+    data_type: DOUBLE
+    description: Community taste profile, 0 to 5.
+  - name: sweetness
+    data_type: DOUBLE
+    description: Community taste profile, 0 to 5.
+  - name: flavour_text
+    data_type: VARCHAR
+    description: Flavour keywords, most mentioned group first, for the text similarity.
+  - name: window_start
+    data_type: INTEGER
+    description: Vivino's first year to drink.
+  - name: window_end
+    data_type: INTEGER
+    description: Vivino's last year to drink.
+  - name: foods
+    data_type: VARCHAR[]
+    description: Food pairings Vivino lists. May be empty.
+  - name: url
+    data_type: VARCHAR
+    description: Vivino page.
+  - name: fetched_at
+    data_type: TIMESTAMP
+    description: When it was looked up, UTC.
+- name: dim_wines
+  description: One row per wine and vintage, with the traits its appellation and grapes imply filled in where nobody
+    stated them.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: wine_id
+    data_type: VARCHAR
+    description: Slug of producer, cuvée, appellation and vintage.
+  - name: display_name
+    data_type: VARCHAR
+    description: Vintage, producer, appellation and cuvée, for people.
+  - name: producer
+    data_type: VARCHAR
+    description: Producer.
+  - name: cuvee
+    data_type: VARCHAR
+    description: Cuvée, vineyard or climat.
+  - name: vintage
+    data_type: INTEGER
+    description: Vintage year; null for a non-vintage wine and when it is not known.
+  - name: is_nv
+    data_type: BOOLEAN
+    description: True only when the wine is stated to be non-vintage.
+  - name: vintage_status
+    data_type: VARCHAR
+    description: Whether the vintage is known.
+  - name: colour
+    data_type: VARCHAR
+    description: 'Colour: stated, else the only colour of the appellation or its main grape.'
+  - name: sweetness
+    data_type: VARCHAR
+    description: Sweetness, when stated.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for a sparkling wine.
+  - name: appellation_id
+    data_type: VARCHAR
+    description: Resolved node of the ontology.
+  - name: appellation_label
+    data_type: VARCHAR
+    description: Appellation as stated.
+  - name: country
+    data_type: VARCHAR
+    description: Country.
+  - name: region
+    data_type: VARCHAR
+    description: Region of the resolved node, else as stated.
+  - name: grapes
+    data_type: VARCHAR[]
+    description: Grape ids, main one first. May be empty.
+  - name: grapes_basis
+    data_type: VARCHAR
+    description: Where the grapes come from.
+  - name: soils
+    data_type: VARCHAR[]
+    description: 'Soil ids: stated for the wine, else those of its appellation. May be empty.'
+  - name: oak_regime
+    data_type: VARCHAR
+    description: How it was raised, when stated.
+  - name: abv
+    data_type: DOUBLE
+    description: Alcohol by volume, percent.
+  - name: importer
+    data_type: VARCHAR
+    description: Importer.
+  - name: barcode
+    data_type: VARCHAR
+    description: EAN or UPC digits.
+  - name: acidity
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: minerality
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: body
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: tannin
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: oak_level
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: fruit_ripeness
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: aromatic_spice
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: structure_basis
+    data_type: VARCHAR
+    description: Strongest source of the seven structure axes.
+  - name: drink_from
+    data_type: INTEGER
+    description: First year it is ready to drink.
+  - name: peak_start
+    data_type: INTEGER
+    description: First peak year.
+  - name: peak_end
+    data_type: INTEGER
+    description: Last peak year.
+  - name: drink_by
+    data_type: INTEGER
+    description: Last year before it is probably past its peak.
+  - name: window_source
+    data_type: VARCHAR
+    description: Where the window comes from.
+  - name: computed_peak_start
+    data_type: INTEGER
+    description: What the curve and vintage chart give, kept beside an owner's override.
+  - name: computed_peak_end
+    data_type: INTEGER
+    description: What the curve and vintage chart give, kept beside an owner's override.
+  - name: vintage_shift_years
+    data_type: INTEGER
+    description: Years the vintage chart moves the window; 0 when it says nothing.
+  - name: window_note
+    data_type: VARCHAR
+    description: The owner's reason for an override, or the vintage chart's note.
+  - name: serve_temp_min_c
+    data_type: DOUBLE
+    description: Serving temperature, lower end, °C.
+  - name: serve_temp_max_c
+    data_type: DOUBLE
+    description: Serving temperature, upper end, °C.
+  - name: decant_minutes
+    data_type: INTEGER
+    description: Decanting time; 0 for none.
+  - name: glass
+    data_type: VARCHAR
+    description: Glass to use.
+- name: fct_cellar_inventory
+  description: 'The life of every bottle: one row per event with the bottle''s full state after it.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: event_id
+    data_type: VARCHAR
+    description: UUID of the event.
+  - name: bottle_id
+    data_type: VARCHAR
+    description: UUID of the physical bottle.
+  - name: event_seq
+    data_type: INTEGER
+    description: 1 for the bottle's first event.
+  - name: event_type
+    data_type: VARCHAR
+    description: What happened.
+  - name: occurred_at
+    data_type: TIMESTAMP
+    description: When it happened, UTC.
+  - name: wine_id
+    data_type: VARCHAR
+    description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved.'
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: Latest photo linked to the bottle.
+  - name: storage_unit
+    data_type: VARCHAR
+    description: Where it is kept; null until it has been placed.
+  - name: storage_temp_c
+    data_type: DOUBLE
+    description: Temperature it is kept at, °C (11.0 unless stated).
+  - name: rack_slot
+    data_type: VARCHAR
+    description: Place inside the unit.
+  - name: merchant
+    data_type: VARCHAR
+    description: Shop it was bought from.
+  - name: purchase_price_usd
+    data_type: DOUBLE
+    description: Price paid, US dollars.
+  - name: purchase_date
+    data_type: DATE
+    description: Day it was bought.
+  - name: provenance_risk
+    data_type: VARCHAR
+    description: Known risk in how it was kept before purchase.
+  - name: prior_status
+    data_type: VARCHAR
+    description: Status before the event; null for the first.
+  - name: status
+    data_type: VARCHAR
+    description: Status after the event.
+  - name: is_current
+    data_type: BOOLEAN
+    description: True for the bottle's latest event.
+- name: fct_tasting_notes
+  description: Every tasting with the wine that was in the bottle.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: note_id
+    data_type: VARCHAR
+    description: UUID of the note.
+  - name: bottle_id
+    data_type: VARCHAR
+    description: The bottle tasted.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine in it.
+  - name: opened_at
+    data_type: TIMESTAMP
+    description: When it was opened, UTC.
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: Photo of the wine in the glass.
+  - name: acidity
+    data_type: DOUBLE
+    description: Perceived, 0 to 5.
+  - name: minerality
+    data_type: DOUBLE
+    description: Perceived, 0 to 5.
+  - name: tannin
+    data_type: DOUBLE
+    description: Perceived, 0 to 5.
+  - name: oak_perception
+    data_type: DOUBLE
+    description: Perceived oak, 0 to 5.
+  - name: finish_length
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: personal_score_10
+    data_type: DOUBLE
+    description: Score out of 10.
+  - name: note_text
+    data_type: VARCHAR
+    description: Free-text note.
+  - name: would_rebuy
+    data_type: BOOLEAN
+    description: Would the owner buy it again.
+  - name: paired_dish
+    data_type: VARCHAR
+    description: What it was drunk with.
+- name: mart_cellar_current
+  description: One row per bottle still in the cellar or open, with where it is, what it cost and where it stands
+    in its window.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: bottle_id
+    data_type: VARCHAR
+    description: UUID of the bottle.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine.
+  - name: display_name
+    data_type: VARCHAR
+    description: Vintage, producer, appellation and cuvée.
+  - name: producer
+    data_type: VARCHAR
+    description: Producer.
+  - name: cuvee
+    data_type: VARCHAR
+    description: Cuvée.
+  - name: vintage
+    data_type: INTEGER
+    description: Vintage.
+  - name: colour
+    data_type: VARCHAR
+    description: Colour.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for a sparkling wine.
+  - name: country
+    data_type: VARCHAR
+    description: Country.
+  - name: region
+    data_type: VARCHAR
+    description: Region.
+  - name: appellation
+    data_type: VARCHAR
+    description: Resolved appellation name, else as stated.
+  - name: hierarchy
+    data_type: VARCHAR
+    description: Path from the country to the appellation.
+  - name: grapes
+    data_type: VARCHAR[]
+    description: Grape ids. May be empty.
+  - name: status
+    data_type: VARCHAR
+    description: In the cellar or open.
+  - name: storage_unit
+    data_type: VARCHAR
+    description: Where it is kept; null until it has been placed.
+  - name: rack_slot
+    data_type: VARCHAR
+    description: Place inside the unit.
+  - name: storage_temp_c
+    data_type: DOUBLE
+    description: Temperature it is kept at, °C.
+  - name: merchant
+    data_type: VARCHAR
+    description: Shop.
+  - name: purchase_price_usd
+    data_type: DOUBLE
+    description: Price paid, US dollars.
+  - name: purchase_date
+    data_type: DATE
+    description: Day it was bought.
+  - name: market_price_usd
+    data_type: DOUBLE
+    description: Latest US offer price seen on Vivino.
+  - name: vivino_rating
+    data_type: DOUBLE
+    description: Vivino users' average, 1 to 5.
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: Latest photo.
+  - name: provenance_risk
+    data_type: VARCHAR
+    description: Known storage risk before purchase.
+  - name: drink_from
+    data_type: INTEGER
+    description: First year ready.
+  - name: peak_start
+    data_type: INTEGER
+    description: First peak year.
+  - name: peak_end
+    data_type: INTEGER
+    description: Last peak year.
+  - name: drink_by
+    data_type: INTEGER
+    description: Last year before it is probably past its peak.
+  - name: window_source
+    data_type: VARCHAR
+    description: Where the window comes from (dim_wines.window_source).
+  - name: drink_status
+    data_type: VARCHAR
+    description: Where the bottle stands on as_of. Null when it has no window and no storage risk.
+  - name: acidity
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: minerality
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: body
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: tannin
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: oak_level
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: fruit_ripeness
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: aromatic_spice
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: needs_review
+    data_type: BOOLEAN
+    description: True while its appellation is unresolved.
+  - name: as_of
+    data_type: DATE
+    description: The day drink_status is worked out for.
+- name: mart_drink_now
+  description: Every bottle in the cellar in order of urgency, with where it is and how to serve it.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: bottle_id
+    data_type: VARCHAR
+    description: UUID of the bottle.
+  - name: queue_position
+    data_type: BIGINT
+    description: '1 is the most urgent: open bottles, then storage risks, then past peak, then the nearest end of
+      window.'
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine.
+  - name: display_name
+    data_type: VARCHAR
+    description: Vintage, producer, appellation and cuvée.
+  - name: colour
+    data_type: VARCHAR
+    description: Colour.
+  - name: drink_status
+    data_type: VARCHAR
+    description: As in mart_cellar_current.
+  - name: urgency_tier
+    data_type: VARCHAR
+    description: How soon to act.
+  - name: years_left
+    data_type: INTEGER
+    description: drink_by less the current year; negative once past.
+  - name: drink_by
+    data_type: INTEGER
+    description: Last year before it is probably past its peak.
+  - name: storage_unit
+    data_type: VARCHAR
+    description: Where it is kept.
+  - name: rack_slot
+    data_type: VARCHAR
+    description: Place inside the unit.
+  - name: storage_temp_c
+    data_type: DOUBLE
+    description: Temperature it is kept at, °C.
+  - name: serve_temp_min_c
+    data_type: DOUBLE
+    description: Serving temperature, lower end, °C.
+  - name: serve_temp_max_c
+    data_type: DOUBLE
+    description: Serving temperature, upper end, °C.
+  - name: serve_temp_min_f
+    data_type: DOUBLE
+    description: Serving temperature, lower end, °F.
+  - name: serve_temp_max_f
+    data_type: DOUBLE
+    description: Serving temperature, upper end, °F.
+  - name: decant_minutes
+    data_type: INTEGER
+    description: Decanting time; 0 for none.
+  - name: glass
+    data_type: VARCHAR
+    description: Glass to use (dim_wines.glass).
+  - name: reason
+    data_type: VARCHAR
+    description: Why it stands where it does, in words.
+  - name: serving_warning
+    data_type: VARCHAR
+    description: What to watch for when opening it.
+  - name: as_of
+    data_type: DATE
+    description: The day it is worked out for.
+- name: mart_palate
+  description: What the owner likes, as a structure vector and the centre of the notes on the wines they liked.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: palate_id
+    data_type: VARCHAR
+    description: Always 'owner'.
+  - name: basis
+    data_type: VARCHAR
+    description: What the profile is worked out from.
+  - name: wines_used
+    data_type: BIGINT
+    description: How many wines it rests on.
+  - name: acidity
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: minerality
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: body
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: tannin
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: oak_level
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: fruit_ripeness
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: aromatic_spice
+    data_type: DOUBLE
+    description: 0 to 5.
+  - name: structure_vector
+    data_type: FLOAT[7]
+    description: The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice,
+      each less 2.5 so that the cosine compares shape around the middle of the scale.
+  - name: note_vector
+    data_type: FLOAT[256]
+    description: Weighted mean of the embeddings of those tastings' notes and of the wines' style descriptions.
+  - name: as_of
+    data_type: DATE
+    description: Day it was computed for.
+- name: mart_recommendations
+  description: The outside wines closest to the palate profile, ranked.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: reference_id
+    data_type: VARCHAR
+    description: The recommended wine.
+  - name: rank
+    data_type: BIGINT
+    description: 1 is the closest.
+  - name: title
+    data_type: VARCHAR
+    description: Name.
+  - name: producer
+    data_type: VARCHAR
+    description: Producer.
+  - name: grape_id
+    data_type: VARCHAR
+    description: Main grape.
+  - name: appellation_label
+    data_type: VARCHAR
+    description: Appellation as the source writes it.
+  - name: country
+    data_type: VARCHAR
+    description: Country.
+  - name: price_usd
+    data_type: DOUBLE
+    description: Price in the source, US dollars.
+  - name: score
+    data_type: DOUBLE
+    description: Weighted sum of the two similarities (config/recommendations.yaml).
+  - name: structure_similarity
+    data_type: DOUBLE
+    description: Cosine of the structure vectors, -1 to 1.
+  - name: note_similarity
+    data_type: DOUBLE
+    description: Cosine of the note embeddings, -1 to 1; null when either has no text.
+- name: mart_review_queue
+  description: 'Everything the pipeline could not settle, for the owner to settle: nothing is dropped or guessed
+    in silence.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: item_id
+    data_type: VARCHAR
+    description: '''<kind>:<subject id>''.'
+  - name: kind
+    data_type: VARCHAR
+    description: What is open.
+  - name: severity
+    data_type: VARCHAR
+    description: How much rests on it.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine concerned.
+  - name: bottle_id
+    data_type: VARCHAR
+    description: The bottle concerned.
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: The photo concerned.
+  - name: detail
+    data_type: VARCHAR
+    description: What to look at, in words.
+- name: mart_wine_embeddings
+  description: 'One vector per distinct text: reviews of the outside wines, the owner''s own notes and the style
+    descriptions of the cellar''s wines.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: text_sha
+    data_type: VARCHAR
+    description: SHA-256 of the text.
+  - name: embedding
+    data_type: FLOAT[256]
+    description: The vector, normalised to length 1.
+  - name: embedding_model
+    data_type: VARCHAR
+    description: Model and revision, as '<model>@<revision>'.

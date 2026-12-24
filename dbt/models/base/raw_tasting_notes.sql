@@ -1,0 +1,19 @@
+-- Generated from contracts/ by `wine-registry codegen --write`. Do not edit.
+-- The lake is append-only: when several lines share the key, the latest is the row.
+select
+    cast(note_id as VARCHAR) as note_id,
+    cast(bottle_id as VARCHAR) as bottle_id,
+    cast(opened_at as TIMESTAMP) as opened_at,
+    cast(recorded_at as TIMESTAMP) as recorded_at,
+    cast(photo_sha256 as VARCHAR) as photo_sha256,
+    cast(acidity as DOUBLE) as acidity,
+    cast(minerality as DOUBLE) as minerality,
+    cast(tannin as DOUBLE) as tannin,
+    cast(oak_perception as DOUBLE) as oak_perception,
+    cast(finish_length as DOUBLE) as finish_length,
+    cast(personal_score_10 as DOUBLE) as personal_score_10,
+    cast(note_text as VARCHAR) as note_text,
+    cast(would_rebuy as BOOLEAN) as would_rebuy,
+    cast(paired_dish as VARCHAR) as paired_dish
+from read_parquet('{{ var("staged") }}/raw_tasting_notes.parquet')
+qualify row_number() over (partition by note_id order by recorded_at desc) = 1

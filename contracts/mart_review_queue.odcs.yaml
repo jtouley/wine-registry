@@ -1,0 +1,46 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_review_queue
+name: "What needs a look"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Everything the pipeline could not settle, for the owner to settle: nothing is dropped or guessed in silence."
+  usage: "audit_cellar_health reads it. Settle an item with update_bottle, or by adding the appellation to the ontology."
+  limitations: "It lists what is missing or contradictory in the records, not what is wrong with a wine."
+schema:
+  - name: mart_review_queue
+    physicalName: mart_review_queue
+    physicalType: table
+    logicalType: object
+    description: "One row per open item."
+    dataGranularityDescription: "One row per item_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: item_id, logicalType: string, physicalType: VARCHAR, description: "'<kind>:<subject id>'.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What is open."
+        enum:
+          - {value: unmatched_appellation, description: "The wine's appellation is not in dim_appellations. The wine is kept out of dim_wines until it is."}
+          - {value: unknown_vintage, description: "Neither a vintage nor NV was stated."}
+          - {value: grape_not_authorised, description: "A stated grape is not among the appellation's authorised main varieties: a misread label, or a gap in the ontology."}
+          - {value: unplaced_bottle, description: "No storage unit recorded."}
+          - {value: missing_price}
+          - {value: missing_merchant}
+          - {value: no_photo, description: "No photo linked to the bottle."}
+          - {value: near_duplicate_photo, description: "The photo looks like an earlier one: the same bottle twice?"}
+          - {value: unread_photo, description: "The photo was refused, failed, illegible or not read."}
+      - name: severity
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How much rests on it."
+        enum: [{value: blocks_enrichment}, {value: check}, {value: missing_detail}]
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine concerned."}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle concerned."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo concerned."}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "What to look at, in words."}

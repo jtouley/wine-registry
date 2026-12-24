@@ -1,0 +1,61 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_appellations
+name: Appellations and the regions above them
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The regional ontology: every country, region, appellation, cru tier and climat a bottle can resolve to, with its parents, soils and authorised grapes."
+  usage: "Join dim_wines.appellation_id here. Walk up with parent_id, or read the path in hierarchy."
+  limitations: "Two sources: this repository's ontology (soils, climate, tiers) and the France/Italy PDO dataset (names, authorised grapes). Rows known only from the PDO dataset have no soil, climate or region."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://doi.org/10.6084/m9.figshare.25393261.v2", description: "PDO wine data for Italy and France, taken from the European Commission's eAmbrosia register."}
+schema:
+  - name: dim_appellations
+    physicalName: dim_appellations
+    physicalType: table
+    logicalType: object
+    description: "One row per node of the regional ontology."
+    dataGranularityDescription: "One row per appellation_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, description: "Canonical id: a path of slugs such as fr-burgundy-chablis-1er-cru, or the PDO file number in lower case for rows known only from the PDO dataset.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: name, logicalType: string, physicalType: VARCHAR, required: true, description: "Name as commonly written."}
+      - name: level
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Level in the hierarchy."
+        enum: [{value: country}, {value: region}, {value: subregion}, {value: appellation}, {value: cru_tier}, {value: climat}]
+      - {name: parent_id, logicalType: string, physicalType: VARCHAR, description: "The node above; null for a country.", relationships: [{to: dim_appellations.appellation_id}]}
+      - {name: country, logicalType: string, physicalType: VARCHAR, required: true, description: "Country, in English."}
+      - name: region
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Region, in English. Null for a country and for rows known only from the PDO dataset."
+        enum: [{value: Alsace}, {value: Beaujolais}, {value: Bordeaux}, {value: Burgundy}, {value: Champagne}, {value: Corsica}, {value: Jura}, {value: Languedoc-Roussillon}, {value: Loire}, {value: Provence}, {value: Rhône}, {value: Savoie}, {value: Southwest France}, {value: Abruzzo}, {value: Alto Adige}, {value: Campania}, {value: Emilia-Romagna}, {value: Friuli-Venezia Giulia}, {value: Liguria}, {value: Lombardy}, {value: Marche}, {value: Piedmont}, {value: Puglia}, {value: Sardinia}, {value: Sicily}, {value: Trentino}, {value: Tuscany}, {value: Umbria}, {value: Valle d'Aosta}, {value: Veneto}, {value: Catalonia}, {value: Galicia}, {value: Jerez}, {value: Ribera del Duero}, {value: Rioja}, {value: Rueda}, {value: Douro}, {value: Vinho Verde}, {value: Mosel}, {value: Nahe}, {value: Pfalz}, {value: Rheingau}, {value: Rheinhessen}, {value: Lower Austria}, {value: Burgenland}, {value: California}, {value: Finger Lakes}, {value: Oregon}, {value: Washington}, {value: South Australia}, {value: Victoria}, {value: Marlborough}, {value: Central Otago}, {value: Mendoza}, {value: Central Valley}, {value: Stellenbosch}, {value: Swartland}]
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, required: true, description: "Names from the country down to this node, joined by ' → '."}
+      - {name: aliases, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Other names a label may print. May be empty.", items: {logicalType: string}}
+      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Colours the appellation covers, when known. May be empty.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids (ontology/grapes.yaml) of the main authorised varieties over all colours. May be empty.", items: {logicalType: string}}
+      - name: soils
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Characteristic soils. May be empty."
+        items:
+          logicalType: string
+          enum: [{value: kimmeridgian_limestone}, {value: portlandian_limestone}, {value: clay_limestone}, {value: fissured_limestone}, {value: gravel}, {value: gravel_limestone}, {value: sand}, {value: clay}, {value: granite}, {value: pink_granite}, {value: schist}, {value: slate}, {value: volcanic}, {value: chalk}, {value: calcareous_marl}, {value: sandstone}, {value: loess}, {value: alluvial}, {value: galets_roules}, {value: flint}]
+      - name: climate
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Broad climate type."
+        enum: [{value: cool_continental}, {value: continental}, {value: moderate_maritime}, {value: mediterranean}, {value: alpine}, {value: warm_dry}]
+      - {name: pdo_id, logicalType: string, physicalType: VARCHAR, description: "EU file number.", logicalTypeOptions: {pattern: "^PDO-[A-Z]{2}-[A-Z]?[0-9]+$"}}
+      - name: source
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where the node comes from."
+        enum: [{value: ontology}, {value: pdo_register}]

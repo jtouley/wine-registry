@@ -1,0 +1,89 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cellar_inventory
+name: Cellar inventory, event by event
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The life of every bottle: one row per event with the bottle's full state after it."
+  usage: "Filter is_current for the state now; keep every row for the history."
+  limitations: "Private: it holds shops, prices and places."
+schema:
+  - name: fct_cellar_inventory
+    physicalName: fct_cellar_inventory
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle event, in order, carrying each field forward until a later event changes it."
+    dataGranularityDescription: "One row per event_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
+      - {name: event_seq, logicalType: integer, physicalType: INTEGER, required: true, description: "1 for the bottle's first event.", logicalTypeOptions: {minimum: 1}}
+      - name: event_type
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What happened."
+        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}]
+      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it happened, UTC."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo linked to the bottle.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where it is kept; null until it has been placed."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}]
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C (11.0 unless stated)."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit."}
+      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
+      - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
+      - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought."}
+      - name: provenance_risk
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Known risk in how it was kept before purchase."
+        enum: [{value: none}, {value: retail_warm_shelf}]
+      - name: prior_status
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Status before the event; null for the first."
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}]
+      - name: status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Status after the event."
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}]
+      - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for the bottle's latest event."}
+    quality:
+      - id: inventory_conservation
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A bottle can only be opened, drunk, given away or found faulty when it is in the cellar or already open."
+        query: "SELECT COUNT(*) FROM {object} WHERE event_type IN ('opened', 'consumed', 'gifted', 'flawed_premox') AND COALESCE(prior_status, 'absent') NOT IN ('in_cellar', 'opened')"
+        mustBe: 0
+      - id: first_event_is_acquired
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Every bottle starts with acquired, and is acquired once."
+        query: "SELECT COUNT(*) FROM {object} WHERE (event_seq = 1) <> (event_type = 'acquired')"
+        mustBe: 0
+      - id: one_current_row_per_bottle
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Exactly one current row per bottle."
+        query: "SELECT COUNT(*) FROM (SELECT bottle_id FROM {object} GROUP BY bottle_id HAVING COUNT(*) FILTER (is_current) <> 1)"
+        mustBe: 0
+      - id: wine_is_known_or_queued
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Every wine_id is in dim_wines or waits in mart_review_queue."
+        query: "SELECT COUNT(*) FROM {object} AS e WHERE NOT EXISTS (SELECT 1 FROM dim_wines AS w WHERE w.wine_id = e.wine_id) AND NOT EXISTS (SELECT 1 FROM mart_review_queue AS q WHERE q.wine_id = e.wine_id AND q.kind = 'unmatched_appellation')"
+        mustBe: 0

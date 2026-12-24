@@ -1,0 +1,28 @@
+-- Generated from contracts/ by `wine-registry codegen --write`. Do not edit.
+select rule, broken_rows
+from (
+select 'primary_key_unique' as rule, (SELECT COUNT(*) FROM (SELECT note_id FROM {{ ref('raw_tasting_notes') }} WHERE note_id IS NOT NULL GROUP BY note_id HAVING COUNT(*) > 1)) as broken_rows
+union all
+select 'note_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE note_id IS NULL) as broken_rows
+union all
+select 'bottle_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE bottle_id IS NULL) as broken_rows
+union all
+select 'opened_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE opened_at IS NULL) as broken_rows
+union all
+select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE recorded_at IS NULL) as broken_rows
+union all
+select 'photo_sha256_exists_in_raw_bottle_photos' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE photo_sha256 IS NOT NULL AND photo_sha256 NOT IN (SELECT photo_sha256 FROM {{ ref('raw_bottle_photos') }} WHERE photo_sha256 IS NOT NULL)) as broken_rows
+union all
+select 'acidity_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE acidity < 0 OR acidity > 5) as broken_rows
+union all
+select 'minerality_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE minerality < 0 OR minerality > 5) as broken_rows
+union all
+select 'tannin_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE tannin < 0 OR tannin > 5) as broken_rows
+union all
+select 'oak_perception_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE oak_perception < 0 OR oak_perception > 5) as broken_rows
+union all
+select 'finish_length_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE finish_length < 0 OR finish_length > 5) as broken_rows
+union all
+select 'personal_score_10_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE personal_score_10 < 0 OR personal_score_10 > 10) as broken_rows
+)
+where broken_rows > 0

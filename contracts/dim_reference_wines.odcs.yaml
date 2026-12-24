@@ -1,0 +1,63 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_reference_wines
+name: "Wines to recommend from"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The outside wines the recommendation engine searches, from every corpus, in one shape."
+  usage: "Compare structure_vector with a palate or a wine, and join mart_wine_embeddings on text_sha for the tasting note. Prices are typical retail prices at the time of the review, not today's."
+  limitations: "Third-party text under each corpus's own licence (docs/DATA_SOURCES.md): private use, never republished. Structure is worked out from the grape, the appellation and the words of the review; nobody measured it."
+schema:
+  - name: dim_reference_wines
+    physicalName: dim_reference_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per distinct outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "'<corpus>:<hash or id>'.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - name: corpus
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where it comes from (config/corpora.yaml)."
+        enum: [{value: winemag}, {value: winesensed}, {value: vivino}]
+      - {name: title, logicalType: string, physicalType: VARCHAR, required: true, description: "Name for people."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage, when the source gives one."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Main grape or blend of ontology/grapes.yaml; null when it has none for the name."}
+      - {name: variety, logicalType: string, physicalType: VARCHAR, description: "Variety as the source writes it."}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour, from the grape."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it."}
+      - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Price in the source, US dollars.", logicalTypeOptions: {minimum: 0}}
+      - {name: rating, logicalType: number, physicalType: DOUBLE, description: "Rating on the source's own scale (winemag: points out of 100; vivino and winesensed: 1 to 5)."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent, when the source gives it."}
+      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words."}
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the embedded text; key of mart_wine_embeddings."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - name: structure_vector
+        logicalType: vector
+        physicalType: "FLOAT[7]"
+        description: "The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice, each less 2.5 so that the cosine compares shape around the middle of the scale."
+        logicalTypeOptions: {dimensions: 7, distanceMetric: cosine}
+      - name: structure_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where the axes come from; the words of the review shift every one of them."
+        enum: [{value: vivino}, {value: grape}, {value: unknown, description: "Grape not in the ontology; the axes are null and it is never recommended on structure."}]

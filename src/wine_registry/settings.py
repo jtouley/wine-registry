@@ -1,0 +1,49 @@
+"""Where things are, and the YAML configuration. No schema, vocabulary or threshold is written in Python."""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, date, datetime
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+# The package runs from its checkout (an editable install), like the repositories it follows.
+ROOT = Path(__file__).resolve().parents[2]
+CONTRACTS = ROOT / "contracts"
+ONTOLOGY = ROOT / "ontology"
+CONFIG = ROOT / "config"
+DBT = ROOT / "dbt"
+USER_AGENT = "wine-registry/0.1 (+https://github.com/jtouley/wine-registry)"
+
+
+def lake_dir() -> Path:
+    """The local mirror of the private dataset: $WINE_REGISTRY_LAKE, else ./lake in the checkout."""
+    return Path(os.environ.get("WINE_REGISTRY_LAKE") or ROOT / "lake").expanduser().resolve()
+
+
+@cache
+def read_yaml(path: Path) -> Any:
+    """A YAML file, read once. Callers must not change what it returns."""
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def config(name: str) -> dict[str, Any]:
+    return read_yaml(CONFIG / f"{name}.yaml")
+
+
+def ontology(name: str) -> dict[str, Any]:
+    return read_yaml(ONTOLOGY / f"{name}.yaml")
+
+
+def utcnow() -> datetime:
+    """Now, UTC, without a zone: every timestamp in the lake is UTC."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def today() -> date:
+    """The day drink_status is worked out for: $WINE_REGISTRY_AS_OF, else today on this computer."""
+    as_of = os.environ.get("WINE_REGISTRY_AS_OF")
+    return date.fromisoformat(as_of) if as_of else date.today()

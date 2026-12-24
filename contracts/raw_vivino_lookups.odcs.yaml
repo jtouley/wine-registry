@@ -1,0 +1,35 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_vivino_lookups
+name: "Vivino lookups, as answered"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every answer from Vivino, kept as received, so that a paid lookup is never made twice and every rating or price traces to the call it came from."
+  usage: "Read dim_vivino_wines for the fields. Lookups go through Firecrawl's Alexandria catalogue (provider vivino-com), 5 credits a call."
+  limitations: "Third-party content, for the owner's private use: never republished. Vivino has no public API and its terms forbid scraping, so this repository never requests vivino.com itself."
+schema:
+  - name: raw_vivino_lookups
+    physicalName: raw_vivino_lookups
+    physicalType: table
+    logicalType: object
+    description: "One row per call that was answered."
+    dataGranularityDescription: "One row per lookup_id."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/vivino}
+      - {property: latestBy, value: fetched_at}
+    properties:
+      - {name: lookup_id, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the capability and its options, written with sorted keys. The cache key.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
+      - name: capability
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What was asked."
+        enum: [{value: products/search}, {value: products/explore}, {value: products/wine}]
+      - {name: options_json, logicalType: object, physicalType: JSON, required: true, description: "The options sent; their shape depends on the capability."}
+      - {name: response_json, logicalType: object, physicalType: JSON, required: true, description: "The data part of the answer, unchanged; its shape depends on the capability."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The cellar wine the lookup was made for, once matched."}
+      - {name: credits_used, logicalType: number, physicalType: DOUBLE, description: "Firecrawl credits charged, when the answer says.", logicalTypeOptions: {minimum: 0}}
+      - {name: fetched_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was answered, UTC."}

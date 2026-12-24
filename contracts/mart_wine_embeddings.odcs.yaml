@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_wine_embeddings
+name: "Embeddings of tasting text"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "One vector per distinct text: reviews of the outside wines, the owner's own notes and the style descriptions of the cellar's wines."
+  usage: "array_cosine_similarity(a.embedding, b.embedding) in DuckDB. Compare only rows with the same embedding_model."
+  limitations: "Built outside dbt, by the embedding step, and passed through. A vector says how alike two texts are, not how alike two wines taste."
+schema:
+  - name: mart_wine_embeddings
+    physicalName: mart_wine_embeddings
+    physicalType: table
+    logicalType: object
+    description: "One row per distinct text."
+    dataGranularityDescription: "One row per text_sha."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the text.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
+      - name: embedding
+        logicalType: vector
+        physicalType: "FLOAT[256]"
+        required: true
+        description: "The vector, normalised to length 1."
+        logicalTypeOptions: {dimensions: 256, elementType: float32, distanceMetric: cosine, normalized: true, embeddingModel: minishlab/potion-base-8M, embeddingModelVersion: bf8b056651a2c21b8d2565580b8569da283cab23}
+      - {name: embedding_model, logicalType: string, physicalType: VARCHAR, required: true, description: "Model and revision, as '<model>@<revision>'."}

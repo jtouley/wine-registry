@@ -1,0 +1,81 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_cellar_current
+name: "The cellar now"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "One row per bottle still in the cellar or open, with where it is, what it cost and where it stands in its window."
+  usage: "The table query_cellar reads. drink_status is as of the date in as_of."
+  limitations: "Private. drink_status rests on typical ageing curves; window_source says how specific they are."
+schema:
+  - name: mart_cellar_current
+    physicalName: mart_cellar_current
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle whose status is in_cellar or opened, wines in the review queue included."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the bottle.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation and cuvée."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour."}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for a sparkling wine."}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region."}
+      - {name: appellation, logicalType: string, physicalType: VARCHAR, description: "Resolved appellation name, else as stated."}
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Path from the country to the appellation."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids. May be empty.", items: {logicalType: string}}
+      - name: status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "In the cellar or open."
+        enum: [{value: in_cellar}, {value: opened}]
+      - {name: storage_unit, logicalType: string, physicalType: VARCHAR, description: "Where it is kept; null until it has been placed."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit."}
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C."}
+      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop."}
+      - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
+      - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought."}
+      - {name: market_price_usd, logicalType: number, physicalType: DOUBLE, description: "Latest US offer price seen on Vivino."}
+      - {name: vivino_rating, logicalType: number, physicalType: DOUBLE, description: "Vivino users' average, 1 to 5."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo."}
+      - {name: provenance_risk, logicalType: string, physicalType: VARCHAR, required: true, description: "Known storage risk before purchase."}
+      - {name: drink_from, logicalType: integer, physicalType: INTEGER, description: "First year ready."}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year."}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year."}
+      - {name: drink_by, logicalType: integer, physicalType: INTEGER, description: "Last year before it is probably past its peak."}
+      - {name: window_source, logicalType: string, physicalType: VARCHAR, required: true, description: "Where the window comes from (dim_wines.window_source)."}
+      - name: drink_status
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where the bottle stands on as_of. Null when it has no window and no storage risk."
+        enum:
+          - {value: HOLD, description: "Before drink_from."}
+          - {value: EARLY_WINDOW, description: "Ready, before its peak."}
+          - {value: PEAK, description: "Inside its peak years."}
+          - {value: DRINK_SOON, description: "After its peak and not later than drink_by, or a bottle with a storage risk that is not past it."}
+          - {value: PAST_PEAK, description: "After drink_by."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: needs_review, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while its appellation is unresolved."}
+      - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day drink_status is worked out for."}
+    quality:
+      - id: every_bottle_is_listed
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Every bottle the event log has in the cellar or open is here."
+        query: "SELECT COUNT(*) FROM fct_cellar_inventory AS f WHERE f.is_current AND f.status IN ('in_cellar', 'opened') AND NOT EXISTS (SELECT 1 FROM {object} AS c WHERE c.bottle_id = f.bottle_id)"
+        mustBe: 0

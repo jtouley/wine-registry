@@ -1,0 +1,45 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_vivino_wines
+name: "Wines as Vivino describes them"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Ratings, community taste profile, drinking window and US offer price for wines looked up on Vivino."
+  usage: "Join wine_id for the cellar's own wines; the other rows are candidates for recommendations."
+  limitations: "Covers only what was looked up. Prices are offers on the day of the lookup (fetched_at). Ratings are averages of Vivino's users. Never republished."
+schema:
+  - name: dim_vivino_wines
+    physicalName: dim_vivino_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per Vivino wine and vintage seen in a lookup, from the richest and latest answer."
+    dataGranularityDescription: "One row per vivino_key."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: vivino_key, logicalType: string, physicalType: VARCHAR, description: "'<Vivino wine id>:<vintage>', with 'all' for a wine across vintages.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: vivino_wine_id, logicalType: integer, physicalType: BIGINT, required: true, description: "Vivino's wine id."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The cellar wine it was matched to."}
+      - {name: name, logicalType: string, physicalType: VARCHAR, required: true, description: "Name on Vivino."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Winery."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage; null for the wine across vintages."}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region or appellation on Vivino."}
+      - {name: style, logicalType: string, physicalType: VARCHAR, description: "Vivino's regional style."}
+      - {name: wine_type, logicalType: string, physicalType: VARCHAR, description: "Vivino's wine type."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape names as Vivino lists them. May be empty.", items: {logicalType: string}}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
+      - {name: rating, logicalType: number, physicalType: DOUBLE, description: "Average user rating, 1 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: ratings_count, logicalType: integer, physicalType: BIGINT, description: "How many users rated it.", logicalTypeOptions: {minimum: 0}}
+      - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Cheapest US offer for a 75 cl bottle, or of unstated size, on the day of the lookup; null when there was none or the currency was not US dollars.", logicalTypeOptions: {minimum: 0}}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Community taste profile, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "Community taste profile (Vivino's intensity, light to bold), 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Community taste profile, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: sweetness, logicalType: number, physicalType: DOUBLE, description: "Community taste profile, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: flavour_text, logicalType: string, physicalType: VARCHAR, description: "Flavour keywords, most mentioned group first, for the text similarity."}
+      - {name: window_start, logicalType: integer, physicalType: INTEGER, description: "Vivino's first year to drink."}
+      - {name: window_end, logicalType: integer, physicalType: INTEGER, description: "Vivino's last year to drink."}
+      - {name: foods, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Food pairings Vivino lists. May be empty.", items: {logicalType: string}}
+      - {name: url, logicalType: string, physicalType: VARCHAR, description: "Vivino page."}
+      - {name: fetched_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was looked up, UTC."}

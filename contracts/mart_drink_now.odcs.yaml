@@ -1,0 +1,51 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_drink_now
+name: "What to drink now, and how to serve it"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every bottle in the cellar in order of urgency, with where it is and how to serve it."
+  usage: "get_drink_now_queue reads it in queue_position order."
+  limitations: "Private. Urgency rests on typical ageing curves and the storage risks the owner recorded."
+schema:
+  - name: mart_drink_now
+    physicalName: mart_drink_now
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle whose status is in_cellar or opened."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the bottle.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: mart_cellar_current.bottle_id}]}
+      - {name: queue_position, logicalType: integer, physicalType: BIGINT, required: true, unique: true, description: "1 is the most urgent: open bottles, then storage risks, then past peak, then the nearest end of window.", logicalTypeOptions: {minimum: 1}}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation and cuvée."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour."}
+      - {name: drink_status, logicalType: string, physicalType: VARCHAR, description: "As in mart_cellar_current."}
+      - name: urgency_tier
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How soon to act."
+        enum:
+          - {value: DRINK_IMMEDIATELY, description: "Open, past its peak, or with a storage risk."}
+          - {value: DRINK_WITHIN_A_YEAR, description: "In DRINK_SOON, or its peak ends this year."}
+          - {value: ENJOY_NOW, description: "At its peak or in its early window."}
+          - {value: HOLD}
+          - {value: UNKNOWN, description: "No window: see mart_review_queue."}
+      - {name: years_left, logicalType: integer, physicalType: INTEGER, description: "drink_by less the current year; negative once past."}
+      - {name: drink_by, logicalType: integer, physicalType: INTEGER, description: "Last year before it is probably past its peak."}
+      - {name: storage_unit, logicalType: string, physicalType: VARCHAR, description: "Where it is kept."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit."}
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
+      - {name: serve_temp_min_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °F."}
+      - {name: serve_temp_max_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °F."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
+      - {name: glass, logicalType: string, physicalType: VARCHAR, description: "Glass to use (dim_wines.glass)."}
+      - {name: reason, logicalType: string, physicalType: VARCHAR, required: true, description: "Why it stands where it does, in words."}
+      - {name: serving_warning, logicalType: string, physicalType: VARCHAR, description: "What to watch for when opening it."}
+      - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day it is worked out for."}

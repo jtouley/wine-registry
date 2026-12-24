@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_tasting_notes
+name: Tasting notes by wine
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every tasting with the wine that was in the bottle."
+  usage: "Read scores and notes per wine; the palate profile is mart_palate."
+  limitations: "Private, and one person's palate. Structure values are perceptions, not measurements."
+schema:
+  - name: fct_tasting_notes
+    physicalName: fct_tasting_notes
+    physicalType: table
+    logicalType: object
+    description: "One row per tasting."
+    dataGranularityDescription: "One row per note_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: note_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the note.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle tasted."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine in it."}
+      - {name: opened_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was opened, UTC."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Photo of the wine in the glass.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: oak_perception, logicalType: number, physicalType: DOUBLE, description: "Perceived oak, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: finish_length, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: personal_score_10, logicalType: number, physicalType: DOUBLE, description: "Score out of 10.", logicalTypeOptions: {minimum: 0, maximum: 10}}
+      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Free-text note."}
+      - {name: would_rebuy, logicalType: boolean, physicalType: BOOLEAN, description: "Would the owner buy it again."}
+      - {name: paired_dish, logicalType: string, physicalType: VARCHAR, description: "What it was drunk with."}
+    quality:
+      - id: bottle_exists
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Every note is about a bottle of the cellar."
+        query: "SELECT COUNT(*) FROM {object} AS n WHERE NOT EXISTS (SELECT 1 FROM fct_cellar_inventory AS b WHERE b.bottle_id = n.bottle_id)"
+        mustBe: 0

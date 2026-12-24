@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: shelf_verdicts
+name: "Verdict on each bottle of a shop shelf"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The shape of what scan_wine_shelf answers for each bottle it can read in a shelf photo."
+  usage: "An interface, not a stored table: the scan writes nothing."
+  limitations: "A verdict needs a palate profile and a price. Where either is missing it says so and abstains."
+schema:
+  - name: shelf_verdicts
+    physicalName: shelf_verdicts
+    physicalType: api_response
+    logicalType: object
+    description: "One entry per bottle read in the photo, best first."
+    dataGranularityDescription: "One entry per bottle label."
+    customProperties: [{property: layer, value: interface}]
+    properties:
+      - {name: rank, logicalType: integer, physicalType: INTEGER, required: true, description: "1 is the best buy."}
+      - {name: label, logicalType: string, physicalType: VARCHAR, required: true, description: "What was read, in one line."}
+      - name: verdict
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What to do."
+        enum:
+          - {value: BUY, description: "Fits the palate, inside the budget, at a fair price or with no price to compare."}
+          - {value: PASS, description: "Does not fit the palate, breaks a hard filter or is over the budget."}
+          - {value: OVERPRICED, description: "Fits, and costs clearly more than it usually does."}
+          - {value: UNSURE, description: "Too little is known to say."}
+      - {name: fit, logicalType: number, physicalType: DOUBLE, description: "Similarity to the palate, 0 to 1."}
+      - {name: shelf_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price on the tag."}
+      - {name: typical_price_usd, logicalType: number, physicalType: DOUBLE, description: "Usual price of this wine, or of its style."}
+      - name: price_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where typical_price_usd comes from."
+        enum: [{value: vivino_offer}, {value: same_wine, description: "Reviews of the same wine, brought to today's prices."}, {value: same_appellation, description: "Median of its appellation, brought to today's prices."}, {value: same_grape, description: "Median of its grape, brought to today's prices."}, {value: none}]
+      - {name: reasons, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Why, in words.", items: {logicalType: string}}
