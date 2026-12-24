@@ -132,7 +132,7 @@ models:
       each less 2.5 so that the cosine compares shape around the middle of the scale.
   - name: structure_basis
     data_type: VARCHAR
-    description: Where the axes come from; the words of the review shift every one of them.
+    description: Where the axes come from; the words of the review move those that come from the grape.
 - name: dim_vivino_wines
   description: Ratings, community taste profile, drinking window and US offer price for wines looked up on Vivino.
   config:

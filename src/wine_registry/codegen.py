@@ -1,7 +1,7 @@
 """Contracts to dbt: the base models, the column types dbt enforces, and a test of every quality rule.
 
     wine-registry codegen --write     after editing a contract
-    wine-registry codegen --check     in CI: fails when a generated file is out of date
+    wine-registry codegen             fails when a generated file is out of date, as `validate` does
 
 Generated: dbt/models/base/<raw table>.sql, dbt/models/{base,marts}/_contracts.yml and dbt/tests/contracts/*.sql.
 """

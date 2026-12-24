@@ -52,7 +52,7 @@ schema:
         logicalTypeOptions: {minimum: -5, maximum: 40}
         customProperties: [{property: default, value: 11.0, description: "Assumed until the owner states another."}]
       - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit."}
-      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from.", examples: ["Total Wine", "Elie Wine Co", "Kakos"]}
+      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from.", examples: ["Example Wine Shop", "Invented Cellars"]}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid for this bottle, US dollars.", logicalTypeOptions: {minimum: 0}}
       - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought."}
       - name: provenance_risk
@@ -63,3 +63,11 @@ schema:
           - {value: none, description: "Stated to be sound; clears an earlier flag."}
           - {value: retail_warm_shelf, description: "Stood for years on a shop shelf at room temperature."}
       - {name: note, logicalType: string, physicalType: VARCHAR, description: "Free text."}
+    quality:
+      - id: acquired_names_its_wine
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "An acquired event says which wine is in the bottle."
+        query: "SELECT COUNT(*) FROM {object} WHERE event_type = 'acquired' AND wine_id IS NULL"
+        mustBe: 0
