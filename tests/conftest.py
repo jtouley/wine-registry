@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+import importlib.util
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from types import ModuleType
 
-import duckdb
 import pytest
 
-from wine_registry import contracts
+from wine_registry import settings
 from wine_registry.lake import Lake
-
-Tables = Callable[..., duckdb.DuckDBPyConnection]
 
 
 @pytest.fixture
@@ -26,22 +24,14 @@ def lake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
 
 
 @pytest.fixture
-def tables() -> Tables:
-    """Build an in-memory database holding every mart, empty but for the rows given.
+def script() -> Callable[[str], ModuleType]:
+    """Load a file of scripts/ by its name: that folder is not a package."""
 
-    `tables(dim_wines=[{...}])`: a column left out is null, whatever its contract says, so a test states only what
-    it is about.
-    """
+    def load(name: str) -> ModuleType:
+        spec = importlib.util.spec_from_file_location(name, settings.ROOT / "scripts" / f"{name}.py")
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
 
-    def build(**rows: list[Mapping[str, Any]]) -> duckdb.DuckDBPyConnection:
-        con = duckdb.connect()
-        for name in contracts.names("mart"):
-            columns = contracts.load(name).columns
-            con.execute(f"CREATE TABLE {name} ({', '.join(f'{c} {t}' for c, t in columns.items())})")
-            for row in rows.pop(name, []):
-                marks = ", ".join(f"CAST(? AS {columns[c]})" for c in row)
-                con.execute(f"INSERT INTO {name} ({', '.join(row)}) VALUES ({marks})", list(row.values()))
-        assert not rows, f"not marts: {list(rows)}"
-        return con
-
-    return build
+    return load

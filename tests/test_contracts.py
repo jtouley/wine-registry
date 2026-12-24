@@ -103,6 +103,12 @@ def test_a_changed_column_is_a_broken_contract():
     assert "columns are" in contracts.broken_rules(con, ["raw_tasting_notes"])[0]
 
 
+def test_the_allowed_values_are_listed_with_what_they_mean():
+    text = contracts.enum_text("raw_bottle_events", "event_type")
+    assert text.startswith("acquired: The bottle entered the cellar.; moved: ")
+    assert "; opened; consumed; " in text, "a value without a description stands alone"
+
+
 def test_the_extraction_model_is_built_from_the_contract():
     model = contracts.pydantic_model("raw_bottle_photos", "extracted_json")
     schema = json.dumps(model.model_json_schema())
