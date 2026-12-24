@@ -1,0 +1,533 @@
+"""The ontology files, and the names, styles and words read from them. The register rows and broken files are invented."""
+
+from __future__ import annotations
+
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+import yaml
+
+from wine_registry import contracts, ontology, settings
+from wine_registry.enrichment import SnapshotWarning, pdo, snapshot_path
+from wine_registry.lake import Lake
+
+PELAVERGA = "it-piedmont-langhe-verduno-pelaverga"
+CHABLIS = "fr-burgundy-chablis"
+AUBIN = "fr-burgundy-cote-de-beaune-saint-aubin"
+Edit = Callable[[dict[str, Any]], object]
+
+
+@pytest.fixture(autouse=True)
+def without_register(lake: Lake) -> None:
+    """Answers come from the files alone, whatever lake this computer has."""
+
+
+def test_the_files_have_no_problems():
+    assert ontology.problems() == []
+
+
+# --- names ----------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "Chablis Premier Cru",
+        "CHABLIS 1ER CRU",
+        "Appellation Chablis Premier Cru Contrôlée",
+        "Chablis Premier Cru A.O.C.",
+        "Chablis-1er-Cru (AOP)",
+    ],
+)
+def test_one_name_in_many_spellings(written: str):
+    assert ontology.normalise(written) == "chablis 1er cru"
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("L’Étoile", "l'etoile"),
+        ("Saint-Aubin", "St. Aubin"),
+        ("Sainte-Croix-du-Mont", "Ste Croix du Mont"),
+        ("Barolo D.O.C.G.", "Barolo Denominazione di Origine Controllata e Garantita"),
+        ("Saint-Émilion Grand Cru Classé", "St-Emilion Grand Cru"),
+        ("Pauillac Grand Cru Classé en 1855", "Pauillac"),
+        ("Côte de Nuits Grands Crus", "cote de nuits grand cru"),
+    ],
+)
+def test_names_that_are_the_same(one: str, other: str):
+    assert ontology.normalise(one) == ontology.normalise(other)
+
+
+def test_words_that_only_look_like_the_law_stay():
+    assert ontology.normalise("Vin de Pays d'Oc") == "vin de pays d oc"
+    assert ontology.normalise("Docas") == "docas"
+
+
+@pytest.mark.parametrize(
+    ("appellation", "cuvee", "node"),
+    [
+        ("Chablis Premier Cru", "Montée de Tonnerre", f"{CHABLIS}-1er-cru-montee-de-tonnerre"),
+        ("Chablis 1er Cru Montée de Tonnerre", None, f"{CHABLIS}-1er-cru-montee-de-tonnerre"),
+        ("Verduno Pelaverga DOC", "An invented name", PELAVERGA),
+        ("Saint-Aubin 1er Cru", "Le Charmois", f"{AUBIN}-1er-cru-le-charmois"),
+        ("Saint-Aubin", None, AUBIN),
+        ("Appellation Pessac-Léognan Contrôlée", None, "fr-bordeaux-graves-pessac-leognan"),
+        ("Bordeaux Blanc", None, "fr-bordeaux-bordeaux-blanc"),
+        ("Barsac", None, "fr-bordeaux-barsac"),
+        ("Graves Blanc", None, "fr-bordeaux-graves"),
+        ("Beaujolais", "Blanc", "fr-beaujolais-beaujolais-blanc"),
+        ("Sancerre Rouge", None, "fr-loire-centre-loire-sancerre"),
+        ("Bourgogne", None, "fr-burgundy-bourgogne"),
+    ],
+)
+def test_labels_resolve_to_the_deepest_place_they_name(appellation: str, cuvee: str | None, node: str):
+    assert ontology.resolve(appellation, cuvee) == node
+
+
+def test_a_climat_several_villages_have_needs_its_village():
+    assert ontology.resolve("Les Charmes") is None
+    assert ontology.resolve("Meursault 1er Cru", "Les Charmes") == (
+        "fr-burgundy-cote-de-beaune-meursault-1er-cru-les-charmes"
+    )
+
+
+@pytest.mark.parametrize("label", [None, "", "France", "Nowhere in Particular", "Vouvray Rouge"])
+def test_no_place_is_guessed(label: str | None):
+    assert ontology.resolve(label) is None
+
+
+@pytest.mark.parametrize(
+    ("written", "grape"),
+    [
+        ("Shiraz", "syrah"),
+        ("Syrah/Shiraz", "syrah"),
+        ("Garnacha", "grenache"),
+        ("Spätburgunder", "pinot_noir"),
+        ("Pinot Nero", "pinot_noir"),
+        ("Gewurztraminer", "gewurztraminer"),
+        ("Ploussard", "poulsard"),
+        ("Pelaverga Piccolo", "pelaverga_piccolo"),
+        ("Pelaverga", "pelaverga_piccolo"),
+        ("Bordeaux Red Blend", "bordeaux_red_blend"),
+        ("Corvina, Rondinella, Molinara", "corvina_blend"),
+        ("Valpolicella Red Blend", "corvina_blend"),
+        ("Provence Rosé Blend", "rose"),
+        ("Silvaner/Sylvaner", "sylvaner"),
+        ("Carignan/Cariñena", "carignan"),
+        ("Saperavi", "saperavi"),
+        ("Not a grape", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_grapes_by_any_of_their_names(written: str | None, grape: str | None):
+    assert ontology.grape_id(written) == grape
+
+
+# --- styles ---------------------------------------------------------------------------------------------------------
+
+
+def curve(style: dict[str, Any] | None) -> list[int]:
+    assert style is not None
+    return [style[f"{end}_years"] for end in ("drink_from", "peak_start", "peak_end", "drink_by")]
+
+
+def test_pelaverga_as_the_owner_specified_it():
+    style = ontology.style(PELAVERGA, ["pelaverga_piccolo"], "red")
+    assert style is not None
+    assert [2022 + years for years in curve(style)[1:3]] == [2024, 2029]
+    assert (style["serve_temp_min_c"], style["serve_temp_max_c"]) == (13, 14)
+    assert [style[a] for a in ("acidity", "tannin", "body", "aromatic_spice")] == [4.5, 2, 2, 5]
+
+
+@pytest.mark.parametrize(
+    ("node", "years"),
+    [
+        (f"{CHABLIS}-1er-cru", [4, 20]),
+        (f"{CHABLIS}-1er-cru-montee-de-tonnerre", [4, 20]),
+        ("fr-beaujolais-beaujolais-blanc", [1, 4]),
+        ("fr-bordeaux-graves", [1, 8]),
+    ],
+)
+def test_peaks_the_owner_specified(node: str, years: list[int]):
+    assert curve(ontology.style(node, [], "white"))[1:3] == years
+
+
+def test_what_the_place_does_not_say_comes_from_the_grape():
+    place = ontology.style("fr-alsace-grand-cru", [], "white")
+    grape = ontology.style(None, ["riesling"], "white")
+    both = ontology.style("fr-alsace-grand-cru", ["no such grape", "riesling"], "white")
+    assert place and grape and both
+    assert (place["acidity"], place["glass"]) == (None, None)
+    assert both["minerality"] == place["minerality"] != grape["minerality"]
+    assert curve(both) == curve(place) != curve(grape)
+    assert (both["acidity"], both["glass"], both["text_sha"]) == tuple(
+        grape[f] for f in ("acidity", "glass", "text_sha")
+    )
+
+
+def test_a_missing_colour_is_taken_from_the_place_or_the_grape():
+    assert (ontology.style(CHABLIS, [], None) or {})["colour"] == "white"
+    assert (ontology.style("fr-bordeaux", ["merlot"], None) or {})["colour"] == "red"
+    assert ontology.style("fr-bordeaux", [], None) is None
+    assert ontology.style(None, [], "red") is None
+
+
+def test_a_caller_cannot_change_the_ontology():
+    first = ontology.style(PELAVERGA, [], "red")
+    assert first is not None
+    first["acidity"] = 0
+    assert (ontology.style(PELAVERGA, [], "red") or {})["acidity"] == 4.5
+
+
+# --- tasting words --------------------------------------------------------------------------------------------------
+
+
+def effect(term: str) -> float:
+    terms = settings.ontology("tasting_taxonomy")["terms"]
+    return next(of_axis[term] for of_axis in terms.values() if term in of_axis)
+
+
+def test_words_move_their_axis_from_the_middle():
+    found = ontology.text_axes("Crisp, with silky tannins.")
+    assert found == {"acidity": 2.5 + effect("crisp"), "tannin": 2.5 + effect("silky tannins")}
+
+
+def test_a_pair_uses_up_its_words():
+    assert effect("oak") > 0 > effect("no oak")
+    assert ontology.text_axes("There is no oak.")["oak_level"] == max(0, 2.5 + effect("no oak"))
+    assert ontology.text_axes("Subtle oak, then oak")["oak_level"] == 2.5 + effect("subtle oak") + effect(
+        "oak"
+    )
+
+
+def test_a_word_counts_once_and_accents_do_not_matter():
+    assert ontology.text_axes("flinty, flinty and Flintý") == {"minerality": 2.5 + effect("flinty")}
+
+
+def test_tannin_means_the_same_in_the_singular():
+    terms = settings.ontology("tasting_taxonomy")["terms"]["tannin"]
+    singular = {term + "s": moved for term, moved in terms.items() if term.endswith("tannin")}
+    plural = {term: moved for term, moved in terms.items() if term.endswith("tannins")}
+    assert plural and plural.items() <= singular.items()
+
+
+@pytest.mark.parametrize(
+    ("less", "more"),
+    [
+        ("low tannin", "high tannin"),
+        ("little tannin", "firm tannin"),
+        ("not tannic", "tannic"),
+        ("less oak", "oak"),
+        ("little oak", "heavy oak"),
+        ("not oaky", "oaky"),
+        ("low acid", "high acid"),
+        ("less acidic", "acidic"),
+        ("light body", "full body"),
+        ("not heavy", "heavy"),
+        ("not jammy", "jammy"),
+    ],
+)
+def test_asking_for_less_is_the_opposite_of_asking_for_more(less: str, more: str):
+    (axis, low), (same, high) = (*ontology.text_axes(less).items(), *ontology.text_axes(more).items())
+    assert axis == same
+    assert low < 2.5 < high
+
+
+def test_axes_stay_between_0_and_5():
+    praise = "racy tart zesty zippy crisp acidic high acidity, unoaked in stainless steel"
+    assert ontology.text_axes(praise) == {"acidity": 5.0, "oak_level": 0.0}
+
+
+def test_a_text_without_known_words_names_no_axis():
+    assert ontology.text_axes("A bottle we shared on a Tuesday") == {}
+    assert ontology.text_axes("") == {}
+
+
+# --- the files dbt reads --------------------------------------------------------------------------------------------
+
+
+def staged(lake: Lake, folder: Path) -> Callable[[str], list[dict[str, Any]]]:
+    ontology.stage(lake, folder)
+
+    def rows(table: str) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = pq.read_table(folder / f"{table}.parquet").to_pylist()
+        return found
+
+    return rows
+
+
+def test_every_file_is_staged_whole(lake: Lake, tmp_path: Path):
+    rows = staged(lake, tmp_path)
+    nodes = rows("ontology_appellations")
+    for node in nodes:
+        assert contracts.complete_row("dim_appellations", node) == node
+    ids, names = {n["appellation_id"] for n in nodes}, rows("ontology_names")
+    assert {n["appellation_id"] for n in names} <= ids
+    assert len({n["name_norm"] for n in names}) == len(names)
+    keys = [(s["scope"], s["scope_id"], s["colour"]) for s in rows("ontology_styles")]
+    assert len(set(keys)) == len(keys)
+    grapes = {g["grape_id"] for g in rows("ontology_grapes")}
+    assert {g["grape_id"] for g in rows("ontology_grape_names")} == grapes
+    assert ("silky tannins", "tannin", effect("silky tannins")) in [
+        tuple(t.values()) for t in rows("taxonomy_terms")
+    ]
+
+
+def test_the_contract_and_the_file_have_the_same_regions(lake: Lake, tmp_path: Path):
+    nodes = staged(lake, tmp_path)("ontology_appellations")
+    assert {n["region"] for n in nodes if n["region"]} == set(contracts.enum("dim_appellations", "region"))
+    # Only a wine made in several regions has none.
+    without = {n["name"] for n in nodes if n["region"] is None and n["level"] != "country"}
+    assert without == {"Vin de France", "Cava"}
+
+
+def test_staged_columns_have_the_types_dbt_expects(lake: Lake, tmp_path: Path):
+    staged(lake, tmp_path)
+    found = duckdb.sql(f"DESCRIBE SELECT * FROM '{tmp_path}/ontology_styles.parquet'").fetchall()
+    types = {column: kind for column, kind, *_ in found}
+    assert (types["peak_start_years"], types["acidity"], types["text_sha"]) == (
+        "INTEGER",
+        "DOUBLE",
+        "VARCHAR",
+    )
+    found = duckdb.sql(f"DESCRIBE SELECT * FROM '{tmp_path}/ontology_appellations.parquet'").fetchall()
+    assert {column: kind for column, kind, *_ in found} == contracts.load("dim_appellations").columns
+
+
+def test_a_vintage_moves_every_place_of_its_region(lake: Lake, tmp_path: Path):
+    shifts = staged(lake, tmp_path)("vintage_shifts")
+    at = {(s["appellation_id"], s["colour"], s["vintage"]): s["shift_years"] for s in shifts}
+    assert at[f"{CHABLIS}-1er-cru-montee-de-tonnerre", "white", 2018] == -2
+    assert at["fr-burgundy-cote-de-nuits", "red", 2020] == 2
+    assert ("fr-burgundy-cote-de-nuits", "red", 2018) not in at
+    assert (CHABLIS, "red", 2020) not in at  # Chablis makes only white wine
+    assert {node.split("-")[1] for node, _, _ in at} == {"burgundy"}
+
+
+# --- the EU register ------------------------------------------------------------------------------------------------
+
+
+def register(lake: Lake, *wines: tuple[str, str, str, str, str]) -> None:
+    """A snapshot with these rows of (PDOid, PDOnam, WineNam, Color, Main_var), every column text."""
+    path = snapshot_path(lake, pdo.SNAPSHOT)
+    path.parent.mkdir(parents=True)
+    columns = ("PDOid", "PDOnam", "WineNam", "Color", "Main_var")
+    rows = [dict(zip(columns, w, strict=True)) | {"Country": w[0][4:6]} for w in wines]
+    pq.write_table(pa.Table.from_pylist(rows), path)
+
+
+def test_the_register_adds_to_the_places_it_shares(lake: Lake, tmp_path: Path):
+    pdo_id = "PDO-FR-A0736"  # the file of Chablis and its Premier Cru
+    register(
+        lake,
+        (pdo_id, "Chablis", "Chablis", "White", "Chardonnay B"),
+        (pdo_id, "Chablis", "Chablis Premier Cru", "Rosé", "Pinot Noir N; Unheard Of N"),
+        (pdo_id, "Chablis", "Chablis Invented", "White", "na"),
+    )
+    nodes = {n["appellation_id"]: n for n in staged(lake, tmp_path)("ontology_appellations")}
+    assert nodes[CHABLIS]["colours"] == ["white"]
+    assert nodes[f"{CHABLIS}-1er-cru"]["colours"] == ["white", "rose"]
+    assert nodes[f"{CHABLIS}-1er-cru"]["grapes"] == ["chardonnay", "pinot_noir"]
+    assert nodes[CHABLIS]["source"] == "ontology"
+    assert ontology.resolve("Chablis Invented") == CHABLIS
+
+
+def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):
+    new = ("PDO-IT-A9999", "Collina Inventata/Inventata")
+    register(
+        lake,
+        (*new, "Collina Inventata", "Red", "Nebbiolo N; Pelaverga N"),
+        (*new, "Collina Inventata Riserva/Vecchia", "Red", "Barbera N"),
+    )
+    node = next(
+        n for n in staged(lake, tmp_path)("ontology_appellations") if n["appellation_id"] == "pdo-it-a9999"
+    )
+    assert (node["name"], node["aliases"], node["level"]) == (
+        "Collina Inventata",
+        ["Inventata"],
+        "appellation",
+    )
+    assert (node["country"], node["parent_id"], node["region"]) == ("Italy", "it", None)
+    assert (node["colours"], node["source"]) == (["red"], "pdo_register")
+    assert node["grapes"] == ["nebbiolo", "barbera"]  # the register's Pelaverga is another grape
+    for label in (
+        "Inventata",
+        "Collina Inventata Riserva DOC",
+        "Collina Inventata Vecchia",
+        "Inventata Rosso",
+    ):
+        assert ontology.resolve(label) == "pdo-it-a9999"
+    assert ontology.resolve("Vecchia") is None
+
+
+def test_a_name_of_ours_beats_the_same_name_in_the_register(lake: Lake):
+    register(lake, ("PDO-IT-A9999", "Barolo", "Barolo", "White", "na"))
+    assert ontology.resolve("Barolo") == "it-piedmont-langhe-barolo"
+
+
+def test_another_version_of_the_register_is_left_out_with_a_warning(lake: Lake, tmp_path: Path):
+    register(lake, ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", "na"))
+    stored = snapshot_path(lake, pdo.SNAPSHOT)
+    stored.rename(stored.with_name(f"{pdo.SNAPSHOT}-0123456789ab.parquet"))
+    with pytest.warns(SnapshotWarning, match="wine-registry fetch"):
+        nodes = staged(lake, tmp_path)("ontology_appellations")
+    assert {n["source"] for n in nodes} == {"ontology"}
+
+
+# --- broken files ---------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
+    """The problems of a small sound ontology after one change to one of its files."""
+    folder = tmp_path / "ontology"
+    folder.mkdir()
+    places, names = (settings.ontology(f) for f in ("soils_and_climate", "name_normalisation"))
+    chart = {
+        "node": "tl-burgundy",
+        "colours": ["red"],
+        "vintages": [2001],
+        "shift_years": 1,
+        "note": "Invented.",
+    }
+    style = {"structure": {"acidity": 3}, "window": [0, 1, 2, 3], "serve_c": [10, 12], "glass": "universal"}
+    files: dict[str, dict[str, Any]] = {
+        "regions_hierarchy": {
+            "nodes": [
+                {"id": "tl", "name": "Testland", "level": "country"},
+                {
+                    "id": "tl-burgundy",
+                    "name": "Burgundy",
+                    "level": "region",
+                    "parent": "tl",
+                    "colours": ["red"],
+                },
+                {"id": "tl-burgundy-hill", "name": "Hill", "level": "appellation", "parent": "tl-burgundy"}
+                | {"colours": ["red"], "grapes": ["testone"]},
+            ],
+            "styles": [{"nodes": ["tl-burgundy"], "colour": "red"} | style],
+        },
+        "soils_and_climate": {
+            "soils": places["soils"],
+            "climates": places["climates"],
+            "node_soils": {"tl-burgundy-hill": ["chalk"]},
+            "node_climates": {"tl-burgundy": "continental"},
+        },
+        "grapes": {
+            "made_as": {},
+            "not_in_register": [],
+            "grapes": [{"id": i, "name": i, "colour": "red"} for i in ("testone", "testtwo")],
+            "legal_blends": [
+                {"appellation": "tl-burgundy-hill", "colour": "red", "grape": "testone", "min_percent": 100}
+            ],
+        },
+        "vintage_charts": {"charts": [chart]},
+        "tasting_taxonomy": {
+            "axes": {"acidity": {}, "body": {}},
+            "terms": {"acidity": {"crisp": 1}, "body": {}},
+        },
+        "name_normalisation": names | {"steps": list(names["steps"])},
+    }
+
+    def problems_after(name: str, edit: Edit) -> list[str]:
+        edit(files[name])
+        for file, content in files.items():
+            (folder / f"{file}.yaml").write_text(yaml.safe_dump(content))
+        return ontology.problems(folder)
+
+    return problems_after
+
+
+def test_the_small_ontology_is_sound(broken: Callable[[str, Edit], list[str]]):
+    assert broken("grapes", lambda file: None) == []
+
+
+def hill(**fields: Any) -> Edit:
+    return lambda file: file["nodes"][2].update(fields)
+
+
+def region_style(**fields: Any) -> Edit:
+    return lambda file: file["styles"][0].update(fields)
+
+
+def grape(**fields: Any) -> Edit:
+    return lambda file: file["grapes"][1].update(fields)
+
+
+@pytest.mark.parametrize(
+    ("file", "edit", "expected"),
+    [
+        ("regions_hierarchy", hill(parent="tl-nowhere"), "its parent tl-nowhere does not exist"),
+        ("regions_hierarchy", hill(parent="tl-burgundy-hill"), "tl-burgundy-hill is its own ancestor"),
+        ("regions_hierarchy", hill(id="tl-burgundy"), "node tl-burgundy is there twice"),
+        ("regions_hierarchy", hill(id="tl-hill"), "an id starts with its parent's"),
+        ("regions_hierarchy", hill(level="country"), "only a country has no parent"),
+        ("regions_hierarchy", hill(name="Burgundy"), None),
+        ("regions_hierarchy", hill(grapes=["testten"]), "unknown grape testten"),
+        ("regions_hierarchy", hill(colours=["green"]), "unknown colour green"),
+        ("regions_hierarchy", hill(pdo_id="PDO-1"), "pdo_id"),
+        ("regions_hierarchy", lambda f: f["nodes"][1].update(name="Atlantis"), "region"),
+        ("regions_hierarchy", region_style(structure={"acidity": 5.5}), "acidity 5.5 is outside 0 to 5"),
+        ("regions_hierarchy", region_style(structure={"bite": 2}), "unknown axis bite"),
+        ("regions_hierarchy", region_style(window=[1, 5, 4, 8]), "is not 4 numbers in order"),
+        ("regions_hierarchy", region_style(serve_c=[14, 12]), "is not 2 numbers in order"),
+        ("regions_hierarchy", region_style(glass="bucket"), "unknown glass bucket"),
+        ("regions_hierarchy", region_style(windw=[1, 2, 3, 4]), "unknown fields ['windw']"),
+        ("regions_hierarchy", region_style(nodes=["tl-moor"]), "there is no such node"),
+        ("regions_hierarchy", region_style(colour="white"), "it makes no white wine"),
+        ("regions_hierarchy", lambda f: f["styles"].append(f["styles"][0]), "red is there twice"),
+        ("grapes", grape(id="testone"), "grape testone is there twice"),
+        ("grapes", grape(aliases=["Testóne"]), "the name 'testone' could be grape testone or testtwo"),
+        ("grapes", grape(colour="green"), "unknown colour green"),
+        ("grapes", lambda f: f["legal_blends"][0].update(grape="testten"), "the grape testten"),
+        ("grapes", lambda f: f["legal_blends"][0].update(appellation="tl-moor"), "the node tl-moor"),
+        ("soils_and_climate", lambda f: f["node_soils"].update({"tl-burgundy": ["cheese"]}), "cheese"),
+        ("soils_and_climate", lambda f: f["node_climates"].update({"tl-moor": "alpine"}), "the node tl-moor"),
+        ("soils_and_climate", lambda f: f.update(soils={"cheese": {}}), "its soils are not those"),
+        ("vintage_charts", lambda f: f["charts"][0].update(node="tl-moor"), "the node tl-moor"),
+        ("vintage_charts", lambda f: f["charts"].append(f["charts"][0]), "red 2001 is there twice"),
+        ("tasting_taxonomy", lambda f: f["terms"].update(bite={"sharp": 1}), "an unknown axis bite"),
+        ("tasting_taxonomy", lambda f: f["terms"]["body"].update({"as light as air": -1}), "not one or two"),
+        ("tasting_taxonomy", lambda f: f["terms"]["body"].update(crisp=1), "'crisp' is there twice"),
+        ("name_normalisation", lambda f: f["steps"].append(["(", ""]), "is not a pattern"),
+    ],
+)
+def test_mistakes_are_named(
+    broken: Callable[[str, Edit], list[str]], file: str, edit: Edit, expected: str | None
+):
+    found = broken(file, edit)
+    if expected is None:
+        assert found == []  # a place inside another may share its name: the deeper one has it
+    else:
+        assert any(expected in problem for problem in found), found
+
+
+def test_two_places_apart_cannot_share_a_name(broken: Callable[[str, Edit], list[str]]):
+    moor = {"id": "tl-burgundy-moor", "name": "Moor", "level": "appellation", "parent": "tl-burgundy"}
+    found = broken("regions_hierarchy", lambda f: f["nodes"].append(moor | {"aliases": ["Hill DOC"]}))
+    assert found == ["the name 'hill' could be tl-burgundy-hill or tl-burgundy-moor"]
+
+
+def test_a_key_written_twice_is_a_problem(tmp_path: Path):
+    shutil.copytree(settings.ONTOLOGY, tmp_path / "ontology")
+    file = tmp_path / "ontology" / "tasting_taxonomy.yaml"
+    file.write_text(file.read_text().replace("    crisp: 0.75\n", "    crisp: 0.75\n    crisp: 1\n"))
+    (problem,) = ontology.problems(tmp_path / "ontology")
+    assert "written twice: ['crisp']" in problem
+
+
+def test_a_broken_ontology_is_not_staged(lake: Lake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(ontology, "problems", lambda: ["a node is upside down"])
+    folder = tmp_path / "staged"
+    folder.mkdir()
+    with pytest.raises(ValueError, match="upside down"):
+        ontology.stage(lake, folder)
+    assert list(folder.iterdir()) == []

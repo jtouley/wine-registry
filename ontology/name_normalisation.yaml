@@ -1,0 +1,44 @@
+# How names are compared: grapes, appellations, climats. Python (ontology.normalise) and SQL (the dbt macro normalise)
+# apply the same steps, so a label matches the same node in both.
+#
+# The text is lower-cased and stripped of accents, then each [pattern, replacement] is applied to every match, in this
+# order, then runs of spaces are collapsed. Patterns must mean the same in Python's re and in RE2 (DuckDB): no
+# lookaround, no backreference in a pattern, and \b only after the step that leaves nothing but a-z, 0-9, dots and spaces.
+steps:
+  # Letters that are not an accented form of another.
+  - ['œ', 'oe']
+  - ['æ', 'ae']
+  - ['ß', 'ss']
+  - ['ø', 'o']
+  # Apostrophes, hyphens, slashes, brackets and all other signs separate words.
+  - ['[^a-z0-9.]+', ' ']
+  # D.O.C.G. is one word, "St. Julien" is two.
+  - ['\b([a-z])\.', '\1']
+  - ['[.]', ' ']
+  - ['\bsaint\b', 'st']
+  - ['\bsainte\b', 'ste']
+  - ['\b(1er|1ers|premier|premiers) (cru|crus)\b', '1er cru']
+  - ['\bgrands crus\b', 'grand cru']
+  # A classification of estates is not part of the appellation's name, but Saint-Émilion Grand Cru is an appellation.
+  - ['\bst emilion ((1er|premier) )?grand cru classe\b', 'st emilion grand cru']
+  - ['\b((1er|premier|deuxieme|troisieme|quatrieme|cinquieme|grand) )*cru classe( de graves| en 1855)?\b', ' ']
+  - ['\bcru bourgeois( superieur| exceptionnel)?\b', ' ']
+  # The words of the law.
+  - ['\bappellation d origine (controlee|protegee)\b', ' ']
+  - ['\b(appellation|controlee)\b', ' ']
+  - ['\bindication geographique protegee\b', ' ']
+  - ['\bdenominazione di origine( controllata( e garantita)?| protetta)?\b', ' ']
+  - ['\bindicazione geografica (tipica|protetta)\b', ' ']
+  - ['\bdenominacion de origen( calificada| protegida)?\b', ' ']
+  - ['\bdenominacao de origem (controlada|protegida)\b', ' ']
+  - ['\b(aoc|aop|igp|vdqs|docg|doc|dop|igt|doca|docq|doq|do|ava|dac|wo|pdo|pgi)\b', ' ']
+
+# Colour words a label may add behind a name, by country id: "Sancerre Rouge", "Etna Bianco".
+colour_words:
+  fr: {white: [Blanc], red: [Rouge], rose: [Rosé]}
+  it: {white: [Bianco], red: [Rosso], rose: [Rosato]}
+  es: {white: [Blanco], red: [Tinto], rose: [Rosado]}
+  pt: {white: [Branco], red: [Tinto], rose: [Rosé, Rosado]}
+
+# The tier a climat's label may repeat: "Meursault Les Charmes Premier Cru".
+cru_words: [Premier Cru, Grand Cru]

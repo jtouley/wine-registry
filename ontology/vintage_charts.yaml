@@ -1,0 +1,19 @@
+# Vintages that move the drinking window of a region. shift_years is added to all four years of the window.
+#
+# Only what the owner's specification states is here. A vintage that is not listed moves nothing.
+# To add one: name the node of regions_hierarchy.yaml it holds for (and for everything below it), the colours, the
+# years, the shift, a note people will read next to the window, and in `source` the published vintage report it rests
+# on. Two entries for one colour and vintage may not name the same node; the entry nearest to the wine counts.
+charts:
+  - node: fr-burgundy
+    colours: [white]
+    vintages: [2018]
+    shift_years: -2  # spec
+    note: "Hot vintage with low acidity: whites are ready earlier and keep less long."
+    source: "Owner's specification"
+  - node: fr-burgundy
+    colours: [white, red]
+    vintages: [2020, 2021]
+    shift_years: 2  # spec
+    note: "Vintage that needs more time and keeps longer."
+    source: "Owner's specification"
