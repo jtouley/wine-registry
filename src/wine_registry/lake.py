@@ -7,6 +7,7 @@ written. The tables are worked out from the lines by dbt (warehouse.py), so they
     raw/<table folder>/dt=YYYY-MM-DD/<time>-<random>.jsonl
     raw/external_snapshots/<name>.parquet
     warehouse/<table>.parquet, manifest.json        rebuilt; replaced on each sync
+    profile.yaml                                    the owner's own settings, if any; replaced on each sync
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from . import contracts, settings
 
 REMOTE_FILE = ".remote.json"
 UNSET_REMOTE = "<owner>/<dataset>"
+REPLACED = ("manifest.json", "profile.yaml")  # with warehouse/*.parquet, the only files a sync may replace
 
 
 class LakeError(RuntimeError):
@@ -168,8 +170,8 @@ class Lake:
             there = set(api.list_repo_files(dataset, repo_type="dataset"))
             local = [p for d in ("blobs", "raw") for p in (self.root / d).rglob("*") if _is_data(p)]
             new = [p for p in sorted(local) if p.relative_to(self.root).as_posix() not in there]
-            derived = [p for p in sorted((self.root / "warehouse").glob("*.parquet"))]
-            derived += [p for p in [self.root / "manifest.json"] if p.exists()]
+            derived = sorted((self.root / "warehouse").glob("*.parquet"))
+            derived += [p for n in REPLACED if (p := self.root / n).exists()]
             if not new and not derived:
                 return Sync(None, "nothing to sync")
             operations = [
