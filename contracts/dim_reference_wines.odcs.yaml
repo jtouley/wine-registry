@@ -24,7 +24,10 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "Where it comes from (config/corpora.yaml)."
-        enum: [{value: winemag}, {value: winesensed}, {value: vivino}]
+        enum:
+          - {value: winemag, description: "Wine Enthusiast reviews: a tasting note, points and often a price."}
+          - {value: xwines, description: "X-Wines: name, grapes, region, alcohol and average rating; no tasting note, no price."}
+          - {value: vivino, description: "Wines seen in a Vivino lookup that are not in the cellar."}
       - {name: title, logicalType: string, physicalType: VARCHAR, required: true, description: "Name for people."}
       - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage, when the source gives one."}
@@ -33,15 +36,15 @@ schema:
       - name: colour
         logicalType: string
         physicalType: VARCHAR
-        description: "Colour, from the grape."
+        description: "Colour, as the source states it, else from the grape."
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
       - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}
       - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it."}
       - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Price in the source, US dollars.", logicalTypeOptions: {minimum: 0}}
-      - {name: rating, logicalType: number, physicalType: DOUBLE, description: "Rating on the source's own scale (winemag: points out of 100; vivino and winesensed: 1 to 5)."}
+      - {name: rating, logicalType: number, physicalType: DOUBLE, description: "Rating on the source's own scale (winemag: points out of 100; xwines and vivino: 1 to 5)."}
       - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent, when the source gives it."}
-      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words."}
+      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words; null when the source has none."}
       - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the embedded text; key of mart_wine_embeddings."}
       - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}

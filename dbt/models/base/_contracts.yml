@@ -165,15 +165,19 @@ models:
   - name: options_json
     data_type: JSON
     description: The options sent; their shape depends on the capability.
+  - name: outcome
+    data_type: VARCHAR
+    description: Whether the answer can be used.
   - name: response_json
     data_type: JSON
-    description: The data part of the answer, unchanged; its shape depends on the capability.
+    description: 'The data part of the answer, unchanged; its shape depends on the capability. When the outcome
+      is failed: the whole answer as text, under body, or null there when none came.'
   - name: wine_id
     data_type: VARCHAR
     description: The cellar wine the lookup was made for, once matched.
   - name: credits_used
     data_type: DOUBLE
-    description: Firecrawl credits charged, when the answer says.
+    description: Firecrawl credits charged, when the answer says. Null counts as the usual price of a call.
   - name: fetched_at
     data_type: TIMESTAMP
     description: When it was answered, UTC.

@@ -1,0 +1,131 @@
+# Outside datasets: where they come from, their pin, their licence and how their columns map.
+# docs/DATA_SOURCES.md has the reasons, and the datasets that were left out.
+#
+# tables.<t>.read       how DuckDB reads the downloaded files ({files} is their list)
+# snapshot              the query stored as <lake>/raw/external_snapshots/<name>-<version>.parquet
+# keep, one_per, prefer which rows are staged: a filter, what makes a wine distinct, and which duplicate wins
+# columns               staged column: SQL expression over the snapshot. A column left out is null.
+
+staged_columns: [reference_id, corpus, title, producer, vintage, variety, country, region, appellation_label, price_usd,
+  rating, abv, note_text, text_sha, acidity, body, tannin, colour]
+
+registers:
+  eambrosia_pdo:
+    title: "Quality wines in Italy and France: a dataset of protected designation of origin specifications, version 2"
+    home: https://doi.org/10.6084/m9.figshare.25393261.v2
+    licence: CC BY 4.0
+    licence_url: https://creativecommons.org/licenses/by/4.0/
+    attribution: "Candiago S., Tscholl S., Bassani L., Fraga H., Egarter Vigl L. (2024)"
+    tables:
+      register:
+        read: "read_csv({files}, delim=';', header=true, all_varchar=true)"
+        files:
+          - {url: "https://ndownloader.figshare.com/files/45062896", sha256: fbf2060e054ea75e63261b0747e254c8f828b7fbdc7c0fcea090480574f4822f}
+    snapshot: SELECT * FROM register
+
+corpora:
+  winemag:
+    title: "Wine Reviews (Wine Enthusiast, collected in 2017)"
+    home: https://huggingface.co/datasets/spawn99/wine-reviews
+    revision: e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d
+    licence: CC BY-NC-SA 4.0
+    licence_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+    attribution: "zackthoutt, Wine Reviews on Kaggle; Hugging Face copy by spawn99"
+    tables:
+      reviews:
+        read: "read_parquet({files})"
+        files:
+          - {url: "https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/train-00000-of-00001.parquet", sha256: 206876718697536f44129cfb3024ff0667a55f611fd8757a2be56048ea3280d3}
+          - {url: "https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/test-00000-of-00001.parquet", sha256: 6e0f900fc2669008e431baa27ddeecffb11022613ccbe6fbd5c7a217dcbaec34}
+          - {url: "https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/validation-00000-of-00001.parquet", sha256: a4f1af8be18aab687fc93d3df5fb572bad5a196657ac826995bfb13e242a7745}
+    snapshot: SELECT * FROM reviews
+    # The dataset joins two collections; most wines of the older one, which has no titles, are also in the newer.
+    one_per: [winery, designation, variety, province, region_1, description]
+    prefer: title IS NULL, title
+    columns:
+      title: "coalesce(title, concat_ws(' ', winery, designation, variety, '(' || region_1 || ')'))"
+      producer: winery
+      # The site writes titles as "<winery> <vintage> <name>". A year anywhere else belongs to a name ("Block 1910").
+      vintage: "try_cast(regexp_extract(substr(title, length(winery) + 1), '^ *((19|20)[0-9][0-9])\\b', 1) AS INTEGER)"
+      variety: variety
+      country: country
+      region: province
+      appellation_label: region_1
+      price_usd: price
+      rating: points
+      note_text: description
+
+  xwines:
+    title: "X-Wines, full version 1.0 (January 2023)"
+    home: https://github.com/rogerioxavier/X-Wines
+    revision: 5e43c7f38ff4abaee1815f84dbdd2b54aa873b1d
+    licence: CC0 1.0
+    licence_url: https://creativecommons.org/publicdomain/zero/1.0/
+    attribution: "de Azambuja R.X., Morais A.J., Filipe V. (2023), X-Wines: A Wine Dataset for Recommender Systems and Machine Learning, Big Data Cogn. Comput. 7, 20, https://doi.org/10.3390/bdcc7010020 (the authors require this citation)"
+    # The files are on the authors' Google Drive, linked from the repository. The checksums are the ones they publish there
+    # (INFO_Hashing.txt). "confirm" answers Drive's notice that a file this large was not scanned for viruses.
+    tables:
+      wines:
+        read: "read_csv({files}, header=true)"
+        files:
+          - {url: "https://drive.usercontent.google.com/download?id=1my7LdDN2eNT7l7hJERH42EQ_TZikfrWu&export=download", member: XWines_Full_100K_wines.csv, sha256: 8bae1dfa7e35fa917e1284c467406817422bf82fac7d4f2fabc3c4d47af11065}
+      ratings:
+        read: "read_csv({files}, header=true)"
+        files:
+          - {url: "https://drive.usercontent.google.com/download?id=1tI-3XOoD4w_hYMGgj6OXU3EUI8xMQgj2&export=download&confirm=t", member: XWines_Full_21M_ratings.csv, sha256: a413529da701761ce82af14932984ea9a7cbb90b33d8c179402522df110f71ac}
+    # 21 million single ratings become an average and a count; no user id reaches the lake.
+    snapshot: >-
+      SELECT wines.*, r.rating, r.ratings FROM wines LEFT JOIN
+      (SELECT WineID, avg(Rating) AS rating, count(*) AS ratings FROM ratings GROUP BY WineID) AS r USING (WineID)
+      ORDER BY WineID
+    # Still wines only: the tables cannot say that a wine is sparkling or fortified, and would describe it by its grape.
+    keep: "Type IN ('Red', 'White', 'Rosé')"
+    one_per: [WineName, WineryName, RegionName, Type]
+    prefer: ratings DESC, WineID
+    id: CAST(WineID AS VARCHAR)
+    # Body and Acidity are left out on purpose. They are labels of a style, not of a wine: 91 % of the wines have the value
+    # most common for their grape and region, and Chablis, Schiava, Grignolino and Pelaverga are all "Full-bodied".
+    columns:
+      title: "concat_ws(' ', CASE WHEN NOT starts_with(WineName, WineryName) THEN WineryName END, WineName)"
+      producer: WineryName
+      # One grape is given by name; a blend by the name of the blend, else as "Red Blend", as winemag writes it.
+      variety: >-
+        CASE WHEN Elaborate = 'Assemblage/Blend' THEN Type || ' Blend'
+             WHEN starts_with(Elaborate, 'Assemblage/') THEN substr(Elaborate, 12)
+             ELSE regexp_extract(Grapes, $$^\[['"](.+?)['"][,\]]$$, 1) END
+      country: Country
+      region: RegionName
+      appellation_label: RegionName
+      rating: rating
+      abv: nullif(ABV, 0)
+      colour: "CASE Type WHEN 'Red' THEN 'red' WHEN 'White' THEN 'white' WHEN 'Rosé' THEN 'rose' END"
+
+  # Not a download: the wines seen in the stored Vivino lookups (config/vivino.yaml), less the cellar's own.
+  vivino:
+    title: "Vivino, through Firecrawl Alexandria"
+    home: https://alexandria.firecrawl.dev/providers/vivino-com
+    licence: "Vivino's terms; private use only"
+    staged: vivino_wines
+    keep: >-
+      wine_type IN ('red', 'white', 'rose')
+      AND vivino_wine_id NOT IN (SELECT vivino_wine_id FROM source WHERE wine_id IS NOT NULL)
+    one_per: [vivino_wine_id]
+    prefer: flavour_text IS NULL, price_usd IS NULL, vintage DESC NULLS LAST, vivino_key
+    id: vivino_key
+    columns:
+      title: "concat_ws(' ', CASE WHEN NOT starts_with(name, producer) THEN producer END, name, vintage)"
+      producer: producer
+      vintage: vintage
+      # As for X-Wines: a blend is written as a blend, because the order of the grapes says nothing about their share.
+      variety: "CASE WHEN len(grapes) = 1 THEN grapes[1] WHEN len(grapes) > 1 THEN upper(wine_type[1]) || wine_type[2:] || ' Blend' END"
+      country: country
+      region: region
+      appellation_label: region
+      price_usd: price_usd
+      rating: rating
+      abv: abv
+      note_text: flavour_text
+      acidity: acidity
+      body: body
+      tannin: tannin
+      colour: wine_type

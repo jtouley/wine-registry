@@ -1,0 +1,98 @@
+# Vivino through Firecrawl Alexandria (provider vivino-com): the budget, the matching rules and the pages to load.
+# Written from the provider's documentation in December 2026 and not yet tried against the live service.
+
+endpoint: https://api.firecrawl.dev/v2/scrape
+provider: vivino-com
+key_variable: FIRECRAWL_API_KEY
+terms_page: https://www.firecrawl.dev/app/settings?tab=data-sources   # where an account's owner accepts a provider's terms
+timeout_seconds: 60
+
+# The free plan gives 1,000 credits a month and 10 requests a minute; a Vivino call costs 5 credits, whatever it returns.
+credits_per_call: 5
+monthly_credits: 900
+requests_per_minute: 10
+longest_wait_seconds: 90      # a longer wait asked for by the service ends the run instead
+
+ship_to: US                   # the market whose offers are shown; US prices are in dollars
+# Days after which a stored answer is asked for again. Listings hold today's offers; what is not named here never expires.
+max_age_days: {products/explore: 90}
+
+# A cellar wine is matched only when producer and name both score at least this much (0 to 100, rapidfuzz) and the next
+# best wine is clearly worse. Too strict only means asking the owner. Measured on 4,000 X-Wines wines against the other
+# wines of their producers, not on Vivino's answers: 98 % found when present, under 2 % taken for another wine when absent
+# (6 % with name: 88 and without the rules on grapes, colours and numbers). Producer and margin are estimates.
+match:
+  producer: 85
+  name: 95
+  margin: 5
+  # Words that say nothing about which producer or which wine it is.
+  producer_noise: [domaine, domaines, dom, chateau, ch, cantina, cantine, azienda, agricola, tenuta, tenute, podere, maison,
+    clos, bodega, bodegas, weingut, fils, figli, et, and, e, y, de, du, des, di, la, le, les, il, i, gli, el, los, las, winery,
+    vineyards, estate]
+  synonyms: {1er: premier}
+  # Dropped when they name the colour the wine has.
+  colour_words:
+    white: [blanc, bianco, blanco, branco, white, weiss]
+    red: [rouge, rosso, tinto, red, rot]
+    rose: [rose, rosato, rosado]
+  name_noise: [aoc, aop, ac, doc, docg, dop, do, doca, igp, igt, ava, vdp, de, du, des, d, di, la, le, les, l]
+
+# How much of the community's flavour words is kept for the text similarity: the most mentioned groups, and their first
+# words. The long tail of a popular wine names almost every flavour there is. Estimates.
+flavour: {groups: 6, words: 5}
+
+countries: {AR: Argentina, AT: Austria, AU: Australia, BG: Bulgaria, CA: Canada, CH: Switzerland, CL: Chile, CZ: Czech Republic,
+  DE: Germany, ES: Spain, FR: France, GB: England, GE: Georgia, GR: Greece, HR: Croatia, HU: Hungary, IL: Israel, IT: Italy,
+  LB: Lebanon, MD: Moldova, "NO": Norway, NZ: New Zealand, PT: Portugal, RO: Romania, RS: Serbia, SI: Slovenia, SK: Slovakia,
+  TR: Turkey, US: US, UY: Uruguay, ZA: South Africa}
+
+# What `wine-registry vivino-fill` loads after the cellar's own wines, in this order, until the budget is spent. A later run
+# goes on where the last one stopped. A search covers the whole catalogue but gives no vintage; explore gives vintages on
+# offer in the market, and is the only one that filters by grape. Grape names are as Vivino is believed to write them: an
+# unknown one is refused, reported and passed over.
+plan:
+  # Mineral whites
+  - {capability: products/search, options: {query: chablis premier cru}, pages: 4}
+  - {capability: products/search, options: {query: chablis}, pages: 4}
+  - {capability: products/search, options: {query: saint-aubin}, pages: 2}
+  - {capability: products/explore, options: {countries: [FR], grapes: [Chardonnay], wine_types: [white], sort: popularity}, pages: 6}
+  - {capability: products/explore, options: {countries: [FR], grapes: [Aligoté], sort: popularity}, pages: 2}
+  - {capability: products/search, options: {query: sancerre blanc}, pages: 2}
+  - {capability: products/explore, options: {countries: [FR], grapes: [Chenin Blanc], wine_types: [white], sort: popularity}, pages: 2}
+  - {capability: products/search, options: {query: muscadet sevre et maine}, pages: 2}
+  - {capability: products/explore, options: {countries: [GR], grapes: [Assyrtiko], wine_types: [white], sort: popularity}, pages: 1}
+  - {capability: products/search, options: {query: etna bianco}, pages: 1}
+  # White Bordeaux
+  - {capability: products/search, options: {query: pessac-leognan blanc}, pages: 3}
+  - {capability: products/search, options: {query: graves blanc}, pages: 2}
+  - {capability: products/search, options: {query: bordeaux blanc sec}, pages: 2}
+  - {capability: products/explore, options: {countries: [FR], grapes: [Sémillon], wine_types: [white], sort: popularity}, pages: 2}
+  # Beaujolais, both colours
+  - {capability: products/search, options: {query: beaujolais blanc}, pages: 1}
+  - {capability: products/explore, options: {countries: [FR], grapes: [Gamay], wine_types: [red], sort: popularity}, pages: 5}
+  - {capability: products/search, options: {query: morgon}, pages: 1}
+  - {capability: products/search, options: {query: fleurie}, pages: 1}
+  # Light aromatic reds
+  - {capability: products/search, options: {query: verduno pelaverga}, pages: 1}
+  - {capability: products/search, options: {query: grignolino}, pages: 2}
+  - {capability: products/search, options: {query: ruche di castagnole monferrato}, pages: 1}
+  - {capability: products/search, options: {query: poulsard}, pages: 2}
+  - {capability: products/search, options: {query: trousseau jura}, pages: 1}
+  - {capability: products/search, options: {query: schiava}, pages: 1}
+  - {capability: products/search, options: {query: vernatsch}, pages: 1}
+  - {capability: products/search, options: {query: frappato}, pages: 2}
+  - {capability: products/search, options: {query: freisa}, pages: 1}
+  - {capability: products/search, options: {query: rossese di dolceacqua}, pages: 1}
+  # Broader
+  - {capability: products/explore, options: {countries: [FR], grapes: [Pinot Noir], wine_types: [red], sort: popularity}, pages: 5}
+  - {capability: products/explore, options: {countries: [IT], grapes: [Nebbiolo], wine_types: [red], sort: popularity}, pages: 4}
+  - {capability: products/explore, options: {countries: [IT], grapes: [Barbera], wine_types: [red], sort: popularity}, pages: 2}
+  - {capability: products/explore, options: {countries: [FR], grapes: [Cabernet Franc], wine_types: [red], sort: popularity}, pages: 2}
+  - {capability: products/explore, options: {countries: [ES], grapes: [Mencia], wine_types: [red], sort: popularity}, pages: 1}
+  - {capability: products/explore, options: {countries: [DE, AT, FR], grapes: [Riesling], wine_types: [white], sort: popularity}, pages: 4}
+  - {capability: products/explore, options: {countries: [AT], grapes: [Grüner Veltliner], wine_types: [white], sort: popularity}, pages: 2}
+  - {capability: products/explore, options: {countries: [ES], grapes: [Albariño], wine_types: [white], sort: popularity}, pages: 2}
+  - {capability: products/explore, options: {countries: [FR], wine_types: [white], sort: popularity}, pages: 10}
+  - {capability: products/explore, options: {countries: [IT], wine_types: [white], sort: popularity}, pages: 10}
+  - {capability: products/explore, options: {countries: [FR], wine_types: [red], sort: popularity}, pages: 10}
+  - {capability: products/explore, options: {countries: [IT], wine_types: [red], sort: popularity}, pages: 10}

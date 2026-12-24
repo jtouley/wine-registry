@@ -7,7 +7,7 @@ select 'reference_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_refere
 union all
 select 'corpus_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_reference_wines') }} WHERE corpus IS NULL) as broken_rows
 union all
-select 'corpus_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_reference_wines') }} WHERE corpus NOT IN ('winemag', 'winesensed', 'vivino')) as broken_rows
+select 'corpus_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_reference_wines') }} WHERE corpus NOT IN ('winemag', 'xwines', 'vivino')) as broken_rows
 union all
 select 'title_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_reference_wines') }} WHERE title IS NULL) as broken_rows
 union all

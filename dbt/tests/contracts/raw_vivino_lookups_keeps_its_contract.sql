@@ -13,6 +13,10 @@ select 'capability_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_vi
 union all
 select 'options_json_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_vivino_lookups') }} WHERE options_json IS NULL) as broken_rows
 union all
+select 'outcome_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_vivino_lookups') }} WHERE outcome IS NULL) as broken_rows
+union all
+select 'outcome_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_vivino_lookups') }} WHERE outcome NOT IN ('answered', 'failed')) as broken_rows
+union all
 select 'response_json_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_vivino_lookups') }} WHERE response_json IS NULL) as broken_rows
 union all
 select 'credits_used_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_vivino_lookups') }} WHERE credits_used < 0) as broken_rows
