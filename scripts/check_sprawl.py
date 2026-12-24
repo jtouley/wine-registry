@@ -56,7 +56,6 @@ import tomllib
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from pathlib import Path
-from typing import TypeGuard
 
 ROOT = Path.cwd()
 FAST = ("test-imports", "fixture-dupes")
@@ -89,14 +88,16 @@ def parse(path: Path) -> ast.Module | None:
         return None
 
 
-def is_fixture(node: ast.AST) -> TypeGuard[ast.FunctionDef | ast.AsyncFunctionDef]:
+def fixture_name(node: ast.AST) -> str | None:
+    """The name tests ask for a fixture by: the function's, unless the decorator gives another (name="...")."""
     if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        return False
+        return None
     for dec in node.decorator_list:
-        target = dec.func if isinstance(dec, ast.Call) else dec
-        if ast.unparse(target).split(".")[-1] == "fixture":
-            return True
-    return False
+        call = dec if isinstance(dec, ast.Call) else ast.Call(func=dec, args=[], keywords=[])
+        if ast.unparse(call.func).split(".")[-1] == "fixture":
+            given = next((k.value for k in call.keywords if k.arg == "name"), None)
+            return str(given.value) if isinstance(given, ast.Constant) else node.name
+    return None
 
 
 def rel(path: Path) -> str:
@@ -162,8 +163,8 @@ def check_fixture_dupes(tests: Path) -> set[str]:
         if (tree := parse(path)) is None:
             continue
         for node in ast.walk(tree):
-            if is_fixture(node):
-                where[node.name].add(rel(path))
+            if name := fixture_name(node):
+                where[name].add(rel(path))
     return {f"{name} @ {f}" for name, files in where.items() if len(files) > 1 for f in files}
 
 

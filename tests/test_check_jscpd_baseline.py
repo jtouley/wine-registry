@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import shlex
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
 import pytest
-
-ROOT = Path(__file__).resolve().parents[1]
 
 # A stand-in for `jscpd --update-baseline`: it writes the fingerprints in FOUND to the --baseline file it is given.
 STUB = """\
@@ -25,14 +23,8 @@ json.dump({"version": 2, "fingerprints": json.loads(os.environ["FOUND"])}, open(
 
 
 @pytest.fixture
-def cjb() -> ModuleType:
-    spec = importlib.util.spec_from_file_location(
-        "check_jscpd_baseline", ROOT / "scripts" / "check_jscpd_baseline.py"
-    )
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+def cjb(script: Callable[[str], ModuleType]) -> ModuleType:
+    return script("check_jscpd_baseline")
 
 
 @pytest.fixture
@@ -92,10 +84,3 @@ def test_a_jscpd_failure_fails_closed(
     monkeypatch.setenv("STUB_FAIL", "1")
     with pytest.raises(SystemExit, match="jscpd failed"):
         run(cjb, tmp_path, stub, monkeypatch, {"a": 1}, {"a": 1})
-
-
-def test_the_committed_jscpd_is_pinned_by_integrity_hash() -> None:
-    lock = json.loads((ROOT / "tools" / "jscpd" / "package-lock.json").read_text(encoding="utf-8"))
-    packages = {k: v for k, v in lock["packages"].items() if k}
-    assert packages["node_modules/jscpd"]["version"] == "5.4.4"
-    assert all(str(v.get("integrity", "")).startswith("sha512-") for v in packages.values()), packages

@@ -2,27 +2,23 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
 FAST_ONLY = '[tool.check_sprawl]\nchecks = ["test-imports", "fixture-dupes"]\n'
 
 
 @pytest.fixture
-def cs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def cs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: Callable[[str], ModuleType]) -> ModuleType:
     """The script, pointed at a scratch repository in tmp_path with a tests/ package."""
-    spec = importlib.util.spec_from_file_location("check_sprawl", ROOT / "scripts" / "check_sprawl.py")
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = script("check_sprawl")
     monkeypatch.setattr(mod, "ROOT", tmp_path)
     (tmp_path / "pyproject.toml").write_text(FAST_ONLY, encoding="utf-8")
     (tmp_path / "tests").mkdir()
@@ -85,6 +81,19 @@ def test_a_module_whose_name_ends_in_a_test_modules_name_importing_it_is_a_findi
     assert cs.check_test_imports(tmp_path / "tests") == {
         "tests/smoke_test_app.py -> test_app",
         "tests/sub/test_app.py -> test_app",
+    }
+
+
+def test_a_fixture_name_defined_in_two_files_is_found_under_the_name_tests_ask_for(
+    cs: ModuleType, tmp_path: Path
+) -> None:
+    write(tmp_path, "tests/conftest.py", "import pytest\n@pytest.fixture\ndef lake(): ...\n")
+    write(tmp_path, "tests/test_b.py", 'import pytest\n@pytest.fixture(name="lake")\ndef _own(): ...\n')
+    write(tmp_path, "tests/test_c.py", "import pytest\n@pytest.fixture(scope='module')\ndef pond(): ...\n")
+    write(tmp_path, "tests/test_d.py", "def lake(): ...\ndef pond(): ...\ndef _own(): ...\n")
+    assert cs.check_fixture_dupes(tmp_path / "tests") == {
+        "lake @ tests/conftest.py",
+        "lake @ tests/test_b.py",
     }
 
 

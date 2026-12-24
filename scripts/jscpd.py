@@ -11,6 +11,7 @@ Usage: jscpd.py [jscpd args...]
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,11 +26,14 @@ BIN = TOOL / "node_modules" / ".bin" / ("jscpd.cmd" if os.name == "nt" else "jsc
 def ensure_installed() -> Path:
     lock = LOCK.read_bytes()
     if not (BIN.exists() and STAMP.exists() and STAMP.read_bytes() == lock):
-        npm = ["npm", "ci", "--no-audit", "--no-fund", "--silent"]
+        npm = shutil.which("npm")
+        if npm is None:
+            sys.exit("the copy-paste check needs Node 18 or later, and there is no npm here: install Node")
         env = {**os.environ, "npm_config_ignore_scripts": "true"}
-        proc = subprocess.run(npm, cwd=TOOL, env=env, check=False)
+        ci = [npm, "ci", "--no-audit", "--no-fund", "--loglevel=error"]
+        proc = subprocess.run(ci, cwd=TOOL, env=env, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
-            sys.exit(f"npm ci in {TOOL.relative_to(ROOT)} failed ({proc.returncode})")
+            sys.exit(f"npm ci in {TOOL} failed ({proc.returncode}):\n{proc.stdout}{proc.stderr}")
         STAMP.write_bytes(lock)
     return BIN
 

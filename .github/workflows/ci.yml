@@ -23,7 +23,13 @@ jobs:
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
-      - run: make lint
+      # A pull request is compared with its merge base. A push to main is compared with the commit main was at before:
+      # two changes that each keep a function under the limit can go over it together. Zeros mean there was none.
+      - env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          if [ -n "${BEFORE//0/}" ]; then export COMPLEXITY_BASE="$BEFORE"; fi
+          make lint
 
   # Every test. No network, no secret, no real data.
   test:
