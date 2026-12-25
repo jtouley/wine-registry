@@ -172,18 +172,28 @@ def on_record(lake: Lake) -> dict[str, Facts]:
     return merged(latest(lake, RECORDS).values())
 
 
+def named(lake: Lake) -> dict[str, Facts]:
+    """The same for an answer that only names them: a line of a newer version is passed over, and stops nothing."""
+    return merged(_latest(RECORDS, contracts.understood(RECORDS, lake.rows(RECORDS))).values())
+
+
 def latest(lake: Lake, table: str) -> dict[Any, dict[str, Any]]:
     """The rows of a raw table by key, as the tables hold them: of several lines with one key, the latest. A key of
     several columns is a tuple. Raises for a lake of a newer version: what this one does not know it could only misread,
     and write more on top."""
+    rows = _latest(table, lake.rows(table))
+    if unknown := contracts.unknown_values(table, rows.values()):
+        raise LakeError(f"{contracts.NEWER} ({table}: {', '.join(unknown)})")
+    return rows
+
+
+def _latest(table: str, lines: Iterable[dict[str, Any]]) -> dict[Any, dict[str, Any]]:
     contract = contracts.load(table)
     key, newest = itemgetter(*contract.primary_key), contract.custom("latestBy")
     rows: dict[Any, dict[str, Any]] = {}
-    for line in lake.rows(table):
+    for line in lines:
         if key(line) not in rows or line[newest] >= rows[key(line)][newest]:
             rows[key(line)] = line
-    if unknown := contracts.unknown_values(table, rows.values()):
-        raise LakeError(f"{contracts.NEWER} ({table}: {', '.join(unknown)})")
     return rows
 
 

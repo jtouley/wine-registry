@@ -56,7 +56,7 @@ from .ingest import assistant, cellar, drinking, photos, undo, units, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
-from .renewal import Renewal, in_no_table
+from .renewal import Renewal, has_newer_lines, in_no_table
 from .waiting import in_the_background
 from .warehouse import NO_VECTORS, WarehouseError
 
@@ -72,6 +72,9 @@ ONLY_HERE = (  # what the online server says of a change that the dataset does n
 OUT_OF_REACH = (  # what it says of a change while it has not reached the dataset once since its start
     "NOT SAVED. The wine server has just started and has not reached the cellar yet, so it does not know what is in it. Tell"
     " the person, and try again in a few minutes"
+)
+BY_A_NEWER_VERSION = (
+    "Something here was recorded by a newer version of this program, so this answer may be without it."
 )
 UPDATED = (  # what the online server says until it has made the tables of the version before anew
     "The wine server was updated and is working its tables out again. Nothing is lost. Ask again in a minute or two."
@@ -329,8 +332,11 @@ def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]
     notes = [f"{ONLY_HERE}: {'; '.join(unsent)}."] if unsent else []
     if lacks := [line for line in in_no_table(lake, reading.manifest) if line not in unsent]:
         notes.append(f"Recorded, but not in this answer yet: {'; '.join(lacks)}.")
+    if newer := has_newer_lines(lake, reading.manifest):
+        notes.append(BY_A_NEWER_VERSION)
     # That they are being worked out needs no advice to do it by hand.
-    notes += [note for note in reading.notes if not ((lacks or unsent) and finished.BEHIND in note)]
+    named = lacks or unsent or newer
+    notes += [note for note in reading.notes if not (named and finished.BEHIND in note)]
     if by_others := [note for note in notes if finished.OTHER_DEFINITIONS in note]:
         _log.info(by_others[0])  # changes no answer here, and the person can do nothing about it
     # None of these tools compares tastes, so texts without a vector change no answer.

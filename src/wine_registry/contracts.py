@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from functools import cache
@@ -236,8 +236,18 @@ def complete_row(table: str, row: Mapping[str, Any]) -> dict[str, Any]:
 
 def unknown_values(table: str, rows: Iterable[Mapping[str, Any]]) -> list[str]:
     """The columns in which a line on record has a value that this version does not know."""
-    allowed = {p["name"]: enum_of(p) for p in load(table).properties if enum_of(p)}
-    return sorted({c for row in rows for c, values in allowed.items() if row[c] not in (None, *values)})
+    allowed = _allowed(table)
+    return sorted({c for row in rows for c, values in allowed.items() if row.get(c) not in (None, *values)})
+
+
+def understood[R: Mapping[str, Any]](table: str, rows: Iterable[R]) -> Iterator[R]:
+    """The lines on record without those that have such a value."""
+    allowed = _allowed(table)
+    return (row for row in rows if all(row.get(c) in (None, *values) for c, values in allowed.items()))
+
+
+def _allowed(table: str) -> dict[str, tuple[Any, ...]]:
+    return {p["name"]: enum_of(p) for p in load(table).properties if enum_of(p)}
 
 
 # --- structured output ----------------------------------------------------------------------------------------------
