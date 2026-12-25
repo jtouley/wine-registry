@@ -745,6 +745,10 @@ models:
   - name: menu_price_for
     data_type: VARCHAR
     description: What that price buys. Null when nobody said.
+  - name: is_faulty
+    data_type: BOOLEAN
+    description: 'The bottle was found faulty: what was tasted says nothing about the wine, and mart_palate leaves
+      it out.'
 - name: mart_cellar_current
   description: One row per bottle still in the cellar or open, with where it is, what it cost and where it stands
     in its window.

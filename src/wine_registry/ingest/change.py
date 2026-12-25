@@ -30,7 +30,7 @@ PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
 WEB = "raw_web_facts"
 HERE = ("in_cellar", "opened")
 NEVER_HERE = ("on_order", "cancelled", "arrived_broken")  # that were ordered: dbt's never_here has the same
-LEAVES = ("consumed", "gifted", "flawed_premox")  # events after which the bottle is gone
+LEAVES = ("consumed", "gifted", "corked", "flawed_premox", "flawed_other")  # after these the bottle is gone
 TASTINGS = ("opened", *LEAVES)
 MISTAKE = "entered_by_mistake"  # the event of a bottle that never was
 # What comes first in the life of a bottle, whatever the dates say. Of what became of an order an arrival counts before

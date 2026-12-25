@@ -124,7 +124,7 @@ def test_the_tools_and_their_vocabularies_come_from_the_contracts(tools):
     assert change["vintage"]["minimum"] == 1950
     assert "Never your own guess" in change["peak_end"]["description"]
     outcomes = tools["log_tasting_event"].input_schema["properties"]["status"]["enum"]
-    assert outcomes == ["opened", "consumed", "gifted", "flawed_premox"]
+    assert outcomes == ["opened", "consumed", "gifted", "corked", "flawed_premox", "flawed_other"]
 
 
 def test_the_parameters_are_plain_enough_for_every_app(tools):
@@ -1123,7 +1123,7 @@ def test_a_remark_on_a_bottle_that_is_gone_is_not_asked_about_as_a_bottle_that_g
     done, [question] = call("log_tasting_event", bottle | {"notes": "Lovely."})
     assert question.splitlines() == [
         "Add this to what is on record of the bottle that you drank on 2026-10-02?",
-        "- wine: Domaine Imaginaire Les Tests Chablis Premier Cru",
+        "- wine: Domaine Imaginaire Chablis Premier Cru Les Tests",
         "- what you said: Lovely.",
     ]
     before = lines(lake)

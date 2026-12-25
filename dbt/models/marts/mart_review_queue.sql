@@ -65,7 +65,7 @@ mistakes_in_doubt as (
     inner join (
         select bottle_id, recorded_at, event_type as what
         from {{ ref('raw_bottle_events') }}
-        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'flawed_premox')
+        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other')
         union all by name
         select bottle_id, recorded_at, 'a tasting' as what
         from {{ ref('raw_tasting_notes') }}

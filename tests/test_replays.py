@@ -78,7 +78,7 @@ def send_a_photo(lake, r):
 
 def something_about_a_bottle(lake, r):
     bottle = r.choice([*cellar.bottles(lake)] or [NOBODY])
-    kind = r.choice(["opened", "consumed", "gifted", "flawed_premox"])
+    kind = r.choice(["opened", "consumed", "gifted", "corked"])
     change = r.choice([{"storage_unit": "kitchen_fridge"}, {"vintage": 2016}, {"no_year_on_label": True}])
     calls = {
         "log": lambda: cellar.log_tasting(lake, bottle, kind, score=r.choice([None, 8])),

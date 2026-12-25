@@ -1055,7 +1055,7 @@ def test_opened_then_consumed_with_notes(lake):
     [photo] = lake.rows("raw_bottle_photos")
     assert first["photo_sha256"] == photo["photo_sha256"] and photo["photo_role"] == "pour_color"
     assert photo["extraction_status"] == "skipped"
-    for status in ("opened", "consumed", "gifted", "flawed_premox"):
+    for status in ("opened", "consumed", "gifted", "corked", "flawed_premox", "flawed_other"):
         with pytest.raises(ValueError, match="consumed"):
             cellar.log_tasting(lake, bottle_id, status)
 

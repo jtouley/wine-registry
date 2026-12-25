@@ -346,6 +346,8 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   events and tastings, and its wine too if nothing else is known of it. Its photo stays stored, and adds no bottle until the person
   says that there is one after all. When another computer wrote that the bottle was drunk after it was taken back, the queue asks.
 - **A day that is remembered later** is added with `log_tasting` and the status the bottle has.
+- **A faulty bottle** is gone like one that was drunk: `corked`, `flawed_premox` (oxidised) or `flawed_other`, with the person's
+  words in the note. What it was like says nothing about the wine, so neither the palate nor a likeness takes it (`is_faulty`).
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.

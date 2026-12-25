@@ -1090,18 +1090,29 @@ async def update_bottle(
     )
 
 
-IN_SHORT = {"opened": "Opened", "consumed": "Drunk", "gifted": "Given away", "flawed_premox": "Faulty"}
+IN_SHORT = {
+    "opened": "Opened",
+    "consumed": "Drunk",
+    "gifted": "Given away",
+    "corked": "Corked",
+    "flawed_premox": "Oxidised",
+    "flawed_other": "Faulty",
+}
 HAPPENED = {
     "opened": "is open since",
     "consumed": "you drank on",
     "gifted": "you gave away on",
-    "flawed_premox": "you found faulty on",
+    "corked": "you found corked on",
+    "flawed_premox": "you found oxidised on",
+    "flawed_other": "you found faulty on",
 }
 DONE = {
     "opened": "opened this bottle? It stays in your cellar as open",
     "consumed": "drank this bottle? It then leaves your cellar",
     "gifted": "gave this bottle away? It then leaves your cellar",
-    "flawed_premox": "found this bottle faulty? It then leaves your cellar",
+    "corked": "found this bottle corked? It then leaves your cellar",
+    "flawed_premox": "found this bottle oxidised? It then leaves your cellar",
+    "flawed_other": "found this bottle faulty? It then leaves your cellar",
 }
 
 
@@ -1111,7 +1122,10 @@ async def log_tasting_event(
     bottle_id: BottleId,
     status: Annotated[
         Annotated[str, _OneOf("raw_bottle_events", "event_type", only=tuple(DONE))],
-        Field(description="consumed: drunk. flawed_premox: faulty, such as corked or oxidised."),
+        Field(
+            description="consumed: drunk. A faulty bottle is corked, flawed_premox when it was oxidised, or flawed_other,"
+            " with what was wrong in notes. What a faulty bottle was like does not count as their taste."
+        ),
     ],
     day: Annotated[
         str | None,
@@ -1194,7 +1208,9 @@ STATUS = {
     "opened": "open",
     "consumed": "drunk",
     "gifted": "given away",
+    "corked": "corked",
     "flawed_premox": "faulty",
+    "flawed_other": "faulty",
     "on_order": "on order and not here yet",
     "cancelled": "an order that was cancelled",
     "arrived_broken": "broken when it arrived",

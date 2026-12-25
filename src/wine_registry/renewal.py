@@ -199,7 +199,9 @@ _DID = {
     "opened": "opened",
     "consumed": "drunk",
     "gifted": "given away",
+    "corked": "found corked",
     "flawed_premox": "found faulty",
+    "flawed_other": "found faulty",
     "entered_by_mistake": "taken back",
 }
 

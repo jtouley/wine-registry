@@ -5,7 +5,8 @@
 select
     n.* exclude (recorded_at, wine_id, photo_label, taken_back),
     coalesce(b.wine_id, n.wine_id) as wine_id,
-    coalesce(w.display_name, b.wine_id, n.wine_id) as display_name
+    coalesce(w.display_name, b.wine_id, n.wine_id) as display_name,
+    coalesce(b.status in ('corked', 'flawed_premox', 'flawed_other'), false) as is_faulty
 from {{ ref('raw_tasting_notes') }} as n
 left join {{ ref('int_bottle_states') }} as b on b.bottle_id = n.bottle_id and b.is_current
 left join {{ ref('int_wine_enriched') }} as w on w.wine_id = coalesce(b.wine_id, n.wine_id)
