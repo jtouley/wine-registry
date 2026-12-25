@@ -65,14 +65,14 @@ def stated_colours(text: str) -> list[str]:
     return sorted(stated)
 
 
-def colours_wished(dish: str) -> list[str]:
-    """The colours of wine a dish's description seems to ask for: "a red for roast chicken", not the wine in the pan."""
-    cooked_with = settings.ontology("colour_words")["cooked_with"]
-    return stated_colours(re.sub(cooked_with, " ", dish, flags=re.IGNORECASE))
-
-
 def colour_name(colour: str) -> str:
     return settings.ontology("colour_words")["names"][colour]
+
+
+def colours_named(colours: Sequence[str]) -> str:
+    """Several of them in a sentence: white, red and rosé."""
+    *first, last = map(colour_name, colours)
+    return f"{', '.join(first)} and {last}" if first else last
 
 
 def _split(text: str) -> tuple[str, ...]:
@@ -128,3 +128,8 @@ def _names_a_wine(words: Sequence[str]) -> bool:
         return False
     names = [" ".join(words[:n]) for n in range(1, len(words) + 1)]
     return any(ontology.resolve(n) or ontology.grape_id(n) for n in names)
+
+
+def grape_colours() -> dict[str, str]:
+    """The colour of the wine each grape makes, where the ontology has one."""
+    return {g["id"]: g["colour"] for g in settings.ontology("grapes")["grapes"] if g.get("colour")}

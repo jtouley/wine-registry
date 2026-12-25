@@ -14,10 +14,10 @@ import duckdb
 
 from ..lake import Lake
 from ..queries import MOST, check_limit, drink_now, rows
-from . import clean, config
+from . import VERY_GOOD, clean, quoted
+from .cellar import UNDATED_WINES, bottles, is_over, said_open
 from .serving import lead_time, serving_text, stored_at
 
-UNDATED_WINES = "SELECT wine_id FROM mart_review_queue WHERE kind = 'unknown_vintage'"
 # Where a year may be printed, and the photo_role of a photo that shows the place already. A group photo doesn't: it
 # is taken from too far away.
 _PLACES = {
@@ -51,17 +51,17 @@ def for_picks(con: duckdb.DuckDBPyConnection, picks: Iterable[Mapping[str, Any]]
     """The reminders that go with an answer: with the pairings of `pairing.pair`, or the rows of `queries.drink_now`.
 
     One for each wine picked that needs it. Strong picks come first, in firm words; the others get a short note, and so
-    does a row without a score or an urgency, such as one of `queries.query_cellar`. The picks are left as they are.
+    does a row without a fit or an urgency, such as one of `queries.query_cellar`. The picks are left as they are.
     """
-    limits, undated = config()["reminders"], _undated(con)
+    undated = _undated(con)
     found = []
-    for pick in sorted(picks, key=lambda p: not _is_strong(p, limits)):
+    for pick in sorted(picks, key=lambda p: not _is_strong(p)):
         bottles = undated.get(pick["wine_id"], [])
         picked = next((b for b in bottles if b["bottle_id"] == pick["bottle_id"]), None)
         if picked is None:
             continue
         del undated[pick["wine_id"]]
-        strong = _is_strong(pick, limits)
+        strong = _is_strong(pick)
         found.append(_reminder(bottles, _firm(pick, picked, bottles) if strong else _note(bottles), strong))
     return found
 
@@ -71,15 +71,9 @@ def with_queue(con: duckdb.DuckDBPyConnection, *, limit: int, style: str | None 
     those of which nobody knows. With the reminders for the bottles shown; without a `style`, which they may not be of,
     any others without a vintage are counted."""
     check_limit(limit)
-    here = {
-        b["bottle_id"]: b
-        for b in rows(con, "SELECT bottle_id, status, purchase_date FROM mart_cellar_current")
-    }
-    every = [
-        _with_lead_time(b, is_open=here[b["bottle_id"]]["status"] == "opened")
-        for b in drink_now(con, limit=MOST, style=style)
-    ]
-    over = [b for b in every if is_over(b)]
+    here = {b["bottle_id"]: b for b in bottles(con)}
+    every = [_with_lead_time(b, here[b["bottle_id"]]) for b in drink_now(con, limit=MOST, style=style)]
+    over = [b for b in every if is_over(here[b["bottle_id"]])]
     unknown = [b for b in every if b["urgency_tier"] == "UNKNOWN"]
     apart = {b["bottle_id"] for b in (*over, *unknown)}
     groups = {
@@ -109,24 +103,25 @@ def with_queue(con: duckdb.DuckDBPyConnection, *, limit: int, style: str | None 
     return answer
 
 
-def _with_lead_time(bottle: Mapping[str, Any], *, is_open: bool) -> dict[str, Any]:
-    """The row with when to take the bottle out or chill it; null when a temperature is not known."""
-    decant = None if is_over(bottle) else 0 if is_open else bottle["decant_minutes"]
-    found = lead_time(stored_at(bottle), bottle["serve_temp_min_c"], bottle["serve_temp_max_c"], decant)
+def _with_lead_time(row: Mapping[str, Any], bottle: Mapping[str, Any]) -> dict[str, Any]:
+    """The row of the queue with when to take the bottle out or chill it; null when a temperature is not known."""
+    is_open = bottle["status"] == "opened"
+    decant = None if is_over(bottle) else 0 if is_open else row["decant_minutes"]
+    found = lead_time(stored_at(row), row["serve_temp_min_c"], row["serve_temp_max_c"], decant)
     when = None if found["action"] == "unknown" else found
-    return {**bottle, "decant_minutes": decant, "serve": serving_text(bottle), "lead_time": when}
+    warning = row["serving_warning"] or (said_open(bottle) if is_open else None)
+    return {
+        **row,
+        "decant_minutes": decant,
+        "serving_warning": warning,
+        "serve": serving_text(row),
+        "lead_time": when,
+    }
 
 
-def is_over(bottle: Mapping[str, Any]) -> bool:
-    """Whether its window has ended. A bottle that is open already is drunk up, whatever its age: the queue warns of none."""
-    return bottle["drink_status"] == "PAST_PEAK" and bottle["serving_warning"] is not None
-
-
-def _is_strong(pick: Mapping[str, Any], limits: Mapping[str, Any]) -> bool:
-    """A pairing by its score. In the queue it is a bottle to drink at once, elsewhere none is."""
-    if "score" in pick:
-        return pick["score"] >= limits["strong_from"]
-    return pick.get("urgency_tier") == "DRINK_IMMEDIATELY"
+def _is_strong(pick: Mapping[str, Any]) -> bool:
+    """A very good match for a dish. In the queue it is a bottle to drink at once, elsewhere none is."""
+    return pick.get("fit") == VERY_GOOD or pick.get("urgency_tier") == "DRINK_IMMEDIATELY"
 
 
 # --- the bottles ----------------------------------------------------------------------------------------------------
@@ -142,7 +137,7 @@ def _undated(con: duckdb.DuckDBPyConnection) -> dict[str, list[dict[str, Any]]]:
     ):
         wines.setdefault(bottle["wine_id"], []).append(bottle)
     photos = _photos(con) if wines else {}
-    for bottle in (b for bottles in wines.values() for b in bottles):
+    for bottle in (b for same in wines.values() for b in same):
         bottle["photos"] = photos.get(bottle["bottle_id"], [])
         bottle["photograph"] = _still_to_photograph(bottle)
     return wines
@@ -181,7 +176,7 @@ def _reminder(bottles: Sequence[Mapping[str, Any]], text: str, strong: bool = Fa
     shown = ("bottle_id", "status", "storage_unit", "rack_slot", "photos", "photograph")
     return {
         "wine_id": bottles[0]["wine_id"],
-        "display_name": _name(bottles),
+        "display_name": clean(bottles[0]["display_name"]),
         "strong": strong,
         "text": text,
         "bottles": [{k: b[k] for k in shown} for b in bottles],
@@ -189,7 +184,7 @@ def _reminder(bottles: Sequence[Mapping[str, Any]], text: str, strong: bool = Fa
 
 
 def _firm(pick: Mapping[str, Any], picked: Mapping[str, Any], bottles: Sequence[Mapping[str, Any]]) -> str:
-    why = f"a good match ({pick['score']} of 100)" if "score" in pick else "one of the first to drink now"
+    why = pick.get("fit", "one of the first to drink now")
     before = "finish it" if picked["status"] == "opened" else "open it" if len(bottles) == 1 else "open one"
     request = _request(bottles, f"Before you {before}, ")
     return f"{_name(bottles)} is {why}, but its vintage is missing, {_unknown(bottles)}. {request}"
@@ -240,4 +235,4 @@ def _where(bottle: Mapping[str, Any]) -> str:
 
 
 def _name(bottles: Sequence[Mapping[str, Any]]) -> str:
-    return clean(bottles[0]["display_name"])
+    return quoted(bottles[0]["display_name"])

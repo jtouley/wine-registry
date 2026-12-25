@@ -1,84 +1,76 @@
-"""Which bottle of a shelf to take: the order of the verdicts, and in words what sets each apart from the best."""
+"""Which bottles of a shelf to show, in what order, and which one to take."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
-from . import config, explain
+from . import config, quoted
 
 
 @dataclass
 class Judged:
-    """A row of contracts/shelf_verdicts without its rank, and the axes behind it."""
+    """A row of contracts/shelf_verdicts without its rank, and what gives the order: how near the wine comes to what they
+    like, and the tag as a multiple of the usual price; None when it is not known."""
 
     verdict: dict[str, Any]
-    axes: Mapping[str, float | None] = field(default_factory=dict)
+    points: float | None = None
+    times: float | None = None
 
 
-def choose(judged: Sequence[Judged]) -> tuple[list[dict[str, Any]], dict[str, str] | None]:
-    """The verdicts, best first, each with what sets it apart from the best buy; and the best buy, with why.
+def in_order(judged: Iterable[Judged]) -> list[Judged]:
+    """Best first: by the verdict, then by what they like, then by the price for what it is."""
+    order = config()["shelf"]["order"]
+    last = float("inf")
 
-    The verdict goes first, then the fit. Of wines that fit about equally well, the one that is cheapest for what it is.
-    """
-    ranked: list[Judged] = []
-    for verdict in config()["shelf"]["order"]:
-        left = [j for j in judged if j.verdict["verdict"] == verdict]
-        while left:
-            ranked.append(left.pop(left.index(_best(left))))
-    if not ranked or ranked[0].verdict["verdict"] != "BUY":
-        return [j.verdict for j in ranked], None
-    best, *others = ranked
-    for other in others:
-        if other.verdict["fit"] is not None:
-            apart = _apart(best, other)
-            other.verdict["reasons"].append(f"Against {best.verdict['label']}, the best buy here: {apart}.")
-    return [j.verdict for j in ranked], {"label": best.verdict["label"], "why": _why(best, others)}
-
-
-def _best(left: Sequence[Judged]) -> Judged:
-    closest = max(j.verdict["fit"] or 0.0 for j in left)
-    near = [j for j in left if (j.verdict["fit"] or 0.0) > closest - config()["shelf"]["fit_apart"]]
-    return min(near, key=lambda j: (_for_what_it_is(j), j.verdict["shelf_price_usd"] or 0.0))
-
-
-def _for_what_it_is(judged: Judged) -> float:
-    """The price as a multiple of the usual one; 1 when either is not known."""
-    tag, usual = judged.verdict["shelf_price_usd"], judged.verdict["typical_price_usd"]
-    return round(tag / usual, 1) if tag and usual else 1.0
-
-
-def _apart(best: Judged, other: Judged) -> str:
-    """How `other` differs from `best`: fit, the largest difference in taste, price."""
-    gap = best.verdict["fit"] - other.verdict["fit"]
-    far = config()["shelf"]["fit_apart"]
-    fit = (
-        "further from your palate"
-        if gap >= far
-        else "closer to your palate"
-        if gap <= -far
-        else "it fits as well"
-    )
-    said = [f"{fit} ({other.verdict['fit']:.2f} against {best.verdict['fit']:.2f})"]
-    said.append(explain(best.axes, other.axes)[1] or "much the same style")
-    tags = best.verdict["shelf_price_usd"], other.verdict["shelf_price_usd"]
-    if None not in tags:
-        dearer = tags[1] - tags[0]
-        said.append(
-            f"${abs(dearer):.2f} {'dearer' if dearer > 0 else 'cheaper'}" if dearer else "the same price"
+    def key(j: Judged) -> tuple[float, ...]:
+        return (
+            order.index(j.verdict["verdict"]),
+            -round(j.points or 0),
+            last if j.times is None else round(j.times, 1),
+            j.verdict["shelf_price_usd"] or last,
         )
-    return ", ".join(said)
+
+    return sorted(judged, key=key)
 
 
-def _why(best: Judged, others: Sequence[Judged]) -> str:
-    said = [best.verdict["reasons"][0]]
-    tag, usual = best.verdict["shelf_price_usd"], best.verdict["typical_price_usd"]
-    if usual:
-        said.append(f"${tag:.2f} against a usual ${usual:.2f}.")
-    rival = next((o for o in others if o.verdict["verdict"] == "BUY"), None)
+def the_few(ranked: Sequence[Judged]) -> list[Judged]:
+    """The best few. Of a long list only those that something speaks for: the first of the others is first for no reason."""
+    few = config()["shelf"]["few"]
+    if len(ranked) <= few:
+        return list(ranked)
+    told = [
+        j for j in ranked if j.verdict["verdict"] == "BUY" or (j.points and j.verdict["verdict"] == "UNSURE")
+    ]
+    return (told or [j for j in ranked if j.points])[:few]  # with nothing that suits, what comes nearest
+
+
+def to_skip(ranked: Sequence[Judged], picked: Sequence[Judged]) -> list[str]:
+    """Those the tag speaks against, a line each, the worst first."""
+    dear = [j for j in ranked if j.verdict["verdict"] == "OVERPRICED" and not any(j is p for p in picked)]
+    worst = sorted(dear, key=lambda j: -(j.times or 0))[: config()["shelf"]["few"]]
+    return [f"{quoted(j.verdict['label'])}: {_first_about_the_price(j)}" for j in worst]
+
+
+def _first_about_the_price(judged: Judged) -> str:
+    return next(r for r in judged.verdict["reasons"] if r.startswith("$"))
+
+
+def best_buy(ranked: Sequence[Judged]) -> dict[str, str] | None:
+    """The one to take, with why; None when nothing speaks for any."""
+    if not ranked or ranked[0].verdict["verdict"] != "BUY":
+        return None
+    best, *others = (j.verdict for j in ranked)
+    why = " ".join(best["reasons"][:2])
+    rival = next((o for o in others if o["verdict"] == "BUY"), None)
     if rival:
-        said.append(f"The next, {rival.verdict['label']}: {_apart(best, rival)}.")
-        if _for_what_it_is(best) < _for_what_it_is(rival):
-            said.append("It costs less than the next for what it is.")
-    return " ".join(said)
+        why += f" Next: {quoted(rival['label'])}{_dearer(best, rival)}."
+    return {"label": best["label"], "why": why}
+
+
+def _dearer(best: dict[str, Any], other: dict[str, Any]) -> str:
+    if None in (best["shelf_price_usd"], other["shelf_price_usd"]):
+        return ""
+    apart = other["shelf_price_usd"] - best["shelf_price_usd"]
+    return f", ${abs(apart):.2f} {'dearer' if apart > 0 else 'cheaper'}" if apart else ", at the same price"

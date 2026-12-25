@@ -19,6 +19,11 @@ sweetness: # the first group with a match decides
       tawny, moscato, moscatel, pedro ximenez, px, brachetto d acqui,
     ]
   - {is: off_dry, words: [kabinett, spatlese]}
+# Commonly sold dry as well as sweet, so that a bottle without a word for it leaves the question open. An estimate.
+dry_or_sweet: [
+  riesling, gewurztraminer, chenin blanc, vouvray, montlouis, montlouis sur loire, anjou, tokaj, tokaji, furmint, jurancon, pacherenc du vic bilh,
+  mosel, rheingau, muscat, lambrusco, scheurebe,
+]
 off_dry_in_a_review: [off dry]
 not_these: [port phillip, porto vecchio, porto pino] # places by the sea
 

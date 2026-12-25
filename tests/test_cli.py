@@ -239,7 +239,7 @@ def test_what_an_answer_lacks_is_said_beside_it(lake, hub, builds, tables, capsy
     lake.append("raw_tasting_notes", [line])
     assert cli.main(["drink-now"]) == 0 and builds == [lake.root]
     out, err = capsys.readouterr()
-    assert json.loads(out) == []
+    assert json.loads(out)["queue"] == []
     assert "1 files recorded here are not in the dataset yet" in err
 
 

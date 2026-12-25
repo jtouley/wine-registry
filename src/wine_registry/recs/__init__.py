@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from functools import cache, lru_cache
+from collections.abc import Iterable, Mapping, Sequence
+from functools import cache
 from typing import Any
 
 import duckdb
@@ -17,18 +17,26 @@ import numpy as np
 from rapidfuzz import fuzz, process
 
 from .. import contracts, ontology, settings
-from ..queries import rows
 
-Embed = Callable[[str], Sequence[float]]
 MIDDLE = 2.5  # of the 0 to 5 scale; structure_vector is the axes less this (contracts/mart_palate.odcs.yaml)
 AXES = tuple(p["name"] for p in contracts.load("mart_palate").properties if p["logicalType"] == "number")
 STRUCTURE_TYPE = contracts.load("mart_palate").columns["structure_vector"]
+# How well a bottle suits a dish. Every answer is in words: the points behind them only give the order.
+VERY_GOOD, GOOD, FAIR, POOR = "a very good match", "a good match", "it'll do", "a poor match"
 NOTE_TYPE = contracts.load("mart_wine_embeddings").columns["embedding"]
 
 
 def config() -> dict[str, Any]:
     """config/recommendations.yaml with the owner's private profile over it."""
     return settings.recommendations(settings.lake_dir())
+
+
+def fit_of(points: float) -> str:
+    """The points in words, the only way they are ever shown."""
+    limits = config()["pairing"]
+    if points >= limits["very_good_from"]:
+        return VERY_GOOD
+    return GOOD if points >= limits["good_from"] else POOR if points < limits["poor_below"] else FAIR
 
 
 # --- vectors --------------------------------------------------------------------------------------------------------
@@ -56,43 +64,36 @@ def cosine(a: Sequence[float] | None, b: Sequence[float] | None) -> float | None
     return float(x @ y) / length if length else None
 
 
-def stored_vectors(
-    con: duckdb.DuckDBPyConnection, texts: list[tuple[str, str]], embed: Embed
-) -> list[Sequence[float]]:
-    """The vector of each (text_sha, text): the one in mart_wine_embeddings, else a new one."""
-    stored = dict(
+def stored_vectors(con: duckdb.DuckDBPyConnection, shas: Iterable[str]) -> dict[str, Sequence[float]]:
+    """The vectors of texts of the tables and the ontology, by text_sha: a build made them. Empty when it had no text model.
+
+    Only what a person asks in words needs the model again, see `similar`.
+    """
+    return dict(
         con.execute(
             "SELECT text_sha, embedding FROM mart_wine_embeddings WHERE text_sha IN (SELECT unnest(?::VARCHAR[]))",
-            [[sha for sha, _ in texts]],
+            [list(shas)],
         ).fetchall()
     )
-    return [stored[sha] if sha in stored else embed(text) for sha, text in texts]
-
-
-@lru_cache(maxsize=4096)  # the ontology's own words are compared with every question
-def default_embed(text: str) -> Sequence[float]:
-    """The vector of a text from the model behind mart_wine_embeddings; loaded only when a text is new."""
-    from ..enrichment.embeddings import embed
-
-    return embed([text])[0].tolist()
 
 
 def explain(seed: Mapping[str, float | None], wine: Mapping[str, Any]) -> tuple[list[str], str | None]:
-    """What the two share most, away from the middle of the scale, and where they are furthest apart."""
+    """In words: what the two share most, away from the middle of the scale, and where they are furthest apart."""
     limits = config()["explain"]
-    shared, apart = [], []
-    for axis in AXES:
-        a, b = seed.get(axis), wine.get(axis)
-        if a is None or b is None:
-            continue
-        words = limits["words"][axis]
-        product = (a - MIDDLE) * (b - MIDDLE)
-        if product >= limits["shared_from"]:
-            shared.append((product, f"{words['high' if a > MIDDLE else 'low']} ({a:.1f} and {b:.1f})"))
-        if abs(a - b) >= limits["differs_from"]:
-            apart.append((abs(a - b), f"{words['more' if b > a else 'less']} ({b:.1f} against {a:.1f})"))
-    shared.sort(key=lambda s: -s[0])
-    return [text for _, text in shared[:3]], max(apart)[1] if apart else None
+    pairs = [
+        (limits["words"][x], a, b)
+        for x in AXES
+        if (a := seed.get(x)) is not None and (b := wine.get(x)) is not None
+    ]
+    shared = [((a - MIDDLE) * (b - MIDDLE), words["high" if a > MIDDLE else "low"]) for words, a, b in pairs]
+    alike = sorted((s for s in shared if s[0] >= limits["shared_from"]), key=lambda s: -s[0])
+    differs = max(
+        ((abs(a - b), words["more" if b > a else "less"]) for words, a, b in pairs), default=(0.0, "")
+    )
+    if differs[0] < limits["differs_from"]:
+        return [text for _, text in alike[:3]], None
+    how_much = "" if differs[0] >= limits["clearly_from"] else "a bit "
+    return [text for _, text in alike[:3]], how_much + differs[1]
 
 
 # --- styles ---------------------------------------------------------------------------------------------------------
@@ -133,6 +134,11 @@ def clean(text: Any, limit: int = 200) -> str:
     return line if len(line) <= limit else line[: limit - 3].rstrip() + "..."
 
 
+def quoted(text: Any, limit: int = 90) -> str:
+    """A name inside a sentence of ours. It was read off a label, so the quotation marks show where it starts and ends."""
+    return f'"{clean(text, limit).replace('"', "'")}"'
+
+
 def plain_words(text: str) -> list[str]:
     """Lower-case words without accents or punctuation."""
     bare = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
@@ -141,31 +147,46 @@ def plain_words(text: str) -> list[str]:
 
 @cache
 def _producer_key(name: str, generic: frozenset[str]) -> str:
-    """A producer's name without the words many producers share: 'Domaine Dupont & Fils' and 'Dupont' are one."""
+    """A producer's name without the words many producers share, in alphabetical order: 'Domaine Dupont & Fils' and
+    'Dupont' are one."""
     words = plain_words(name)
-    return " ".join([w for w in words if w not in generic] or words)
+    return " ".join(sorted([w for w in words if w not in generic] or words))
 
 
 def same_producers(name: str, others: Iterable[str]) -> list[str]:
-    """The names among `others` that are the producer `name`."""
+    """The names among `others` that are the producer `name`, the likest first."""
+    return known_producers([name], others).get(name, [])
+
+
+def known_producers(names: Iterable[str], others: Iterable[str]) -> dict[str, list[str]]:
+    """For each of `names`, the names among `others` that are the same producer. All are compared in one go, which a cellar
+    of hundreds of wines against the makers of all outside wines needs."""
     matching = config()["matching"]
     generic = frozenset(matching["generic_words"])
-    wanted = _producer_key(name, generic)
-    if not wanted:
-        return []
-    choices = {other: _producer_key(other, generic) for other in others}
-    found = process.extract(
-        wanted, choices, scorer=fuzz.token_sort_ratio, score_cutoff=matching["producer"], limit=None
+    mine = {n: key for n in names if (key := _producer_key(n, generic))}
+    theirs = [(o, key) for o in others if (key := _producer_key(o, generic))]
+    if not mine or not theirs:
+        return {}
+    # Sorted words compared as they are: what token_sort_ratio does, without sorting them again for every pair.
+    likeness = process.cdist(
+        list(mine.values()),
+        [k for _, k in theirs],
+        scorer=fuzz.ratio,
+        score_cutoff=matching["producer"],
+        dtype=np.uint8,
     )
-    return [other for _, _, other in found]
+    best_first = {
+        n: np.argsort(-found.astype(int), kind="stable") for n, found in zip(mine, likeness, strict=True)
+    }
+    return {
+        name: [theirs[i][0] for i in best_first[name] if found[i]]
+        for name, found in zip(mine, likeness, strict=True)
+        if found.any()
+    }
 
 
-def palate(con: duckdb.DuckDBPyConnection) -> dict[str, Any] | None:
-    """What the owner likes. None as long as nobody said so: what they bought or were sent is not what they like."""
-    return next(iter(rows(con, "SELECT * FROM mart_palate WHERE basis <> 'cold_start'")), None)
-
-
-NO_PALATE = "What you like is not on record yet"  # to end a sentence with
+# What someone bought or was sent is not what they like, so nothing here goes by it. To end a sentence with.
+NO_PALATE = "What you like is not on record yet"
 
 
 # --- prices ---------------------------------------------------------------------------------------------------------

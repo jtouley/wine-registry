@@ -1,0 +1,341 @@
+"""What the person says they like, in their own words, and how near a wine comes to it: places, grapes and makers they name,
+and how it should taste. Only what they say counts, never what they bought or were sent."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import Any
+
+import duckdb
+from rapidfuzz import fuzz
+
+from .. import ontology, settings
+from ..queries import rows
+from . import AXES, clean, config, explain, fit_of, plain_words, typical_style
+from .colour import colours_named
+from .dish import nothing
+from .rules import how_met, score_of
+from .wishes import BREAK, VINTAGE, Limits, Taste, Wishes, called, names_in, refused_in, split_price, words_of
+from .wishes import read as read_wishes
+
+_OTHER_END = {"high": "low", "low": "high"}
+
+
+class Places:
+    """The places on record, by their names and by what lies in what."""
+
+    def __init__(self, con: duckdb.DuckDBPyConnection) -> None:
+        self.nodes = {n["appellation_id"]: n for n in rows(con, "SELECT * FROM dim_appellations")}
+        self._by_name: dict[str, str] = {}
+        for node_id, node in self.nodes.items():
+            for name in map(ontology.normalise, (node["name"], *(node["aliases"] or []))):
+                held = self._by_name.get(name)
+                # Burgundy is the region, not the appellation of that name in it.
+                if held is None or len(self.above(node_id)) < len(self.above(held)):
+                    self._by_name[name] = node_id
+
+    def above(self, node_id: str | None) -> list[str]:
+        """The place and all it lies in, up to the country."""
+        found: list[str] = []
+        while node_id and node_id in self.nodes:
+            found.append(node_id)
+            node_id = self.nodes[node_id]["parent_id"]
+        return found
+
+    def styles(self, place: str) -> list[Mapping[str, Any]]:
+        """How its wines taste, one style for each colour; of a region, the average of the places in it. Of a country none:
+        they are too many."""
+        node = self.nodes[place]
+        own: list[Mapping[str, Any]] = [
+            s for colour in node["colours"] or () if (s := typical_style(place, [], colour, None))
+        ]
+        if own or node["level"] not in ("region", "subregion"):
+            return own
+        by_colour: dict[str, list[Mapping[str, Any]]] = {}
+        for other, below in self.nodes.items():
+            if place in self.above(other):
+                for colour in below["colours"] or ():
+                    style = typical_style(other, [], colour, None)
+                    if style and not style["is_sparkling"] and all(style[a] is not None for a in AXES):
+                        by_colour.setdefault(colour, []).append(style)
+        return [
+            {
+                "colour": colour,
+                "is_sparkling": False,
+                **{a: sum(s[a] for s in found) / len(found) for a in AXES},
+            }
+            for colour, found in by_colour.items()
+        ]
+
+    def called(self, name: str) -> str | None:
+        return self._by_name.get(ontology.normalise(name)) or ontology.resolve(name)
+
+
+@dataclass(frozen=True)
+class Wine:
+    """What is known of a wine that is compared with what they like."""
+
+    producer: str | None
+    vintage: int | None
+    places: Sequence[str]  # its place and those above it
+    grapes: Sequence[str]
+    colour: str | None
+    is_sparkling: bool
+    axes: Mapping[str, float | None]
+
+
+@dataclass(frozen=True)
+class Named:
+    """A place or a grape by the name they gave it, and how such wines taste, once for each colour."""
+
+    name: str
+    place: str | None
+    grape: str | None
+    styles: tuple[Mapping[str, Any], ...]
+
+    def holds(self, wine: Wine) -> bool:
+        return self.place in wine.places if self.place else self.grape in wine.grapes
+
+
+@dataclass(frozen=True)
+class _Said:
+    """One text about wine: what it names, how it says the wine tastes, and its words, in which a maker may be."""
+
+    named: tuple[Named, ...] = ()
+    refused: tuple[str, ...] = ()  # the names behind a "not"
+    wishes: Wishes = Wishes()
+    years: frozenset[int] = frozenset()
+    words: frozenset[str] = frozenset()
+    max_price: float | None = None
+
+
+@dataclass(frozen=True)
+class Fit:
+    """How near a wine comes to it. The points, 0 to 100, give the order and are never shown."""
+
+    points: float
+    reasons: list[str]
+    cautions: list[str]
+
+    @property
+    def said(self) -> str:
+        return fit_of(self.points)
+
+
+@dataclass(frozen=True)
+class Liking:
+    likes: _Said = _Said()
+    less: _Said = _Said()
+
+    @property
+    def limits(self) -> Limits:
+        """What their words rule out. A colour is only a wish when they also name a place that doesn't make it."""
+        said, unwanted = self.likes.wishes.limits, self.less.wishes.limits
+        colour = said.colour
+        if colour and any(
+            colour not in {s["colour"] for s in n.styles} for n in self.likes.named if n.styles
+        ):
+            colour = None
+        return Limits(
+            colour=colour,
+            sparkling=(not unwanted.sparkling)
+            if said.sparkling is None and unwanted.sparkling
+            else said.sparkling,
+            sweetness=said.sweetness or ("dry" if unwanted.sweetness not in (None, "dry") else None),
+            leave_out=self.likes.refused,
+            max_price_usd=self.likes.max_price,
+            not_colours=(
+                *said.not_colours,
+                *([unwanted.colour] if unwanted.colour and not self.less.named else []),
+            ),
+        )
+
+    @property
+    def tastes(self) -> tuple[Taste, ...]:
+        """How it should taste. "Too oaky" about a wine they liked less asks for one that is not."""
+        found = {t.axis: t for t in self.less.wishes.tastes}
+        turned = {
+            a: Taste(
+                a,
+                _OTHER_END[t.end],
+                t.said.removeprefix("not ") if t.said.startswith("not ") else f"not {t.said}",
+            )
+            for a, t in found.items()
+        }
+        return tuple((turned | {t.axis: t for t in self.likes.wishes.tastes}).values())
+
+    def __bool__(self) -> bool:
+        """Whether there is anything to go by."""
+        return bool(self.likes.named or self.tastes or self.likes.words or self.less.named)
+
+    def fit(self, wine: Wine) -> Fit | None:
+        """None when they said nothing that this wine can be compared by."""
+        parts = [p for p in (self._by_name(wine), self._by_taste(wine)) if p]
+        if not parts:
+            return None
+        points = sum(p.points for p in parts) / len(parts)
+        fit = Fit(points, [r for p in parts for r in p.reasons], [c for p in parts for c in p.cautions])
+        if said := self._liked_less(wine):
+            return replace(
+                fit, points=points - config()["liking"]["liked_less"], cautions=[said, *fit.cautions]
+            )
+        return fit
+
+    def _by_name(self, wine: Wine) -> Fit | None:
+        """By the maker, the place or the grape they named, else by how much it is like such wines."""
+        points = config()["liking"]
+        if wine.producer and _names_maker(self.likes.words, wine.producer):
+            return Fit(points["maker"], [f"By {clean(wine.producer, 60)}, whom you named."], [])
+        for named in self.likes.named:
+            if named.holds(wine):
+                if named.place:
+                    return Fit(points["place"], [f"From {named.name}, which you named."], [])
+                return Fit(
+                    points["grape"],
+                    [f"{_a(named.name)[0].upper()}{_a(named.name)[1:]}, which you named."],
+                    [],
+                )
+        near = [(self._likeness(wine, s), n, s) for n in self.likes.named for s in n.styles]
+        best = max(((p, n, s) for p, n, s in near if p is not None), key=lambda x: x[0], default=None)
+        if best is None:
+            return self._elsewhere(wine)
+        likeness, named, style = best
+        alike, differs = explain(style, wine.axes)
+        if likeness < config()["pairing"]["poor_below"]:
+            return Fit(likeness, [], [f"Not much like {_a(named.name)}{f': {differs}' if differs else ''}."])
+        but = f"; {differs}" if differs else ""
+        return Fit(likeness, [f"Like {_a(named.name)}: {', '.join(alike)}{but}."] if alike else [], [])
+
+    def _elsewhere(self, wine: Wine) -> Fit | None:
+        """Outside every country they named, whose wines are too many to have one taste."""
+        named = [n.name for n in self.likes.named if n.place and not n.styles]
+        if not named or not wine.places:
+            return None
+        return Fit(config()["liking"]["elsewhere"], [], [f"Not from {' or '.join(named)}."])
+
+    def _likeness(self, wine: Wine, style: Mapping[str, Any]) -> float | None:
+        apart = [
+            abs(a - b) for x in AXES if (a := style[x]) is not None and (b := wine.axes.get(x)) is not None
+        ]
+        if len(apart) < len(AXES):
+            return None
+        points = config()["liking"]
+        is_other = wine.colour not in (None, style["colour"]) or wine.is_sparkling != style["is_sparkling"]
+        return float(
+            points["alike"] - points["per_step"] * sum(apart) / len(AXES) - is_other * points["other_kind"]
+        )
+
+    def _by_taste(self, wine: Wine) -> Fit | None:
+        score = score_of(wine.axes, nothing(), self.tastes) if self.tastes else None
+        if score is None:
+            return None
+        met, least = (
+            [(how_met(t, wine.axes), t.said) for t in self.tastes],
+            config()["pairing"]["reason_from"],
+        )
+        yes, no = [said for m, said in met if m >= least], [said for m, said in met if m <= -least]
+        return Fit(
+            score.points,
+            [f"As you like it: {', '.join(yes)}."] if yes else [],
+            [f"By its kind it is hardly {' or '.join(no)}."] if no else [],
+        )
+
+    def _liked_less(self, wine: Wine) -> str | None:
+        said = self.less
+        by_maker = bool(wine.producer) and _names_maker(said.words, wine.producer or "")
+        places = [n for n in said.named if n.holds(wine)]
+        if said.years and wine.vintage not in said.years:
+            return None
+        if not (by_maker or places or (said.years and not said.named)):
+            return None
+        what = " ".join(
+            [
+                *([str(wine.vintage)] if said.years else []),
+                *([clean(wine.producer, 60)] if by_maker else []),
+                *(n.name for n in places[:1]),
+            ]
+        )
+        return f"You liked {what} less."
+
+
+def read(
+    places: Places, likes: str | None, liked_less: str | None = None, colour: str | None = None
+) -> tuple[Liking, list[str]]:
+    """What the two texts say, and what of the first can't be followed or is left open. `colour` is one that was asked for
+    besides them."""
+    said, price, remarks = _read(likes or "", places)
+    named, asks = _of_one_colour(said.named, said.wishes.limits.colour or colour)
+    less, *_ = _read(liked_less or "", places)
+    less = replace(less, named=(*less.named, *(_named(n, places) for n in less.refused)))
+    return Liking(replace(said, named=named, max_price=price), less), [*remarks, *asks]
+
+
+def _read(text: str, places: Places) -> tuple[_Said, float | None, list[str]]:
+    rest, price, remarks = split_price(text)
+    words = words_of(rest)
+    wishes = read_wishes(words, is_about_wine=True)
+    left = [BREAK if i in wishes.used else w for i, w in enumerate(words)]
+    matching = config()["matching"]
+    plain = {*matching["generic_words"], *matching["wine_words"]}  # "white" is no name of a blend
+
+    def is_a_wine(name: str) -> bool:
+        return not plain.issuperset(name.split()) and bool(places.called(name) or ontology.grape_id(name))
+
+    refused, left = refused_in(left, is_a_wine)
+    names, unknown = names_in(left, is_a_wine)
+    generic = {*matching["generic_words"], *_small_words()}
+    named = dict.fromkeys((*wishes.limits.only, *names, *wishes.names))
+    said = _Said(
+        tuple(_named(name, places) for name in named),
+        tuple(_named(n, places).name for n in (*wishes.limits.leave_out, *wishes.refused_names, *refused)),
+        wishes,
+        frozenset(int(w) for w in unknown if VINTAGE.fullmatch(w)),
+        frozenset(w for w in unknown if len(w) > 2 and w not in generic and not w.isdigit()),
+    )
+    return said, price, remarks
+
+
+def _small_words() -> Iterable[str]:
+    file = settings.ontology("wine_wishes")
+    return [
+        w
+        for p in (*settings.ontology("food_pairing_rules")["ignored"], *file["passed_over"])
+        for w in p.split()
+    ]
+
+
+def _named(name: str, places: Places) -> Named:
+    place, grape = places.called(name), ontology.grape_id(name)
+    if place:
+        return Named(places.nodes[place]["name"], place, None, tuple(places.styles(place)))
+    style = typical_style(None, [grape] if grape else [], None, None)
+    return Named(called(name).title(), None, grape, (style,) if style else ())
+
+
+def _of_one_colour(named: Sequence[Named], said: str | None) -> tuple[tuple[Named, ...], list[str]]:
+    """The styles of the colour they mean: the one they say, else the one that all the places they name make. "Chablis and
+    Saint-Romain" are two white wines. When that leaves it open, what to ask."""
+    made = [{s["colour"] for s in n.styles} for n in named if n.styles]
+    meant = {said} if said else set.intersection(*made) if made else set()
+    kept = tuple(
+        replace(n, styles=tuple(s for s in n.styles if s["colour"] in meant) or n.styles) for n in named
+    )
+    asks = [n for n in kept if len(n.styles) > 1]
+    if not asks:
+        return kept, []
+    colours = colours_named([s["colour"] for s in asks[0].styles])
+    return kept, [f"{asks[0].name} is made in {colours}: which do you mean?"]
+
+
+def _a(name: str) -> str:
+    return f"{'an' if name[0] in 'AEIOUÉ' else 'a'} {name}"
+
+
+def _names_maker(words: Iterable[str], producer: str) -> bool:
+    """Whether every word that tells this maker from others is among the words of the text."""
+    matching = config()["matching"]
+    telling = [w for w in plain_words(producer) if w not in matching["generic_words"]]
+    return any(len(w) > 3 for w in telling) and all(
+        any(fuzz.ratio(w, x) >= matching["producer"] for x in words) for w in telling
+    )

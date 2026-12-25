@@ -309,6 +309,24 @@ def test_a_reading_that_names_no_wine_makes_way_for_one_that_does(lake, first):
     assert results(done) == ["new_bottle"] and done["read"]["labels"][0]["not_wine"] is None
 
 
+TYPED = [{"producer": "Domaine Vole", "appellation_label": "Chablis"}, {"producer": "Château Songe"}]
+
+
+def test_a_list_that_the_person_typed_needs_nothing_that_only_a_photo_has():
+    labels, unread = assistant.shelf_handed_in([{"labels": TYPED}])
+    assert [v["producer"] for v in labels] == ["Domaine Vole", "Château Songe"] and unread == 0
+    assert {v["legibility"] for v in labels} == {"clear"}
+    with pytest.raises(ValueError, match="legibility"):  # from a photo it is asked for
+        assistant.shelf_handed_in([{"labels": TYPED}], VERSION)
+
+
+def test_several_photos_of_one_shop_are_one_shelf_and_a_bad_reading_is_named():
+    labels, unread = assistant.shelf_handed_in([read(HILL, unread=2), read(VALE, unread=1)], VERSION)
+    assert len(labels) == 2 and unread == 3
+    with pytest.raises(ValueError, match="^Reading 2 of 2: "):
+        assistant.shelf_handed_in([read(HILL), {"labels": "none"}])
+
+
 def test_a_corrected_reading_is_handed_in_on_purpose(lake):
     wrong = cellar.ingest_photo(lake, snapshot(), "haul_group", reading=read(HILL | {"producer": "Weinhaus"}))
     [bottle_id] = wrong["bottle_ids"]
@@ -383,7 +401,7 @@ def test_every_number_of_a_reading_has_a_limit_on_both_sides():
             yield from numbers(each)
 
     found = list(numbers(contracts.load("raw_bottle_photos").spec("extracted_json")))
-    assert len(found) == 4 and all({"minimum", "maximum"} <= f["logicalTypeOptions"].keys() for f in found)
+    assert len(found) == 5 and all({"minimum", "maximum"} <= f["logicalTypeOptions"].keys() for f in found)
 
 
 def test_answers_go_by_the_reading_on_record(lake):

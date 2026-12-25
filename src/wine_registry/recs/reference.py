@@ -5,6 +5,7 @@ what the place changes in the structure and the words of the grape. Worked out f
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
@@ -14,25 +15,14 @@ import duckdb
 
 from .. import contracts, ontology, settings
 from ..queries import rows
-from . import AXES, Embed, config, cosine, price_today_sql
+from . import AXES, config, cosine, plain_words, price_today_sql, stored_vectors
+from .wishes import Limits
 
 _PLACE = (
     "country VARCHAR, region VARCHAR, label VARCHAR, place VARCHAR, is_sparkling BOOLEAN, is_allowed BOOLEAN"
 )
 _AXES = ", ".join(f"{a} DOUBLE" for a in AXES)
 _STYLE = f"scope VARCHAR, id VARCHAR, colour VARCHAR, is_sparkling BOOLEAN, {_AXES}, likeness DOUBLE"
-
-
-@dataclass(frozen=True)
-class Limits:
-    """What a wine must be to be recommended. None or empty: it may be anything."""
-
-    colour: str | None = None
-    sparkling: bool | None = None
-    sweetness: str | None = None
-    only: tuple[str, ...] = ()  # names of countries, regions, appellations and grapes
-    leave_out: tuple[str, ...] = ()
-    max_price_usd: float | None = None
 
 
 # --- what a name tells ----------------------------------------------------------------------------------------------
@@ -60,6 +50,11 @@ def said_sweetness(name: str) -> str | None:
     plain = ontology.normalise(name)
     groups = _words()["sweetness"]
     return next((g["is"] for g in groups if re.search(_any_of(g["words"]), plain)), None)
+
+
+def may_be_sweet(name: str) -> bool:
+    """Whether wines of this name are sold dry as well as sweet."""
+    return re.search(_any_of(_words()["dry_or_sweet"]), ontology.normalise(name)) is not None
 
 
 def allows_sweetness(wanted: str | None, found: str | None) -> bool:
@@ -105,6 +100,7 @@ class Atlas:
     def __init__(self, con: duckdb.DuckDBPyConnection, limits: Limits) -> None:
         self.nodes = rows(con, "SELECT * FROM dim_appellations ORDER BY appellation_id")
         self._parents = {n["appellation_id"]: n["parent_id"] for n in self.nodes}
+        self._levels = {n["appellation_id"]: n["level"] for n in self.nodes}
         self._only = [self._find(n) for n in limits.only]
         self._leave_out = [self._find(n) for n in limits.leave_out]
         self.labels = [self._label(r) for r in rows(con, _LABELS)]
@@ -126,6 +122,10 @@ class Atlas:
             place = self._parents.get(place)
         return path
 
+    def appellation(self, place: str | None) -> str | None:
+        """The appellation a place is or lies in; the place itself when it is wider than one."""
+        return next((p for p in self.path(place) if self._levels.get(p) == "appellation"), place)
+
     def _label(self, row: Mapping[str, Any]) -> dict[str, Any]:
         place, names = _place(row["country"], row["region"], row["label"])
         return {**row, "place": place, "names": names, "is_allowed": self.allows(place, names)}
@@ -135,6 +135,11 @@ class Atlas:
         return (not wanted or any(n.is_of(place, names) for n in wanted)) and not any(
             n.is_of(place, names) for n in self._leave_out
         )
+
+    def leaves_out(self, name: str) -> bool:
+        """Whether all of the place by this name is among what is left out."""
+        places = self._find(name).places
+        return any(n.places and places <= n.places for n in self._leave_out)
 
     @property
     def grapes(self) -> tuple[list[str], list[str]]:
@@ -151,6 +156,25 @@ class Atlas:
         ]
 
 
+def colours_from(con: duckdb.DuckDBPyConnection, place: str) -> list[str]:
+    """The colours of the outside wines from a place, the most frequent first."""
+    allowed = {
+        (row["country"], row["region"], row["label"])
+        for row in Atlas(con, Limits(only=(place,))).labels
+        if row["is_allowed"]
+    }
+    wines: Counter[str] = Counter()
+    for row in rows(con, _COLOURS):
+        if (row["country"], row["region"], row["label"]) in allowed:
+            wines[row["colour"]] += row["wines"]
+    return [colour for colour, _ in wines.most_common()]
+
+
+_COLOURS = """
+SELECT coalesce(country, '') AS country, coalesce(region, '') AS region, coalesce(appellation_label, '') AS label, colour,
+    count(*) AS wines
+FROM dim_reference_wines WHERE colour IS NOT NULL GROUP BY ALL ORDER BY ALL
+"""
 _LABELS = """
 SELECT DISTINCT coalesce(country, '') AS country, coalesce(region, '') AS region, coalesce(appellation_label, '') AS label
 FROM dim_reference_wines ORDER BY ALL
@@ -161,13 +185,26 @@ FROM dim_reference_wines ORDER BY ALL
 
 
 def styles(
-    nodes: Iterable[Mapping[str, Any]], notes: Sequence[float] | None, embed: Embed
+    con: duckdb.DuckDBPyConnection,
+    nodes: Iterable[Mapping[str, Any]],
+    notes: Sequence[float] | None,
+    keywords: Sequence[str] = (),
 ) -> list[dict[str, Any]]:
-    """Every style of these places (rows of dim_appellations) and of any grape, with how close its words are to `notes`."""
+    """Every style of these places (rows of dim_appellations) and of any grape, with how close its words are to `notes`;
+    or, where there are only `keywords`, the share of them that is among its words."""
     found = _styles(tuple((n["appellation_id"], n["name"]) for n in nodes))
-    texts = {s["style_text"] for s in found if s["style_text"]} if notes is not None else ()
-    likeness = {text: cosine(embed(text), notes) for text in texts}
-    return [{**s, "likeness": likeness.get(s["style_text"])} for s in found]
+    texts = {s["text_sha"]: s["style_text"] for s in found if s["style_text"]}
+    likeness: dict[str, float | None] = {}
+    if keywords:
+        likeness = {sha: _share(keywords, text) for sha, text in texts.items()}
+    elif notes is not None:
+        likeness = {sha: cosine(v, notes) for sha, v in stored_vectors(con, texts).items()}
+    return [{**s, "likeness": likeness.get(s["text_sha"])} for s in found]
+
+
+def _share(keywords: Sequence[str], text: str) -> float:
+    plain = " ".join(plain_words(text))
+    return sum(k in plain for k in keywords) / len(keywords)
 
 
 @cache
@@ -222,7 +259,7 @@ named AS (
     FROM dim_reference_wines AS r
     INNER JOIN places AS p
         ON p.country = coalesce(r.country, '') AND p.region = coalesce(r.region, '') AND p.label = coalesce(appellation_label, '')
-    WHERE p.is_allowed {_of_colour(limits.colour)} {_of_grape(*atlas.grapes)}
+    WHERE p.is_allowed {_of_colour(limits)} {_of_grape(*atlas.grapes)}
 ),
 told AS (
     SELECT
@@ -266,8 +303,11 @@ def _rows(found: Iterable[Mapping[str, Any]], columns: str) -> list[dict[str, An
     return [{name: row[name] for name in names} for row in found]
 
 
-def _of_colour(colour: str | None) -> str:
-    return f"AND r.colour = {contracts.literal(colour)}" if colour else ""
+def _of_colour(limits: Limits) -> str:
+    refused = "".join(
+        f" AND r.colour <> {contracts.literal(c)}" for c in limits.not_colours
+    )  # nor one not known
+    return (f"AND r.colour = {contracts.literal(limits.colour)}" if limits.colour else "") + refused
 
 
 def _of_grape(only: Sequence[str], leave_out: Sequence[str]) -> str:

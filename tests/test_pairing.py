@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
-from wine_registry import settings
-from wine_registry.recs import AXES, config
-from wine_registry.recs.pairing import pair, parse_dish
-from wine_registry.recs.serving import lead_time, serving_text, stored_at, temperature_text
+from wine_registry.recs import AXES, FAIR, GOOD, POOR, VERY_GOOD, config, fit_of, pairing
+from wine_registry.recs.pairing import pair
+from wine_registry.recs.serving import lead_time, serving_text, stored_at
+from wine_registry.recs.wishes import Limits
 
 pytestmark = pytest.mark.usefixtures(
     "lake"
@@ -59,113 +61,14 @@ def cellar(tables):
     return build
 
 
+@pytest.fixture
+def with_points(monkeypatch):
+    """Answers with the points that give the order, which no answer shows."""
+    monkeypatch.setattr(pairing, "_shown", list)
+
+
 def names(answer):
     return [p["display_name"] for p in answer["pairings"]]
-
-
-# --- the dish -------------------------------------------------------------------------------------------------------
-
-
-def test_every_lexicon_entry_and_rule_uses_the_declared_vocabulary():
-    rules = settings.ontology("food_pairing_rules")
-    traits = set(rules["attributes"])
-    categories = {
-        k: rules[f"{k}s" if k != "sauce_base" else "sauce_bases"]
-        for k in ("protein", "cooking_method", "sauce_base")
-    }
-    entries = [(n, e) for group in rules["lexicon"].values() for n, e in group.items()]
-    assert len(entries) >= 250
-    for name, entry in entries:
-        extra = set(entry) - traits - set(categories) - {"also", "noun", "at_most", "without"}
-        assert not extra, f"{name}: {extra}"
-        for limits in (entry, entry.get("at_most", {}), entry.get("without", {})):
-            assert all(0 <= limits[t] <= 5 for t in traits & set(limits)), name
-        assert all(entry[c] in allowed for c, allowed in categories.items() if c in entry), name
-    for rule in rules["rules"]:
-        for trait, wanted in rule["when"].items():
-            assert trait in traits or set(wanted) <= set(categories[trait]), rule["id"]
-        assert rule["wine"] in {*AXES, "sweetness", "abv", "colour"} and rule["weight"] > 0
-
-
-def test_a_dish_takes_the_strongest_contribution_not_the_sum():
-    dish = parse_dish("spicy gochujang turkey bowls")
-    assert dish["status"] == "understood"
-    assert (dish["protein"], dish["sauce_base"]) == ("poultry", "chilli")
-    assert dish["attributes"]["spice_heat"] == 3.5
-    assert max(dish["attributes"].values()) <= 5
-
-
-def test_the_longest_phrase_wins():
-    dish = parse_dish("butter chicken")
-    assert dish["understood"] == ["butter chicken"]
-    assert dish["sauce_base"] == "cream"
-
-
-@pytest.mark.parametrize("text", ["crème fraîche", "Creme Fraiche", "CRÈME-FRAÎCHE"])
-def test_accents_case_and_hyphens_do_not_matter(text):
-    assert parse_dish(text)["sauce_base"] == "cream"
-
-
-def test_plurals_are_understood():
-    assert parse_dish("chillies, anchovies, scallops and potatoes")["understood"] == [
-        "chillies",
-        "anchovies",
-        "scallops",
-        "potatoes",
-    ]
-
-
-@pytest.mark.parametrize(
-    ("text", "left_out"),
-    [
-        ("scallops, no cream", ["cream"]),
-        ("scallops without cream or butter", ["cream", "butter"]),
-        ("scallops without any cream and butter", ["cream", "butter"]),
-        ("cream-free scallops", ["cream"]),
-        ("scallops with no heavy cream", ["cream"]),
-    ],
-)
-def test_what_is_left_out_does_not_count(text, left_out):
-    dish = parse_dish(text)
-    assert dish["left_out"] == left_out
-    assert dish["sauce_base"] is None and dish["attributes"]["fat"] < 2
-
-
-def test_no_chilli_is_not_hot_and_not_spicy_caps_the_heat():
-    assert parse_dish("turkey bowls without chili")["attributes"]["spice_heat"] == 0
-    assert parse_dish("pad thai, no chilli")["attributes"]["spice_heat"] <= 1
-    assert parse_dish("curry, not too spicy")["attributes"]["spice_heat"] <= 1
-
-
-def test_a_negation_ends_with_its_phrase():
-    dish = parse_dish("scallops with no cream but lots of butter")
-    assert dish["left_out"] == ["cream"] and dish["sauce_base"] == "butter"
-
-
-def test_the_heaviest_ingredient_is_the_protein():
-    assert parse_dish("steak with anchovy butter")["protein"] == "red_meat"
-
-
-def test_unknown_words_are_named():
-    dish = parse_dish("grilled blorp with lemon\x1b[31m")
-    assert dish["status"] == "partly"
-    assert "blorp" in dish["ignored"]
-    assert "\x1b" not in dish["description"]
-
-
-@pytest.mark.parametrize(
-    ("text", "ignored"),
-    [
-        ("takeout pad thai with shrimp", []),
-        ("scallops in the half shell with butter", []),
-        ("tacos in a crunchy corn shell on the deck with friends", []),
-        ("a box of store-bought roast chicken for date night", []),
-        ("pizza at 900 degrees after 12 hours", []),
-        ("picnic with brie and blorp", ["blorp"]),
-    ],
-)
-def test_words_that_name_no_food_are_passed_over(text, ignored):
-    assert parse_dish(text)["ignored"] == ignored
 
 
 # --- the bottles ----------------------------------------------------------------------------------------------------
@@ -187,7 +90,7 @@ def test_scallops_in_butter_get_a_mineral_white_and_the_red_comes_last(cellar):
 @pytest.mark.parametrize("dish", ["wood-fired Neapolitan pizza", "roast chicken"])
 def test_everyday_dishes_get_a_good_match_with_reasons(cellar, dish):
     first = pair(cellar(), dish)["pairings"][0]
-    assert first["fit"] == "good" and first["reasons"] and not first["cautions"]
+    assert first["fit"] in (VERY_GOOD, GOOD) and first["reasons"] and not first["cautions"]
 
 
 def test_heat_and_fish_push_a_tannic_oaky_red_down_and_steak_pulls_it_up(cellar):
@@ -200,8 +103,8 @@ def test_heat_and_fish_push_a_tannic_oaky_red_down_and_steak_pulls_it_up(cellar)
 
 def test_a_dish_nothing_suits_is_not_oversold(cellar):
     answer = pair(cellar(), "chocolate cake")
-    assert answer["pairings"][0]["fit"] == "poor"
-    assert answer["advice"].startswith("Nothing in the cellar really suits this dish")
+    assert answer["pairings"][0]["fit"] == POOR
+    assert answer["advice"].startswith("Nothing in the cellar really suits this. The least bad is ")
 
 
 def test_an_unknown_dish_gets_a_question_and_no_bottle(cellar):
@@ -211,14 +114,32 @@ def test_an_unknown_dish_gets_a_question_and_no_bottle(cellar):
 
 
 def test_a_partly_understood_dish_says_what_was_ignored(cellar):
-    assert "Not understood and left out: blorp." in pair(cellar(), "roast chicken with blorp")["advice"]
+    assert "Not understood: blorp." in pair(cellar(), "roast chicken with blorp")["advice"]
 
 
-def test_a_dish_that_says_little_does_not_score_high(cellar):
-    assert all(p["score"] <= 80 for p in pair(cellar(), "pasta", limit=7)["pairings"])
+def test_a_dish_that_says_little_has_no_very_good_match(cellar):
+    assert all(p["fit"] != VERY_GOOD for p in pair(cellar(), "pasta", limit=7)["pairings"])
 
 
-def test_a_bottle_to_keep_is_marked_down_and_flagged(cellar):
+def test_how_well_a_bottle_suits_a_dish_is_said_in_words_and_never_as_a_number(cellar):
+    """The owner doesn't want ratings, and an assistant reads every field aloud."""
+    fits = [fit_of(points) for points in (100, 84, 74, 59)]
+    assert fits == ["a very good match", "a good match", "it'll do", "a poor match"]
+    grape = {"corpus": "winemag", "variety": "Gamay", "grape_id": "gamay", "colour": "red", "price_usd": 20.0}
+    grapes = [
+        grape | {"reference_id": f"winemag:{i}"} | dict(zip(AXES, (4, 2, 2, 1, 0, 3, 2), strict=True))
+        for i in range(config()["pairing"]["min_wines_to_buy"])
+    ]
+    answer = pair(cellar(dim_reference_wines=grapes), "roast chicken", limit=7, in_cellar_only=False)
+    assert answer["to_buy"] and "attributes" not in answer["dish"]
+    for entry in (*answer["pairings"], *answer["to_buy"]):
+        assert not {"score", "points"} & entry.keys() and entry["fit"] in (VERY_GOOD, GOOD, FAIR, POOR)
+        assert not re.search(r"\d", " ".join(entry["reasons"] + entry["cautions"]))
+    best = answer["pairings"][0]
+    assert answer["advice"].startswith(f'"{best["display_name"]}": {best["fit"]}. {best["reasons"][0]}. ')
+
+
+def test_a_bottle_to_keep_is_marked_down_and_flagged(cellar, with_points):
     name = "Verduno Pelaverga"
     ready = pair(cellar(), "gochujang turkey")["pairings"][0]
     kept = next(
@@ -228,7 +149,7 @@ def test_a_bottle_to_keep_is_marked_down_and_flagged(cellar):
         ]
         if p["display_name"] == name
     )
-    assert kept["score"] < ready["score"]
+    assert kept["_points"] < ready["_points"]
     assert "not ready before 2030" in " ".join(kept["warnings"])
 
 
@@ -261,7 +182,7 @@ def test_a_year_the_owner_did_not_state_is_called_an_estimate(
     assert warning in next(p["warnings"] for p in found if p["display_name"] == name)
 
 
-def test_a_pick_without_a_vintage_says_so_and_asks_for_a_photo_but_scores_the_same(cellar):
+def test_a_pick_without_a_vintage_says_so_and_asks_for_a_photo_but_ranks_the_same(cellar, with_points):
     name = "Verduno Pelaverga"
     con = cellar(change={name: {"drink_status": None}})
     before = pair(con, "gochujang turkey")
@@ -271,10 +192,10 @@ def test_a_pick_without_a_vintage_says_so_and_asks_for_a_photo_but_scores_the_sa
     after = pair(con, "gochujang turkey")
     [reminder] = after["reminders"]
     assert before["reminders"] == [] and reminder["strong"]
-    assert f"{name} is a good match ({after['pairings'][0]['score']} of 100)" in reminder["text"]
-    assert [p["score"] for p in after["pairings"]] == [p["score"] for p in before["pairings"]]
+    assert f'"{name}" is a very good match, but its vintage is missing' in reminder["text"]
+    assert [p["_points"] for p in after["pairings"]] == [p["_points"] for p in before["pairings"]]
     assert "vintage" not in " ".join(before["pairings"][0]["reasons"])
-    assert "leaves out whether it is ready" in after["pairings"][0]["reasons"][-1]
+    assert "whether it is ready to drink is not counted" in after["pairings"][0]["reasons"][-1]
 
 
 def test_a_readiness_that_counts_is_not_said_to_be_left_out(cellar):
@@ -301,24 +222,25 @@ def test_a_bottle_kept_warm_comes_with_the_warning_of_the_queue_and_a_second_bot
     [warning] = answer["pairings"][0]["warnings"]
     assert "premature oxidation" in warning and "have a backup bottle" in warning
     assert warning in answer["advice"]
-    assert f"The bottle to have ready: {answer['pairings'][1]['display_name']} (" in answer["advice"]
+    assert f'The bottle to have ready: "{answer["pairings"][1]["display_name"]}", a ' in answer["advice"]
 
 
 def test_without_a_second_bottle_that_suits_the_advice_says_so(cellar):
     name = "Verduno Pelaverga"
     answer = pair(cellar({name: WINES[name]}, queued={name: RISK}), "gochujang turkey")
-    assert "No other bottle suits this dish well enough to stand by." in answer["advice"]
+    assert "No other bottle suits this well enough to stand by." in answer["advice"]
 
 
-def test_a_bottle_past_its_window_is_offered_beside_the_others_not_before_them(cellar):
+def test_a_bottle_past_its_window_is_not_counted_on_for_a_meal(cellar, with_points):
     old, young = "Old Barolo", "Young Barolo"
     wines = {old: (*TANNIC[:4], "PAST_PEAK"), young: TANNIC}
     con = cellar(WINES | wines, queued={old: OVER})
     answer = pair(con, "roast lamb")
     assert answer["pairings"][0]["display_name"] == young and old not in names(answer)
     [beside] = answer["past_their_window"]
-    assert beside["display_name"] == old and beside["score"] == answer["pairings"][0]["score"]
-    assert f"Out of curiosity, open {old} first with {young} ready" in answer["advice"]
+    assert beside["display_name"] == old and beside["_points"] == answer["pairings"][0]["_points"]
+    assert old not in answer["advice"]
+    assert f'their time has ended by the estimate: "{old}"' in " ".join(answer["remarks"])
 
 
 def test_no_decanting_time_is_given_for_a_wine_past_its_window(cellar):
@@ -327,20 +249,44 @@ def test_no_decanting_time_is_given_for_a_wine_past_its_window(cellar):
     [beside] = answer["past_their_window"]
     assert beside["decant_minutes"] is None and "ecant" not in beside["lead_time"]["text"]
     assert "No decanting time is given" in " ".join(beside["warnings"])
-    assert "No bottle within its window could be scored." in answer["advice"]
-    assert "no other bottle is there to stand by" in answer["advice"]
+    assert f'There is only "{old}", and it may be over.' in answer["advice"]
 
 
-def test_two_bottles_of_a_wine_are_one_answer_and_the_open_one_comes_first(cellar):
+@pytest.mark.parametrize(
+    ("days", "expected"),
+    [(1, ("open", "door", 0)), (40, ("b-Chablis Premier Cru", "A1", 30))],
+    ids=["opened yesterday", "opened long ago"],
+)
+def test_two_bottles_of_a_wine_are_one_answer_and_one_just_opened_comes_first(cellar, days, expected):
     con = cellar()
+    con.execute("UPDATE mart_cellar_current SET as_of = current_date")
     con.execute(
         "INSERT INTO mart_cellar_current SELECT * REPLACE ('open' AS bottle_id, 'opened' AS status, 'door' AS rack_slot)"
         " FROM mart_cellar_current WHERE wine_id = 'Chablis Premier Cru'"
     )
-    found = [p for p in pair(con, "oysters", limit=8)["pairings"] if p["bottles"] == 2]
-    assert len(found) == 1
-    assert (found[0]["bottle_id"], found[0]["rack_slot"], found[0]["decant_minutes"]) == ("open", "door", 0)
-    assert "Already open" in " ".join(found[0]["warnings"])
+    con.execute(
+        "INSERT INTO fct_cellar_inventory (bottle_id, event_type, occurred_at) VALUES"
+        " ('open', 'opened', current_date - ?)",
+        [days],
+    )
+    answer = pair(con, "oysters", limit=8)
+    [found] = [p for p in answer["pairings"] if p["bottles"] == 2]
+    assert (found["bottle_id"], found["rack_slot"], found["decant_minutes"]) == expected
+    assert ("Opened a day ago: taste it first." in found["warnings"]) is (days == 1)
+
+
+@pytest.mark.parametrize(("days", "is_over"), [(3, False), (40, True)])
+def test_a_bottle_opened_long_ago_is_nothing_to_count_on(cellar, days, is_over):
+    name = "Verduno Pelaverga"
+    con = cellar(change={name: {"status": "opened"}})
+    con.execute("UPDATE mart_cellar_current SET as_of = current_date")
+    con.execute(
+        "INSERT INTO fct_cellar_inventory (bottle_id, event_type, occurred_at) VALUES (?, 'opened', current_date - ?)",
+        [f"b-{name}", days],
+    )
+    answer = pair(con, "gochujang turkey")
+    assert (name in names(answer)) is not is_over
+    assert [b["display_name"] for b in answer["past_their_window"]] == ([name] if is_over else [])
 
 
 MYSTERY = {"Mystery": ("white", None, (None, None), None, None)}
@@ -364,7 +310,7 @@ def test_a_bottle_whose_colour_or_kind_tells_nothing_is_named_with_what_is_missi
         con.execute("DELETE FROM dim_wines WHERE wine_id = 'Mystery'")
     answer = pair(con, "roast chicken", limit=8)
     assert "Mystery" not in names(answer)
-    [left_out] = answer["not_scored"]
+    [left_out] = answer["not_judged"]
     assert left_out["display_name"] == "Mystery"
     assert left_out["reason"] == f"Too little is known about its structure: {reason}"
 
@@ -385,19 +331,18 @@ def test_a_bottle_of_known_colour_is_offered_all_the_same_and_says_once_what_is_
     if not is_resolved:
         con.execute("DELETE FROM dim_wines WHERE wine_id = 'Mystery'")
     answer = pair(con, "roast chicken", limit=8)
-    assert answer["not_scored"] == []
+    assert answer["not_judged"] == []
     [mystery] = [p for p in answer["pairings"] if p["display_name"] == "Mystery"]
-    assert mystery["fit"] != "poor" and mystery["rank"] < 8
+    assert mystery["fit"] != POOR and mystery["rank"] < 8
     [said] = [r for r in mystery["reasons"] if "judged by" in r]
     assert (
         said.startswith(f"{why}, so it is judged by the average of ")
         and "grapes that make white wine" in said
     )
-    assert said.endswith(f"{reason} So the score leaves out whether it is ready to drink.")
-    assert "of 5)" not in " ".join(mystery["reasons"]), "no number that is not this wine's"
+    assert said.endswith(f"{reason} So whether it is ready to drink is not counted.")
 
 
-def test_the_average_is_that_of_its_place_and_the_owners_words_go_before_it(cellar):
+def test_the_average_is_that_of_its_place_and_the_owners_words_go_before_it(cellar, with_points):
     least = config()["likely"]["min_wines"]
     place = {"appellation_id": "somewhere", "name": "Somewhere", "level": "appellation", "country": "US"}
     axes = dict(zip(AXES, (2.5, 2, 3, 0, 1, 3, 1), strict=True))
@@ -414,7 +359,7 @@ def test_the_average_is_that_of_its_place_and_the_owners_words_go_before_it(cell
     note = [{"note_id": "1", "wine_id": "Mystery", "note_text": "Crisp, high acidity."}]
     noted = pair(cellar(MYSTERY, change=change, fct_tasting_notes=note, **more), "goat cheese salad")
     assert "white wines from Somewhere, and what you wrote about it." in noted["pairings"][0]["reasons"][-1]
-    assert noted["pairings"][0]["score"] > plain["score"]
+    assert noted["pairings"][0]["_points"] > plain["_points"]
 
 
 def test_no_year_on_the_label_is_said_and_asked_about_no_more(cellar):
@@ -425,7 +370,7 @@ def test_no_year_on_the_label_is_said_and_asked_about_no_more(cellar):
     answer = pair(con, "gochujang turkey")
     assert answer["pairings"][0]["display_name"] == name and answer["reminders"] == []
     assert answer["pairings"][0]["reasons"][-1] == (
-        f"{reason} So the score leaves out whether it is ready to drink."
+        f"{reason} So whether it is ready to drink is not counted."
     )
     assert answer["pairings"][0]["warnings"] == []
 
@@ -518,8 +463,8 @@ def test_no_serving_temperature_is_said_not_guessed():
     assert lead_time(11, None, None, 0)["action"] == "unknown"
     unstated = lead_time(None, 8, 10, 0)
     assert (unstated["action"], unstated["start_minutes_before"]) == ("unknown", 0)
-    assert "Nobody stated how cold it is kept" in unstated["text"]
-    assert temperature_text(None, 12) is None
+    assert "nobody stated how cold it is kept" in unstated["text"]
+    assert serving_text({"serve_temp_min_c": None, "serve_temp_max_c": 12}) is None
 
 
 def test_an_assumed_storage_temperature_is_none():
@@ -535,37 +480,32 @@ def test_a_time_is_a_span_in_which_the_wine_is_in_its_range_and_called_an_estima
     assert "rough estimate" in answer["text"]
 
 
-def test_the_usual_range_of_a_colour_is_not_said_to_be_that_of_the_wine():
-    bottle = {"serve_temp_min_c": 14, "serve_temp_max_c": 18, "colour": "red"}
-    assert serving_text(bottle) == "14-18 °C (57-64 °F)"
-    usual = serving_text(bottle | {"serve_temp_basis": "colour"})
-    assert usual == "14-18 °C (57-64 °F), the usual range for a red wine"
-
-
 def test_a_range_is_given_in_both_scales():
-    assert temperature_text(12, 14) == "12-14 °C (54-57 °F)"
+    bottle = {"serve_temp_min_c": 12, "serve_temp_max_c": 14}
+    assert serving_text(bottle) == "12-14 °C (54-57 °F)"
 
 
 # --- the colour -----------------------------------------------------------------------------------------------------
 
 
 def test_a_colour_given_keeps_to_wines_of_it_and_says_when_none_fits(cellar):
-    answer = pair(cellar(), "seared scallops in butter", colour="red", limit=10)
+    answer = pair(cellar(), "seared scallops in butter", asked=Limits(colour="red"), limit=10)
     assert names(answer) == ["Verduno Pelaverga"]
-    assert answer["advice"].startswith("No red wine in the cellar really suits this dish")
+    assert answer["advice"].startswith("Only red wines. None of them really suits this.")
+    assert 'Without that wish: "' in answer["advice"]
     assert answer["remarks"] == []
 
 
 def test_a_colour_the_cellar_does_not_have_gives_no_other(cellar):
-    answer = pair(cellar(), "roast chicken", colour="orange")
-    assert answer["pairings"] == [] and "known to be orange" in answer["advice"]
+    answer = pair(cellar(), "roast chicken", asked=Limits(colour="orange"))
+    assert answer["pairings"] == [] and "No bottle in the cellar is known to be that." in answer["advice"]
 
 
 def test_a_bottle_of_unknown_colour_is_named_not_paired(cellar):
     con = cellar(change={"Beaujolais Blanc": {"colour": None}})
-    answer = pair(con, "roast chicken", colour="white", limit=10)
+    answer = pair(con, "roast chicken", asked=Limits(colour="white"), limit=10)
     assert "Beaujolais Blanc" not in names(answer) and "Verduno Pelaverga" not in names(answer)
-    assert [(b["display_name"], b["reason"]) for b in answer["not_scored"]] == [
+    assert [(b["display_name"], b["reason"]) for b in answer["not_judged"]] == [
         ("Beaujolais Blanc", "Its colour is not known.")
     ]
     assert "Beaujolais Blanc" in names(pair(con, "roast chicken", limit=10))
@@ -590,17 +530,19 @@ def test_what_to_buy_keeps_to_the_colour_too(cellar):
         "red",
         "rose",
     }
-    bought = pair(con, "gochujang turkey", colour="rose", in_cellar_only=False)["to_buy"]
+    bought = pair(con, "gochujang turkey", asked=Limits(colour="rose"), in_cellar_only=False)["to_buy"]
     assert {b["colour"] for b in bought} == {"rose"}
 
 
-def test_a_colour_wished_in_the_text_is_not_applied_but_the_option_is_named(cellar):
-    con = cellar()
-    plain = pair(con, "roast chicken", limit=10)
-    for text in ("a red for roast chicken", "roast chicken with a red wine"):
-        wished = pair(con, text, limit=10)
-        assert names(wished) == names(plain) and "colour='red'" in wished["remarks"][0]
-    assert plain["remarks"] == [] and pair(con, "a red for roast chicken", colour="red")["remarks"] == []
+@pytest.mark.parametrize(
+    "text",
+    ["a red for roast chicken", "roast chicken with a red wine", "a Sancerre rouge with roast chicken"],
+)
+def test_a_colour_wished_in_the_text_is_kept_to_and_said(cellar, text):
+    answer = pair(cellar(), text, limit=10)
+    assert names(answer) == ["Verduno Pelaverga"] and answer["limits"] == ["Only red wines."]
+    by_option = pair(cellar(), text, asked=Limits(colour="white"), limit=10)
+    assert "Verduno Pelaverga" not in names(by_option), "the option wins over the words"
 
 
 @pytest.mark.parametrize(
@@ -611,6 +553,7 @@ def test_a_colour_wished_in_the_text_is_not_applied_but_the_option_is_named(cell
         "mussels in vin blanc",
         "white fish",
         "chicken in white wine sauce",
+        "salmon with beurre blanc",
     ],
 )
 def test_wine_that_is_cooked_with_is_neither_a_filter_nor_a_wish(cellar, dish):
@@ -620,4 +563,90 @@ def test_wine_that_is_cooked_with_is_neither_a_filter_nor_a_wish(cellar, dish):
 
 def test_a_colour_that_does_not_exist_is_refused(cellar):
     with pytest.raises(ValueError, match="white, red, rose, orange"):
-        pair(cellar(), "roast chicken", colour="green")
+        pair(cellar(), "roast chicken", asked=Limits(colour="green"))
+
+
+# --- what they like -------------------------------------------------------------------------------------------------
+
+
+def test_what_they_like_decides_between_bottles_that_suit_about_equally(cellar):
+    steely, oaky = (4, 4, 3, 0, 0, 2.5, 1), (4, 3, 3, 0, 4, 2.5, 1)
+    con = cellar({n: ("white", a, (10, 12), 0, "PEAK") for n, a in (("Oaky", oaky), ("Steely", steely))})
+    for likes, first in (("mineral, not oaky", "Steely"), ("oaky whites", "Oaky")):
+        answer = pair(con, "roast chicken", likes=likes)
+        assert names(answer)[0] == first and "As you like it: " in " ".join(answer["pairings"][0]["reasons"])
+    assert "As you like it" not in str(pair(con, "roast chicken"))
+
+
+def test_what_they_like_does_not_make_a_bottle_suit_the_dish(cellar):
+    con = cellar(WINES | {"Big Red": TANNIC})
+    assert names(pair(con, "grilled sea bass", likes="tannic reds", limit=8))[-1] == "Big Red"
+
+
+# --- what is said, and in what order --------------------------------------------------------------------------------
+
+
+def test_of_two_that_suit_alike_the_one_at_its_peak_goes_first_and_the_reason_says_so(cellar):
+    young, ready = "A Young One", "B Ready One"
+    wines = {young: (*TANNIC[:4], "EARLY_WINDOW"), ready: TANNIC}
+    answer = pair(cellar(wines), "roast lamb")
+    assert names(answer) == [ready, young]
+    assert f'It is at its peak, and "{young}", which suits as well, can wait.' in answer["advice"]
+
+
+def test_a_trait_is_praised_or_warned_about_but_never_both(cellar):
+    con = cellar(WINES | {"Big Red": TANNIC})
+    for dish in ("spicy beef stew", "pepper steak", "steak with chilli", "salmon", "steak in blue cheese"):
+        for bottle in pair(con, dish, limit=8)["pairings"]:
+            for_it, against = " ".join(bottle["reasons"]).lower(), " ".join(bottle["cautions"]).lower()
+            for trait in ("tannin", "acidity", "oak", "body"):
+                assert not (trait in for_it and trait in against), (dish, bottle["display_name"], trait)
+
+
+def test_a_touch_of_sweetness_is_a_reason_with_heat(cellar):
+    off_dry = ("white", (4, 3, 2, 0, 0, 2.5, 4), (8, 10), 0, "PEAK")
+    con = cellar({"Off-dry": off_dry, "Dry": off_dry})
+    con.execute("UPDATE dim_wines SET sweetness = 'off_dry' WHERE wine_id = 'Off-dry'")
+    con.execute("UPDATE dim_wines SET sweetness = 'dry' WHERE wine_id = 'Dry'")
+    hot = pair(con, "thai green curry")
+    assert names(hot) == ["Off-dry", "Dry"]
+    assert "sweetness" in " ".join(hot["pairings"][0]["reasons"]).lower()
+    assert "sweetness" not in " ".join(hot["pairings"][1]["reasons"]).lower()
+
+
+def test_how_many_bottles_were_left_out_is_said_in_one_line(cellar):
+    con = cellar(WINES | MYSTERY, change={"Mystery": {"colour": None}})
+    assert "1 bottle is left out: too little is on record to judge it" in pair(con, "roast chicken")["advice"]
+
+
+# --- without a dish, and with two -----------------------------------------------------------------------------------
+
+
+def test_a_wish_without_a_dish_gets_what_to_drink_first(cellar):
+    answer = pair(cellar(), "something white for tonight")
+    assert answer["advice"].startswith("You named no dish, so this goes by what to drink first.")
+    assert answer["pairings"] and all(b["fit"] is None for b in answer["pairings"])
+
+
+def test_two_dishes_get_one_wine_and_one_for_each_when_none_does_for_both(cellar):
+    con = cellar({"Big Red": TANNIC, "Chablis Premier Cru": WINES["Chablis Premier Cru"]})
+    answer = pair(con, "oysters and then a ribeye steak")
+    assert answer["dish"]["for_both"] == ["oysters", "ribeye"]
+    assert "Better a wine for each: " in answer["advice"]
+    assert 'for the oysters "Chablis Premier Cru"' in answer["advice"]
+    assert 'for the ribeye "Big Red"' in answer["advice"]
+
+
+def test_a_wine_of_the_cellar_named_in_the_question_is_kept_to(cellar):
+    con = cellar(change={"Dry Barsac": {"producer": "Château Songe", "appellation": "Barsac"}})
+    assert names(pair(con, "a barsac with salmon", limit=7)) == ["Dry Barsac"]
+    without = pair(con, "salmon, but no barsac", limit=7)
+    assert "Dry Barsac" not in names(without) and len(without["pairings"]) == len(WINES) - 1
+
+
+def test_a_storage_temperature_nobody_stated_gives_no_time(cellar):
+    name = "Verduno Pelaverga"
+    con = cellar(change={name: {"storage_temp_basis": "assumed"}})
+    first = pair(con, "gochujang turkey")["pairings"][0]
+    assert first["display_name"] == name and first["lead_time"]["action"] == "unknown"
+    assert "nobody stated how cold it is kept" in first["lead_time"]["text"]

@@ -7,12 +7,11 @@ from collections.abc import Mapping
 from typing import Any
 
 from . import config
-from .colour import colour_name
 
 
 def stored_at(bottle: Mapping[str, Any]) -> float | None:
     """The temperature a bottle is kept at, if anyone stated it: the tables assume one for the others."""
-    return None if bottle.get("storage_temp_basis") == "assumed" else bottle["storage_temp_c"]
+    return None if bottle["storage_temp_basis"] == "assumed" else bottle["storage_temp_c"]
 
 
 def lead_time(
@@ -32,8 +31,8 @@ def lead_time(
         text = f"Decant it {_duration(decant)} before. " if decant else ""
         if serve_min is None or serve_max is None:
             return _answer("unknown", decant, decant, None, f"{text}No serving temperature is known for it.")
-        nobody = "Nobody stated how cold it is kept, so there is no telling how long to chill or warm it."
-        return _answer("unknown", decant, decant, None, text + nobody)
+        text += f"Serve it at {_in_both_scales(serve_min, serve_max)}: nobody stated how cold it is kept, so how long"
+        return _answer("unknown", decant, decant, None, f"{text} that takes is not known.")
 
     target = (serve_min + serve_max) / 2
     after_decanting = _after(decant, storage_temp_c, "room")
@@ -80,17 +79,14 @@ def _chill(start: float, serve: tuple[float, float], decant: int) -> dict[str, A
 
 
 def serving_text(bottle: Mapping[str, Any]) -> str | None:
-    """Its serving range, and whether that is only the usual one of its colour."""
-    text = temperature_text(bottle["serve_temp_min_c"], bottle["serve_temp_max_c"])
-    if text and bottle.get("serve_temp_basis") == "colour":
-        return f"{text}, the usual range for a {colour_name(bottle['colour'])} wine"
-    return text
-
-
-def temperature_text(low: float | None, high: float | None) -> str | None:
-    """A serving range in both scales: '12-14 °C (54-57 °F)'."""
+    """Its serving range in both scales: '12-14 °C (54-57 °F)'."""
+    low, high = bottle["serve_temp_min_c"], bottle["serve_temp_max_c"]
     if low is None or high is None:
         return None
+    return _in_both_scales(low, high)
+
+
+def _in_both_scales(low: float, high: float) -> str:
     return f"{_range(low, high)} °C ({_range(fahrenheit(low), fahrenheit(high))} °F)"
 
 
