@@ -28,7 +28,7 @@ def _base_model(name: str) -> str:
     return (
         f"-- {NOTE}\n"
         "-- The lake is append-only: when several lines share the key, the latest is the row.\n"
-        f"select\n    {columns}\nfrom read_parquet('{{{{ var(\"staged\") }}}}/{name}.parquet')\n"
+        f"select\n    {columns}\nfrom {{{{ staged('{name}') }}}}\n"
         f"qualify row_number() over (partition by {keys} order by {latest} desc) = 1\n"
     )
 

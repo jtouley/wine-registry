@@ -7,7 +7,7 @@ select 'item_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_review_que
 union all
 select 'kind_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_review_queue') }} WHERE kind IS NULL) as broken_rows
 union all
-select 'kind_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_review_queue') }} WHERE kind NOT IN ('unmatched_appellation', 'unknown_vintage', 'grape_not_authorised', 'unplaced_bottle', 'missing_price', 'missing_merchant', 'no_photo', 'near_duplicate_photo', 'unread_photo')) as broken_rows
+select 'kind_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_review_queue') }} WHERE kind NOT IN ('unmatched_appellation', 'unknown_vintage', 'unknown_colour', 'no_ageing_curve', 'missing_peak_year', 'contradictory_peak', 'contradictory_event', 'note_without_bottle', 'grape_not_authorised', 'unplaced_bottle', 'missing_price', 'missing_merchant', 'no_photo', 'near_duplicate_photo', 'unread_photo')) as broken_rows
 union all
 select 'severity_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_review_queue') }} WHERE severity IS NULL) as broken_rows
 union all

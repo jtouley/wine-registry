@@ -18,8 +18,8 @@ schema:
     dataGranularityDescription: "One row per wine_id."
     customProperties: [{property: layer, value: mart}]
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Slug of producer, cuvée, appellation and vintage.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation and cuvée, for people."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Slug of producer, cuvée, appellation, classification and vintage.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation, classification and cuvée, for people."}
       - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer."}
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year; null for a non-vintage wine and when it is not known.", logicalTypeOptions: {minimum: 1950}}
@@ -33,16 +33,28 @@ schema:
       - name: colour
         logicalType: string
         physicalType: VARCHAR
-        description: "Colour: stated, else the only colour of the appellation or its main grape."
+        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - name: colour_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where the colour comes from. All but stated are inferred."
+        enum:
+          - {value: stated, description: "Stated as the colour, by the owner or from a photo."}
+          - {value: label, description: "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."}
+          - {value: appellation, description: "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."}
+          - {value: grape, description: "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."}
+          - {value: unknown, description: "No colour."}
       - name: sweetness
         logicalType: string
         physicalType: VARCHAR
         description: "Sweetness, when stated."
         enum: [{value: dry}, {value: off_dry}, {value: sweet}]
-      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for a sparkling wine."}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for a sparkling or lightly sparkling wine: stated, else by a word of its label, else when its appellation makes no other. False also when nothing says."}
       - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Resolved node of the ontology.", relationships: [{to: dim_appellations.appellation_id}]}
       - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated."}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva."}
       - {name: country, logicalType: string, physicalType: VARCHAR, required: true, description: "Country."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region of the resolved node, else as stated."}
       - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids, main one first. May be empty.", items: {logicalType: string}}
@@ -89,11 +101,15 @@ schema:
         required: true
         description: "Where the window comes from."
         enum:
-          - {value: owner_override, description: "The owner stated the peak years."}
+          - {value: owner_override, description: "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."}
           - {value: appellation, description: "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart."}
           - {value: vivino, description: "Vivino's drinking window for this wine and vintage."}
           - {value: grape, description: "Vintage plus the ageing curve of the main grape."}
-          - {value: none, description: "No vintage, or no curve; the window is null."}
+          - {value: none, description: "No vintage, no colour or no curve; the window is null."}
+      - {name: drink_from_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window."}
+      - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
+      - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end."}
+      - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by."}
       - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "What the curve and vintage chart give, kept beside an owner's override."}
       - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "What the curve and vintage chart give, kept beside an owner's override."}
       - {name: vintage_shift_years, logicalType: integer, physicalType: INTEGER, required: true, description: "Years the vintage chart moves the window; 0 when it says nothing."}
@@ -104,7 +120,7 @@ schema:
       - name: glass
         logicalType: string
         physicalType: VARCHAR
-        description: "Glass to use."
+        description: "Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style is that of its still wine."
         enum: [{value: burgundy_bowl}, {value: ap_white, description: "All-purpose white wine glass."}, {value: bordeaux}, {value: universal}, {value: tulip, description: "Sparkling wine."}, {value: dessert}]
     quality:
       - id: window_monotonicity
@@ -120,6 +136,27 @@ schema:
         type: sql
         description: "No wine has its peak before its vintage."
         query: "SELECT COUNT(*) FROM {object} WHERE peak_start < vintage"
+        mustBe: 0
+      - id: every_year_says_whether_it_is_an_estimate
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A year of the window and its flag are both there or both missing."
+        query: "SELECT COUNT(*) FROM {object} WHERE (drink_from IS NULL) != (drink_from_is_estimate IS NULL) OR (peak_start IS NULL) != (peak_start_is_estimate IS NULL) OR (peak_end IS NULL) != (peak_end_is_estimate IS NULL) OR (drink_by IS NULL) != (drink_by_is_estimate IS NULL)"
+        mustBe: 0
+      - id: colour_says_where_it_comes_from
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "colour_basis is unknown exactly when there is no colour."
+        query: "SELECT COUNT(*) FROM {object} WHERE (colour IS NULL) != (colour_basis = 'unknown')"
+        mustBe: 0
+      - id: no_computed_window_without_a_colour
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Every ageing curve is that of a colour: without one, only the owner can give a window."
+        query: "SELECT COUNT(*) FROM {object} WHERE colour IS NULL AND window_source NOT IN ('none', 'owner_override')"
         mustBe: 0
       - id: serving_range_in_order
         dimension: consistency

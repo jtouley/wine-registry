@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The outside wines closest to the palate profile, ranked."
   usage: "A standing shortlist; recommend_similar_wines answers for one wine or a described taste."
-  limitations: "As good as the profile (see mart_palate.basis) and the corpora behind it. Not a claim that a wine is in stock."
+  limitations: "As good as the profile (see mart_palate.basis) and the corpora behind it. Not a claim that a wine is in stock. Empty while no review has a vector (see mart_wine_embeddings): structure alone is not ranked."
 schema:
   - name: mart_recommendations
     physicalName: mart_recommendations

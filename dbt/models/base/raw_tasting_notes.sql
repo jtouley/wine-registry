@@ -15,5 +15,5 @@ select
     cast(note_text as VARCHAR) as note_text,
     cast(would_rebuy as BOOLEAN) as would_rebuy,
     cast(paired_dish as VARCHAR) as paired_dish
-from read_parquet('{{ var("staged") }}/raw_tasting_notes.parquet')
+from {{ staged('raw_tasting_notes') }}
 qualify row_number() over (partition by note_id order by recorded_at desc) = 1

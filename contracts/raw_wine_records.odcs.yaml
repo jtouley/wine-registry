@@ -88,6 +88,20 @@ schema:
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, upper end, °C.", logicalTypeOptions: {minimum: 0, maximum: 30}}
       - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Stated decanting time.", logicalTypeOptions: {minimum: 0}}
     quality:
+      - id: peak_in_order
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "The peak does not end before it starts."
+        query: "SELECT COUNT(*) FROM {object} WHERE peak_start > peak_end"
+        mustBe: 0
+      - id: peak_not_before_the_vintage
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "No peak year is before the vintage."
+        query: "SELECT COUNT(*) FROM {object} WHERE LEAST(peak_start, peak_end) < vintage"
+        mustBe: 0
       - id: vintage_not_in_the_future
         dimension: accuracy
         severity: error

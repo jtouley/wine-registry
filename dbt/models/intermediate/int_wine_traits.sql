@@ -1,0 +1,128 @@
+-- Colour, sparkling or still, grapes and soils of every wine: what was stated, else what its label says, else what its
+-- appellation implies. The grapes come last, when they share a colour and the appellation makes such a wine: Champagne is
+-- made of black grapes too, and so is the rosé of Provence. A colour that nothing tells stays null, and
+-- mart_review_queue asks for it. ontology.style() in Python reads the appellation and the grapes alike.
+-- A wine whose appellation does not resolve is here too, with a null appellation_id.
+with placed as (
+    select
+        c.wine_id,
+        n.appellation_id,
+        c.colour as stated_colour,
+        c.is_sparkling as stated_sparkling,
+        ' ' || coalesce({{ normalise("c.appellation_label") }}, '') || ' ' as label,
+        ' ' || {{ normalise("concat_ws(' ', c.cuvee, c.classification)") }} || ' ' as cuvee,
+        {{ spaced_words("concat_ws(' ', c.appellation_label, c.cuvee, c.classification)") }} as title,
+        coalesce(n.colours, []) as node_colours,
+        coalesce(n.grapes, []) as node_grapes,
+        coalesce(g.grape_ids, []) as stated_grapes,
+        case when c.soil is not null then [c.soil] else coalesce(n.soils, []) end as soils
+    from {{ ref('int_wine_claims') }} as c
+    left join {{ ref('int_wine_appellations') }} as r on r.wine_id = c.wine_id
+    left join {{ ref('dim_appellations') }} as n on n.appellation_id = r.appellation_id
+    left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
+),
+
+-- What the words of the label tell. Behind the name of the place a colour word is the colour. In a cuvée it can be part
+-- of a name, so there it counts alone, or when the place makes that colour ("Clos Blanc" of a place for red is red).
+told as (
+    select
+        p.wine_id,
+        list(distinct w.colour) filter (where contains(p.label, w.word) or p.cuvee = w.word) as label_colours,
+        list(distinct w.colour) filter (
+            where contains(p.cuvee, w.word) and (p.node_colours = [] or list_contains(p.node_colours, w.colour))
+        ) as cuvee_colours,
+        bool_or(w.role = 'sparkling') as is_sparkling
+    from placed as p
+    inner join (
+        select role, colour, ' ' || word || ' ' as word
+        from {{ staged('ontology_label_words') }}
+        where role in ('colour', 'sparkling')
+    ) as w on contains(p.label || p.cuvee, w.word)
+    group by p.wine_id
+),
+
+-- An appellation whose every style is that of a sparkling wine makes no other.
+sparkling_places as (
+    select scope_id as appellation_id
+    from {{ staged('ontology_styles') }}
+    where scope = 'appellation'
+    group by scope_id
+    having bool_and(is_sparkling)
+),
+
+grape_colours as (
+    select p.wine_id, any_value(g.colour) as colour
+    from placed as p, unnest(p.stated_grapes) as s (grape_id)
+    inner join {{ staged('ontology_grapes') }} as g on g.grape_id = s.grape_id
+    group by p.wine_id
+    having count(distinct g.colour) = 1
+),
+
+evidence as (
+    select
+        p.*,
+        coalesce(t.cuvee_colours, []) as cuvee_colours,
+        coalesce(
+            {{ colour_in_title("p.title", "''") }},
+            case when len(t.label_colours) = 1 then t.label_colours[1] end,
+            -- Without its accent, rosé can be a flower.
+            case when len(t.cuvee_colours) = 1 then nullif(t.cuvee_colours[1], 'rose') end
+        ) as label_colour,
+        -- Not of grapes of the other colour: then the place or the grapes are not right, and neither tells.
+        case
+            when len(p.node_colours) = 1 and (g.colour is null or g.colour = p.node_colours[1] or p.node_colours[1] = 'rose')
+                then p.node_colours[1]
+        end as only_colour,
+        -- Not against a word in the cuvée that may mean another colour.
+        case
+            when
+                coalesce(t.cuvee_colours, []) = [] and (p.node_colours = [] or list_contains(p.node_colours, g.colour))
+                and not (g.colour = 'red' and r.appellation_id is not null)
+                then g.colour
+        end as grape_colour,
+        coalesce(p.stated_sparkling, case when t.is_sparkling or s.appellation_id is not null then true end)
+            as told_sparkling
+    from placed as p
+    left join told as t on t.wine_id = p.wine_id
+    left join sparkling_places as s on s.appellation_id = p.appellation_id
+    left join grape_colours as g on g.wine_id = p.wine_id
+    left join {{ staged('ontology_rose_places') }} as r on r.appellation_id = p.appellation_id
+),
+
+typed as (
+    select
+        *,
+        coalesce(stated_colour, label_colour, only_colour, grape_colour) as colour,
+        case
+            when stated_colour is not null then 'stated'
+            when label_colour is not null then 'label'
+            when only_colour is not null then 'appellation'
+            when grape_colour is not null then 'grape'
+            else 'unknown'
+        end as colour_basis,
+        coalesce(told_sparkling, false) as is_sparkling
+    from evidence
+),
+
+-- The authorised grapes cover every colour of the appellation: a still white or red keeps those of its own.
+own_colour as (
+    select t.wine_id, list(a.grape_id order by a.place) as grape_ids
+    from typed as t, unnest(t.node_grapes) with ordinality as a (grape_id, place)
+    inner join {{ staged('ontology_grapes') }} as g on g.grape_id = a.grape_id
+    where not t.is_sparkling and t.colour <> 'rose' and g.colour = case t.colour when 'orange' then 'white' else t.colour end
+    group by t.wine_id
+)
+
+select
+    t.wine_id,
+    t.appellation_id,
+    t.colour,
+    t.colour_basis,
+    t.is_sparkling,
+    t.told_sparkling,
+    case when t.stated_grapes <> [] then t.stated_grapes else coalesce(o.grape_ids, t.node_grapes) end as grapes,
+    case when t.stated_grapes <> [] then 'stated' when t.node_grapes <> [] then 'appellation' else 'unknown' end
+        as grapes_basis,
+    t.soils
+from typed as t
+left join own_colour as o on o.wine_id = t.wine_id

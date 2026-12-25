@@ -1,0 +1,100 @@
+-- The outside wines closest to the palate. One producer, then one grape, fills only so much of the list.
+-- Empty while no review has a vector to compare with the palate's: structure alone is not the score this table promises.
+{% set settings = var("recommendations") %}
+{% set limits = settings["hard_filters"] %}
+with owned as (
+    select distinct
+        {{ normalise("w.producer") }} as producer_norm,
+        w.colour,
+        w.grapes
+    from {{ ref('int_wine_enriched') }} as w
+    where w.producer is not null and w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+),
+
+candidates as (
+    select
+        r.reference_id,
+        r.title,
+        r.producer,
+        r.grape_id,
+        r.colour,
+        r.appellation_label,
+        r.country,
+        r.price_usd,
+        {{ cosine("r.structure_vector", "p.structure_vector") }} as structure_similarity,
+        {{ cosine("e.embedding", "p.note_vector") }} as note_similarity
+    from {{ ref('dim_reference_wines') }} as r
+    cross join {{ ref('mart_palate') }} as p
+    left join {{ ref('mart_wine_embeddings') }} as e on e.text_sha = r.text_sha
+    where
+        r.structure_vector is not null
+        {% if limits["max_abv"] is not none %}
+        and coalesce(r.abv <= {{ limits["max_abv"] }}, true)
+        {% endif %}
+        {% if limits["max_oak_level"] is not none %}
+        and r.oak_level <= {{ limits["max_oak_level"] }}
+        {% endif %}
+),
+
+-- Stands in for the note similarity of a wine without a review. The order makes the sum the same on every run.
+average as (
+    select sum(note_similarity order by reference_id) / count(note_similarity) as note_similarity
+    from candidates
+    where structure_similarity is not null
+),
+
+scored as (
+    select
+        c.*,
+        {{ similarity_score("c.structure_similarity", "coalesce(c.note_similarity, a.note_similarity)") }} as score
+    from candidates as c
+    cross join average as a
+    where c.structure_similarity is not null and a.note_similarity is not null
+),
+
+producers as (
+    select producer, {{ normalise("producer") }} as producer_norm
+    from (select distinct producer from scored where producer is not null)
+),
+
+-- Known already: the producer with the same grape, or with a blend of the colour of a blend of theirs, bought once.
+owned_already as (
+    select s.reference_id
+    from scored as s
+    inner join producers as p on p.producer = s.producer
+    inner join owned as o on o.producer_norm = p.producer_norm
+    left join {{ staged('ontology_grapes') }} as g on g.grape_id = s.grape_id
+    where list_contains(o.grapes, s.grape_id) or (g.is_blend and len(o.grapes) > 1 and o.colour = s.colour)
+),
+
+best_of_producer as (
+    select s.*
+    from scored as s
+    left join producers as p on p.producer = s.producer
+    where s.reference_id not in (select reference_id from owned_already)
+    qualify row_number() over (
+        partition by coalesce(p.producer_norm, s.reference_id) order by s.score desc, s.reference_id
+    ) <= {{ settings["diversity"]["per_producer"] }}
+),
+
+best_of_grape as (
+    select *
+    from best_of_producer
+    qualify row_number() over (partition by grape_id order by score desc, reference_id)
+        <= {{ settings["diversity"]["per_grape"] }}
+)
+
+select
+    reference_id,
+    row_number() over (order by score desc, reference_id) as rank,
+    title,
+    producer,
+    grape_id,
+    appellation_label,
+    country,
+    price_usd,
+    score,
+    structure_similarity,
+    note_similarity
+from best_of_grape
+qualify rank <= {{ settings["shortlist"] }}
