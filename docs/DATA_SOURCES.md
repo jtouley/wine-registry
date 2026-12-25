@@ -40,7 +40,7 @@ address, such as a cloud machine or an office, what others downloaded counts too
 | [X-Wines](https://github.com/rogerioxavier/X-Wines), full version | 89,686 still wines: grapes, region, alcohol, average of at least 5 ratings | CC0 1.0 (`LICENSE` in the repository) | Similar wines. Private snapshot |
 | [Vivino through Firecrawl](https://alexandria.firecrawl.dev/providers/vivino-com) | Ratings, community taste, US prices, drinking windows | Vivino's terms; no open licence | Fills gaps. Private only |
 | [Open Food Facts](https://world.openfoodfacts.org) | Colour, country, alcohol by barcode | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | The barcode of a label, when one was read |
-| [Overture Maps places](https://docs.overturemaps.org/guides/places/) | US shops with beer, wine and spirits: name, address, phone, website | CDLA Permissive 2.0, Apache 2.0 and CC0 1.0, by who gave the data (see below) | Shops near a place. Private only. Not stored yet |
+| [Overture Maps places](https://docs.overturemaps.org/guides/places/) | US shops with beer, wine and spirits: name, address, phone, website | CDLA Permissive 2.0, Apache 2.0 and CC0 1.0, by who gave the data (see below) | Shops near a place. Private only. Release 2026-12-16.0, 53,626 places |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) | A text model, run locally | MIT | Vectors of tasting text |
 
 ## Attribution
@@ -76,19 +76,24 @@ places are tens of millions of rows, so what is stored is a file with the few th
   names are of the `taxonomy` field, which Overture has had since the release of December 2025. The older `categories` field, with other
   names, is gone since 2026-09-23.0, so the query needs a release that has `taxonomy`.
 - **How the file is made:** the lines below, in an empty folder. Its `sha256sum` then goes into the catalog, and
-  `wine-registry refresh overture_shops --from .` stores it.
+  `wine-registry refresh overture_shops --from .` stores it, on a lake of its own that has no dataset (`WINE_REGISTRY_LAKE`): on a lake
+  that has one, the command also makes and sends tables, and that is the online server's work. From there `Lake.connect_remote` and
+  `Lake.push(..., tables=False)` send the file and its line alone.
 
   ```python
   import duckdb
   from wine_registry import contracts, settings
 
   release, shops = "2026-12-16.0", settings.config("shops")
-  duckdb.execute("INSTALL httpfs; LOAD httpfs; SET s3_region = 'us-west-2'")
+  duckdb.execute("INSTALL httpfs; LOAD httpfs")
+  # The bucket is open to everyone. Without this, a key in the environment would be sent to it, and refused.
+  duckdb.execute("CREATE SECRET (TYPE s3, KEY_ID '', SECRET '', REGION 'us-west-2', SCOPE 's3://overturemaps-us-west-2')")
   files = contracts.literal(shops["made_from"].format(release=release))
   duckdb.sql(shops["made_with"].format(files=files)).write_parquet(f"overture_shops-{release}.parquet")
   ```
 
-- **What is left out:** e-mail addresses. Shops marked as closed are stored, and left out of the table.
+- **What is left out:** e-mail addresses. Stored but left out of the table are shops marked as closed, Bitcoin machines, which are named
+  after the shop they stand in, and places that only have a name like a wine shop's: a winery, a builder of cellars, a distributor.
 - **No OpenStreetMap data** is in the places, as Overture says there, so its licence (ODbL) doesn't apply.
 - **Nobody is asked where the person is.** A town or a ZIP code is looked up among the shops' own addresses, on this computer.
 
