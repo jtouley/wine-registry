@@ -351,6 +351,11 @@ bottles. None of this changes the cellar.
      that colour age alike (`implied_within_years` in `ontology/grapes.yaml`). It is marked as the place's (`appellation`) and gives
      way to Vivino's. Elsewhere the first usual grape is too often the wrong one: no window, no structure. How often each is right
      is measured in `evals/windows`.
+   - **Of several stated grapes** the largest gives the years and the structure. A share counts when it is more than any grape
+     without one can have; else the grapes stay in the order of the statement that counts, also when a label adds shares to what
+     the owner said. `window_note` says whose years they are where that isn't plain: the grape is less than half of the wine
+     (`main_grape_from` in `ontology/grapes.yaml`), wasn't named first, or has its equal, or the main grape isn't known or has
+     no years on file.
    - **A stated grape the ontology does not know** is never replaced by those of the place.
    - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
      the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour

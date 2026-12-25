@@ -184,7 +184,7 @@ def test_the_same_grapes_named_again_keep_their_shares(lake, first, more):
     [bottle_id] = cellar.bottles(lake)
     cellar.update_bottle(lake, bottle_id, grapes=["malbec", "Merlot"], **more)
     now = wines.on_record(lake)[cellar.bottles(lake)[bottle_id]["wine_id"]]
-    assert {k: now[k] for k in BLEND} == BLEND
+    assert {k: now[k] for k in BLEND} == {"grapes": ["Malbec", "Merlot"], "grape_shares": [40, 60]}
 
 
 def test_a_grape_more_named_by_the_owner_leaves_the_wine_without_shares(lake):
