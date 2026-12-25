@@ -729,6 +729,46 @@ def test_a_wine_is_recognised_by_its_names_and_never_against_what_is_stated(chan
     assert identity.known is same and (identity.wine_id == "known") is same and identity.why
 
 
+# How grapes were told apart when the first wines were recorded. A name that the ontology has learnt since must neither
+# split a wine on record nor join two.
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Bordeaux-style Red Blend", "Meritage"),
+        ("Cabernet Sauvignon-Merlot", "Meritage"),
+        ("Meritage", "Red Meritage"),
+        ("Cabernet Franc", "Franc"),
+        ("Muscat", "Muscat d'Alexandrie"),
+        ("Auxerrois", "Auxerrois Noir"),
+        ("Counoise", "Counoise Noire"),
+    ],
+)
+def test_a_wine_on_record_is_not_split_by_what_its_grapes_are_called(one, other):
+    name = {"producer": "Domaine Fictif", "vintage": 2020}
+    for first, second in ((one, other), (other, one)):
+        identity = wines.identify(name | {"grapes": [second]}, {"recorded": name | {"grapes": [first]}})
+        assert (identity.wine_id, identity.known) == ("recorded", True)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Sauvignon Blanc", "Sauvignon Bl"),
+        ("Bordeaux-style White Blend", "Meritage"),
+        ("Graciano", "Morrastel"),
+        ("Moscatel", "Muscadel"),
+    ],
+)
+def test_two_wines_on_record_stay_two_when_their_grapes_turn_out_to_be_one(one, other):
+    name = {"producer": "Domaine Fictif", "vintage": 2020}
+    first, second = (name | {"grapes": [grape]} for grape in (one, other))
+    known = {"domaine-fictif-2020": first, "domaine-fictif-2020-other": second}
+    assert [wines.identify(wine, known).wine_id for wine in (first, second)] == list(known)
+    # With only one of them on record, the other name is of that wine.
+    assert wines.identify(second, {"recorded": first}).known
+    assert wines.identify(first, {"recorded": second}).known
+
+
 @pytest.mark.parametrize(
     ("one", "other"),
     [
