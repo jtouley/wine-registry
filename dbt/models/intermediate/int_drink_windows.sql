@@ -66,6 +66,7 @@ select
     computed_window[3] as computed_peak_end,
     vintage_shift_years,
     coalesce(window_override_reason, case when on_curve then chart_note end) as window_note,
+    window_override_reason,
     -- Which years are not the owner's own, null without a window: under an owner's peak, the outer years may still come
     -- from the curve.
     case when window_source != 'none' then stated_start is null or coalesce(computed_window[1] < stated_start, false) end

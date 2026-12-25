@@ -49,6 +49,21 @@ def lake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
     return Lake(root)
 
 
+@pytest.fixture(params=["HF_TOKEN", "a saved login"])
+def signed_in(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """The owner's Hugging Face key, in either of the places where its client looks, with a line end after it."""
+    key, login = "hf_invented", tmp_path / "token"
+    monkeypatch.setattr("huggingface_hub.constants.HF_TOKEN_PATH", str(login))
+    monkeypatch.setattr("huggingface_hub.constants.HF_STORED_TOKENS_PATH", str(tmp_path / "stored_tokens"))
+    for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    if request.param == "HF_TOKEN":
+        monkeypatch.setenv("HF_TOKEN", f"{key}\n")
+    else:
+        login.write_text(f"{key}\n")
+    return key
+
+
 @pytest.fixture
 def script() -> Callable[[str], ModuleType]:
     """Load a file of scripts/ by its name: that folder is not a package."""

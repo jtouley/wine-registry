@@ -15,7 +15,7 @@ from typing import Any
 
 from .. import contracts, settings
 from ..lake import Lake
-from . import wines
+from . import units, wines
 from .fields import BOUGHT, PLACE, refuse_what_cannot_be
 from .photos import Photo
 
@@ -32,10 +32,12 @@ TASTINGS = ("opened", *LEAVES)
 
 def bottles(lake: Lake) -> dict[str, dict[str, Any]]:
     """Every bottle the lake knows, gone ones included, by bottle_id: its state after its last event."""
-    return _replayed(wines.latest(lake, EVENTS).values())
+    return _replayed(wines.latest(lake, EVENTS).values(), units.on_record(lake))
 
 
-def _replayed(events: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+def _replayed(
+    events: Iterable[Mapping[str, Any]], kept_in: Mapping[str, Mapping[str, Any]]
+) -> dict[str, dict[str, Any]]:
     """dbt's int_bottle_events leaves out the same events, and mart_review_queue names them."""
     found: dict[str, dict[str, Any]] = {}
     for event in sorted(events, key=_event_order):
@@ -45,7 +47,17 @@ def _replayed(events: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
         if state and state["status"] in LEAVES and event["event_type"] in TASTINGS:
             continue  # a bottle is opened before it is gone, and goes once
         _apply(found.setdefault(event["bottle_id"], {"bottle_id": event["bottle_id"], "status": None}), event)
+    for state in found.values():
+        _fill_in_the_temperature(state, kept_in.get(state["storage_unit"], {}))
     return found
+
+
+def _fill_in_the_temperature(state: dict[str, Any], unit: Mapping[str, Any]) -> None:
+    """A bottle without a temperature of its own is as cold as its unit; where nobody said, the default is assumed."""
+    assumed = contracts.load(EVENTS).custom("default", "storage_temp_c")
+    said = {"bottle": state["storage_temp_c"], "storage_unit": unit.get("storage_temp_c"), "assumed": assumed}
+    state["storage_temp_basis"] = next(who for who, degrees in said.items() if degrees is not None)
+    state["storage_temp_c"] = said[state["storage_temp_basis"]]
 
 
 def bottle_state(lake: Lake, bottle_id: str) -> dict[str, Any] | None:
@@ -75,13 +87,11 @@ def _event_order(event: Mapping[str, Any]) -> tuple[Any, ...]:
 
 def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
     kind, unit = event["event_type"], state.get("storage_unit")
-    if unit and event["storage_unit"] not in (None, unit):
-        # The slot and the temperature are those of the unit the bottle leaves.
+    if event["storage_unit"] not in (None, unit):
+        # The slot and the temperature are those of the place the bottle leaves, also when nobody said which that was.
         state |= {"rack_slot": None, "storage_temp_c": None}
     for column in ("wine_id", "photo_sha256", *PLACE, *BOUGHT):
         state[column] = event[column] if event[column] is not None else state.get(column)
-    if state["storage_temp_c"] is None:
-        state["storage_temp_c"] = contracts.load(EVENTS).custom("default", "storage_temp_c")
     if kind in ("acquired", *TASTINGS):
         state["status"] = "in_cellar" if kind == "acquired" else kind
         state["status_since"] = event["occurred_at"]
@@ -110,7 +120,9 @@ class Change:
         self.lake, self.now, self.count, self.dry_run = lake, settings.utcnow(), 0, dry_run
         self.said = list(wines.latest(lake, WINES).values())
         self.wines, self.bottles = wines.merged(self.said), bottles(lake)
-        self.lines: dict[str, list[dict[str, Any]]] = {PHOTOS: [], WINES: [], EVENTS: [], NOTES: []}
+        self.lines: dict[str, list[dict[str, Any]]] = {
+            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, units.UNITS)
+        }
         self.messages: list[str] = []
 
     def bottle(self, bottle_id: str) -> dict[str, Any]:
@@ -142,7 +154,9 @@ class Change:
     def replay(self) -> None:
         """Bring `bottles` up to the lines of this change. Until then it holds what was on record before."""
         new = [_kept(EVENTS, line) for line in self.lines[EVENTS]]
-        self.bottles = _replayed([*wines.latest(self.lake, EVENTS).values(), *new])
+        self.bottles = _replayed(
+            [*wines.latest(self.lake, EVENTS).values(), *new], units.on_record(self.lake)
+        )
 
     def check(self) -> None:
         for table in self.lines:

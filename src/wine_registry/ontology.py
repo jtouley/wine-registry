@@ -668,7 +668,8 @@ def stage(lake: Lake, staged: Path) -> None:
 
 
 def _telling_words() -> list[dict[str, Any]]:
-    """The words of a label that tell the colour of the wine or that it is sparkling, whatever its country."""
+    """The words of a label that tell the colour of the wine or that it is sparkling, whatever its country, and those
+    in a grape's name that do not tell the grape."""
     words = settings.ontology("name_normalisation")
     colours = {
         (normalise(w), colour)
@@ -679,6 +680,10 @@ def _telling_words() -> list[dict[str, Any]]:
     return [
         *({"word": w, "role": "colour", "colour": colour} for w, colour in sorted(colours)),
         *({"word": normalise(w), "role": "sparkling"} for w in words["sparkling_words"]),
+        *(
+            {"word": w, "role": "grape_filler"}
+            for w in sorted({w for w, _ in colours} | {*words["grape_name_fillers"]})
+        ),
     ]
 
 
@@ -807,8 +812,9 @@ def _name_problems(graph: _Graph, nodes: Iterable[Mapping[str, Any]], folder: Pa
         if name not in graph.names
     )
     yield from (
-        f"name_normalisation.yaml: added word {word!r} is not one word as normalised"
-        for word in settings.read_yaml(folder / "name_normalisation.yaml")["added_words"]
+        f"name_normalisation.yaml: {key}: {word!r} is not one word as normalised"
+        for key in ("added_words", "grape_name_fillers")
+        for word in settings.read_yaml(folder / "name_normalisation.yaml")[key]
         if " " in word or normalise(word, folder) != word
     )
 

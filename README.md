@@ -14,7 +14,7 @@ server, so you talk to it through Claude or any other MCP client.
 
 ## Start
 
-Needs [uv](https://docs.astral.sh/uv/) and Python 3.12.
+Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it is missing.
 
 ```sh
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
@@ -62,6 +62,10 @@ uv run wine-registry sync --pull
 
 A computer that lacks files of the dataset can still send its own. It replaces neither the tables nor the settings there, and
 says so.
+
+To update, run `git pull && make setup`, on every computer that shares the lake before any of them uses something new. An older
+version cannot build a lake with, say, a bottle in a kind of storage unit it does not know. Its tables then stay as they were, and
+nothing is lost.
 
 ### Connect it to Claude
 
