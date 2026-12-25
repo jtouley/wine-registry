@@ -79,13 +79,51 @@ def test_for_a_photo_in_the_chat_the_instructions_are_enough(lake):
 
 
 def test_a_photo_full_of_detail_is_made_to_fit(monkeypatch):
-    noise = Image.effect_noise((900, 700), 90)
     out = io.BytesIO()
-    noise.save(out, "JPEG")
+    Image.effect_noise((900, 700), 90).save(out, "JPEG")
     monkeypatch.setitem(LIMITS, "assistant_max_bytes", 60_000)
-    small = photos.for_the_assistant(out.getvalue())
+    small = photos.for_the_assistant(photos.read_image(out.getvalue()))
     with Image.open(io.BytesIO(small)) as image:
         assert len(small) <= 60_000 and 300 < image.width < 900
+
+
+def test_a_part_of_the_photo_comes_with_the_detail_of_the_original(lake):
+    """Three bottles side by side: green, blue, red. The photo was taken with the camera on its side."""
+    three = Image.new("RGB", (4000, 3000), "green")
+    three.paste("blue", (1300, 0, 2700, 3000))
+    three.paste("red", (2700, 0, 4000, 3000))
+    out, tags = io.BytesIO(), Image.Exif()
+    tags[0x0112] = 6  # to be shown turned to the right by a quarter
+    three.transpose(Image.Transpose.ROTATE_90).save(out, "JPEG", exif=tags)
+    middle = assistant.to_read(lake, "haul_group", out.getvalue(), {"left": 0.35, "right": 0.65})
+    with Image.open(io.BytesIO(middle["image"])) as image:
+        assert image.size == (1030, 2576), "1,200 x 3,000 pixels, where the whole photo leaves it 470 x 1,176"
+        assert {image.getpixel(at)[2] > 200 for at in ((5, 5), (1025, 5), (5, 2570), (1025, 2570))} == {True}
+    neck = {"left": 0.35, "right": 0.65, "top": None, "bottom": 0.1}
+    with Image.open(
+        io.BytesIO(assistant.to_read(lake, "haul_group", out.getvalue(), neck)["image"])
+    ) as image:
+        assert image.size == (1200, 300)
+    assert middle["instructions"] is middle["schema"] is None and middle["prompt_version"] == VERSION
+    assert "part" in assistant.to_read(lake, "haul_group")["instructions"] and on_disk(lake) == {}
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        {"left": 0.7, "right": 0.3},
+        {"right": 40},
+        {"top": "half"},
+        {"x": 0.1},
+        {"left": float("nan")},
+        {"right": 0},
+    ],
+)
+def test_a_part_that_is_none_is_refused_with_an_example(lake, part):
+    with pytest.raises(photos.PhotoError, match="the middle one of three bottles"):
+        assistant.to_read(lake, "haul_group", snapshot(), part)
+    with pytest.raises(ValueError, match="the photo itself is needed"):
+        assistant.to_read(lake, "haul_group", None, part)
 
 
 def test_a_stored_photo_is_found_by_its_hash(lake):

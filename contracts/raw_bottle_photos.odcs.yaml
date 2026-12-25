@@ -92,7 +92,7 @@ schema:
                 - {name: country_label, logicalType: string, description: "Country as printed, in English."}
                 - name: colour
                   logicalType: string
-                  description: "Colour of the wine, when the label states it or the wine itself can be seen. Null for dark glass, whatever is known of the wine."
+                  description: "Colour of the wine, when the label states it or the wine can plainly be seen through the glass. Null for black or very dark glass, whatever is known of the wine."
                   enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
                 - name: sweetness
                   logicalType: string
@@ -114,7 +114,7 @@ schema:
             logicalType: string
             description: "Colour of the wine in the glass, for a pour_color photo; null for every other role."
             enum: [{value: pale_lemon}, {value: lemon}, {value: gold}, {value: amber}, {value: brown}, {value: pink}, {value: salmon}, {value: purple}, {value: ruby}, {value: garnet}, {value: tawny}]
-          - {name: unread_bottles, logicalType: integer, required: true, description: "How many of the bottles the photo is about have no name that could be read. Bottles in the background do not count.", logicalTypeOptions: {minimum: 0}}
+          - {name: unread_bottles, logicalType: integer, required: true, description: "How many of the bottles the photo is about have no name that could be read. Bottles in the background do not count; those on another rack of the same fridge do.", logicalTypeOptions: {minimum: 0}}
       - name: extraction_model
         logicalType: string
         physicalType: VARCHAR

@@ -12,7 +12,7 @@ import hashlib
 import io
 import re
 import warnings
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -27,6 +27,7 @@ pillow_heif.register_heif_opener()
 
 _EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic"}
 ASSISTANT_TYPE = "image/webp"  # half the size of a JPEG that reads as well
+_WHOLE: dict[str, float] = {"left": 0, "top": 0, "right": 1, "bottom": 1}
 _HEIC_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs"}
 _HEADER = 64  # bytes that are enough to tell an image type
 
@@ -206,19 +207,44 @@ def _preview(image: Image.Image, limits: dict[str, int]) -> bytes:
     return out.getvalue()
 
 
-def for_the_assistant(preview: bytes) -> bytes:
-    """The copy again, small enough for the tool results of every client: first coarser, then smaller."""
+def for_the_assistant(photo: Photo, part: Mapping[str, float] | None = None) -> bytes:
+    """The photo, or a part of it in all the detail there is, small enough for the tool results of every client."""
+    if photo.preview is None:
+        raise PhotoError(f"The photo cannot be shown: {photo.problem}.")
     limits = settings.config("extraction")["photo"]
-    side, quality = limits["assistant_longest_side"], 80
-    with Image.open(io.BytesIO(preview)) as image:
-        while True:
-            small = image.copy()
-            small.thumbnail((side, side), Image.Resampling.LANCZOS)
-            out = io.BytesIO()
-            small.save(out, "WEBP", quality=quality)
-            if out.tell() <= limits["assistant_max_bytes"]:
-                return out.getvalue()
-            side, quality = (side, quality - 10) if quality > 40 else (side * 4 // 5, quality)
+    if part is None:
+        with Image.open(io.BytesIO(photo.preview)) as image:
+            return _fitted(image, limits["assistant_longest_side"], limits["assistant_max_bytes"])
+    with Image.open(io.BytesIO(photo.data)) as image:
+        upright = _plain(image)
+    closer = upright.crop(_box(part, upright.size))
+    return _fitted(closer, limits["preview_longest_side"], limits["assistant_max_bytes"])
+
+
+def _fitted(image: Image.Image, side: int, most: int) -> bytes:
+    """As WebP of at most so many bytes: first coarser, then smaller."""
+    quality = 80
+    while True:
+        small, out = image.copy(), io.BytesIO()
+        small.thumbnail((side, side), Image.Resampling.LANCZOS)
+        small.save(out, "WEBP", quality=quality)
+        if out.tell() <= most:
+            return out.getvalue()
+        side, quality = (side, quality - 10) if quality > 40 else (max(small.size) * 4 // 5, quality)
+
+
+def _box(part: Mapping[str, float], size: tuple[int, int]) -> tuple[int, int, int, int]:
+    """The part in pixels, one at least. An edge that is left out is the edge of the photo."""
+    edges = _WHOLE | {k: v for k, v in part.items() if v is not None}
+    numbers = all(isinstance(v, int | float) and 0 <= v <= 1 for v in edges.values())
+    if len(edges) > 4 or not numbers or edges["left"] >= edges["right"] or edges["top"] >= edges["bottom"]:
+        raise PhotoError(
+            "A part of the photo is named by left, top, right and bottom, as fractions of it from 0 to 1: the middle one"
+            ' of three bottles side by side is {"left": 0.3, "right": 0.7}.'
+        )
+    left, top = int(edges["left"] * size[0]), int(edges["top"] * size[1])
+    right, bottom = round(edges["right"] * size[0]), round(edges["bottom"] * size[1])
+    return left, top, max(left + 1, right), max(top + 1, bottom)
 
 
 def _too_large(size: int, limit: int) -> str:

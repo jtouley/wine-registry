@@ -54,7 +54,7 @@ A build exports its tables only when every rule holds. When one breaks, the prev
 ## Who reads a label
 
 The assistant the person is talking to. `ingest/assistant.py` gives it a copy of the photo that fits a tool result, the prompt
-and the schema, and takes the reading back. The reading gets the same checks as any other: a value the schema does not allow is
+and the schema, and takes the reading back. For what is too small on the copy it gives a part of the original in full detail. The reading gets the same checks as any other: a value the schema does not allow is
 refused by name, a number that cannot be becomes null, and text is data. The server asks no API and imports no client for one.
 `ingest/api_reader.py` does, for the command line and only with `--read-with-api`.
 

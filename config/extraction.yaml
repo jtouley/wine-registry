@@ -28,6 +28,7 @@ prompt_versions:
   v1: a2387323b24d7c11a7a7fad7fa73ac216caa951982ccbb4fb3c32efb2094dd20
   v2: 67c8defd127c612d00be3f0cdc7cf07366d54083527acf268cfb7b9db5626965
   v3: a05fc33f5968a61cbf9daf00421a0aaa9d239b85fc293af14aad058554658643
+  v4: c870a2bc46c9fe49da43589294411badae8d3b60941de0aaa02fd3bafc451af5
 
 max_text_characters: 200 # a longer string is not a name on a label, and is dropped
 

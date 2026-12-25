@@ -20,23 +20,32 @@ from .extract import Reading, model, plain_text, prompt, prompt_for_the_assistan
 _READER = "assistant"
 
 
-def to_read(lake: Lake, role: str, source: Path | bytes | str | None = None) -> dict[str, Any]:
+def to_read(
+    lake: Lake,
+    role: str,
+    source: Path | bytes | str | None = None,
+    part: Mapping[str, float] | None = None,
+) -> dict[str, Any]:
     """What an assistant needs to read a photo. Nothing is written.
 
     `image` holds the bytes of a small upright copy without metadata, null without a photo: one that was dropped into
-    the chat is there already.
+    the chat is there already. With a `part`, by its left, top, right and bottom in fractions of the photo, it is that
+    part with the detail of the original, for what was too small to read; the instructions and the schema were given
+    with the whole.
     """
-    parts = [*prompt(role), prompt_for_the_assistant()]
+    instructions = "\n\n".join([*prompt(role), prompt_for_the_assistant()])
+    if part is not None and source is None:
+        raise ValueError(
+            "To look closer at a part, the photo itself is needed: its path, or the SHA-256 of a stored one."
+        )
     photo = photos.find(lake, source) if source is not None else None
-    if photo and photo.preview is None:
-        raise photos.PhotoError(f"The photo cannot be shown: {photo.problem}.")
     return {
         "photo_sha256": photo.sha256 if photo else None,
         "photo_role": role,
-        "image": photos.for_the_assistant(photo.preview) if photo and photo.preview else None,
+        "image": photos.for_the_assistant(photo, part) if photo else None,
         "media_type": photos.ASSISTANT_TYPE if photo else None,
-        "instructions": "\n\n".join(parts),
-        "schema": model().model_json_schema(),
+        "instructions": instructions if part is None else None,
+        "schema": model().model_json_schema() if part is None else None,
         "prompt_version": prompt_version(),
     }
 
