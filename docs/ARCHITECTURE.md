@@ -255,7 +255,7 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   gave it. Words that hold no feeling about wine are not kept.
 - **The reading** is made by the assistant they talk to, with the instructions in `config/taste_prompt.md`. It has one line per
   aspect: an axis, a tasting word, a grape, a place, a style, an occasion, a dish or the wine as a whole; the feeling about it;
-  and the words it rests on. A comparison ("not as crisp as the other one") names the other wine. What the ontology has no term
+  and the words it rests on. A comparison ("less body than the last one") names the other wine. What the ontology has no term
   for is kept as `other`, and counts for nothing.
 
 A reading is checked before anything is written; what fails is refused with the reason, and the assistant sends it again. Its quote
@@ -267,6 +267,12 @@ A grape or a place counts when its name stands in the words, or a short form fro
 transcript mishears names, and some ordinary words are as close to a name as a misheard one, so one that is only like the words
 (`taste/names.py`) is kept as `to_confirm` and counts for nothing: the answer asks "Did you mean Barolo?", and `confirm` takes what
 they say.
+
+**A wine that let them down** has a feeling of its own, beside liked and disliked. It is about that wine, and in `other` about
+what had promised more, a grand cru say. It is no dislike of the place or the grape, so it stands beside "I adore Rioja" and
+doesn't cancel it. What was missing is an entry of its own, and says that they want more of it. Some of the words for that name
+no axis: `qualities` in `ontology/taste_words.yaml` has those for depth, which are known and by which nothing is ranked. "Flat"
+is said of a taste, and of a sparkling wine whose bubbles are gone, which is no taste: there the person is asked.
 
 The check can't tell whether a feeling was read rightly, and now and then one is read in that nobody had. So the person gets one
 line that says all that was noted: about which wine, whose taste, a wish or an opinion, how strong. They can take it back. How often
@@ -281,7 +287,7 @@ the taxonomy), so "crisp" is not kept as "high acidity".
 
 A later remark can give another reason for the same wine without taking the earlier one back (`corrects`): both stand, and for that
 wine the later reason counts. When the person passes on what somebody else wrote of their taste, another assistant say, each
-statement is a remark with `said_by`. It is theirs only after their yes (`vouch`), and it never replaces or corrects their own words.
+statement is a remark with `said_by`, so that they can say "all right except the third". It is theirs only after their yes (`vouch`), and it never replaces or corrects their own words.
 Every line repeats the whole remark, with the days it was said, confirmed and taken back, so that a history can be told from it.
 
 `fct_taste_aspects` has the aspects of all remarks that stand, one row each, with the words, the wines and wineries they are about,

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_taste_aspects
 name: What was said about taste
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -73,7 +73,12 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "What they feel about it."
-        enum: [{value: liked}, {value: disliked}, {value: mixed}, {value: unsure}]
+        enum:
+          - {value: liked}
+          - {value: disliked}
+          - {value: let_down, description: "They had hoped for more of this wine. It says nothing against its place or its grape."}
+          - {value: mixed}
+          - {value: unsure}
       - name: strength
         logicalType: string
         physicalType: VARCHAR

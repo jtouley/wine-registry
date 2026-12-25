@@ -25,7 +25,7 @@ select 'name_is_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste
 union all
 select 'amount_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE amount NOT IN ('a_lot', 'a_little')) as broken_rows
 union all
-select 'feeling_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE feeling NOT IN ('liked', 'disliked', 'mixed', 'unsure')) as broken_rows
+select 'feeling_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE feeling NOT IN ('liked', 'disliked', 'mixed', 'let_down', 'unsure')) as broken_rows
 union all
 select 'strength_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE strength NOT IN ('slight', 'plain', 'strong', 'favourite')) as broken_rows
 union all
@@ -44,5 +44,7 @@ union all
 select 'an_amount_where_there_is_one' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE CASE WHEN than IS NULL THEN amount IS NOT NULL AND aspect_kind NOT IN ('axis', 'word', 'style', 'other') ELSE amount IS NULL OR trim(than) = '' END) AS q(n)) as broken_rows
 union all
 select 'no_feeling_against_itself' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE feeling = 'disliked' AND (strength = 'favourite' OR (aspect_kind = 'whole' AND than IS NOT NULL AND amount = 'a_lot'))) AS q(n)) as broken_rows
+union all
+select 'let_down_by_a_wine' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE feeling = 'let_down' AND (aspect_kind NOT IN ('whole', 'other') OR than IS NOT NULL OR amount IS NOT NULL OR strength = 'favourite')) AS q(n)) as broken_rows
 )
 where broken_rows > 0

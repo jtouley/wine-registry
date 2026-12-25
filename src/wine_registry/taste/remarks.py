@@ -63,8 +63,8 @@ def remember(
     is the remark this one takes the place of; `corrects` are earlier ones on the same wine that stand, except that the
     reason given now counts for it. `said_by` is who put it in these words, when they pass on what somebody else wrote of
     their taste, "another assistant" say and never a person's name: one remark for each statement, and `vouch` takes their
-    yes to all that are right. `fault_ruled_out`: they speak of a corked bottle, and what they disliked is
-    not that. `noted` in the answer is the line to say back to them; when it asks whether they meant a name, their answer
+    yes to all that are right. `fault_ruled_out`: they speak of a corked bottle, or of a sparkling wine that was flat, and
+    what they disliked is not that. `noted` in the answer is the line to say back to them; when it asks whether they meant a name, their answer
     goes to `confirm`. With `dry_run` nothing is written. Raises ValueError, with nothing written, for a reading their words
     don't bear out.
     """
@@ -363,8 +363,14 @@ def _checked(
         called += remark["about"]
     else:
         called += [_named(known[wine_id]) for wine_id in _wine_ids(lake, remark)]
+    is_sparkling = any(known[wine_id].get("is_sparkling") for wine_id in _wine_ids(lake, remark))
     return vocabulary.checked(
-        aspects, remark["words"], called, on_record=known, fault_ruled_out=fault_ruled_out
+        aspects,
+        remark["words"],
+        called,
+        on_record=known,
+        is_sparkling=is_sparkling,
+        fault_ruled_out=fault_ruled_out,
     )
 
 

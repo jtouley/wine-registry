@@ -42,6 +42,9 @@ _WHOLE = {
     ("disliked", "plain"): "you didn't like {it}",
     ("disliked", "strong"): "you want no more of {it}",
     ("mixed", "plain"): "{it} was all right, no more than that",
+    ("let_down", "slight"): "{it} let you down a little",
+    ("let_down", "plain"): "{it} let you down",
+    ("let_down", "strong"): "{it} let you down badly",
     ("unsure", "plain"): "you're not sure about {it}",
 }
 # The same where they have not drunk it yet.
@@ -70,6 +73,7 @@ _THING = {
     ("disliked", "a_little"): "you'd like {by}more {it}",
     ("mixed", None): "you're in two minds about {it}",
     ("unsure", None): "you're not sure about {it}",
+    ("let_down", None): "you had hoped for more from {it}",
 }
 _WISHED = {
     ("liked", None): "you {want} {it}",
@@ -130,7 +134,7 @@ def phrase(row: Mapping[str, Any], kind: str = "opinion", meant_for: str = "them
     """What one aspect says. A term that they did not say like that shows what it came from."""
     said, it = _whole(row, kind) if row["aspect_kind"] == "whole" else _thing(row, kind)
     if meant_for == "someone_else":
-        for you, they in ((r"\bfor you\b", "for them"), (r"\byour\b", "their"), (r"\byou\b", "they")):
+        for you, they in ((r"\b(for|let) you\b", r"\1 them"), (r"\byour\b", "their"), (r"\byou\b", "they")):
             said = re.sub(you, they, said)
     more, other = ("more", "less") if row["amount"] == "a_lot" else ("less", "more")
     degree = _DEGREES.get(row["strength"], _DEGREES["plain"])
@@ -151,7 +155,8 @@ def _thing(row: Mapping[str, Any], kind: str) -> tuple[str, str]:
     how = it.removesuffix(" wine")
     if row["than"]:
         return _COMPARED[row["feeling"]], how
-    if row["aspect_kind"] in ("word", "style") and key in _BEING:
+    is_thing = row["term"] in settings.ontology("taste_words")["nouns"]
+    if row["aspect_kind"] in ("word", "style") and key in _BEING and not is_thing:
         return (_WISHED_BEING if wished else _BEING)[key], how
     if row["strength"] == "favourite" and row["feeling"] == "liked":
         return "{it} is your favourite", it

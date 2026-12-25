@@ -50,7 +50,7 @@ def to_read() -> dict[str, Any]:
     return {
         "instructions": text,
         "version": version,
-        "remark": {f: _described(REMARKS, f) for f in ("kind", "meant_for")},
+        "remark": {f: _described(REMARKS, f) for f in ("kind", "meant_for", "said_by")},
         "aspect": {f: _described(READINGS, f) for f in _FIELDS},
         "terms": {
             "axis": {axis: words["is"] for axis, words in own["axes"].items()},
@@ -93,7 +93,8 @@ def _effects() -> dict[str, dict[str, float]]:
         for word in (family.replace("_", " "), *members):
             found.setdefault(word, mean)
     own = settings.ontology("taste_words")
-    return dict.fromkeys(own["known"], {}) | found | own["several"]
+    of_qualities = [word for ends in own["qualities"].values() for end in ends.values() for word in end]
+    return dict.fromkeys([*own["known"], *of_qualities], {}) | found | own["several"]
 
 
 def _words() -> set[str]:
@@ -128,13 +129,15 @@ def checked(
     subject: Sequence[str] = (),
     *,
     on_record: Collection[str] = (),
+    is_sparkling: bool = False,
     fault_ruled_out: bool = False,
 ) -> list[dict[str, Any]]:
     """The aspects as they are kept. `subject` is the names of what the words are about, `on_record` the wine_ids that a
-    comparison may name. Raises ValueError with everything that is wrong with them, so that the reader can put it right in
-    one go: nothing is kept that their words don't bear out."""
+    comparison may name, `is_sparkling` whether one of the wines is known to be. Raises ValueError with everything that is
+    wrong with them, so that the reader can put it right in one go: nothing is kept that their words don't bear out."""
     kept: list[dict[str, Any]] = []
     wrong = []
+    fault = None if fault_ruled_out else _fault(words, is_sparkling or _is_of_sparkling(words, *subject))
     for number, aspect in enumerate(aspects, 1):
         if not isinstance(aspect, Mapping):
             wrong.append(f"aspect {number}: it is {_short(aspect)} and not an object with its fields")
@@ -146,7 +149,7 @@ def checked(
         ]
         found = found or [
             *_problems(row, words, subject, on_record),
-            *_fault_problems(row, words, fault_ruled_out),
+            *_fault_problems(row, fault),
         ]
         wrong += [f"aspect {number}: {problem}" for problem in found]
         if row not in kept:
@@ -197,8 +200,10 @@ def _wrong_values(row: Mapping[str, Any]) -> Iterator[str]:
         yield "a comparison says in `amount` whether this wine has more or less"
     if row["amount"] and not compared and kind not in _IN_AMOUNTS:
         yield f"outside a comparison a {kind} has no amount"
-    if row["feeling"] == "disliked" and row["strength"] == "favourite":
-        yield "a favourite is not disliked"
+    if row["feeling"] in ("disliked", "let_down") and row["strength"] == "favourite":
+        yield "a favourite is not disliked, and lets nobody down"
+    if row["feeling"] == "let_down" and (compared or row["amount"] or kind not in ("whole", "other")):
+        yield "let_down is for a wine, or in `other` for what had promised more, without `than` or `amount`"
     if (kind, compared, row["feeling"], row["amount"]) == ("whole", True, "disliked", "a_lot"):
         yield (
             "it says that they like this wine more than the other one and dislike it: `a_little` if it is the worse of the"
@@ -230,16 +235,35 @@ def is_in_quote(row: Mapping[str, Any]) -> bool:
     )
 
 
-def _fault_problems(row: Mapping[str, Any], words: str, ruled_out: bool) -> Iterator[str]:
-    """A bottle spoiled by its cork says nothing of their taste. The reader sees whether that is why they disliked it."""
-    faults = settings.ontology("taste_words")["faults"]
-    named = next((f for f in faults if f" {f} " in f" {ontology.normalise(words)} "), None)
-    if (term := ontology.normalise(row["term"] or "")) in faults:
+def _is_of_sparkling(*texts: str) -> bool:
+    """Whether words or names speak of a sparkling wine."""
+    told_by = {
+        *settings.ontology("name_normalisation")["sparkling_words"],
+        *settings.ontology("taste_words")["lost_bubbles"]["of"],
+    }
+    return any(
+        f" {ontology.normalise(word)} " in f" {ontology.normalise(t)} " for t in texts for word in told_by
+    )
+
+
+def _fault(words: str, is_sparkling: bool) -> str | None:
+    """Why the bottle itself may be to blame: its cork, or bubbles that were gone. The reader sees whether it is."""
+    own, said = settings.ontology("taste_words"), f" {ontology.normalise(words)} "
+    if named := next((f for f in own["faults"] if f" {f} " in said), None):
+        return f"they speak of {named!r}, and a spoiled bottle says nothing of their taste"
+    if is_sparkling and (named := next((f for f in own["lost_bubbles"]["said"] if f" {f} " in said), None)):
+        return f"{named!r} can mean that the bubbles were gone, which says nothing of their taste: ask them"
+    return None
+
+
+def _fault_problems(row: Mapping[str, Any], fault: str | None) -> Iterator[str]:
+    """What a bottle's fault says of their taste: nothing."""
+    if (term := ontology.normalise(row["term"] or "")) in settings.ontology("taste_words")["faults"]:
         yield f"{term!r} is a fault of the bottle and not their taste: leave it out"
-    elif named and row["feeling"] in ("disliked", "mixed") and not ruled_out:
+    elif fault and row["feeling"] in ("disliked", "mixed", "let_down"):
         yield (
-            f"they speak of {named!r}, and a spoiled bottle says nothing of their taste: leave out what they disliked about"
-            " it. If they said that it was not spoiled, or mean another wine, send all of it again with fault_ruled_out"
+            f"{fault}. Leave out what they disliked about it. If they said that the bottle was not to blame, or mean another"
+            " wine, send all of it again with fault_ruled_out"
         )
 
 
