@@ -262,14 +262,32 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 
 ## Engines
 
-- **Pairing** (`recs/pairing.py`) reads a dish with the word list in `ontology/food_pairing_rules.yaml` and scores every bottle with the
-  rules beside it. No model is involved, so the same question gets the same answer, with its reasons.
-- **Similar wines** (`recs/similar.py`) adds two cosines, half each: the seven structure axes, and the embedding of tasting text.
-  The scan is exact; an approximate index would save nothing at this size.
-- **Shelf** (`recs/shelf.py`) reads the labels, compares each with the palate profile, and its price with what the wine or its
-  appellation usually costs.
-- **Palate** (`mart_palate`) is the weighted mean of the wines scored well. Until there is one, it is the mean of everything bought,
-  and answers say so.
+Answers are in words: "a very good match", "a bit lighter". The points and likenesses behind them give the order and are never shown,
+and nothing asks for a score. An engine goes by what it was told in the question: a dish, a wine, words about taste. What someone bought
+is not what they like, so the cellar itself is never read as a taste.
+
+- **Pairing** (`recs/pairing.py`) reads the question with two word lists, `ontology/food_pairing_rules.yaml` for the dish (`recs/dish.py`)
+  and `ontology/wine_wishes.yaml` for what is asked of the wine (`recs/wishes.py`), and compares every bottle by the rules beside the
+  first. No model is involved, so the same question gets the same answer, with its reasons. "No red", "something sparkling" or "under
+  $30" is a limit that is kept to and repeated; "not too heavy" is weighed. Of a trait of the wine one thing is said, for it or against
+  it. Two dishes get one wine that does for both, or one for each. What the person says they like, and whether a bottle is at its peak,
+  decides between bottles that suit about equally. One whose window has ended is not counted on. One whose taste is not on record, as when
+  its grape is not known, is judged by the average of the outside wines of its colour and place (`recs/likely.py`), and the answer says so.
+- **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
+  which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
+- **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,
+  which is the wine's review and the words typical of its place and grape. The scan is exact; an approximate index would save nothing
+  at this size. A list keeps to the colour of the wine asked about, to still or sparkling and to dry or sweet, unless told otherwise,
+  and repeats every limit. A place or a grape in the words is where the search starts, and the region of that place is where it looks.
+  Kinds of wine that the ontology describes alike come beside it; they are no bottles. Only a taste put in words needs the text model;
+  without it, the words are looked for as they are, and the answer says so.
+- **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
+  grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
+  before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
+  place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price, and it says that. The
+  answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
+  taste, it has the one question to ask first.
+- **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Safety
 
