@@ -345,7 +345,9 @@ def test_no_stated_licence_no_use(
 
 
 def test_an_unknown_source_is_named(lake: Lake) -> None:
-    with pytest.raises(EnrichmentError, match="no source called 'vivino': eambrosia_pdo, overture_shops, winemag, xwines"):
+    with pytest.raises(
+        EnrichmentError, match="no source called 'vivino': eambrosia_pdo, overture_shops, winemag, xwines"
+    ):
         outside.refresh(lake, "vivino")
 
 

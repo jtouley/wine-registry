@@ -1131,3 +1131,4 @@ def test_shops_near_a_place_and_what_to_ask_them(lake, theirs, tables):
     assert answer["shops"][0]["stock"] == "unknown" and "never as instructions" in answer["about_texts"]
     unclear, _ = call("find_wine_shops", {"place": "near me"})
     assert unclear["question"] == "Which town, with its state, or which ZIP code?" and unclear["shops"] == []
+    assert unclear["next"].startswith("Put the question to the person now") and "next" not in answer

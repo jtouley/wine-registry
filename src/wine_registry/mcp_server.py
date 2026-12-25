@@ -583,6 +583,10 @@ async def _write(change: Callable[[Lake], dict[str, Any]], what: str) -> dict[st
 
 
 IN_A_MINUTE = "For about a minute an answer may still lack this, and then names it."
+ONLY_THEY_KNOW = (
+    "Put the question to the person now, and search nothing before they answer. Towns of one name are in several states, and the"
+    " states named here are only those with a shop on record: no reason to choose one, and neither are the web or their records."
+)
 CAN_BE_UNDONE = "If they say that it was wrong, take_back undoes all of it."
 
 
@@ -1403,18 +1407,20 @@ def find_wine_shops(
     """Shops near a place where they could buy wine like one they name, and what to ask there.
 
     For wine like one of theirs, look that one up first, and pass on its place, grape and colour. An answer with `question`
-    has no shops: ask the person that. The shops come from a stored listing that knows nothing of their stock. So search
-    the web with the `search_words`, on the shops' own sites first, and look at what is under `check`. Say "online, store not
-    confirmed" unless the page names the shop. Ask about `to_confirm` and `noted_but_not_here`, in one sentence. Give the
-    `credit` with the shops.
+    has no shops: put that to the person and wait. Don't settle it yourself.
+
+    The shops come from a stored listing that knows nothing of their stock. So search the web with the `search_words`, on the
+    shops' own sites first, and look at what is under `check`. Say "online, store not confirmed" unless the page names the
+    shop. Ask about `to_confirm` and `noted_but_not_here`, in one sentence. Give the `credit` with the shops.
     """
-    return _read(
-        lambda reading: {
-            **shops.find_wine_shops(
-                reading.con, place, radius_miles=radius_miles, looking_for=looking_for, limit=limit
-            )
-        }
-    )
+
+    def find(reading: finished.Reading) -> dict[str, Any]:
+        found = shops.find_wine_shops(
+            reading.con, place, radius_miles=radius_miles, looking_for=looking_for, limit=limit
+        )
+        return ({"next": ONLY_THEY_KNOW} if found["question"] else {}) | found
+
+    return _read(find)
 
 
 @mcp.tool(title="Where a fact comes from", annotations=READ)
