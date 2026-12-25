@@ -13,6 +13,20 @@ proteins: [poultry, duck, pork, veal, red_meat, game, cured_meat, fish, shellfis
 cooking_methods: [raw, steamed, poached, boiled, stewed, baked, fried, seared, stir_fried, roasted, grilled, smoked]
 # Main ingredients that want about the same wine. Two of different groups are two dishes, and get one wine that does for both.
 main_ingredients: [[fish, shellfish], [red_meat, game, duck], [poultry], [pork, veal]]
+# What no dish is about. When an unknown word may be the main ingredient and there is nothing but these, the answer asks for it.
+# `groups` of the lexicon, beside what is marked `side` in it and the vegetables no dish is made of. `on_top`: the same, but only
+# behind the unknown word: "cheese with membrillo" is about the cheese, "dukc with blue cheese" is not.
+sides:
+  groups: [sauces_and_seasonings, cooking_methods]
+  on_top: {groups: [cheeses, sweet_unless_savoury], proteins: [cheese, cured_meat, egg]}
+
+# An unknown word is somebody or somewhere, and no food, behind one of `behind` ("barbecue at Dave's"), before one of `before`
+# ("broccoli, Emma style"), or behind `for` with food named already ("grilled asparagus for Bob"). Nor is one with such an
+# ending the meat of the dish behind it ("a glorious burger", but "zlorp chops").
+no_food:
+  behind: [at, by, from, chez, via]
+  before: [style, way, recipe, special, edition]
+  endings: [ous, ful, less, ed, ic, ish, ian, ese, y, est, ing]
 sauce_bases: [butter, cream, cheese, tomato, soy, chilli, citrus, vinegar, herb, garlic_oil, wine, red_wine, stock, coconut, nut, yogurt, sweet]
 
 # "no cream", "without chilli or butter": the phrase right behind is left out, past the words of `passed_over` at most ("no
@@ -54,6 +68,25 @@ negations:
     allergic to: [or, nor, and]
     tired of: [or, nor, and]
     sick of: [or, nor, and]
+    aint: [or, nor]
+    cannot: [or, nor]
+    couldnt: [or, nor]
+    darent: [or, nor]
+    hadnt: [or, nor]
+    hasnt: [or, nor]
+    havent: [or, nor]
+    mightnt: [or, nor]
+    mustnt: [or, nor]
+    neednt: [or, nor]
+    oughtnt: [or, nor]
+    shant: [or, nor]
+    shouldnt: [or, nor]
+    wasnt: [or, nor]
+    werent: [or, nor]
+    wouldnt: [or, nor]
+    neither: [or, nor]
+    nor: [or, nor]
+    none: [or, nor]
   passed_over: [
     a, an, any, anything, the, that, too, very, really, so, much, many, more, lot, lots, of, from, with, added, extra, another, big, strong, want, like, eat,
     eats, have, do, love, feel, use, drink, drinks, overly, super, heavy, light, rich, fresh,
@@ -66,13 +99,41 @@ read_as:
   mac cheese: mac and cheese
   surf and turf: steak and lobster
   surf n turf: steak and lobster
-  stake: steak
   pb and j: peanut butter sandwich
   xmas: christmas
 
-# An unknown word of so many letters is read as the known one it is this much like (0 to 100, rapidfuzz ratio), and the answer
-# says so: "spagetti", "chiken". An estimate: "peach" and "beach" are 80, "cheese" and "cheers" 83.
-spelling: {letters: 5, likeness: 84}
+# A slip of the pen: an unknown word is read as a known one, and the answer says so. `slips`: from how many letters on each kind
+# of slip counts, the surest kind first; of two foods that are as near, neither is taken. A changed first letter is no slip:
+# "beach" is no "peach". `alike`: from so many letters on, also a word this much like it (0 to 100, rapidfuzz ratio).
+# `heard_as`: words that sound the same. `other_words` are no slips: the common English words that this would take for a food,
+# found by trying the 10,000 most frequent ones, and 30,000 against the main ingredients.
+spelling:
+  slips: {swapped: 4, doubled: 4, missing: 5, extra: 5, vowel: 6, other: 7}
+  alike: {letters: 8, likeness: 84}
+  heard_as: {muscle: mussel, muscles: mussels, stake: steak, stakes: steaks, brazed: braised, leak: leek, leaks: leeks, beats: beets, foul: fowl}
+  other_words: [
+    addressing, agios, alfred, anchor, applies, approaching, archives, argus, backed, backing, banking, bases, basilisk,
+    basis, basque, batteries, battery, beacon, beacons, bears, began, belle, belts, berger, besan, beset, bittern,
+    bolar, bolts, branches, brass, breaking, bribe, bribes, brice, bride, brides, bridge, brief, briefs, burgess,
+    burners, burns, butterfly, calm, calms, candles, canes, captions, carb, carbs, cards, carries, cats, celebrities,
+    ceremonies, chapters, charged, chill, chloe, chords, chouquette, chouquettes, claim, claims, clamp, clamps,
+    coaching, codes, coles, collar, comet, comets, competes, compote, compotes, cones, conflict, conflicts, cords,
+    cracked, creamer, creamers, creep, dated, deals, defer, depressing, deter, dials, drill, drilling, drizzle, dumping,
+    earnings, earrings, escalope, escalopes, extenders, extracts, feat, feats, fetal, finnish, fires, flour, foresters,
+    founder, founders, frances, franchises, friendly, fritter, fritters, fully, gardenia, gazette, grams, granite,
+    groats, grouped, hamas, harms, hawke, hawkes, hearing, hearings, heart, hearts, horizons, india, indiana, jamaica,
+    james, katsuo, lakes, langouste, lardy, latte, leavening, levers, lions, livery, lives, loaves, lotus, machines,
+    magnets, males, malta, malted, margaret, marsh, matcha, mayor, mealy, meant, melton, meta, milled, millet, monster,
+    monsters, morals, mosses, muster, mutation, mutations, nigari, norman, nyons, oliver, opinions, orchards, packs,
+    pains, pardon, paris, partly, paste, pastis, patel, pawns, pearl, peasant, peasants, perched, peruvian, pharmacies,
+    phillips, phones, piazza, picked, picones, pipes, pitta, pleasant, pocket, poked, poker, polished, pontine,
+    possesses, powdered, powerhouse, pressing, prunus, pumpernickel, rabbi, rabbis, raising, richards, roles, roulade,
+    roulades, rowanberries, rowanberry, russells, saga, sails, salaries, salon, salons, samos, scenes, searched,
+    searching, seeds, series, shallow, sharing, skater, skaters, slide, slides, sloe, sloes, snapped, socks, solve,
+    solves, somen, spaces, species, specs, spiced, spiders, spores, sport, sprig, sprits, squads, squashed, stage,
+    stages, staring, stays, stole, stolen, summaries, sushki, sweden, sweetsop, themes, tradizionale, triple, triplets,
+    trips, tropes, turbo, unites, units, verrine, verrines, wheat, wheats,
+  ]
 
 # These join two things that are one: "steak of tuna", "burgers made with turkey".
 made_of: [of, made of, made with, made from]
@@ -84,7 +145,7 @@ ignored: [
   having, have, has, had, making, make, made, cooking, cook, cooked, eating, eat, serving, served, serve, topped, side, style,
   type, kind, sort, dish, plate, bowl, dinner, lunch, supper, brunch, breakfast, starter, main, course, tonight, tomorrow,
   leftover, homemade, home made, fresh, warm, big, small, large, little, bit, lots, lot, plenty, classic, simple, quick, easy,
-  traditional, good, better, best, crispy, tender, whole, half, sliced, chopped, free range, grass fed, organic, wild, local,
+  traditional, regular, single, double, triple, quarter, full, slab, stack, pound, lb, size, sized, container, foot long, footlong, supreme, ultimate, good, better, best, crispy, tender, whole, half, sliced, chopped, free range, grass fed, organic, wild, local,
   seasonal, extra, very, really, quite, also, then, plus, piece, fillet, filet, loin, breast, thigh, leg, drumstick, wood, pan,
   oven, sauce, black, white, green, red, yellow, brown, young, old, spring, summer, autumn, fall, winter, weeknight, sunday,
   family, one, two, three, four, five, six, seven, eight, nine, ten, dozen, few, couple, people, vegan, vegetarian, gluten free, dairy free, nut free, sugar free, no fuss,
@@ -104,7 +165,7 @@ ignored: [
   special, occasion, fancy, casual, romantic, lazy, weather, rain, raining, rainy, snow, snowing, snowy, sunny, storm, early, late,
   # how it looks, and what is done to it
   crunchy, cold, hot from, hearty, light, lighter, heavy, heavier, rich, richer, famous, favorite, favourite, nice, great, delicious,
-  tasty, yummy, amazing, perfect, melted, dipped, finished, cut, thinly, thin, thick, crust, crusted, thin crust, deep dish, shucked, open, opened, rare,
+  tasty, yummy, amazing, perfect, melted, dipped, finish, finished, finishing, end, ending, starting, cut, thinly, thin, thick, crust, crusted, thin crust, deep dish, shucked, open, opened, rare,
   medium, medium rare, medium well, well done, shoulder, tail, rack, top, bottom, degree, straight, hydration, stuffed, filled, drizzled, dressed,
   covered, wrapped, layered, marinated, seasoned, rubbed, dry rub, dry rubbed, dry aged, dry brined, brined, cured, shredded, ground,
   minced, diced, mixed, assorted, loaded, smothered, slow, low, steaming, juicy, moist, flaky, soft, creme,
@@ -126,10 +187,12 @@ ignored: [
 # phrase: what it contributes. The longest phrase wins ("butter chicken" is not butter and chicken). Of several phrases
 # the strongest contribution to each trait counts, not the sum. `also` lists other spellings. Plurals, accents and
 # hyphens don't matter. `usual`: its protein is only the usual one, and gives way to another main ingredient right before it
-# ("tuna steak", "black bean burger", "salmon tartare"): fat, umami and weight then lie halfway between the two.
+# ("tuna steak", "black bean burger", "salmon tartare"): fat, umami and weight then lie halfway between the two. `any`: it is made
+# of so many that an unknown word before it may be another ("zlorp chops"), so the question is which.
 # `main`: a plant such a dish can be made of. `minor`: beside another main ingredient it is a seasoning. `savoury`: what the
 # word contributes in place of the rest when there is savoury food beside it and no dessert is named: "pie" in a steak pie, a
 # blue cheese that is the sauce of a steak and wants no Port.
+# `side`: a starch that is eaten beside something.
 # `alone`: counts only when nothing else is named. `at_most` caps a trait whatever else is on the plate; `without` does so when the phrase is left out.
 # `noun` is how the reasons name a word that is not a thing ("the heat", not "the spicy").
 lexicon:
@@ -144,14 +207,14 @@ lexicon:
     quail: {protein: game, fat: 1.5, umami: 2, weight: 2.5}
     pheasant: {protein: game, fat: 1.5, umami: 2.5, weight: 3}
     pigeon: {protein: game, fat: 2, umami: 3, weight: 3.5, also: [squab]}
-    rabbit: {protein: game, fat: 1.5, umami: 2, weight: 2.5}
+    rabbit: {protein: game, fat: 1.5, umami: 2, weight: 2.5, also: [hare]}
     venison: {protein: game, fat: 1.5, umami: 3, weight: 4, also: [deer, elk]}
     wild boar: {protein: game, fat: 2.5, umami: 3, weight: 4, also: [boar]}
     beef: {protein: red_meat, fat: 3, umami: 3, weight: 4}
-    steak: {usual: true, protein: red_meat, cooking_method: seared, fat: 3.5, umami: 3, salt: 2, weight: 4.5}
+    steak: {usual: any, protein: red_meat, cooking_method: seared, fat: 3.5, umami: 3, salt: 2, weight: 4.5}
     ribeye: {protein: red_meat, cooking_method: seared, fat: 4, umami: 3, salt: 2, weight: 4.5, also: [rib eye, entrecote, cote de boeuf, rib steak, tomahawk]}
     burger: {usual: true, protein: red_meat, cooking_method: grilled, fat: 4, umami: 3, salt: 2.5, weight: 4, also: [hamburger, cheeseburger, slider, smash burger, cheese burger, mushroom swiss burger, mushroom burger, patty melt]}
-    meatball: {usual: true, protein: red_meat, fat: 3, umami: 3, salt: 2, weight: 3.5}
+    meatball: {usual: any, protein: red_meat, fat: 3, umami: 3, salt: 2, weight: 3.5}
     meatloaf: {usual: true, protein: red_meat, cooking_method: baked, fat: 3, umami: 3, salt: 2, weight: 4}
     short rib: {protein: red_meat, cooking_method: stewed, fat: 4, umami: 3.5, weight: 4.5, also: [oxtail, beef cheek]}
     brisket: {protein: red_meat, fat: 4, umami: 3, salt: 2.5, smoke: 2.5, weight: 4.5}
@@ -178,7 +241,7 @@ lexicon:
     pate: {usual: true, protein: pork, fat: 4, umami: 3, salt: 2.5, weight: 3, also: [terrine, rillettes]}
     foie gras: {protein: poultry, fat: 5, umami: 3, salt: 1.5, weight: 4, sweet_wine: 5, savoury: {protein: poultry, fat: 5, umami: 3, salt: 1.5, weight: 4}}
     meat: {protein: red_meat, fat: 3, umami: 3, weight: 3.5, also: [red meat, bison, mutton, goat]}
-    white meat: {protein: poultry, fat: 1.5, umami: 1.5, weight: 2.5, also: [poultry, cornish hen, game hen, capon, poussin]}
+    white meat: {protein: poultry, fat: 1.5, umami: 1.5, weight: 2.5, also: [poultry, cornish hen, game hen, capon, poussin, poulet]}
     ground beef: {protein: red_meat, fat: 3, umami: 3, weight: 3.5, also: [minced beef, beef mince]}
     filet mignon: {protein: red_meat, cooking_method: seared, fat: 2.5, umami: 3, salt: 2, weight: 4, also: [beef tenderloin, beef fillet, beef filet, fillet steak, filet steak, chateaubriand, tournedos]}
     sirloin: {protein: red_meat, cooking_method: seared, fat: 3.5, umami: 3, salt: 2, weight: 4.5, also: [strip steak, new york strip, ny strip, flank steak, skirt steak, hanger steak, flat iron, t bone, porterhouse, tri tip, picanha, rump, bavette, onglet, steak tip, wagyu, kobe]}
@@ -187,12 +250,12 @@ lexicon:
     pot roast: {protein: red_meat, cooking_method: stewed, sauce_base: stock, fat: 3.5, umami: 4, salt: 2, weight: 4.5}
     corned beef: {protein: red_meat, fat: 3, umami: 3, salt: 4, weight: 3.5, also: [pastrami, salt beef, reuben, biltong, beef jerky, jerky]}
     lamb shank: {protein: red_meat, cooking_method: stewed, fat: 3.5, umami: 4, salt: 2, weight: 4.5, also: [braised lamb, lamb stew, irish stew, navarin]}
-    offal: {protein: red_meat, fat: 2, umami: 3.5, weight: 3, also: [kidney, sweetbread, tripe, tongue, haggis]}
+    offal: {protein: red_meat, fat: 2, umami: 3.5, weight: 3, also: [kidney, sweetbread, tripe, tongue, haggis, chitterling, chitlin]}
     black pudding: {protein: pork, fat: 4, umami: 3, salt: 3, weight: 4, also: [blood sausage, boudin, morcilla]}
     smoked sausage: {protein: pork, fat: 3.5, umami: 2.5, salt: 3.5, smoke: 2.5, weight: 3.5, also: [andouille, kielbasa, frankfurter, linguica]}
     pork roast: {protein: pork, cooking_method: roasted, fat: 3, umami: 2.5, salt: 2, weight: 3.5, also: [roast pork, pork loin roast, porchetta, suckling pig, ham hock, pork shank, pork knuckle]}
     pork shoulder: {protein: pork, cooking_method: stewed, fat: 4, umami: 3, salt: 2, weight: 4, also: [carnitas, al pastor, pork butt, pork cheek, cochinita pibil]}
-    chop: {usual: true, protein: pork, cooking_method: seared, fat: 2.5, umami: 2, salt: 1.5, weight: 3, also: [cutlet]}
+    chop: {usual: any, protein: pork, cooking_method: seared, fat: 2.5, umami: 2, salt: 1.5, weight: 3, also: [cutlet]}
     chicken nugget: {protein: poultry, cooking_method: fried, fat: 3.5, salt: 3, umami: 2, weight: 3, also: [chicken tender, chicken finger, chicken strip, popcorn chicken]}
     chicken liver: {protein: poultry, fat: 3, umami: 3.5, weight: 3}
 
@@ -210,7 +273,7 @@ lexicon:
     swordfish: {protein: fish, fat: 2, umami: 2, weight: 3}
     mackerel: {protein: fish, fat: 3.5, umami: 3, weight: 2.5, also: [herring]}
     sardine: {protein: fish, fat: 3, umami: 3, salt: 2.5, weight: 2}
-    anchovy: {minor: true, protein: fish, fat: 1.5, umami: 4, salt: 4.5, weight: 1}
+    anchovy: {minor: true, protein: fish, fat: 1.5, umami: 4, salt: 4.5, weight: 1, also: [anchoa, boquerone]}
     caviar: {minor: true, protein: fish, fat: 2, umami: 3.5, salt: 4, weight: 1, also: [roe, bottarga]}
     scallop: {protein: shellfish, fat: 1, umami: 2, sweetness: 1, weight: 2}
     shrimp: {protein: shellfish, fat: 0.5, umami: 2, salt: 1.5, weight: 1.5, also: [prawn, langoustine]}
@@ -224,7 +287,7 @@ lexicon:
     squid: {protein: shellfish, fat: 0.5, umami: 2, weight: 1.5, also: [cuttlefish]}
     calamari: {protein: shellfish, cooking_method: fried, fat: 3, umami: 2, salt: 2, weight: 2}
     octopus: {protein: shellfish, fat: 1, umami: 2.5, weight: 2.5}
-    white fish: {protein: fish, fat: 1, umami: 1, weight: 2, also: [whitefish, tilapia, catfish, mahi mahi, mahi, barramundi, perch, pike, walleye, grouper, rockfish, skate, john dory, red snapper, red mullet, sea trout]}
+    white fish: {protein: fish, fat: 1, umami: 1, weight: 2, also: [whitefish, tilapia, catfish, mahi mahi, mahi, barramundi, butterfish, escolar, pouting, perch, pike, walleye, grouper, rockfish, skate, john dory, red snapper, red mullet, sea trout]}
     eel: {protein: fish, fat: 3.5, umami: 3, weight: 3, also: [unagi]}
     raw tuna: {protein: fish, cooking_method: raw, fat: 1.5, umami: 3, weight: 2, also: [ahi, ahi tuna, yellowtail, hamachi, crudo]}
     smoked fish: {protein: fish, cooking_method: smoked, fat: 2.5, umami: 3, salt: 3.5, smoke: 3, weight: 2, also: [smoked trout, smoked mackerel, smoked haddock, kipper, smoked eel]}
@@ -255,7 +318,7 @@ lexicon:
     green bean: {acid: 0.5, weight: 1, also: [haricot vert]}
     hummus: {protein: plant, sauce_base: nut, fat: 2.5, acid: 1.5, salt: 1.5, umami: 1.5, weight: 2}
     falafel: {protein: plant, cooking_method: fried, fat: 3, salt: 2, umami: 1.5, weight: 2.5}
-    mushroom: {main: true, fat: 0.5, umami: 4, earthy: 4, weight: 2, also: [porcini, morel, chanterelle, shiitake, cremini, portobello]}
+    mushroom: {main: true, fat: 0.5, umami: 4, earthy: 4, weight: 2, also: [porcini, cepe, morel, chanterelle, girolle, shiitake, cremini, portobello]}
     truffle: {umami: 4, earthy: 5, weight: 2}
     tomato: {acid: 3.5, umami: 2.5, weight: 1.5, also: [cherry tomato]}
     sun dried tomato: {acid: 3, umami: 4, salt: 2, sweetness: 1.5, weight: 1.5}
@@ -273,17 +336,17 @@ lexicon:
     kale: {weight: 1.5, also: [cavolo nero]}
     cabbage: {main: true, weight: 1.5}
     broccoli: {umami: 1, weight: 1.5, also: [broccolini, broccoli rabe]}
-    cauliflower: {main: true, umami: 1, weight: 1.5}
+    cauliflower: {main: true, umami: 1, weight: 1.5, also: [romanesco]}
     brussels sprout: {umami: 1.5, weight: 1.5}
     leek: {sweetness: 1, weight: 1, also: [fennel]}
     onion: {sweetness: 1, weight: 1, also: [shallot]}
     caramelised onion: {sweetness: 2.5, umami: 2, weight: 2, also: [caramelized onion]}
-    bell pepper: {sweetness: 1.5, weight: 1, also: [peppers, red pepper, green pepper, sweet pepper, roasted pepper, piquillo, shishito, padron]}
+    bell pepper: {sweetness: 1.5, weight: 1, also: [peppers, red pepper, green pepper, sweet pepper, roasted pepper, piquillo, shishito, padron, pimento, pimiento]}
     olive: {fat: 2, salt: 3.5, umami: 1.5, weight: 1}
     caper: {acid: 3, salt: 4}
     avocado: {fat: 3, weight: 1.5}
     guacamole: {fat: 3, acid: 2.5, salt: 1.5, weight: 1.5}
-    lettuce: {weight: 0.5, also: [greens, rocket, arugula]}
+    lettuce: {weight: 0.5, also: [greens, rocket, roquette, arugula]}
     cucumber: {weight: 0.5}
     vegetable: {main: true, umami: 1, weight: 1.5, also: [veggie]}
     scrambled egg: {protein: egg, fat: 3, umami: 1.5, salt: 1.5, weight: 2, also: [fried egg, poached egg, boiled egg]}
@@ -297,7 +360,7 @@ lexicon:
     crisp vegetable: {weight: 0.5, also: [celery, radish, sprout, bean sprout, crudite, snap pea, snow pea]}
     okra: {umami: 1, weight: 1.5, also: [collard green, collard]}
     edamame: {protein: plant, fat: 1, umami: 2, salt: 2, weight: 1.5}
-    refried bean: {protein: plant, fat: 2, umami: 2, salt: 2, weight: 3, also: [baked bean, black eyed pea, kidney bean, white bean, cannellini, pinto bean, split pea]}
+    refried bean: {protein: plant, fat: 2, umami: 2, salt: 2, weight: 3, also: [baked bean, black eyed pea, blackeyed pea, kidney bean, white bean, cannellini, pinto bean, split pea]}
     stuffed pepper: {fat: 2, acid: 2.5, umami: 2.5, salt: 1.5, sweetness: 1, weight: 3, also: [stuffed peppers, stuffed cabbage, stuffed eggplant, stuffed zucchini, stuffed tomato, dolma]}
     stuffed mushroom: {cooking_method: baked, fat: 2.5, umami: 4, salt: 2, weight: 2}
     plantain: {sweetness: 2, fat: 2, weight: 2}
@@ -305,31 +368,31 @@ lexicon:
     plant burger: {protein: plant, cooking_method: grilled, fat: 3.5, umami: 3, salt: 2.5, weight: 3.5, also: [beyond burger, impossible burger]}
 
   starches:
-    rice: {weight: 2}
+    rice: {side: true, weight: 2}
     fried rice: {cooking_method: stir_fried, sauce_base: soy, fat: 2.5, salt: 2.5, umami: 2.5, weight: 3}
     risotto: {sauce_base: butter, fat: 3, salt: 2, umami: 2.5, weight: 3}
-    pasta: {salt: 1, weight: 2.5, also: [spaghetti, linguine, tagliatelle, fettuccine, pappardelle, penne, rigatoni, tortellini, ravioli, orecchiette, bucatini]}
+    pasta: {salt: 1, weight: 2.5, also: [spaghetti, linguine, tagliatelle, fettuccine, pappardelle, penne, rigatoni, tortellini, ravioli, orecchiette, bucatini, capellini]}
     gnocchi: {salt: 1, weight: 3}
-    noodle: {weight: 2.5, also: [udon, soba, rice noodle]}
-    potato: {weight: 2}
+    noodle: {weight: 2.5, also: [udon, soba, somen, rice noodle]}
+    potato: {side: true, weight: 2}
     patatas bravas: {cooking_method: fried, sauce_base: tomato, fat: 3, acid: 2, salt: 2.5, spice_heat: 1.5, weight: 2.5}
-    mashed potato: {fat: 3, salt: 1.5, weight: 3, also: [mash]}
-    french fry: {cooking_method: fried, fat: 3, salt: 3, weight: 2.5, also: [frites, fry, pommes frites, chips, steak fry, curly fry]}
+    mashed potato: {side: true, fat: 3, salt: 1.5, weight: 3, also: [mash]}
+    french fry: {side: true, cooking_method: fried, fat: 3, salt: 3, weight: 2.5, also: [frites, fry, pommes frites, chips, steak fry, curly fry]}
     gratin: {cooking_method: baked, sauce_base: cream, fat: 4, salt: 2, umami: 2, weight: 3.5, also: [gratin dauphinois]}
-    polenta: {fat: 1.5, weight: 3, also: [grits]}
-    couscous: {weight: 2, also: [bulgur, quinoa, farro]}
-    bread: {weight: 2, also: [baguette, focaccia, toast, crostini]}
-    potato side: {fat: 3, salt: 2, weight: 3, also: [baked potato, roast potato, scalloped potato, hash brown, tater tot, potato skin, potato wedge, home fry, rosti, potato salad]}
+    polenta: {side: true, fat: 1.5, weight: 3, also: [grits]}
+    couscous: {side: true, weight: 2, also: [bulgur, quinoa, farro]}
+    bread: {side: true, weight: 2, also: [baguette, focaccia, toast, crostini]}
+    potato side: {side: true, fat: 3, salt: 2, weight: 3, also: [baked potato, roast potato, scalloped potato, hash brown, tater tot, potato skin, potato wedge, home fry, rosti, potato salad]}
     potato pancake: {cooking_method: fried, fat: 3.5, salt: 2, weight: 3, also: [latke, potato cake, croquette, potato croquette]}
     poutine: {sauce_base: stock, cooking_method: fried, fat: 4.5, salt: 3.5, umami: 3.5, weight: 4, also: [cheese fry]}
     pierogi: {cooking_method: fried, fat: 3, salt: 2, umami: 2, weight: 3, also: [pierogies, perogy, perogies, pelmeni]}
     spaetzle: {sauce_base: butter, fat: 3, salt: 2, weight: 3, also: [kasespatzle]}
     macaroni: {weight: 2.5, also: [orzo, fusilli, farfalle, tagliolini, cavatelli, ditalini, angel hair, vermicelli, lo mein, chow mein, glass noodle]}
     arancini: {cooking_method: fried, sauce_base: tomato, fat: 3.5, acid: 1.5, salt: 2.5, umami: 2.5, weight: 3}
-    stuffing: {fat: 2.5, salt: 2.5, umami: 2.5, weight: 3}
-    garlic bread: {fat: 3, salt: 2, umami: 2, weight: 2.5}
+    stuffing: {side: true, fat: 2.5, salt: 2.5, umami: 2.5, weight: 3}
+    garlic bread: {side: true, fat: 3, salt: 2, umami: 2, weight: 2.5}
     bruschetta: {sauce_base: tomato, fat: 2, acid: 3, salt: 1.5, umami: 2, weight: 1.5, also: [pan con tomate, panzanella]}
-    flatbread: {weight: 2, also: [pita, naan, tortilla, wrap, pretzel, cracker, sourdough, roll, cornbread, matzo]}
+    flatbread: {side: true, weight: 2, also: [pita, naan, tortilla, wrap, pretzel, cracker, sourdough, roll, cornbread, matzo, saltine, breadstick]}
 
   cheeses:
     cheese: {protein: cheese, fat: 3.5, salt: 2.5, umami: 2.5, weight: 2.5}
@@ -401,7 +464,7 @@ lexicon:
     curry: {sauce_base: chilli, spice_heat: 3, fat: 2.5, umami: 2, salt: 2, weight: 3}
     coconut milk: {sauce_base: coconut, fat: 3.5, sweetness: 1.5, weight: 2.5, also: [coconut]}
     peanut sauce: {sauce_base: nut, fat: 3.5, salt: 2, sweetness: 2, umami: 2, weight: 3, also: [satay, peanut, peanut butter]}
-    nut: {sauce_base: nut, fat: 3, weight: 1.5, also: [walnut, almond, hazelnut, pine nut, cashew]}
+    nut: {sauce_base: nut, fat: 3, weight: 1.5, also: [walnut, almond, hazelnut, filbert, pecan, pecan nut, pine nut, cashew]}
     tahini: {sauce_base: nut, fat: 3, acid: 1, umami: 1.5, weight: 2}
     yogurt: {sauce_base: yogurt, fat: 1.5, acid: 3, also: [yoghurt, raita, tzatziki]}
     garlic: {umami: 1.5}
@@ -509,7 +572,7 @@ lexicon:
     osso buco: {usual: true, protein: red_meat, cooking_method: stewed, sauce_base: wine, fat: 3, acid: 2, umami: 3.5, weight: 4}
     cassoulet: {protein: game, cooking_method: stewed, fat: 4, salt: 3, umami: 3.5, weight: 5}
     choucroute: {protein: pork, cooking_method: stewed, sauce_base: vinegar, fat: 3.5, acid: 3.5, salt: 3.5, umami: 2.5, smoke: 1.5, weight: 4, also: [sauerkraut]}
-    steak tartare: {usual: true, protein: red_meat, cooking_method: raw, fat: 2, acid: 2, salt: 2.5, umami: 3, spice_heat: 1, weight: 2.5, also: [beef tartare, carpaccio]}
+    steak tartare: {usual: any, protein: red_meat, cooking_method: raw, fat: 2, acid: 2, salt: 2.5, umami: 3, spice_heat: 1, weight: 2.5, also: [beef tartare, carpaccio]}
     steak au poivre: {protein: red_meat, cooking_method: seared, sauce_base: cream, fat: 4, salt: 2, umami: 3, spice_heat: 1, weight: 4.5}
     vitello tonnato: {protein: red_meat, fat: 3, acid: 2, salt: 2.5, umami: 3, weight: 2.5}
     shepherds pie: {usual: true, protein: red_meat, cooking_method: baked, sauce_base: stock, fat: 3.5, salt: 2, umami: 3.5, weight: 4, also: [cottage pie]}
@@ -529,6 +592,7 @@ lexicon:
     lobster bisque: {protein: shellfish, sauce_base: cream, fat: 4, salt: 2, umami: 3, weight: 3, also: [bisque]}
     shrimp scampi: {protein: shellfish, cooking_method: seared, sauce_base: butter, fat: 3.5, acid: 2.5, salt: 2, umami: 2, weight: 2.5, also: [scampi]}
     paella: {usual: true, protein: shellfish, sauce_base: stock, fat: 2, salt: 2.5, umami: 3, smoke: 1, weight: 3}
+    etouffee: {protein: shellfish, cooking_method: stewed, sauce_base: butter, fat: 3, salt: 2.5, umami: 3, spice_heat: 2.5, weight: 3}
     jambalaya: {usual: true, protein: pork, sauce_base: tomato, fat: 2.5, acid: 2, salt: 3, umami: 3, spice_heat: 3, smoke: 1.5, weight: 3.5, also: [gumbo]}
     caesar salad: {sauce_base: cheese, fat: 3.5, acid: 2.5, salt: 3, umami: 3.5, weight: 2}
     salad: {sauce_base: vinegar, fat: 1.5, acid: 3.5, salt: 1.5, weight: 1}
@@ -555,18 +619,18 @@ lexicon:
     peking duck: {protein: duck, cooking_method: roasted, sauce_base: sweet, fat: 4, salt: 3, sweetness: 2.5, umami: 3.5, weight: 3.5}
     dumpling: {usual: true, protein: pork, sauce_base: soy, fat: 2, acid: 1.5, salt: 3, umami: 3, weight: 2, also: [gyoza, dim sum, potsticker, wonton]}
     spring roll: {fat: 1.5, acid: 2, salt: 2, umami: 2, sweetness: 1, weight: 1.5, also: [summer roll, egg roll]}
-    kebab: {usual: true, protein: red_meat, cooking_method: grilled, fat: 3, acid: 1.5, salt: 2.5, umami: 2.5, smoke: 2.5, weight: 3.5, also: [shawarma, gyro, souvlaki, kofta]}
+    kebab: {usual: any, protein: red_meat, cooking_method: grilled, fat: 3, acid: 1.5, salt: 2.5, umami: 2.5, smoke: 2.5, weight: 3.5, also: [shawarma, gyro, souvlaki, kofta]}
     moussaka: {usual: true, protein: red_meat, cooking_method: baked, sauce_base: cream, fat: 4, acid: 2, salt: 2, umami: 3, weight: 4}
     shakshuka: {protein: egg, sauce_base: tomato, fat: 2, acid: 3.5, salt: 2, umami: 2.5, spice_heat: 2, weight: 2.5}
     club sandwich: {usual: true, protein: poultry, fat: 3, acid: 1, salt: 2.5, umami: 2, weight: 3, also: [sandwich, panini, blt]}
-    hot dog: {usual: true, protein: pork, cooking_method: grilled, fat: 3.5, acid: 1.5, salt: 4, umami: 2, weight: 3}
+    hot dog: {usual: true, protein: pork, cooking_method: grilled, fat: 3.5, acid: 1.5, salt: 4, umami: 2, weight: 3, also: [hotdog]}
     popcorn: {fat: 2.5, salt: 3, weight: 1}
-    crisps: {fat: 3, salt: 3.5, weight: 1.5, also: [potato chip, tortilla chip, nachos]}
+    crisps: {fat: 3, salt: 3.5, weight: 1.5, also: [potato chip, tortilla chip, nacho]}
     stroganoff: {usual: true, protein: red_meat, cooking_method: stewed, sauce_base: cream, fat: 3.5, umami: 4, salt: 2, weight: 4, also: [beef stroganoff]}
     goulash: {usual: true, protein: red_meat, cooking_method: stewed, sauce_base: tomato, fat: 3, acid: 1.5, umami: 3.5, salt: 2, spice_heat: 1, smoke: 1, weight: 4}
     wellington: {usual: true, protein: red_meat, cooking_method: baked, fat: 3.5, umami: 3.5, salt: 2, weight: 4.5, also: [beef wellington]}
     pot pie: {usual: true, protein: poultry, cooking_method: baked, sauce_base: cream, fat: 3.5, umami: 2.5, salt: 2, weight: 3.5}
-    meat pie: {protein: red_meat, cooking_method: baked, sauce_base: stock, fat: 3.5, umami: 3.5, salt: 2.5, weight: 4, also: [steak pie, beef pie, tourtiere]}
+    meat pie: {protein: red_meat, cooking_method: baked, sauce_base: stock, fat: 3.5, umami: 3.5, salt: 2.5, weight: 4, also: [steak pie, beef pie, tourtiere, pasty, cornish pasty]}
     hearty grill: {protein: red_meat, cooking_method: grilled, fat: 3.5, umami: 3, salt: 2.5, smoke: 3, weight: 4, also: [mixed grill, asado, parrillada]}
     toad in the hole: {protein: pork, cooking_method: baked, sauce_base: stock, fat: 3.5, umami: 3, salt: 3, weight: 4, also: [bangers and mash]}
     yorkshire pudding: {cooking_method: baked, fat: 3, salt: 1.5, weight: 2.5}
@@ -876,7 +940,7 @@ rules:
     weight: 2
     for: "a touch of sweetness of its own beside the {source}"
   - id: savoury_dish_against_a_sweet_wine
-    when: {sweetness: [3.5, 2.5]}
+    when: {sweetness: [3, 2.5]}
     unless: {sweet_wine: [1, 5], spice_heat: [2, 5]}
     wine: sweetness
     best: 2

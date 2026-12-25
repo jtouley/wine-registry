@@ -40,6 +40,9 @@ class Bottle:
     kin: list[dict[str, Any]] = field(
         default_factory=list
     )  # the maker's other wines of its place, level and colour
+    of_the_place: list[float] = field(
+        default_factory=list
+    )  # what such wines cost, of any maker, from the cheapest
     style: dict[str, Any] | None = None
     axes: dict[str, float | None] = field(default_factory=dict)
     is_tasted: bool = False  # the axes come from notes on this wine, not from its place and grape
@@ -73,6 +76,7 @@ def bottles(
     """The wines on the labels, each once, with all that is known of them. What is not wine is left out."""
     found = _once_each([_identified(label, places) for label in labels if not label.get("not_wine")])
     _find_elsewhere(con, found)
+    _find_prices_of_the_place(con, found)
     for bottle in found:
         _find_structure(bottle)
     return found
@@ -286,7 +290,7 @@ def _by_producer(found: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, An
 
 
 def _find_same_wine(bottle: Bottle, reviews: Iterable[dict[str, Any]], compared: _Compared) -> None:
-    here = {ontology.normalise(n) for node in bottle.path for n in (node["name"], *node["aliases"])}
+    here = _names_of_the_place(bottle)
     level = _level(_name_of(bottle))
     for review in reviews:
         if not _agrees(bottle, review["colour"], review["grape_id"], review["variety"]):
@@ -296,6 +300,41 @@ def _find_same_wine(bottle: Bottle, reviews: Iterable[dict[str, Any]], compared:
             bottle.reviews.append(review)
         elif ontology.normalise(review["appellation_label"] or "") in here and _level(title) == level:
             bottle.kin.append(review)
+
+
+def _find_prices_of_the_place(con: duckdb.DuckDBPyConnection, found: Sequence[Bottle]) -> None:
+    """The prices of its place, level, colour and grape. The tables don't know a wine that sparkles, so it gets none."""
+    wanted = [b for b in found if b.path and not b.sparkling]
+    names = {i: _names_of_the_place(b) for i, b in enumerate(wanted)}
+    here = set().union(*names.values())
+    labels = [
+        row["label"]
+        for row in rows(
+            con,
+            "SELECT DISTINCT appellation_label AS label FROM dim_reference_wines WHERE price_usd IS NOT NULL",
+        )
+        if ontology.normalise(row["label"] or "") in here
+    ]
+    prices = rows(
+        con,
+        "SELECT appellation_label AS label, title, colour, grape_id, variety,"
+        f" {price_today_sql()} AS price_today FROM dim_reference_wines"
+        " WHERE price_usd IS NOT NULL AND corpus <> 'vivino' AND list_contains(?::VARCHAR[], appellation_label)",
+        [labels],
+    )
+    for i, bottle in enumerate(wanted):
+        level = _level(_name_of(bottle))
+        bottle.of_the_place = sorted(
+            p["price_today"]
+            for p in prices
+            if ontology.normalise(p["label"]) in names[i]
+            and _level(f"{p['title']} {p['label']}") == level
+            and _agrees(bottle, p["colour"], p["grape_id"], p["variety"])
+        )
+
+
+def _names_of_the_place(bottle: Bottle) -> set[str]:
+    return {ontology.normalise(n) for node in bottle.path for n in (node["name"], *node["aliases"])}
 
 
 def _name_of(bottle: Bottle) -> str:
