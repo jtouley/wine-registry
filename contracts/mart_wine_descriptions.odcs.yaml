@@ -1,0 +1,35 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_wine_descriptions
+name: "How pages describe the taste of a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What a winery's, a shop's or a critic's page says of one wine's taste, in the page's own words and with its address, so that a wine that is described can go before one that isn't."
+  usage: "Read taste_words with ontology.text_axes: \"bright, crisp acidity\" gives a high acidity. Name the publisher and the page wherever the words are shown. A wine that is not here has not been described, which says nothing about its taste."
+  limitations: "Short quotes of others, for the owner's private use: never republished. Who sells a wine praises it. Only pages the assistant says it read itself, about this very wine; nothing here checks them."
+schema:
+  - name: mart_wine_descriptions
+    physicalName: mart_wine_descriptions
+    physicalType: table
+    logicalType: object
+    description: "One row per page that was read and describes a wine, on record or not."
+    dataGranularityDescription: "One row per finding_id."
+    customProperties:
+      - {property: layer, value: mart}
+    properties:
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, description: "The page and the wine (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine, when it is on record."}
+      - {name: wine_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer and wine: as the page has them, or the display name of a wine on record."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "The vintage the page speaks of. Null when it names none and describes the wine whatever the year."}
+      - {name: taste_words, logicalType: string, physicalType: VARCHAR, required: true, description: "The exact words of the page on its taste."}
+      - {name: url, logicalType: string, physicalType: VARCHAR, required: true, description: "Address of the page."}
+      - {name: publisher, logicalType: string, physicalType: VARCHAR, required: true, description: "Who publishes it."}
+      - name: publisher_kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whose word it is."
+        enum: [{value: producer}, {value: other}]
+      - {name: read_on, logicalType: date, physicalType: DATE, required: true, description: "The day it was read."}

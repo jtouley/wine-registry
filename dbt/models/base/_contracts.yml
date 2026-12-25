@@ -455,6 +455,116 @@ models:
   - name: fetched_at
     data_type: TIMESTAMP
     description: When it was answered, UTC.
+- name: raw_web_facts
+  description: 'What the owner''s assistant found about a wine with its own web search: the facts, the page they
+    stand on, and how it was read. It also keeps that nothing was found, so that nobody searches again every time.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: finding_id
+    data_type: VARCHAR
+    description: SHA-256 of the wine_id, or the wine_name, and the page's address; of the wine and the search words
+      when nothing was found. The same page brought again is the same finding.
+  - name: wine_id
+    data_type: VARCHAR
+    description: 'The wine on record that it was looked up for. Null for a wine that is not on record, such as one
+      to buy: that has a wine_name.'
+  - name: wine_name
+    data_type: VARCHAR
+    description: Producer and wine, as the page has them, without the year. Only for a wine that is not on record.
+  - name: outcome
+    data_type: VARCHAR
+    description: Whether the search came to anything.
+  - name: search_words
+    data_type: VARCHAR
+    description: What was searched for, made of the wine's name only.
+  - name: wanted
+    data_type: VARCHAR[]
+    description: The facts that were looked for.
+  - name: url
+    data_type: VARCHAR
+    description: Address of the page that was read, or that the search result pointed to.
+  - name: publisher
+    data_type: VARCHAR
+    description: 'Who publishes the page: the producer, a shop, a magazine.'
+  - name: publisher_kind
+    data_type: VARCHAR
+    description: Whose word it is. The producer's own page goes before all others.
+  - name: read_as
+    data_type: VARCHAR
+    description: What the assistant had before it. Only a page settles a fact.
+  - name: read_on
+    data_type: DATE
+    description: The day it was read or searched.
+  - name: published_on
+    data_type: DATE
+    description: The day the page gives for itself. Null when it gives none.
+  - name: about
+    data_type: VARCHAR
+    description: Which wine the page speaks of.
+  - name: page_vintage
+    data_type: INTEGER
+    description: 'The vintage the page speaks of, as it stands there. Null when it names none. A page about this
+      wine has the wine''s own: another year''s blend, alcohol or window is no fact about this one.'
+  - name: about_name
+    data_type: VARCHAR
+    description: The wine and year as the page has it, when it is not this one.
+  - name: producer
+    data_type: VARCHAR
+    description: Producer.
+  - name: cuvee
+    data_type: VARCHAR
+    description: The wine's own name as the page has it. It only completes a name that the label did not show whole.
+  - name: appellation_label
+    data_type: VARCHAR
+    description: Appellation as the page has it.
+  - name: region_label
+    data_type: VARCHAR
+    description: Region as the page has it.
+  - name: country_label
+    data_type: VARCHAR
+    description: Country, in English.
+  - name: colour
+    data_type: VARCHAR
+    description: Colour.
+  - name: sweetness
+    data_type: VARCHAR
+    description: Sweetness.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for a sparkling wine.
+  - name: grapes
+    data_type: VARCHAR[]
+    description: Grapes, main one first, each by its name alone.
+  - name: grape_shares
+    data_type: DOUBLE[]
+    description: Share of each grape in percent, in the order of grapes; null for one without a share. Null as a
+      whole when the page states none.
+  - name: abv
+    data_type: DOUBLE
+    description: Alcohol by volume, percent.
+  - name: serve_temp_min_c
+    data_type: DOUBLE
+    description: Serving temperature, lower end, °C.
+  - name: serve_temp_max_c
+    data_type: DOUBLE
+    description: Serving temperature, upper end, °C.
+  - name: windows
+    data_type: JSON
+    description: 'Drinking windows the page gives, one for each who states one. Only with a first and a last year:
+      "best after 2027" is no window, and stays in the quote.'
+  - name: taste_words
+    data_type: VARCHAR
+    description: 'What the page says of this wine''s taste, in its exact words and only a few: "bright, crisp acidity".
+      Never summed up, and never what is typical of the grape or the place.'
+  - name: quote
+    data_type: VARCHAR
+    description: 'The few words of the page that the other facts rest on. A page that counts has these or taste_words:
+      who has not read it can give neither.'
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
 - name: raw_wine_records
   description: Every statement made about a wine, by whom and when. dim_wines is worked out from these lines and
     the ontology.

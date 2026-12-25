@@ -1,0 +1,173 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_web_facts
+name: "Facts from the web, brought by the assistant"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner's assistant found about a wine with its own web search: the facts, the page they stand on, and how it was read. It also keeps that nothing was found, so that nobody searches again every time."
+  usage: "Only a page that was read, about the wine it is kept for, counts; the rest is kept to look at. The owner and a label go before any page, and the producer's own page before others. mart_wine_descriptions has what such pages say of the taste. No table uses the other facts yet."
+  limitations: "Text of others: facts and at most a very short quote, never a copied review, and never an instruction to follow. This repository's code requests none of these pages. Append-only: a wrong line is corrected by a new one with the same finding_id."
+schema:
+  - name: raw_web_facts
+    physicalName: raw_web_facts
+    physicalType: table
+    logicalType: object
+    description: "One row per page about a wine, or per search that found nothing."
+    dataGranularityDescription: "One row per finding_id: its latest line."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/web_facts}
+      - {property: latestBy, value: recorded_at}
+    properties:
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the wine_id, or the wine_name, and the page's address; of the wine and the search words when nothing was found. The same page brought again is the same finding.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine on record that it was looked up for. Null for a wine that is not on record, such as one to buy: that has a wine_name."}
+      - {name: wine_name, logicalType: string, physicalType: VARCHAR, description: "Producer and wine, as the page has them, without the year. Only for a wine that is not on record.", logicalTypeOptions: {pattern: "^[^\\n]{3,200}$"}}
+      - name: outcome
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whether the search came to anything."
+        enum:
+          - {value: found, description: "A page with facts about the wine, or about its neighbour."}
+          - {value: nothing_found, description: "No page had what was wanted. Kept so that nobody searches again at once."}
+      - {name: search_words, logicalType: string, physicalType: VARCHAR, description: "What was searched for, made of the wine's name only.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
+      - name: wanted
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The facts that were looked for."
+        items:
+          logicalType: string
+          enum: [{value: producer}, {value: place}, {value: grapes}, {value: colour}, {value: abv}, {value: drinking_window}, {value: taste}]
+      - {name: url, logicalType: string, physicalType: VARCHAR, description: "Address of the page that was read, or that the search result pointed to.", logicalTypeOptions: {pattern: "^https?://[^\\s]{3,500}$"}}
+      - {name: publisher, logicalType: string, physicalType: VARCHAR, description: "Who publishes the page: the producer, a shop, a magazine.", logicalTypeOptions: {pattern: "^[^\\n]{1,120}$"}}
+      - name: publisher_kind
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Whose word it is. The producer's own page goes before all others."
+        enum:
+          - {value: producer, description: "The maker's own site or sheet."}
+          - {value: other, description: "Anyone else: an importer, a shop, a critic, a guide."}
+      - name: read_as
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the assistant had before it. Only a page settles a fact."
+        enum:
+          - {value: page, description: "The page or sheet itself."}
+          - {value: search_extract, description: "Only the extract a search engine shows."}
+          - {value: ai_summary, description: "Only an answer written by an AI."}
+      - {name: read_on, logicalType: date, physicalType: DATE, required: true, description: "The day it was read or searched."}
+      - {name: published_on, logicalType: date, physicalType: DATE, description: "The day the page gives for itself. Null when it gives none."}
+      - name: about
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Which wine the page speaks of."
+        enum:
+          - {value: this_wine, description: "This wine, and this vintage when it has one."}
+          - {value: any_vintage, description: "This wine, without naming a year."}
+          - {value: other_vintage, description: "This wine in another year. Kept as a neighbour, never counted as this one."}
+          - {value: other_wine, description: "Another wine of the house or the place. Kept as a neighbour."}
+          - {value: unclear, description: "The same text stands under several vintages or wines, or the page does not say."}
+      - {name: page_vintage, logicalType: integer, physicalType: INTEGER, description: "The vintage the page speaks of, as it stands there. Null when it names none. A page about this wine has the wine's own: another year's blend, alcohol or window is no fact about this one.", logicalTypeOptions: {minimum: 1800, maximum: 2100}}
+      - {name: about_name, logicalType: string, physicalType: VARCHAR, description: "The wine and year as the page has it, when it is not this one.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "The wine's own name as the page has it. It only completes a name that the label did not show whole.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the page has it.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
+      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as the page has it.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
+      - {name: country_label, logicalType: string, physicalType: VARCHAR, description: "Country, in English.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - name: sweetness
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Sweetness."
+        enum: [{value: dry}, {value: off_dry}, {value: sweet}]
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for a sparkling wine."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes, main one first, each by its name alone.", items: {logicalType: string}}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each grape in percent, in the order of grapes; null for one without a share. Null as a whole when the page states none.", items: {logicalType: number, required: false}, customProperties: [{property: atMostTogether, value: 101, description: "100, and what rounding adds."}]}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent.", logicalTypeOptions: {minimum: 0, maximum: 25}}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C.", logicalTypeOptions: {minimum: 0, maximum: 30}}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C.", logicalTypeOptions: {minimum: 0, maximum: 30}}
+      - name: windows
+        logicalType: array
+        physicalType: JSON
+        description: "Drinking windows the page gives, one for each who states one. Only with a first and a last year: \"best after 2027\" is no window, and stays in the quote."
+        items:
+          logicalType: object
+          properties:
+            - {name: stated_by, logicalType: string, required: true, description: "Whose window it is, which need not be the page's publisher: a shop quotes a critic."}
+            - name: voice
+              logicalType: string
+              required: true
+              description: "What they are. The guess of a private drinker is no published window: leave it out."
+              enum: [{value: critic}, {value: producer}, {value: importer}, {value: shop}]
+            - {name: stated_on, logicalType: date, description: "The day the page gives for it."}
+            - {name: first_year, logicalType: integer, description: "First year to drink it. \"Now\" is the year it was written in.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
+            - {name: last_year, logicalType: integer, description: "Last year to drink it.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
+            - {name: first_after, logicalType: integer, description: "First year, counted from the vintage, when the page gives no calendar years.", logicalTypeOptions: {minimum: 0, maximum: 150}}
+            - {name: last_after, logicalType: integer, description: "Last year, counted from the vintage.", logicalTypeOptions: {minimum: 0, maximum: 150}}
+            - {name: worked_out_from, logicalType: string, description: "The words the years were worked out from, for example \"good now, will keep 4-5 years\", counted from the day of the page, else from the day it was read. Null when the page prints the years.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
+      - {name: taste_words, logicalType: string, physicalType: VARCHAR, description: "What the page says of this wine's taste, in its exact words and only a few: \"bright, crisp acidity\". Never summed up, and never what is typical of the grape or the place.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
+      - {name: quote, logicalType: string, physicalType: VARCHAR, description: "The few words of the page that the other facts rest on. A page that counts has these or taste_words: who has not read it can give neither.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+    quality:
+      - id: one_wine
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "A wine on record has its wine_id, any other its name."
+        query: "SELECT COUNT(*) FROM {object} WHERE (wine_id IS NULL) = (wine_name IS NULL)"
+        mustBe: 0
+      - id: a_page_says_where_it_is_and_how_it_was_read
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "What was found has an address, a publisher, how it was read and what it is about."
+        query: "SELECT COUNT(*) FROM {object} WHERE outcome = 'found' AND (url IS NULL OR publisher IS NULL OR publisher_kind IS NULL OR read_as IS NULL OR about IS NULL)"
+        mustBe: 0
+      - id: nothing_found_says_what_was_searched
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "A search that found nothing has its words and what was wanted, and no facts."
+        query: "SELECT COUNT(*) FROM {object} WHERE outcome = 'nothing_found' AND (search_words IS NULL OR COALESCE(len(wanted), 0) = 0 OR url IS NOT NULL)"
+        mustBe: 0
+      - id: a_page_that_counts_has_its_words
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "A page that counts comes with words of its own."
+        query: "SELECT COUNT(*) FROM {object} WHERE read_as = 'page' AND about IN ('this_wine', 'any_vintage') AND quote IS NULL AND taste_words IS NULL"
+        mustBe: 0
+      - id: the_year_of_the_page_fits_what_it_is_about
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A page of another vintage says which, and one that names a vintage does not speak of all."
+        query: "SELECT COUNT(*) FROM {object} WHERE (about = 'other_vintage' AND page_vintage IS NULL) OR (about = 'any_vintage' AND page_vintage IS NOT NULL)"
+        mustBe: 0
+      - id: shares_belong_to_the_grapes
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "One share or null for each grape, each above 0, together at most 100 percent and what rounding adds."
+        query: "SELECT COUNT(*) FROM {object} WHERE grape_shares IS NOT NULL AND (len(grape_shares) IS DISTINCT FROM len(grapes) OR list_min(grape_shares) <= 0 OR list_sum(grape_shares) > 101 OR list_count(grape_shares) = 0)"
+        mustBe: 0
+      - id: never_from_vivino
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "No page of Vivino, which forbids it. Its data comes from raw_vivino_lookups."
+        query: "SELECT COUNT(*) FROM {object} WHERE regexp_matches(lower(url), '^https?://([^/]*[.@])?vivino[.]com([/:?#]|$)')"
+        mustBe: 0
+      - id: serving_temperatures_in_order
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "The lower temperature is not above the upper."
+        query: "SELECT COUNT(*) FROM {object} WHERE serve_temp_min_c > serve_temp_max_c"
+        mustBe: 0

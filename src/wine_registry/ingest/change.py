@@ -27,6 +27,7 @@ PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
     "raw_tasting_notes",
     "raw_label_purposes",
 )
+WEB = "raw_web_facts"
 HERE = ("in_cellar", "opened")
 NEVER_HERE = ("on_order", "cancelled", "arrived_broken")  # that were ordered: dbt's never_here has the same
 LEAVES = ("consumed", "gifted", "flawed_premox")  # events after which the bottle is gone
@@ -184,7 +185,7 @@ class Change:
         self.wines, self.names_before = wines.merged(self.said), wines.names_before(self.said)
         self.bottles, self.left_out = replayed(self.events.values(), self.units)
         self.lines: dict[str, list[dict[str, Any]]] = {
-            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS)
+            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS, WEB)
         }
         self.messages: list[str] = []
 

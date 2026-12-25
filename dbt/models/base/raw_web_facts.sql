@@ -1,0 +1,37 @@
+-- Generated from contracts/ by `wine-registry codegen --write`. Do not edit.
+-- The lake is append-only: when several lines share the key, the latest is the row.
+select
+    cast(finding_id as VARCHAR) as finding_id,
+    cast(wine_id as VARCHAR) as wine_id,
+    cast(wine_name as VARCHAR) as wine_name,
+    cast(outcome as VARCHAR) as outcome,
+    cast(search_words as VARCHAR) as search_words,
+    cast(wanted as VARCHAR[]) as wanted,
+    cast(url as VARCHAR) as url,
+    cast(publisher as VARCHAR) as publisher,
+    cast(publisher_kind as VARCHAR) as publisher_kind,
+    cast(read_as as VARCHAR) as read_as,
+    cast(read_on as DATE) as read_on,
+    cast(published_on as DATE) as published_on,
+    cast(about as VARCHAR) as about,
+    cast(page_vintage as INTEGER) as page_vintage,
+    cast(about_name as VARCHAR) as about_name,
+    cast(producer as VARCHAR) as producer,
+    cast(cuvee as VARCHAR) as cuvee,
+    cast(appellation_label as VARCHAR) as appellation_label,
+    cast(region_label as VARCHAR) as region_label,
+    cast(country_label as VARCHAR) as country_label,
+    cast(colour as VARCHAR) as colour,
+    cast(sweetness as VARCHAR) as sweetness,
+    cast(is_sparkling as BOOLEAN) as is_sparkling,
+    cast(grapes as VARCHAR[]) as grapes,
+    cast(grape_shares as DOUBLE[]) as grape_shares,
+    cast(abv as DOUBLE) as abv,
+    cast(serve_temp_min_c as DOUBLE) as serve_temp_min_c,
+    cast(serve_temp_max_c as DOUBLE) as serve_temp_max_c,
+    cast(windows as JSON) as windows,
+    cast(taste_words as VARCHAR) as taste_words,
+    cast(quote as VARCHAR) as quote,
+    cast(recorded_at as TIMESTAMP) as recorded_at
+from {{ staged('raw_web_facts') }}
+qualify row_number() over (partition by finding_id order by recorded_at desc) = 1

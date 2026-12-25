@@ -36,6 +36,7 @@ flowchart TD
 | `raw/taste_remarks/` | What the person said about wine, word for word |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
+| `raw/web_facts/` | What the assistant found with its own web search: one line per page, or per search that found nothing |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
 | `raw/outside_files/` | Where each came from, when, and under which licence |
@@ -281,6 +282,21 @@ the taxonomy), so "crisp" is not kept as "high acidity".
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
+
+## What the assistant reads on the web
+
+A server cannot search the web, only ask for it. The assistant searches with its own tools and brings back what it read
+(`ingest/web.py`), and this code opens no page itself.
+
+- **A page is kept for one wine**: by its `wine_id` when it is on record, else by its name, so that a wine to buy can have one.
+- **Only a page that was read counts**, and only when it speaks of this wine and year. The extract of a search result and an AI's
+  summary are kept apart and settle nothing. Each line has the address, the day, the year the page speaks of and the few words it
+  rests on. Who could not open the page, a PDF for example, has none of these, and is told to say so and keep nothing.
+- **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up. `mart_wine_descriptions` has them with
+  the page and its publisher, so that a wine that is described as crisp can go before one nobody described.
+  `ontology.text_axes` reads the words. A seller praises what he sells, so the answer names who says it.
+- **A page gives no price**, and no year to a bottle: a shop often shows another vintage.
+- **The other facts** (grapes with their shares, alcohol, drinking windows) are kept in the same lines. No table uses them yet.
 
 ## From a label to a drinking window
 
