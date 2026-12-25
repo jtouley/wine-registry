@@ -76,7 +76,8 @@ class Fit:
 
     @property
     def rank(self) -> float:
-        return self.explained + _rules()["stated_weighs"] * self.stated
+        """Rounded, so that two wines that fit equally well are equal, whatever the last digits of the sums."""
+        return round(self.explained + _rules()["stated_weighs"] * self.stated, 9)
 
     @property
     def names_house(self) -> bool:
@@ -262,7 +263,7 @@ def _candidates(con: duckdb.DuckDBPyConnection, questions: Sequence[Question]) -
         ),
         words AS (SELECT question, wine_number, asked, max(gain) AS gain FROM hits GROUP BY ALL)
         SELECT question, wine_number FROM words GROUP BY question, wine_number
-        QUALIFY row_number() OVER (PARTITION BY question ORDER BY sum(gain) DESC, wine_number) <= ?
+        QUALIFY row_number() OVER (PARTITION BY question ORDER BY round(sum(gain), 6) DESC, wine_number) <= ?
         """,
         [*map(list, zip(*readings, strict=True)), _rules()["candidates"]],
     ).fetchall()
@@ -305,7 +306,7 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
     return Fit(
         wine,
         explained=1 - lost / question.worth if question.worth else 0.0,
-        stated=sum(worth[w] for w in worth.keys() & used) / (sum(worth.values()) or 1),
+        stated=math.fsum(worth[w] for w in worth.keys() & used) / (math.fsum(worth.values()) or 1),
         read_as=read_as,
         unexplained=tuple(w.text for w in left_over if _names(w)),
         left_over=(
@@ -470,9 +471,7 @@ def _answer(
     about: Mapping[str, Mapping[str, Any]],
     limit: int,
 ) -> dict[str, Any]:
-    mine = sorted(
-        (fit(asked, w, known) for w in own), key=lambda f: (-f.rank, asked.vintage not in f.wine["vintages"])
-    )
+    mine = sorted((fit(asked, w, known) for w in own), key=partial(_place_of_own, asked))
     found_mine = [f for f in mine if is_it(f)]
     near = [] if found or found_mine else [f for f in (*mine, *others) if is_near(f)]
     return {
@@ -489,6 +488,14 @@ def _answer(
         "more_wines_fit": max(len(found) - limit, 0),
         "other_wines_like_it": [_told_apart(f) for f in near[:limit]],
     }
+
+
+def _place_of_own(asked: Question, fit: Fit) -> tuple[Any, ...]:
+    """Where one of the cellar's own wines stands in the answer. Of equally good ones the year asked for goes first, then
+    what is still there, and the rest is fixed, so that the same question has the same answer every time."""
+    wine = fit.wine
+    named = (wine["producer"] or "", wine["name"] or "", wine["vintage"] or 0, wine["wine_id"])
+    return (-fit.rank, asked.vintage not in wine["vintages"], not wine["bottles_here"], *named)
 
 
 def hits(fits: Sequence[Fit]) -> list[Fit]:
