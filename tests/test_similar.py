@@ -330,13 +330,18 @@ def test_a_wine_drunk_elsewhere_may_come_up_and_one_that_was_theirs_does_not(sim
         return similar_cellar([reference("a", "Alpha")], dim_wines=[seed, had], **where)
 
     drunk = {"note_id": "n", "wine_id": "had"}
+    bottle = {"bottle_id": "b", "wine_id": "had", "is_current": True}
     elsewhere = con(fct_tasting_notes=[drunk | {"own_bottle": False}])
     assert [r["producer"] for r in recommend(elsewhere, seed_wine_id="seed")["recommendations"]] == ["Alpha"]
     for theirs in (
         {"fct_tasting_notes": [drunk | {"own_bottle": True}]},
         {"fct_cellar_inventory": [{"bottle_id": "b", "wine_id": "had"}]},
+        {"fct_cellar_inventory": [bottle | {"status": "on_order"}]},
     ):
         assert recommend(con(**theirs), seed_wine_id="seed")["recommendations"] == []
+    for never_came in ("cancelled", "arrived_broken"):
+        nothing = con(fct_cellar_inventory=[bottle | {"status": never_came}])
+        assert recommend(nothing, seed_wine_id="seed")["recommendations"]
 
 
 @pytest.mark.parametrize("colour", ["red", None])
@@ -586,6 +591,8 @@ def test_every_wine_of_the_producer_and_colour_is_known_when_the_grape_is_not(si
     )
     con.execute("UPDATE dim_wines SET grapes = []")
     assert found_by(con) == "c"
+    con.execute("UPDATE dim_wines SET usual_grapes = ['pelaverga_piccolo']")
+    assert found_by(con) == "ac", "the usual grape of its place tells it from the others"
 
 
 # --- from a place or a grape in the words ---------------------------------------------------------------------------

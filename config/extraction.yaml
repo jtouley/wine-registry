@@ -48,6 +48,7 @@ purpose:
     elsewhere: Drunk in a restaurant, in a bar or at friends'. The wine and the tasting are recorded, no bottle.
     past: A bottle of theirs that they had once. It is noted as drunk, with a day only if they know it, and never added.
     looking: Only looked at, in a shop or on a list. Nothing is recorded.
+    ordered: Bought and not here yet. The photo is not kept, and add_order takes what was ordered.
 
 # Pictures that show no wine but can show a name, an address or an order number, by the photo_role they come with. The lake
 # never deletes, so they are refused before anything is stored.
@@ -55,7 +56,8 @@ papers:
   roles: [order, bill, mail]
   refused: >-
     A picture of an order, a bill or a mail is not taken, since it can show a name, an address or an order number: nothing
-    was stored. Say in words what it says of the wines.
+    was stored. Say in words what it says of the wines: add_order takes which they are, how many, at what price, from which
+    shop, since when, and when they are to come.
 
 max_text_characters: 200 # a longer string is not a name on a label, and is dropped
 
