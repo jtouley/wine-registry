@@ -22,7 +22,7 @@ import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -38,7 +38,13 @@ DBT_SECONDS = 600.0
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
 # The marts that are kept, with the models that make them and the staged files those read.
 _OUTSIDE_WINES = (
-    ("int_reference_words", "dim_reference_wines", "mart_wine_names", "mart_wine_words"),
+    (
+        "int_reference_words",
+        "int_review_colours",
+        "dim_reference_wines",
+        "mart_wine_names",
+        "mart_wine_words",
+    ),
     (
         "corpus",
         "ontology_appellations",
@@ -203,6 +209,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         # Staging a corpus is skipped when nothing changed, so what it would warn about is asked for again.
         said = dict.fromkeys([*(str(w.message) for w in caught), *_left_out(lake)])
         sources, left_out = _sources(staged), list(said)
+        all_vectors = not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught)
         came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
     except (ValueError, OSError, LakeError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
@@ -228,9 +235,11 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "raw_files": [*read],
         "sha256": combined,
         "sources": sources,
+        "code_date": _code_date(),
+        "all_vectors": all_vectors,
+        "columns": {name: [*contracts.load(name).columns] for name in tables},
         "outside": came_from,
         "warnings": left_out,
-        "all_vectors": not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught),
         "tables": tables,
     }
     _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
@@ -297,6 +306,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
+        "review_colours": settings.ontology("colour_words")["reviews"],
         "same_wine_without": settings.config("search")["same_wine_without"],
         "after_peak": settings.ontology("serving")["after_peak"],
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
@@ -442,6 +452,29 @@ def definitions(lake: Lake) -> str:
         files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql")]
     files += [Path(__file__).parent / f"{name}.py" for name in MODULES]
     return _key("", [p for p in files if p.exists()])
+
+
+def _code_date() -> str | None:
+    """When the commit of this code was made, in UTC: of two versions the later is the newer one.
+
+    A copy without git, such as an image, can bring it along in the file CODE_DATE, as `git log -1 --format=%cI` says it.
+    """
+    git = ["git", "-C", str(settings.ROOT)]
+    try:
+        # A copy of the code can lie in the folder of another project, whose commits say nothing about it.
+        top = subprocess.run(
+            [*git, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=10
+        )
+        ours = top.returncode == 0 and Path(top.stdout.strip()).resolve() == settings.ROOT
+        log = [*git, "log", "-1", "--format=%cI"]
+        said = subprocess.run(log, capture_output=True, text=True, timeout=10).stdout if ours else ""
+    except (OSError, subprocess.TimeoutExpired):
+        said = ""
+    try:
+        said = said or (settings.ROOT / "CODE_DATE").read_text(encoding="utf-8")
+        return datetime.fromisoformat(said.strip()).astimezone(UTC).isoformat(timespec="seconds")
+    except (OSError, ValueError):
+        return None
 
 
 def _key(start: str, files: Iterable[Path]) -> str:

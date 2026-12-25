@@ -73,3 +73,8 @@
         {% endfor %}
     end
 {%- endmacro %}
+
+{#- A pattern for any of these phrases, in a text whose words are two spaces apart. -#}
+{% macro any_of(phrases) -%}
+    (?:{{ phrases | join("|") | replace(" ", "  ") }})
+{%- endmacro %}

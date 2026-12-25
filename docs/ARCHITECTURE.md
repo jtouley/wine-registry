@@ -53,6 +53,25 @@ and photo of the dataset, with tables as new as those files. Of two different `p
 says which one holds. When two computers sync at once, the second is refused and has to try again. A pull stops, with nothing
 changed, when a raw file here and the one of that name in the dataset differ.
 
+What two computers, or two versions, wrote may not go together. Whatever is refused stays here as it was:
+
+- **A line that no build can read,** or that breaks a rule of its table, is not sent, nor is a line that needs it. The answer names
+  the file and the line, and what to do. The other lines go, and the tables stay until it is put right. The same holds while a file
+  here is not the one the dataset has under that name.
+- **Two lines that say something different under one id** are named by the pull that brings one of them, with the columns and the
+  files. Both stay, and the later counts until the owner states it again. A correction made on another computer looks the same, so
+  it is named too, but as what it may be. Where a line under the same id is what the table expects, as when a remark is taken back
+  or a photo is read again, its contract says so (`sameIdAgain`), and it is named only when neither computer knew of the other's. Not covered: two computers
+  that correct one bottle or wine by lines of their own ids. Then the later line counts, and nobody is told.
+- **An older version** sends its lines, but neither tables nor settings, while the dataset holds a raw file of a kind, or a column,
+  that it does not know. It says to update.
+- **Tables of an older version, or made with less** than those in the dataset stay here: without the text model or some outside data, or
+  without a table or column. `manifest.json` names what they were made with and the date of the code (`code_date`), which tells the
+  older version, and what a newer one left out on purpose. A copy of the code without git brings the date in a file, `CODE_DATE`;
+  where there is none, `sync --replace-tables` sends tables that lack something on purpose. The option also
+  replaces those of a newer version, though never with tables that lack lines. The online server does so by itself when
+  `WINE_REGISTRY_OWNS_TABLES` is `yes`, which is the way back to an older version of it.
+
 ### Who only asks builds nothing
 
 `finished.tables` answers from one commit of the dataset. `manifest.json` there names each table with its SHA-256. A table is
@@ -479,9 +498,8 @@ the owner clicks.
   again gets the same answer and saves nothing more. The key and the used values are in memory alone, so after a restart the same
   question is asked again. The server cannot check that the assistant asked in between.
 - A tool's description and its answers carry the rules that matter, since some apps do not pass the server's instructions on.
-- `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
-  and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
-  that a single value takes is not limited.
+- SQL that someone typed never runs in the server. `query_cellar`'s condition goes the way of a typed SELECT
+  (`upstream.select`, above), over a copy of the cellar table and nothing else.
 - A photo is kept byte for byte, and so with the place where it was taken, if the camera wrote that into it. A sync sends it like
   that to the owner's private dataset, and nowhere else.
 - The copy given to whoever reads a photo is made anew from the pixels: smaller, and without location or any other metadata. It

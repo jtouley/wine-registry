@@ -220,6 +220,7 @@ TITLED = {
     "Quillo Rose\u0301 (Marn)": "rose",  # the accent as a mark of its own
     "Quillo Rosato": "rose",
     "Quillo Rosado Brut": "rose",
+    "Quillo Brut Rosat": "rose",
     "Quillo Rose of Testthree": "rose",
     "Quillo NV Brut Rose (Marn)": "rose",
     "Rosé Blanc de Noirs": "rose",
@@ -237,6 +238,9 @@ CORPUS += [
     outside("Rosé, says the title", "Testthree", colour="red"),
     outside("Quillo Brut Rosé", "Testblend"),
     outside("Quillo Sparkling Red", "Testblend"),
+    outside("told by its review", "Testthree", "A crisp, dry rosé."),
+    outside("Quillo White Port", "Testthree", "This is a rosé."),
+    outside("said by its source", "Testthree", "This is a rosé.", colour="red"),
 ]
 EXTRA = [outside("newcomer", "Testone", "quillo marn")]
 
@@ -2255,20 +2259,26 @@ def test_the_words_of_a_review_move_the_axes_once_and_a_pair_uses_up_its_words(b
 
 
 @dbt
-def test_the_title_states_the_colour_before_the_grape_does_and_after_the_source(built_cellar: BuiltCellar):
+def test_the_title_and_the_review_state_the_colour_before_the_grape_does_and_after_the_source(
+    built_cellar: BuiltCellar,
+):
     wines = {w["title"]: w for w in built_cellar.first.all("dim_reference_wines")}
     assert {title: wines[title]["colour"] for title in TITLED} == TITLED
     assert wines["Rosato 2014 Testthree"]["colour"] == "red"  # its maker is called so
     assert wines["unsaid"]["colour"] == "red"
     assert wines["Rosé, says the title"]["colour"] == "red"
     assert wines["Quillo Sparkling Red"]["colour"] == "red"
+    # The review comes after the title and before the grape.
+    assert wines["told by its review"]["colour"] == "rose"
+    assert wines["Quillo White Port"]["colour"] == "white"
+    assert wines["said by its source"]["colour"] == "red"
     # A rosé of a white blend keeps the structure of the blend; no other colour is given another's.
     pink, red = wines["Quillo Brut Rosé"], wines["Quillo Sparkling Red"]
     assert (pink["colour"], pink["structure_basis"], pink["acidity"]) == ("rose", "grape", 4)
     assert (red["structure_basis"], red["acidity"]) == ("unknown", None)
-    assert settings.ontology("colour_words")["titles"].keys() <= set(
-        contracts.enum("dim_reference_wines", "colour")
-    )
+    words, colours = settings.ontology("colour_words"), set(contracts.enum("dim_reference_wines", "colour"))
+    assert words["titles"].keys() | words["reviews"]["states"].keys() <= colours
+    assert words["reviews"]["outright"].keys() <= words["reviews"]["states"].keys()
 
 
 @dbt
@@ -2343,7 +2353,12 @@ def test_a_failed_build_names_the_broken_rules(built_cellar: BuiltCellar):
 @dbt
 def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar: BuiltCellar):
     reference = {"int_reference_words", "dim_reference_wines", "dim_reference_wines_keeps_its_contract"}
-    reference |= {"mart_wine_names", "mart_wine_words", "mart_wine_names_keeps_its_contract"}
+    reference |= {
+        "int_review_colours",
+        "mart_wine_names",
+        "mart_wine_words",
+        "mart_wine_names_keeps_its_contract",
+    }
     assert reference <= built_cellar.first.ran
     assert not reference & built_cellar.second.ran
     assert "mart_recommendations_keeps_its_contract" in built_cellar.second.ran
@@ -2444,6 +2459,21 @@ def test_the_manifest_says_what_was_built(built_cellar: BuiltCellar):
         }
 
 
+def test_the_date_of_the_code_comes_from_git_or_from_a_file_beside_it(tmp_path: Path, monkeypatch):
+    assert warehouse._code_date()  # this folder is a clone
+    copy = tmp_path / "project" / "copy"
+    copy.mkdir(parents=True)
+    git = ["git", "-C", str(copy.parent), "-c", "user.name=x", "-c", "user.email=x@example.com"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "--no-verify", "-m", "x"], check=True)
+    monkeypatch.setattr(settings, "ROOT", copy)
+    assert warehouse._code_date() is None, "the commits of another project say nothing"
+    (copy / "CODE_DATE").write_text("2026-01-02T03:04:05+02:00\n")
+    assert warehouse._code_date() == "2026-01-02T01:04:05+00:00"
+    (copy / "CODE_DATE").write_text("yesterday")
+    assert warehouse._code_date() is None
+
+
 @dbt
 def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     result = built_cellar.repaired.result
@@ -2459,6 +2489,9 @@ def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     assert f"absent: eambrosia_pdo, xwines\nwarning: {unfit}\nwarning: xwines" in str(result)
     manifest = json.loads((built_cellar.lake.root / "manifest.json").read_text())
     assert (manifest["sources"], manifest["warnings"]) == (result.sources, result.warnings)
+    assert manifest["code_date"] == warehouse._code_date()
+    assert manifest["all_vectors"] is True and manifest["columns"].keys() == manifest["tables"].keys()
+    assert manifest["columns"]["dim_wines"] == [*contracts.load("dim_wines").columns]
     pins = {name: said["pin"] for name, said in manifest["outside"].items()}
     assert pins.pop("overture_shops") and pins == {"winemag": "df95e59727a2"}
 
@@ -2509,7 +2542,9 @@ def test_without_the_text_model_the_cellar_is_built_and_a_later_build_adds_the_v
     lake.append("raw_wine_records", [WINDOWS["peak"][0]])
     lake.append("raw_bottle_events", [event("mine", "acquired", -9, "peak", **FULL)])
     warehouse.ensure_fresh(lake)
-    [vivino_said, model_said] = json.loads((lake.root / "manifest.json").read_text())["warnings"]
+    manifest = json.loads((lake.root / "manifest.json").read_text())
+    [vivino_said, model_said] = manifest["warnings"]
+    assert manifest["all_vectors"] is False
     assert (
         "recommendations are missing or incomplete" in model_said
         and "`wine-registry fetch model`" in model_said
@@ -2835,6 +2870,68 @@ def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: L
     sql = rendered("{{ normalise('t') }}").strip()
     got = con.execute(f"SELECT t, {sql} FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
     assert dict(got) == {t: ontology.normalise(t) for t in texts}
+
+
+# What a review states of its own wine, a red grape called Oskin.
+REVIEWED = {
+    "This is a brisk, chalky dry rosé grown on a slope.": "rose",
+    "A bright, dry rose\u0301.": "rose",
+    "Pale and quick. It's an easygoing Rosato": "rose",
+    "“Ember” on a jug means a light rosé.": "rose",
+    "Served cold, this copper rosato tastes of plums.": "rose",
+    "Here is a still white Oskin, tasting of pear.": "white",
+    "A sparkler of the plains. A Blanc de Noirs pressed from Oskin, it has bite.": "white",
+    "Oskin, vinified as a white wine behind the barn.": "white",
+    "This is a rosé, not a white wine.": "rose",
+    "This no-frills white wine has bite.": "white",
+    # Another wine, a comparison, a shade, or a flower.
+    "This jug sits well with the rosé upstairs.": None,
+    "Like its rosé twin, the jug is square.": None,
+    "This jug, and its rosé twin, are sold out.": None,
+    "This jug is almost a rosé.": None,
+    "This jug isn't a rosé.": None,
+    "This is not rosé at all.": None,
+    "This is no rosé: it is black and tannic.": None,
+    "This was never rosé.": None,
+    "This isn't quite rosé.": None,
+    "This jug pours unlike any rosé.": None,
+    "A blend halfway between rosé and red.": None,
+    "A rosé-coloured red. This rosé hue is lovely. This rosé tint fades.": None,
+    "This has a rose scent and some white pepper.": None,
+    "A jug for white wine lovers, sold by this white wine producer.": None,
+    "This has a chalky core, square tannins and more bite than any other rosé.": None,
+    "There is a rosé hiding in this jug.": None,
+    # Said of the next sentence's wine, or after the text has called this one red.
+    "This is a dark red. Rosé is what the house is known for.": None,
+    "This is tannic; rosé is made next door.": None,
+    "This red, beside any rosé, is black.": None,
+    "This jug is one rosé fans adore.": None,
+    "This saw white wine barrels for a year.": None,
+    "This jug is a red wine.": None,
+}
+
+
+def _colours_of_reviews(rendered: Rendered, reviews: list[str], variety: str) -> dict[str, str]:
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE stg_reference_corpus AS SELECT t AS reference_id, t AS note_text, $variety AS variety"
+        " FROM (SELECT unnest($reviews::VARCHAR[]) AS t)",
+        {"reviews": reviews, "variety": variety},
+    )
+    return dict(con.sql(rendered(Path(_path("int_review_colours")).read_text())).fetchall())
+
+
+def test_a_review_only_states_the_colour_of_its_own_wine(rendered: Rendered):
+    got = _colours_of_reviews(rendered, list(REVIEWED), "Oskin")
+    assert got == {review: colour for review, colour in REVIEWED.items() if colour}
+
+
+def test_a_white_zinfandel_is_a_rose_in_a_review_as_in_a_title(rendered: Rendered):
+    titles = settings.ontology("colour_words")["titles"]["rose"]
+    for grape in ("Zinfandel", "Merlot"):
+        assert f"white {grape.lower()}" in titles
+        review = f"This white {grape} is sweet and pink."
+        assert _colours_of_reviews(rendered, [review], grape) == {review: "rose"}
 
 
 def test_the_names_of_storage_units_are_compared_alike_in_python_and_in_sql(rendered: Rendered):
