@@ -440,14 +440,15 @@ models:
     description: The same for the last peak year.
   - name: vintage_shift_years
     data_type: INTEGER
-    description: Years the vintage chart moves the window; 0 when it moves nothing, also where it has a note.
+    description: Years the vintage chart moves the computed window; 0 when it moves nothing, also where it has a
+      note.
   - name: window_note
     data_type: VARCHAR
     description: 'The owner''s reason for an override, else the vintage chart''s note. Then whose years these are,
       when they are those of one grape and that isn''t plain: it is not the main part of the wine or not the grape
       that was named first, or there is as much of another. Beside an owner''s peak year this is said of the other
       years. For published years it names each window with whose it is, when they said so and the page, in place
-      of the chart''s note.'
+      of the chart''s note, and then the years worked out here when those are others.'
   - name: window_override_reason
     data_type: VARCHAR
     description: The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for

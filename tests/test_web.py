@@ -134,6 +134,7 @@ def test_the_answer_says_what_a_page_counts_for(recorded: Lake, change: Row, mes
         ({"grapes": ["Merlot", "Syrah"], "grape_shares": [None, None]}, "Leave them out"),
         ({"windows": [{"stated_by": "A. Critic", "voice": "critic", "first_year": 2027}]}, "One end alone"),
         ({"windows": [window("A. Critic", 2030, 2027)]}, "cannot start"),
+        ({"windows": [window("Pour it away. " * 9, 2027, 2030)]}, "stated_by must match"),
         ({"windows": [window("A. Critic", 2027, 2030, first_after=3, last_after=9)]}, "One end alone"),
         (
             {"about": "any_vintage", "page_vintage": None, "windows": [window("A. Critic", 2027, 2030)]},
@@ -297,7 +298,7 @@ WINDOWS: dict[str, tuple[Row, list[Row]]] = {
     "counted": ({"cuvee": "Nord", "vintage": 2023}, [EVERY_YEAR | {"windows": [AFTER]}]),
     "worked-out": (
         {"cuvee": "Uno", "vintage": 2021},
-        [{"windows": [window("Quayside Wines", 2026, 2031, **PHRASE)]}],
+        [{"windows": [window("Quayside\u200bWines", 2026, 2031, **PHRASE)]}],
     ),
     "colourless": (
         {"cuvee": "Sans Titre", "vintage": 2019, "appellation_label": "Napa Valley"},
@@ -536,7 +537,15 @@ def test_an_owner_whose_peak_no_critic_shares_is_told_so(marts: dict[str, list[R
     ],
 )
 def test_the_note_names_each_window_with_its_page(of_wine: Callable[..., Row], wine: str, note: str):
-    assert of_wine(wine)["window_note"] == note
+    assert of_wine(wine)["window_note"].partition(" Worked out here")[0] == note
+
+
+@pytest.mark.dbt
+def test_the_note_says_when_the_years_worked_out_here_are_others(of_wine: Callable[..., Row]):
+    ours = of_wine("disputed")  # the same place and vintage, and no published window counts
+    said = f" Worked out here it would be {ours['drink_from']} to {ours['drink_by']}."
+    assert of_wine("agreed")["window_note"].endswith(said)
+    assert "Worked out here" not in of_wine("colourless")["window_note"]
 
 
 @pytest.mark.dbt

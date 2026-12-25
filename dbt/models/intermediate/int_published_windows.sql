@@ -12,10 +12,10 @@ voices as (
     select
         p.wine_id,
         c.vintage,
-        v.said ->> '$.stated_by' as stated_by,
+        {{ clean("v.said ->> '$.stated_by'") }} as stated_by,
         {{ normalise("v.said ->> '$.stated_by'") }} as who,
         v.said ->> '$.voice' as voice,
-        v.said ->> '$.worked_out_from' as worked_out_from,
+        {{ clean("v.said ->> '$.worked_out_from'") }} as worked_out_from,
         coalesce(try_cast(v.said ->> '$.stated_on' as date), p.published_on) as stated_on,
         coalesce(try_cast(v.said ->> '$.first_year' as integer), c.vintage + try_cast(v.said ->> '$.first_after' as integer))
             as first_year,

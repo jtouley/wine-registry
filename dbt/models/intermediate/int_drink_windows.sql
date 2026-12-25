@@ -102,7 +102,12 @@ select
             case when on_curve and published_window is null then chart_note end
         ),
         grape_note,
-        case when published_note is not null then 'Published: ' || published_as || '.' end
+        case when published_note is not null then 'Published: ' || published_as || '.' end,
+        -- Theirs count, and whoever reads it is told that ours are other years.
+        case
+            when published_note is not null and [computed_window[1], computed_window[4]] != [published_window[1], published_window[4]]
+                then 'Worked out here it would be ' || computed_window[1] || ' to ' || computed_window[4] || '.'
+        end
     ), '') as window_note,
     -- The one peak year still to be asked for, when the owner gave the other and nothing else tells it.
     case
