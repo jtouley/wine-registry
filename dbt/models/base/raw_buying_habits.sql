@@ -4,8 +4,8 @@ select * from (
 select
   CAST("habit_id" AS VARCHAR) AS "habit_id",
   CAST("statement_id" AS VARCHAR) AS "statement_id",
-  CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
-  CAST("noted_at" AS TIMESTAMP) AS "noted_at",
+  CASE WHEN "recorded_at" IS NULL OR ((NOT regexp_matches(CAST("recorded_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("recorded_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("recorded_at" AS TIMESTAMP) = "recorded_at") THEN CAST("recorded_at" AS TIMESTAMP) ELSE error('recorded_at: the file holds a value that is no TIMESTAMP') END AS "recorded_at",
+  CASE WHEN "noted_at" IS NULL OR ((NOT regexp_matches(CAST("noted_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("noted_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("noted_at" AS TIMESTAMP) = "noted_at") THEN CAST("noted_at" AS TIMESTAMP) ELSE error('noted_at: the file holds a value that is no TIMESTAMP') END AS "noted_at",
   CASE WHEN "said_on" IS NULL OR (CAST("said_on" AS DATE) = "said_on" AND CAST("said_on" AS DATE) = CAST("said_on" AS TIMESTAMP)) THEN CAST("said_on" AS DATE) ELSE error('said_on: the file holds a value that is no DATE') END AS "said_on",
   CAST("words" AS VARCHAR) AS "words",
   CAST("said_by" AS VARCHAR) AS "said_by",
@@ -16,12 +16,12 @@ select
   CAST("place" AS VARCHAR) AS "place",
   CAST("grape" AS VARCHAR) AS "grape",
   CAST("colour" AS VARCHAR) AS "colour",
-  CAST("is_sparkling" AS BOOLEAN) AS "is_sparkling",
+  CASE WHEN "is_sparkling" IS NULL OR (CAST("is_sparkling" AS BOOLEAN) = "is_sparkling") THEN CAST("is_sparkling" AS BOOLEAN) ELSE error('is_sparkling: the file holds a value that is no BOOLEAN') END AS "is_sparkling",
   CAST("not_known" AS VARCHAR) AS "not_known",
   CAST("to_confirm" AS VARCHAR) AS "to_confirm",
   CASE WHEN "confirmed_on" IS NULL OR (CAST("confirmed_on" AS DATE) = "confirmed_on" AND CAST("confirmed_on" AS DATE) = CAST("confirmed_on" AS TIMESTAMP)) THEN CAST("confirmed_on" AS DATE) ELSE error('confirmed_on: the file holds a value that is no DATE') END AS "confirmed_on",
   CAST("replaces" AS VARCHAR[]) AS "replaces",
-  CAST("taken_back" AS BOOLEAN) AS "taken_back",
+  CASE WHEN "taken_back" IS NULL OR (CAST("taken_back" AS BOOLEAN) = "taken_back") THEN CAST("taken_back" AS BOOLEAN) ELSE error('taken_back: the file holds a value that is no BOOLEAN') END AS "taken_back",
   CASE WHEN "taken_back_on" IS NULL OR (CAST("taken_back_on" AS DATE) = "taken_back_on" AND CAST("taken_back_on" AS DATE) = CAST("taken_back_on" AS TIMESTAMP)) THEN CAST("taken_back_on" AS DATE) ELSE error('taken_back_on: the file holds a value that is no DATE') END AS "taken_back_on",
   CAST("taken_back_words" AS VARCHAR) AS "taken_back_words"
 from {{ staged('raw_buying_habits') }}

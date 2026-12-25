@@ -3,12 +3,12 @@
 select * from (
 select
   CAST("origin_id" AS VARCHAR) AS "origin_id",
-  CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
+  CASE WHEN "recorded_at" IS NULL OR ((NOT regexp_matches(CAST("recorded_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("recorded_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("recorded_at" AS TIMESTAMP) = "recorded_at") THEN CAST("recorded_at" AS TIMESTAMP) ELSE error('recorded_at: the file holds a value that is no TIMESTAMP') END AS "recorded_at",
   CAST("about_kind" AS VARCHAR) AS "about_kind",
   CAST("about" AS VARCHAR) AS "about",
   CAST("came_by" AS VARCHAR) AS "came_by",
   CAST("words" AS VARCHAR) AS "words",
-  CAST("taken_back" AS BOOLEAN) AS "taken_back"
+  CASE WHEN "taken_back" IS NULL OR (CAST("taken_back" AS BOOLEAN) = "taken_back") THEN CAST("taken_back" AS BOOLEAN) ELSE error('taken_back: the file holds a value that is no BOOLEAN') END AS "taken_back"
 from {{ staged('raw_bottle_origins') }}
 )
 qualify row_number() over (

@@ -25,7 +25,7 @@ select
   CAST("country_label" AS VARCHAR) AS "country_label",
   CAST("colour" AS VARCHAR) AS "colour",
   CAST("sweetness" AS VARCHAR) AS "sweetness",
-  CAST("is_sparkling" AS BOOLEAN) AS "is_sparkling",
+  CASE WHEN "is_sparkling" IS NULL OR (CAST("is_sparkling" AS BOOLEAN) = "is_sparkling") THEN CAST("is_sparkling" AS BOOLEAN) ELSE error('is_sparkling: the file holds a value that is no BOOLEAN') END AS "is_sparkling",
   CAST("grapes" AS VARCHAR[]) AS "grapes",
   CAST("grape_shares" AS DOUBLE[]) AS "grape_shares",
   CAST("abv" AS DOUBLE) AS "abv",
@@ -34,8 +34,8 @@ select
   CAST("windows" AS JSON) AS "windows",
   CAST("taste_words" AS VARCHAR) AS "taste_words",
   CAST("quote" AS VARCHAR) AS "quote",
-  CAST("taken_back" AS BOOLEAN) AS "taken_back",
-  CAST("recorded_at" AS TIMESTAMP) AS "recorded_at"
+  CASE WHEN "taken_back" IS NULL OR (CAST("taken_back" AS BOOLEAN) = "taken_back") THEN CAST("taken_back" AS BOOLEAN) ELSE error('taken_back: the file holds a value that is no BOOLEAN') END AS "taken_back",
+  CASE WHEN "recorded_at" IS NULL OR ((NOT regexp_matches(CAST("recorded_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("recorded_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("recorded_at" AS TIMESTAMP) = "recorded_at") THEN CAST("recorded_at" AS TIMESTAMP) ELSE error('recorded_at: the file holds a value that is no TIMESTAMP') END AS "recorded_at"
 from {{ staged('raw_web_facts') }}
 )
 qualify row_number() over (

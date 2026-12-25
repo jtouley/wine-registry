@@ -1,20 +1,23 @@
 # Keeps the SHA-pinned actions, the uv lockfile and the pre-commit hooks current, with releases that are a
-# week old, so that a bad one has been noticed. Security fixes don't wait; they need Dependabot security updates switched on.
+# week old, so that a bad one has been noticed. covenant's own releases don't wait, and neither do security fixes, which need
+# Dependabot security updates switched on. Actions and uv look every week, so that covenant's release is not a month away.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule: {interval: monthly}
-    cooldown: {default-days: 7}
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7, exclude: ["jtouley/covenant*"]}
     groups:
+      covenant: {patterns: ["jtouley/covenant*"]}
       actions: {patterns: ["*"]}
   - package-ecosystem: uv
     directory: /
-    schedule: {interval: monthly}
-    cooldown: {default-days: 7}
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7, exclude: [odcs-covenant]}
     # Moved up on purpose only: src/wine_registry/upstream.py leans on its inner parts, and our tables are compared.
     ignore: [{dependency-name: health-data-registry}]
     groups:
+      covenant: {patterns: [odcs-covenant]}
       python: {patterns: ["*"]}
   - package-ecosystem: docker
     directory: /space
