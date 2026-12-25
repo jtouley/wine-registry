@@ -3,7 +3,7 @@ whether the tag is fair, when to drink it, and which of them they have at home."
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from statistics import median
 from typing import Any
@@ -302,17 +302,26 @@ def _not_known(bottle: Bottle, places: Places) -> list[str]:
 
 # --- what is at home ------------------------------------------------------------------------------------------------
 
-# Every wine on record, the ones that are gone too.
+# Every wine on record, the ones that are gone too. One that was only ordered was never theirs.
 _MINE = """
-SELECT w.producer, w.cuvee, w.vintage, w.colour, w.appellation_id, count(c.bottle_id) AS here
-FROM dim_wines AS w LEFT JOIN mart_cellar_current AS c USING (wine_id)
+SELECT w.producer, w.cuvee, w.vintage, w.colour, w.appellation_id,
+    coalesce(c.here, 0) AS here, coalesce(b.on_order, 0) AS on_order,
+    coalesce(b.was_here, true) OR w.wine_id IN (SELECT wine_id FROM fct_tasting_notes) AS had
+FROM dim_wines AS w
+LEFT JOIN (SELECT wine_id, count(*) AS here FROM mart_cellar_current GROUP BY wine_id) AS c USING (wine_id)
+LEFT JOIN (
+    SELECT wine_id, count(*) FILTER (status = 'on_order') AS on_order,
+        bool_or(status NOT IN ('on_order', 'cancelled', 'arrived_broken')) AS was_here
+    FROM fct_cellar_inventory WHERE is_current GROUP BY wine_id
+) AS b USING (wine_id)
 WHERE w.producer IS NOT NULL
-GROUP BY ALL ORDER BY w.vintage DESC NULLS LAST, w.producer, w.cuvee
+ORDER BY w.vintage DESC NULLS LAST, w.producer, w.cuvee
 """
 
 
 def _at_home(con: duckdb.DuckDBPyConnection, found: Sequence[Bottle]) -> list[str | None]:
-    """For each, whether they have it or had it, this year or another. That says nothing about whether they liked it."""
+    """For each, whether they have it, had it or are waiting for it, this year or another. That says nothing about whether
+    they liked it."""
     mine = rows(con, _MINE)
     makers = known_producers({b.producer for b in found if b.producer}, {w["producer"] for w in mine})
     return [_have(b, [w for w in mine if w["producer"] in makers.get(b.producer or "", ())]) for b in found]
@@ -331,13 +340,31 @@ def _have(bottle: Bottle, theirs: Sequence[Mapping[str, Any]]) -> str | None:
         and same_words(cuvee, set(plain_words(w["cuvee"] or "")))
     ]
     of_the_year = [w for w in same if w["vintage"] == bottle.vintage or bottle.vintage is None]
-    if here := sum(w["here"] for w in of_the_year):
-        years = _years(w for w in of_the_year if w["here"]) if bottle.vintage is None else ""
-        return f"You have {_count(here)} of it{years}."
-    if here := sum(w["here"] for w in same):
-        years = _years(w for w in same if w["here"])
-        return f"You have {_count(here)} of it {f'of another year{years}' if years else 'whose year is not known'}."
-    return f"You have had it before{_years(same)}." if same else None
+    had = [w for w in same if w["had"]]
+    return (
+        _here_or_to_come(of_the_year, lambda wines: _years(wines) if bottle.vintage is None else "")
+        or _here_or_to_come(same, _another_year)
+        or (f"You have had it before{_years(had)}." if had else None)
+    )
+
+
+def _here_or_to_come(
+    wines: Sequence[Mapping[str, Any]], year: Callable[[Sequence[Mapping[str, Any]]], str]
+) -> str | None:
+    """What they have of these wines, and what is on order."""
+    here, to_come = ([w for w in wines if w[column]] for column in ("here", "on_order"))
+    said = []
+    if here:
+        said.append(f"You have {_count(sum(w['here'] for w in here))} of it{year(here)}.")
+    if to_come:
+        count = sum(w["on_order"] for w in to_come)
+        said.append(f"{_count(count)} of it{year(to_come)} {'is' if count == 1 else 'are'} on order.")
+    return " ".join(said) or None
+
+
+def _another_year(wines: Iterable[Mapping[str, Any]]) -> str:
+    years = _years(wines)
+    return f" of another year{years}" if years else " whose year is not known"
 
 
 def _years(wines: Iterable[Mapping[str, Any]]) -> str:
