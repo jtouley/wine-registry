@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
 
@@ -14,11 +15,17 @@ FILTER_SECONDS = 5.0
 _PLACES = "country, region, appellation, hierarchy"
 # With the EU register in the lake a Chablis is found under Chardonnay, though nobody stated it.
 _GRAPES = "list_concat(grapes, usual_grapes)"
-_MOST = 10_000  # bottles in one answer
+MOST = 10_000  # bottles in one answer
 
 
 class FilterError(ValueError):
     """A filter that cannot be applied, with what to write instead."""
+
+
+def likely_grapes(wine: Mapping[str, Any]) -> list[str]:
+    """The stated grapes, else those usual in its place: to find a wine or to know it again, never to say what it is
+    made of."""
+    return [*(wine["grapes"] or []), *(wine["usual_grapes"] or [])]
 
 
 def rows(
@@ -108,6 +115,11 @@ def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str
         sandbox.close()
 
 
+def check_limit(limit: int) -> None:
+    if not 1 <= limit <= MOST:
+        raise FilterError(f"limit must be from 1 to {MOST}")
+
+
 def drink_now(
     con: duckdb.DuckDBPyConnection, *, limit: int = 10, style: str | None = None
 ) -> list[dict[str, Any]]:
@@ -115,8 +127,7 @@ def drink_now(
 
     Beside drink_by it says whether that year is an estimate: it can be one when the owner stated the peak.
     """
-    if not 1 <= limit <= _MOST:
-        raise FilterError(f"limit must be from 1 to {_MOST}")
+    check_limit(limit)
     where, params = "TRUE", []
     if style and style.strip():
         wanted, colour = style.strip().lower(), ontology.normalise(style)

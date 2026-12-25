@@ -1,7 +1,6 @@
 -- The outside wines closest to the palate. One producer, then one grape, fills only so much of the list.
 -- Empty while no review has a vector to compare with the palate's: structure alone is not the score this table promises.
 {% set settings = var("recommendations") %}
-{% set limits = settings["hard_filters"] %}
 with owned as (
     select distinct
         {{ normalise("w.producer") }} as producer_norm,
@@ -35,12 +34,6 @@ candidates as (
     left join {{ ref('mart_wine_embeddings') }} as e on e.text_sha = r.text_sha
     where
         r.structure_vector is not null
-        {% if limits["max_abv"] is not none %}
-        and coalesce(r.abv <= {{ limits["max_abv"] }}, true)
-        {% endif %}
-        {% if limits["max_oak_level"] is not none %}
-        and r.oak_level <= {{ limits["max_oak_level"] }}
-        {% endif %}
 ),
 
 -- Stands in for the note similarity of a wine without a review. The order makes the sum the same on every run.

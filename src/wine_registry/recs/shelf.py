@@ -1,0 +1,388 @@
+"""Which of the bottles in a shop to take, from photos or a typed list: how near each comes to what the person says they like,
+whether the tag is fair, when to drink it, and which of them they have at home."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
+from statistics import median
+from typing import Any
+
+import duckdb
+from rapidfuzz import fuzz, process
+
+from .. import contracts, ontology
+from ..queries import check_limit, rows
+from . import FAIR, POOR, clean, config, explain, known_producers, plain_words, quoted
+from .choice import Judged, best_buy, in_order, the_few, to_skip
+from .colour import colours_named
+from .labels import Bottle, bottles, made_in, same_words
+from .liking import Fit, Liking, Places
+from .liking import read as read_liking
+from .reference import allows_sweetness, said_sweetness
+from .wishes import VINTAGE, Limits, checked
+
+_NO_PRICE = "No price in US dollars is known."
+_NO_COMPARISON = "There is no fair price to compare it with here: look it up."
+# The one question that helps most, when nothing is known of what they like. It asks for a wine, never for a rating.
+QUESTION = "Which wine did you love lately, and what may a bottle cost?"
+
+
+def judge(
+    con: duckdb.DuckDBPyConnection,
+    labels: Sequence[Mapping[str, Any]],
+    *,
+    likes: str | None = None,
+    liked_less: str | None = None,
+    asked: Limits | None = None,
+    limit: int | None = None,
+) -> dict[str, Any]:
+    """The best few of the wines on `labels` (raw_bottle_photos.extracted_json.labels), read from photos or typed, each with
+    a verdict; see contracts/shelf_verdicts. Beside them, in a line each: those that are at home already and those to skip.
+    The rest is counted; with a `limit` that many are given, whatever is known of them.
+
+    `likes` is what the person says they like, in their words: wines, places, grapes, how it should taste, a colour, a
+    highest price. `liked_less` is the same for what they liked less. Without either the tag alone decides, where there is a
+    fair price to compare it with, and `question` is what to ask them first. `asked` has limits that every wine must keep.
+    A wine that is there twice is judged once, at its lowest price. Raises ValueError for a colour or a sweetness that
+    dim_wines doesn't have.
+    """
+    if limit is not None:
+        check_limit(limit)
+    places = Places(con)
+    liking, remarks = read_liking(places, likes, liked_less, asked.colour if asked else None)
+    limits = _both(checked(asked or Limits()), liking.limits)
+    found = bottles(con, labels, places)
+    at_home = _at_home(con, found)
+    judged = in_order(
+        _judge_one(b, liking, limits, known, places) for b, known in zip(found, at_home, strict=True)
+    )
+    if (likes or liked_less) and limits == Limits() and all(j.points is None for j in judged):
+        remarks.append(
+            "None of these wines can be compared with that: name a wine, a place, a grape or a taste."
+        )
+        liking = Liking()
+    said_nothing = not liking and limits == Limits()
+    picked = judged[:limit] if limit else the_few(judged)
+    verdicts, shared = _said_once([j.verdict for j in picked])
+    return {
+        "question": QUESTION if said_nothing else None,
+        "verdicts": [
+            contracts.complete_row("shelf_verdicts", {"rank": i, **v}) for i, v in enumerate(verdicts, 1)
+        ],
+        "best_buy": best_buy(judged),
+        "already_yours": [
+            f"{quoted(b.line)}: {known}" for b, known in zip(found, at_home, strict=True) if known
+        ],
+        "to_skip": to_skip(judged, picked),
+        "remarks": [
+            *_what_it_goes_by(judged, said_nothing=said_nothing),
+            *remarks,
+            *shared,
+            *_the_rest(judged, picked),
+            *_not_judged(labels),
+        ],
+    }
+
+
+def _both(asked: Limits, said: Limits) -> Limits:
+    """What was given as an option wins over the words."""
+    return Limits(
+        colour=asked.colour or said.colour,
+        sparkling=said.sparkling if asked.sparkling is None else asked.sparkling,
+        sweetness=asked.sweetness or said.sweetness,
+        only=asked.only,
+        leave_out=(*asked.leave_out, *said.leave_out),
+        max_price_usd=said.max_price_usd if asked.max_price_usd is None else asked.max_price_usd,
+        not_colours=asked.not_colours or (() if asked.colour else said.not_colours),
+    )
+
+
+def _judge_one(bottle: Bottle, liking: Liking, limits: Limits, at_home: str | None, places: Places) -> Judged:
+    usual, basis, words = _usual_price(bottle)
+    verdict: dict[str, Any] = {
+        "label": bottle.line,
+        "shelf_price_usd": bottle.tag,
+        "typical_price_usd": None if usual is None else round(usual, 2),
+        "price_basis": basis,
+        "fit": None,
+    }
+    if not bottle.is_readable:
+        return Judged(verdict | {"verdict": "UNSURE", "reasons": ["The label could not be read."]})
+    if against := _against_the_limits(bottle, limits, places):
+        return Judged(verdict | {"verdict": "PASS", "reasons": [against]})
+    fit, times = liking.fit(bottle.as_wine()), bottle.tag / usual if bottle.tag and usual else None
+    age = _by_its_age(bottle, liking)
+    points = None if fit is None else fit.points - (config()["liking"]["by_age"] if age else 0)
+    answer, price = _by_price(bottle, usual, basis, words)
+    verdict |= {
+        "fit": fit.said if fit else None,
+        "verdict": _verdict(answer, fit, is_faded=_is_faded(bottle), nothing_said=not liking),
+        "reasons": [
+            *((*fit.reasons, *fit.cautions) if fit else ()),
+            price,
+            *(() if fit else _how_it_tastes(bottle)),
+            *_when_to_drink(bottle),
+            *age,
+            *([at_home] if at_home else []),
+            *bottle.remarks,
+            *_not_known(bottle, places),
+        ],
+    }
+    return Judged(verdict, points, times)
+
+
+def _verdict(by_price: str, fit: Fit | None, *, is_faded: bool, nothing_said: bool) -> str:
+    """The tag can speak against a wine that suits; with nothing against it, what they said they like decides. When they said
+    nothing, only a tag below the usual price speaks for a wine."""
+    if by_price == "OVERPRICED":
+        return by_price
+    if fit and fit.said == POOR:
+        return "PASS"
+    if by_price == "DEAR" or is_faded or (fit and fit.said == FAIR):
+        return "UNSURE"
+    return "BUY" if fit or (nothing_said and by_price == "CHEAP") else "UNSURE"
+
+
+# --- the limits -----------------------------------------------------------------------------------------------------
+
+
+def _against_the_limits(bottle: Bottle, limits: Limits, places: Places) -> str | None:
+    """Why it is not what was asked for; what is not known of it speaks against nothing."""
+    most, colour = limits.max_price_usd, bottle.colour
+    if most is not None and bottle.tag is not None and bottle.tag > most:
+        return f"Over your budget: ${bottle.tag:.2f} against ${most:.2f}."
+    if colour and (colour in limits.not_colours or limits.colour not in (None, colour)):
+        return f"It is {colours_named([colour])}, not the colour you asked for."
+    is_sparkling = bottle.is_sparkling
+    if limits.sparkling not in (None, is_sparkling):
+        return (
+            "It is sparkling, which you didn't want."
+            if is_sparkling
+            else "It is not sparkling, as far as the label says."
+        )
+    sweetness = bottle.label.get("sweetness") or said_sweetness(bottle.line)
+    if sweetness and not allows_sweetness(limits.sweetness, sweetness):
+        return f"It is {sweetness.replace('_', '-')}, not {str(limits.sweetness).replace('_', '-')}."
+    if limits.only and not any(_is_a(bottle, name, places) for name in limits.only):
+        return "It is none of those you wanted to keep to."
+    if left_out := next((n for n in limits.leave_out if _is_a(bottle, n, places)), None):
+        return f"You wanted no {quoted(left_out, 40)}."
+    return None
+
+
+def _is_a(bottle: Bottle, name: str, places: Places) -> bool:
+    place, grape = places.called(name), ontology.grape_id(name)
+    return place in bottle.places if place else grape is not None and grape in bottle.grapes
+
+
+# --- the price ------------------------------------------------------------------------------------------------------
+
+
+def _usual_price(bottle: Bottle) -> tuple[float | None, str, str]:
+    """What this wine costs elsewhere, or its maker's other wines of the same place, level and colour: with its basis, and in
+    words. Only prices that are about the same make one. The median of a place says nothing about one wine of it."""
+    offer = next((o for o in bottle.offers if o["price_usd"] is not None), None)
+    if offer:
+        words = f"the cheapest US offer on Vivino on {str(offer['fetched_at'])[:10]}"
+        of_the_year = offer["vintage"] == bottle.vintage
+        return (
+            offer["price_usd"],
+            "vivino_offer",
+            words if of_the_year else f"{words}, for no or another vintage",
+        )
+    prices, others = _prices(bottle.reviews), _prices(bottle.kin)
+    if _is_one_price(prices, wines=len(prices)):
+        return median(prices), "same_wine", f"{len(prices)} old reviews of it at today's price level"
+    wines = len({_without_the_year(r["title"]) for r in bottle.kin if r["price_today"] is not None})
+    if _is_one_price(others, wines=wines):
+        words = f"{wines} other wines of this maker, place and level in old reviews at today's price level"
+        return median(others), "same_producer", words
+    return None, "none", ""
+
+
+def _without_the_year(title: str) -> str:
+    return " ".join(w for w in plain_words(title) if not VINTAGE.fullmatch(w))
+
+
+def _is_one_price(prices: Sequence[float], wines: int) -> bool:
+    limits = config()["shelf"]
+    return wines >= limits["min_prices"] and max(prices) <= limits["one_price"] * min(prices)
+
+
+def _prices(reviews: Iterable[Mapping[str, Any]]) -> list[float]:
+    return [r["price_today"] for r in reviews if r["price_today"] is not None and r["corpus"] != "vivino"]
+
+
+def _by_price(bottle: Bottle, usual: float | None, basis: str, words: str) -> tuple[str, str]:
+    """What the tag says for or against it, and why: CHEAP, FAIR, DEAR (but not beyond doubt), OVERPRICED or UNSURE."""
+    if bottle.tag is None:
+        return "UNSURE", _NO_PRICE
+    if usual is None:
+        return "UNSURE", _NO_COMPARISON
+    limits, times = config()["shelf"], bottle.tag / usual
+    if times <= limits["dearer_from"]:
+        return (
+            "CHEAP" if times < 1 else "FAIR",
+            f"${bottle.tag:.2f} against a usual ${usual:.2f}, by {words}.",
+        )
+    answer = "OVERPRICED" if times > limits["overpriced_factor"][basis] else "DEAR"
+    return answer, f"${bottle.tag:.2f} is {times:.1f} times the usual price, by {words}."
+
+
+# --- what else is known of it ---------------------------------------------------------------------------------------
+
+
+def _how_it_tastes(bottle: Bottle) -> list[str]:
+    traits = explain(bottle.axes, bottle.axes)[0]
+    return [f"Expect {', '.join(traits)}."] if traits else []
+
+
+def _window(bottle: Bottle) -> list[int] | None:
+    if not bottle.vintage or not bottle.style:
+        return None
+    return ontology.window(bottle.style, bottle.appellation_id, bottle.vintage)
+
+
+def _is_faded(bottle: Bottle) -> bool:
+    window = _window(bottle)
+    return window is not None and _this_year() > window[-1]
+
+
+def _when_to_drink(bottle: Bottle) -> list[str]:
+    window, year = _window(bottle), _this_year()
+    if window is None:
+        return [] if bottle.vintage else ["No vintage is given, so when to drink it is not known."]
+    ready, best_from, best_until, drink_by = window
+    if year < ready:
+        return [f"Not ready before {ready}, by the estimate: one to keep."]
+    if year > drink_by:
+        return [f"Its time ended in {drink_by}, by the estimate: it may have faded."]
+    if year > best_until:
+        return [f"Its best years ended in {best_until}, by the estimate: drink it by {drink_by}."]
+    return [f"Ready to drink, by the estimate at its best from {best_from} to {best_until}."]
+
+
+def _by_its_age(bottle: Bottle, liking: Liking) -> list[str]:
+    """A tendency, for someone who wants it crisp: a white rounds out with the years, before its window ends."""
+    wants_crisp = any(t.axis == "acidity" and t.end == "high" for t in liking.tastes)
+    window, year = _window(bottle), _this_year()
+    if not wants_crisp or window is None or bottle.vintage is None or bottle.colour == "red":
+        return []
+    _, best_from, best_until, _ = window
+    if year < best_from + config()["liking"]["older_from"] * (best_until - best_from):
+        return []
+    return [
+        f"At {year - bottle.vintage} years such a wine tends to be rounder and less crisp than a young one."
+    ]
+
+
+def _this_year() -> int:
+    return date.today().year
+
+
+def _not_known(bottle: Bottle, places: Places) -> list[str]:
+    label, said = bottle.label, []
+    place = label.get("appellation_label")
+    if place and bottle.appellation_id is None:
+        meant = process.extractOne(
+            place,
+            [n["name"] for n in places.nodes.values()],
+            processor=ontology.normalise,
+            scorer=fuzz.ratio,
+            score_cutoff=config()["shelf"]["place_from"],
+        )
+        said.append(
+            f"{quoted(place, 60)} is not a place on record{f': perhaps {meant[0]}?' if meant else '.'}"
+        )
+    if bottle.colour is None and len(made := made_in(bottle.path)) > 1:
+        said.append(f"Its colour is not known: {bottle.path[0]['name']} is made in {colours_named(made)}.")
+    return said
+
+
+# --- what is at home ------------------------------------------------------------------------------------------------
+
+# Every wine on record, the ones that are gone too.
+_MINE = """
+SELECT w.producer, w.cuvee, w.vintage, w.colour, w.appellation_id, count(c.bottle_id) AS here
+FROM dim_wines AS w LEFT JOIN mart_cellar_current AS c USING (wine_id)
+WHERE w.producer IS NOT NULL
+GROUP BY ALL ORDER BY w.vintage DESC NULLS LAST, w.producer, w.cuvee
+"""
+
+
+def _at_home(con: duckdb.DuckDBPyConnection, found: Sequence[Bottle]) -> list[str | None]:
+    """For each, whether they have it or had it, this year or another. That says nothing about whether they liked it."""
+    mine = rows(con, _MINE)
+    makers = known_producers({b.producer for b in found if b.producer}, {w["producer"] for w in mine})
+    return [_have(b, [w for w in mine if w["producer"] in makers.get(b.producer or "", ())]) for b in found]
+
+
+def _have(bottle: Bottle, theirs: Sequence[Mapping[str, Any]]) -> str | None:
+    cuvee = set(plain_words(bottle.label.get("cuvee") or ""))
+    same = [
+        w
+        for w in theirs
+        if (
+            w["appellation_id"] == bottle.appellation_id
+            or None in (w["appellation_id"], bottle.appellation_id)
+        )
+        and (w["colour"] == bottle.colour or None in (w["colour"], bottle.colour))
+        and same_words(cuvee, set(plain_words(w["cuvee"] or "")))
+    ]
+    of_the_year = [w for w in same if w["vintage"] == bottle.vintage or bottle.vintage is None]
+    if here := sum(w["here"] for w in of_the_year):
+        years = _years(w for w in of_the_year if w["here"]) if bottle.vintage is None else ""
+        return f"You have {_count(here)} of it{years}."
+    if here := sum(w["here"] for w in same):
+        years = _years(w for w in same if w["here"])
+        return f"You have {_count(here)} of it {f'of another year{years}' if years else 'whose year is not known'}."
+    return f"You have had it before{_years(same)}." if same else None
+
+
+def _years(wines: Iterable[Mapping[str, Any]]) -> str:
+    years = sorted({str(w["vintage"]) for w in wines if w["vintage"]})
+    return f" ({', '.join(years)})" if years else ""
+
+
+def _count(number: int) -> str:
+    return "1 bottle" if number == 1 else f"{number} bottles"
+
+
+# --- the answer as a whole ------------------------------------------------------------------------------------------
+
+
+def _said_once(verdicts: Sequence[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """The verdicts without what has to be said of many of them, and that as remarks."""
+    counts = {text: sum(text in v["reasons"] for v in verdicts) for text in (_NO_PRICE, _NO_COMPARISON)}
+    return (
+        [v | {"reasons": [r for r in v["reasons"] if r not in counts]} for v in verdicts],
+        [f"{'All' if n == len(verdicts) else n} of those listed: {text}" for text, n in counts.items() if n],
+    )
+
+
+def _what_it_goes_by(judged: Sequence[Judged], *, said_nothing: bool) -> list[str]:
+    said = []
+    if said_nothing:
+        said.append("What you like is not known yet, so only the price can speak for a wine or against it.")
+    elif compared := sum(j.points is not None for j in judged):
+        said.append("How a wine tastes is taken from its place and grape, unless there are notes on it.")
+        left = sum(j.points is None and j.verdict["verdict"] != "PASS" for j in judged)
+        if left and compared:
+            said.append(
+                f"{left} could not be compared with what you like: their place, grape or colour is not known."
+            )
+    return said
+
+
+def _the_rest(judged: Sequence[Judged], picked: Sequence[Judged]) -> list[str]:
+    rest = [j for j in judged if not any(j is p for p in picked)]
+    if not rest:
+        return []
+    return [f"{len(rest)} of the {len(judged)} wines are not listed: ask with a limit to see that many."]
+
+
+def _not_judged(labels: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One line for the drinks on the shelf that are not wine."""
+    drinks = dict.fromkeys(clean(label["not_wine"], 40) for label in labels if label.get("not_wine"))
+    return [f"Not wine, so left out: {', '.join(drinks)}."] if drinks else []
