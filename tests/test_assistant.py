@@ -278,20 +278,28 @@ def test_a_photo_nobody_could_read_takes_a_reading_and_one_that_was_read_keeps_i
 
 
 @pytest.mark.parametrize(
-    ("role", "poorer", "said"),
+    ("role", "other", "said"),
     [
         ("haul_group", read(), "less could be read this time (nothing could be read)"),
         ("front_label", read({"country_label": "Germany"}), "less could be read this time (fewer wines)"),
         ("back_label", read({"importer": "Import"}), "hand it in with replace_reading"),
+        ("front_label", read(HILL, VALE), "hand it in with replace_reading"),
         ("pour_color", read(HILL, pour_hue="gold"), "The colour in the glass was not recorded"),
     ],
 )
-def test_a_reading_never_makes_way_for_a_poorer_one(lake, role, poorer, said):
+def test_a_reading_that_names_a_wine_does_not_make_way_by_itself(lake, role, other, said):
     first = cellar.ingest_photo(lake, snapshot(), "front_label", reading=read(HILL))
     before = on_disk(lake)
-    again = cellar.ingest_photo(lake, snapshot(), role, reading=poorer)
+    again = cellar.ingest_photo(lake, snapshot(), role, reading=other)
     assert (again["read"], again["photo_role"]) == (first["read"], "front_label")
     assert said in " ".join(again["messages"]) and on_disk(lake) == before and not again["recorded"]
+
+
+def test_a_shelf_whose_reading_stays_is_still_a_shelf(lake):
+    cellar.ingest_photo(lake, snapshot(), "shelf_scan", reading=read(HILL, VALE))
+    answer = cellar.ingest_photo(lake, snapshot(), "haul_group", reading=read(HILL))
+    assert answer["photo_role"] == "shelf_scan" and cellar.bottles(lake) == {}
+    assert "A shelf_scan adds no bottle" in " ".join(answer["messages"])
 
 
 @pytest.mark.parametrize("first", [{"country_label": "Germany"}, HILL | {"not_wine": "vermouth"}])
@@ -561,6 +569,16 @@ def test_what_was_said_of_the_photo_is_not_written_on_a_bottle_that_is_here(lake
     assert "merchant Shop B (on record: Shop A)" in " ".join(done["messages"])
     cellar.update_bottle(lake, here, **{k: v["new"] for k, v in change["fields"].items() if k == "merchant"})
     assert cellar.bottle_state(lake, here)["merchant"] == "Shop B"
+
+
+@pytest.mark.parametrize("role", ["front_label", "haul_group"])
+def test_what_is_said_when_a_photo_comes_again_is_asked_about(lake, role):
+    first = cellar.ingest_photo(lake, snapshot(), role, reading=read(HILL), merchant="Shop A")
+    before = on_disk(lake)
+    again = cellar.ingest_photo(lake, first["photo_sha256"], role, merchant="Shop B")
+    [change] = again["changes_to_confirm"]
+    assert change["bottle_id"] == first["bottle_ids"][0] and on_disk(lake) == before
+    assert change["fields"] == {"merchant": {"now": "Shop A", "new": "Shop B"}}
 
 
 def test_a_bottle_that_is_gone_is_offered_no_place(lake):
