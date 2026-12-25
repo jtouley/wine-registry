@@ -18,7 +18,7 @@ from .colour import colour_name
 from .liking import Fit, Liking, Named, Places, Said, Wine, as_wine, names_maker
 from .liking import read as read_liking
 from .said_before import Before, OfAWine, said_before
-from .usual import tastes_of
+from .usual import tastes_of, wished_before
 from .wishes import Wishes, words_of
 
 
@@ -100,13 +100,12 @@ class _Theirs:
         return bool(_said_of_it(bottle, self.before.liked) or _name_of(self._liked, wine))
 
     def _by_taste(self, wine: Wine) -> Fit | None:
-        wishes = [w for w in self.before.wishes if w.colour in (None, wine.colour)]
+        wishes = [w for w in wished_before(self.before) if w.colour in (None, wine.colour)]
         return Liking(Said(wishes=Wishes(tastes=tuple(tastes_of(wishes))))).fit(wine) if wishes else None
 
 
 def _said_of_it(bottle: Mapping[str, Any], wines: Iterable[OfAWine]) -> str | None:
-    one = next((w for w in wines if bottle["wine_id"] in w.wine_ids), None)
-    return f"You said of it on {one.said_on:%-d %B %Y}: “{clean(one.words, 160)}”." if one else None
+    return next((w.told_of() for w in wines if bottle["wine_id"] in w.wine_ids), None)
 
 
 def _name_of(named: Iterable[Named], wine: Wine) -> str | None:

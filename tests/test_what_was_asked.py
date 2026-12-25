@@ -163,6 +163,25 @@ def test_a_colour_alone_is_the_colour_of_the_case(person, said, colour):
     assert colours(more) == {colour: 4, "rosé": 2}, "a number is asked for as well"
 
 
+def test_a_colour_with_a_number_below_the_case_is_no_limit(person):
+    """The words tell how the two whites should be. What the others are is left open."""
+    answer = suggest(person(), likes="crisp whites", numbers=["2 white"], bottles=4)
+    assert answer["bottles"] == 4 and colours(answer) == {"white": 2, "red": 2}
+
+
+def test_a_wine_they_want_a_number_of_goes_beside_the_colour_of_the_others(person):
+    beside = suggest(person(), likes="white wine please", numbers=["at least 2 Rioja"], bottles=6)
+    assert bottles_of(beside, "Rioja") >= 2 and colours(beside)["white"] == 6 - bottles_of(beside, "Rioja")
+    against = suggest(person(), likes="just whites", numbers=["at least 2 Rioja"], bottles=6)
+    assert is_asked_instead(against, "2 Rioja", "white")
+
+
+@pytest.mark.parametrize("likes", [None, "just reds"])
+def test_a_number_of_what_they_leave_out_is_asked_about(person, likes):
+    answer = suggest(person(), likes=likes, only_from=["red"], numbers=["2 white"], bottles=4)
+    assert is_asked_instead(answer, "2 white", "red")
+
+
 def test_a_number_with_a_word_between_it_and_its_kind(person):
     answer = suggest(person(), likes="crisp whites, and one really special red", bottles=6)
     assert colours(answer) == {"white": 5, "red": 1}
@@ -640,3 +659,83 @@ def test_a_grape_that_only_the_reviews_know_is_called_by_its_id(person):
     found = [f"{line} | Vole Tuscany Sangiovese 2022 | 20", f"{line} | Vole Tuscany 2022 | 25"]
     again = suggest(con, keep=kept(answer), numbers=[f"3 {line}"], found=found)
     assert of(again, "Tuscany")["bottle"] == "Vole Tuscany 2022"
+
+
+# --- each word they say does something, or they hear that it does nothing ---
+
+
+@pytest.mark.parametrize(
+    ("said", "word"),
+    [
+        ("organic crisp whites", "organic"),
+        ("crisp whites for the summer", "summer"),
+        ("reds from small growers, no Merlot", "growers"),
+        ("reds under 13 percent", "percent"),
+        ("Chablis from old vines", "vines"),
+        ("whites, but nothing by Fringuello", "Fringuello"),
+        ("nothing oaky or trendy", "trendy"),
+        ("unfiltered Barolo", "unfiltered"),
+    ],
+)
+def test_a_word_that_nobody_follows_is_named_also_beside_one_that_is(person, said, word):
+    answer = suggest(person(), bottles=3, likes=said)
+    assert any(word in x for x in answer["not_followed"])
+
+
+def test_what_a_refusal_is_of_is_asked_when_a_word_in_it_is_not_known(person):
+    assert is_asked_instead(suggest(person(), likes="no biodynamic whites"), "biodynamic")
+
+
+def test_so_it_is_in_a_complaint(person):
+    answer = suggest(person(), bottles=3, liked_less="the last reds were too tannic and reductive")
+    assert any("reductive" in x for x in answer["not_followed"])
+
+
+@pytest.mark.parametrize(
+    "said", ["crisp whites", "I'd love some Chablis, please", "reds, nothing oaky or sweet"]
+)
+def test_nothing_is_named_when_every_word_is_followed(person, said):
+    assert suggest(person(), bottles=3, likes=said)["not_followed"] == []
+
+
+def test_a_name_for_several_countries_is_all_of_them(person):
+    afar = [
+        *reviews_of("Marlborough", "sauvignon_blanc", "white", 20),
+        *reviews_of("Mendoza", "malbec", "red", 20),
+    ]
+    con = person(others=afar)
+    without = suggest(con, likes="nothing from the New World", bottles=6)
+    assert not of(without, "Marlborough") and not of(without, "Mendoza")
+    assert "New Zealand" in without["how_it_was_made"][0]
+    only = suggest(con, only_from=["New World"], bottles=4)
+    assert only["bottles"] == 4 and countries(only) <= {"United States", "New Zealand", "Argentina"}
+    assert bottles_of(suggest(con, only_from=["South American red"], bottles=2), "Mendoza") == 2
+
+
+def test_an_outside_maker_who_is_called_like_what_they_say_is_named(person):
+    """Nobody can tell whether "nothing from the Old Coast" means a maker or a place, so they hear what was made of it."""
+    con = person(
+        others=[r | {"producer": "Old Coast"} for r in reviews_of("Sancerre", "sauvignon_blanc", "white", 30)]
+    )
+    answer = suggest(con, likes="whites, but nothing from the Old Coast", bottles=4)
+    assert any("Left out by your words" in x and "wine by Old Coast" in x for x in answer["how_it_was_made"])
+
+
+def test_what_they_except_from_a_refusal_is_let_in(person):
+    of_both = {"only_from": ["Burgundy", "Rioja"], "bottles": 4}
+    but = suggest(person(), likes="no Burgundy except Chablis", **of_both)
+    assert {x["kind"].split(",")[0] for x in but["case"]} == {"Chablis", "Rioja"}
+    without = suggest(person(), likes="no Burgundy", **of_both)
+    assert any("Burgundy: you said you don't want it" in x for x in without["left_out"])
+
+
+def test_no_chianti_is_no_chianti_classico_either(person):
+    wines = [
+        *reviews_of("Chianti", "sangiovese", "red", 18),
+        *reviews_of("Chianti Classico", "sangiovese", "red", 25),
+    ]
+    answer = suggest(person(others=wines), likes="reds, but no Chianti", bottles=6)
+    assert not bottles_of(answer, "Chianti")
+    of_both = {"only_from": ["Chianti", "Chianti Classico", "Rioja"], "bottles": 4}
+    but = suggest(person(others=wines), likes="no Chianti except Chianti Classico", **of_both)
+    assert not of(but, "Chianti, red") and of(but, "Chianti Classico")

@@ -36,6 +36,13 @@ amounts:
   words: {"no": 0, none: 0, zero: 0, a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, half a dozen: 6, a dozen: 12}
 # A sum with one of these beside it is for all the bottles together: "$300 in total".
 for_the_case: [in all, in total, total, altogether, all together, for the case, for the lot, the whole case, for all of it, for all of them, for everything, budget]
+# Names for several countries at once, each with the ones of regions_hierarchy.yaml that it stands for. "Old World" is Europe,
+# as wine books use it.
+countries_called:
+  - {names: [new world], are: [us, ar, au, cl, nz, za]}
+  - {names: [old world, europe, european], are: [fr, it, es, pt, de, at, gr, hu]}
+  - {names: [south america, south american], are: [ar, cl]}
+  - {names: [southern hemisphere], are: [ar, au, cl, nz, za]}
 # What somebody says around a wish, and what asks for nothing by itself. Other words that nobody can follow are quoted to them.
 around_a_wish: [
   hi, hello, hey, cheers, thank, thanks, thx, please, kindly, ok, okay, yes, yeah, sure, well, oh, i, me, my, us, we, our, you, your, id, im, ive, ill, lets, let, its, it, is, are, was, were, will, would, could, can, may, should,

@@ -111,7 +111,7 @@ class Namer:
         single: list[Target] = []
         many: list[Named] = []
         for one in wines:
-            said = f"You said of it on {one.said_on:%-d %B %Y}: “{clean(one.words, 160)}”."
+            said = one.told_of()
             held = [self._stock.by_id[i] for i in one.wine_ids if i in self._stock.by_id]
             if held := [w for w in held if w["path"]]:
                 single.append(self._of_a_wine(held[0], said))

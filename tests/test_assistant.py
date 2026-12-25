@@ -314,22 +314,21 @@ def test_a_reading_that_names_no_wine_makes_way_for_one_that_does(lake, first):
     assert results(done) == ["new_bottle"] and done["read"]["labels"][0]["not_wine"] is None
 
 
-TYPED = [{"producer": "Domaine Vole", "appellation_label": "Chablis"}, {"producer": "Château Songe"}]
+def test_the_wines_of_a_shelf_need_only_what_is_known_of_them():
+    typed = [{"producer": "Domaine Vole", "vintage": None, "grapes": []}, {"producer": "Château Songe"}]
+    first, second = assistant.shelf_labels(typed)
+    assert (first["producer"], first["vintage"], second["producer"]) == (
+        "Domaine Vole",
+        None,
+        "Château Songe",
+    )
+    assert {*first} == {*assistant.shelf_schema()["properties"]}
 
 
-def test_a_list_that_the_person_typed_needs_nothing_that_only_a_photo_has():
-    labels, unread = assistant.shelf_handed_in([{"labels": TYPED}])
-    assert [v["producer"] for v in labels] == ["Domaine Vole", "Château Songe"] and unread == 0
-    assert {v["legibility"] for v in labels} == {"clear"}
-    with pytest.raises(ValueError, match="legibility"):  # from a photo it is asked for
-        assistant.shelf_handed_in([{"labels": TYPED}], VERSION)
-
-
-def test_several_photos_of_one_shop_are_one_shelf_and_a_bad_reading_is_named():
-    labels, unread = assistant.shelf_handed_in([read(HILL, unread=2), read(VALE, unread=1)], VERSION)
-    assert len(labels) == 2 and unread == 3
-    with pytest.raises(ValueError, match="^Reading 2 of 2: "):
-        assistant.shelf_handed_in([read(HILL), {"labels": "none"}])
+@pytest.mark.parametrize("wrong", [{"colour": "pink"}, {"shelf_price_usd": "about 20"}, {"stars": 5}])
+def test_a_wine_of_a_shelf_with_a_bad_value_is_named(wrong):
+    with pytest.raises(ValueError, match=f"^Label 2 of 2: .*{next(iter(wrong))}"):
+        assistant.shelf_labels([{"producer": "Domaine Vole"}, {"producer": "Château Songe"} | wrong])
 
 
 def test_a_corrected_reading_is_handed_in_on_purpose(lake):

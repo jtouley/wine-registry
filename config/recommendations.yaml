@@ -127,6 +127,7 @@ shelf:
   place_from: 88 # likeness, 0 to 100, from which a misspelt place gets a suggestion
   order: [BUY, UNSURE, OVERPRICED, PASS]
   few: 5 # wines that an answer names when nobody asks for more
+  labels_at_once: 100 # in one call; a photo seldom shows more than 40 that can be read
 
 # A case of wine to buy, put together from kinds of wine: a place, a grape and a colour among the outside wines. These are
 # the rules it is made by, and the answer says them. Estimates, but for the first.
@@ -176,11 +177,18 @@ liking:
   # away from it, averaged over the seven axes, takes points, and so does another colour, or bubbles where there were none.
   maker: 95
   place: 92
+  akin: 88 # from a place of nearly the same name and the same grape: a Chianti Classico for who named Chianti
   grape: 85
   alike: 90
   per_step: 35
   other_kind: 25
-  liked_less: 20 # taken from a wine like the one they liked less
+  liked_less: 20 # taken from a wine like the one they liked less, or from one they said before was not for them
+  sweet: 90 # a sweet or an off-dry wine, when they ask for that
+  too_much: 10 # taken from what suits a dish, for what they found too much of before: "too oaky"
+  bought: 85 # what a rule of theirs leaves of a country or a place: "in America only Oregon Pinot Noir"
+  said_before: 4 # at most, for what is near to what they said before, or taken from what is far: it settles near ties
+  most_said_before: 12 # wines, places and grapes on record that a bottle is compared with, the favourite first
+  quoted_before: 3 # of their earlier remarks in an answer that goes by them
   elsewhere: 45 # a wine from outside the country they named
   soft_year: 10 # taken from a wine they want crisp when a vintage chart says that the year was soft there
   by_age: 5 # taken from an older white when they want it crisp: a tendency, so it is little

@@ -8,7 +8,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from .. import settings
+from .. import ontology, settings
 from ..taste import vocabulary
 from . import dollars, quoted
 from .amounts import Total, of_any_one, said_in, total
@@ -50,6 +50,7 @@ class Request:
 def read_request(places: Places, asked: Asked, numbers: Sequence[str]) -> Request:
     """`asked` as it was handed in, with the numbers and the prices that stand in their words, and without the names that
     nobody knows. What is given by itself goes before the same in their words. Raises ValueError for a number that is none."""
+    asked = _by_country(asked, places)
     totals, tastes = _handed_in(places, numbers, asked)
     kinds = [_without_taste(places, name) for name in asked.only_from]
     tastes += [name for name, kind in zip(asked.only_from, kinds, strict=True) if name != kind]
@@ -84,6 +85,36 @@ def read_request(places: Places, asked: Asked, numbers: Sequence[str]) -> Reques
         [] if known or not unknown else [_what_is_it(unknown)],
         [*late, *of_prices, *([_not_known(unknown)] if known and unknown else [])],
     )
+
+
+def _by_country(asked: Asked, places: Places) -> Asked:
+    """With the names of the countries where they said "the New World"."""
+    kinds = [name for given in asked.only_from for name in _each_country(given, places)]
+    likes, less = (
+        text and _several_countries().sub(lambda m: " or ".join(_names_of(m, places)), text)
+        for text in (asked.likes, asked.liked_less)
+    )
+    return replace(asked, only_from=kinds, likes=likes, liked_less=less)
+
+
+def _each_country(name: str, places: Places) -> list[str]:
+    """ "European white" is a white of each."""
+    several = _several_countries().search(name)
+    if not several:
+        return [name]
+    return [f"{name[: several.start()]}{c}{name[several.end() :]}" for c in _names_of(several, places)]
+
+
+def _several_countries() -> re.Pattern[str]:
+    names = [n for of_it in settings.ontology("wine_wishes")["countries_called"] for n in of_it["names"]]
+    return re.compile(rf"\b(?:the\s+)?({'|'.join(names)})\b", re.IGNORECASE)
+
+
+def _names_of(said: re.Match[str], places: Places) -> list[str]:
+    """Those with wine on record. Without any it stays as they said it."""
+    listed = settings.ontology("wine_wishes")["countries_called"]
+    meant = [c for g in listed if said[1].lower() in g["names"] for c in g["are"]]
+    return [ontology.name("place", c) for c in meant if c in places.nodes] or [said[0]]
 
 
 def _handed_in(places: Places, numbers: Sequence[str], asked: Asked) -> tuple[list[Total], list[str]]:

@@ -313,6 +313,30 @@ def wine_shop(
     }
 
 
+def taste_aspect(words: str, *, said_on: str = "2026-08-14", **more: Any) -> dict[str, Any]:
+    """A row of fct_taste_aspects: the owner's own words about a wine they liked, unless `more` says otherwise."""
+    return {
+        "aspect_id": f"{words}{sorted(more.items())}",
+        "remark_id": words,
+        "said_on": said_on,
+        "noted_at": f"{said_on} 18:00:00",
+        "words": words,
+        "quote": words,
+        "is_own": True,
+        "kind": "opinion",
+        "meant_for": "themselves",
+        "about_kind": "wine",
+        "wineries": [],
+        "wine_ids": [],
+        "aspect_kind": "whole",
+        "feeling": "liked",
+        "strength": "plain",
+        "sureness": "clear",
+        "is_faulty": False,
+        **more,
+    }
+
+
 def store_shops(lake: Lake, folder: Path, patch: pytest.MonkeyPatch, *places: Mapping[str, Any]) -> Path:
     """Store a release of Overture Maps with these places: the file that config/shops.yaml says how to make, with an entry
     for it beside those of the catalog. Returns that file."""

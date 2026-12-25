@@ -21,6 +21,10 @@ PLACES = {
     "Volnay": ("appellation", "Burgundy", ["red"], ["pinot_noir"]),
     "Sancerre": ("appellation", "France", THREE, ["sauvignon_blanc", "pinot_noir"]),
     "Barolo": ("appellation", "Italy", ["red"], ["nebbiolo"]),
+    "Chianti": ("appellation", "Italy", ["red"], ["sangiovese", "canaiolo"]),
+    "Chianti Classico": ("appellation", "Italy", ["red"], ["sangiovese"]),
+    "Montefalco": ("appellation", "Italy", ["red"], ["sangiovese"]),
+    "Montefalco Sagrantino": ("appellation", "Italy", ["red"], ["sagrantino"]),
 }
 
 
@@ -164,3 +168,33 @@ def test_a_not_in_what_they_liked_less_is_no_praise(places):
 
 def test_a_place_that_is_refused_asks_for_no_colour(places):
     assert liking.read(places, "no Sancerre rouge")[0].limits.colour is None
+
+
+@pytest.mark.parametrize("words", ["a Burgundy Pinot Noir", "Pinot Noir from Burgundy"])
+def test_a_grape_of_a_place_is_one_kind_of_wine(places, fit, words):
+    said, _ = liking.read(places, words)
+    assert [(n.name, n.place, n.grape) for n in said.likes.named] == [
+        ("Burgundy Pinot Noir", place_id("Burgundy"), "pinot_noir")
+    ]
+    volnay = fit(words, "Volnay", "red", grapes=["pinot_noir"])
+    assert volnay.reasons == ["A Burgundy Pinot Noir, which you named."]
+    for other in (fit(words, "Chablis", "white"), fit(words, "Sancerre", "red", grapes=["pinot_noir"])):
+        assert "which you named" not in " ".join(other.reasons) and other.points < volnay.points
+
+
+def test_a_place_of_nearly_the_same_name_and_grape_is_as_good(places, fit):
+    classico = fit("a good Chianti", "Chianti Classico", "red")
+    assert (
+        classico.reasons == ["Much like the Chianti that you named."] and classico.said == "a very good match"
+    )
+    assert fit("a good Chianti", "Chianti", "red").points > classico.points
+    assert "Much like" not in " ".join(fit("Chianti Classico", "Chianti", "red").reasons)
+    assert places.akin(place_id("Montefalco")) == frozenset()  # the Sagrantino is of another grape
+
+
+def test_a_place_and_a_grape_in_a_list_are_two(places):
+    said, _ = liking.read(places, "Chablis, Pinot Noir")
+    assert {(n.place, n.grape) for n in said.likes.named} == {
+        (place_id("Chablis"), None),
+        (None, "pinot_noir"),
+    }

@@ -106,7 +106,7 @@ def wanted(name: str, places: Places) -> Wanted:
         limits.colour or usual,
         False if is_still else limits.sparkling,
         limits.sweetness,
-        places_said[0].name if places_said else None,
+        places.nodes[places_said[0].place]["name"] if places_said else None,
     )
 
 

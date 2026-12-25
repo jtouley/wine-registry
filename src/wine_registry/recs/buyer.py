@@ -24,7 +24,7 @@ from .refusals import REFUSED
 from .reviewed import Kind, kinds
 from .said_before import Before, Habit
 from .stock import Count, Stock, is_another_grape
-from .usual import Usual, Wish, wishes_in
+from .usual import Usual, Wish, wished_before, wishes_in
 from .wanted import Wanted, wanted
 from .wishes import Limits
 
@@ -99,7 +99,6 @@ class Buyer:
         self.found = kinds(
             con,
             self.places,
-            leave_out=self.limits.leave_out,
             named=named,
             asked_for=self._asked_for,
             described_as={x for w in self.wishes for x in w.in_descriptions},
@@ -130,14 +129,16 @@ class Buyer:
         """What they say now goes before what they said earlier."""
         asked, before = self.asked, self.before
         liking, remarks = read_liking(self.places, asked.likes, asked.liked_less)
-        self.nothing_else = nothing_else(liking.likes, self.places) or self._one_colour(liking.likes)
+        self.nothing_else = nothing_else(liking.likes, self.places)
+        self._says_only = bool(self.nothing_else)  # "just whites", and not "white wine please"
+        self.nothing_else = self.nothing_else or self._one_colour(liking.likes)
         self.requests = self.requests or self.nothing_else
         self.asks = [u.question for u in liking.unclear if not u.is_a_must]
         self.asks += [r for r in remarks if r.endswith("?") and r not in {u.question for u in liking.unclear}]
         self.not_followed = [
             *(r.rstrip(".") for r in remarks if not r.endswith("?")),
-            *left_over(self.places, asked.likes or "", self._knows_maker(namer)),
-            *left_over(self.places, asked.liked_less or "", self._knows_maker(namer), is_complaint=True),
+            *left_over(self.places, asked.likes or "", self._makers_in(namer)),
+            *left_over(self.places, asked.liked_less or "", self._makers_in(namer), is_complaint=True),
         ]
         self.limits, self.refused_makers, self.not_by = (
             liking.limits,
@@ -145,10 +146,13 @@ class Buyer:
             liking.less.words,
         )
         self.never_by = {
-            m.name: f"you said of {m.name} on {m.said_on:%-d %B %Y}: “{clean(m.words, 160)}”"
+            m.name: f"y{m.told_of(m.name)[1:-1]}"
             for m in before.makers_less
             if not names_maker(liking.likes.words, m.name)
         }
+        self._makers_out = [
+            m for m in namer.makers_named(asked.likes or "") if may_name_maker(self.refused_makers, m)
+        ]
         self.favourites = [*namer.makers_named(asked.likes or ""), *(m.name for m in before.makers)]
         self.refused = [n for name in liking.likes.refused for n in names_of(name, self.places)]
         self._pairs = [w for u in liking.unclear for w in together(u, self.places)]
@@ -163,7 +167,7 @@ class Buyer:
             *wishes_in(asked.likes, self.places),
             *wishes_in(asked.liked_less, self.places, is_unwanted=True),
         ]
-        self.wishes = [*now, *(w for w in before.wishes if w.word not in {n.word for n in now})]
+        self.wishes = [*now, *(w for w in wished_before(before) if w.word not in {n.word for n in now})]
         self._unwanted_now = [w for w in now if w.is_unwanted]
         names = [n for text in before.names for n in names_of(text, self.places)]
         self._mine, self._regions = namer.of_text(asked.likes or "")
@@ -200,14 +204,17 @@ class Buyer:
         self._spoken_of |= {t.place for t in (*self._mine, *self._less)}
 
     def _one_colour(self, likes: Said) -> list[Wanted]:
-        """Unless the kinds they ask for say another one."""
+        """Unless the kinds they ask for say another one, or a number leaves room for others: "crisp whites" and "2 white"."""
         found = one_colour(likes, self.asked.size)
         colours = {w.colour for w in self.requests if w.colour}
+        counted = [n for w, n in zip(self.numbers, self.asked.numbers, strict=True) if w and w in found]
+        if any(n.most is not None and n.most < self.asked.size for n in counted):
+            return []
         return [] if any({w.colour} != colours for w in found if colours) else found
 
-    def _knows_maker(self, namer: Namer) -> Callable[[str], bool]:
+    def _makers_in(self, namer: Namer) -> Callable[[str], list[str]]:
         earlier = [m.name for m in (*self.before.makers, *self.before.makers_less)]
-        return lambda text: bool(namer.makers_named(text)) or is_one_of(text, earlier)
+        return lambda text: [*namer.makers_named(text), *(m for m in earlier if is_one_of(text, [m]))]
 
     def _with_kinds(self, some: Iterable[Target]) -> dict[str, Liked]:
         return {w.name: w for t in some if (w := liked(t, self.found, self.places))}
@@ -342,7 +349,7 @@ class Buyer:
         kind = candidate.kind
         if self._is_outside_the_requests(kind):
             return f"it is not among the kinds you asked for: {' or '.join(r.called for r in self.requests)}"
-        numbered = [w for w in self.numbers if w and (w.colour or w.sparkling)]
+        numbered = [w for w in self.numbers if w and (w.colour or w.sparkling or not self._says_only)]
         if self.nothing_else and not any(w.holds(kind) for w in (*self.nothing_else, *numbered)):
             return f"you want {' or '.join(w.described for w in self.nothing_else)} this time"
         if self._is_refused(candidate):
@@ -358,9 +365,8 @@ class Buyer:
         )
 
     def _is_outside_the_requests(self, kind: Kind) -> bool:
-        """The colours they want this time are looked at by themselves."""
-        is_given = self.requests and self.requests != self.nothing_else
-        return bool(is_given) and not any(r.holds(kind) for r in self.requests)
+        """What only their words say, the colours they want this time, is looked at by itself."""
+        return bool(self.asked.only_from) and not any(r.holds(kind) for r in self.requests)
 
     def _beyond_the_price(self, candidate: Candidate) -> str | None:
         if self.most is None:
@@ -455,7 +461,9 @@ class Buyer:
             return True
         if wine and self._is_by_a_refused(wine):
             return True
-        return any(n.holds(kind.as_wine()) for n in self.refused) or any(w.holds(kind) for w in self._pairs)
+        it = kind.as_wine()  # who wants no Chianti wants no Chianti Classico
+        by_name = any(n.holds(it) or not n.akin.isdisjoint(it.places) for n in self.refused)
+        return by_name or any(w.holds(kind) for w in self._pairs)
 
     def _refused_in_it(self, kind: Kind) -> str | None:
         """The Merlot of a Bordeaux blend."""
@@ -628,6 +636,7 @@ class Buyer:
         colours = [f"{colour_name(c)} wine" for c in self._refused_colours]
         bubbles = ["sparkling wine"] if self.limits.sparkling is False else []
         out = [*colours, *bubbles, *(n.name for n in self.refused), *(w.described for w in self._pairs)]
+        out += [f"wine by {clean(m, 60)}" for m in self._makers_out]
         if out:
             let_in = " and ".join(w.described for w in self._let_in)
             return f"Left out by your words: {', '.join(dict.fromkeys(out))}{f', but not {let_in}' if let_in else ''}."

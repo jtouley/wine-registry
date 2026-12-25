@@ -96,7 +96,6 @@ def kinds(
     con: duckdb.DuckDBPyConnection,
     places: Places,
     *,
-    leave_out: Sequence[str] = (),
     named: Collection[str] = (),
     asked_for: Sequence[AskedFor] = (),
     described_as: Iterable[str] = (),
@@ -107,7 +106,7 @@ def kinds(
     vineyard counts as the place it is in. A kind with few reviews that its place doesn't make is left out.
     Of each kind the makers come first whose wines the reviews call one of `described_as`, and Kind.called_so has how many
     of its reviews use each word of `told_by`."""
-    limits = Limits(leave_out=tuple(leave_out))
+    limits = Limits()
     atlas = Atlas(con, limits)
     wide = {w.place for w in asked_for if w.place and places.nodes[w.place]["level"] == "country"}
     countries = {row["country"]: places.called(row["country"]) for row in atlas.labels}

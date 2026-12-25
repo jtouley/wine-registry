@@ -20,6 +20,7 @@ from .liking import Fit, Places, clauses
 from .refusals import REFUSED, WANTED
 from .reviewed import Kind
 from .rules import how_met
+from .said_before import Before
 from .wishes import Taste, plain
 
 _FOR_SURE = (WANTED, REFUSED)
@@ -72,6 +73,20 @@ def of_word(
         return Wish(word, {}, is_unwanted, colour)
     is_known = vocabulary.term_id("word", word) is not None
     return Wish(word, vocabulary.effects("word", word), is_unwanted, colour) if is_known else None
+
+
+def wished_before(before: Before) -> list[Wish]:
+    """What they said earlier of how wine should taste. Of what they found in a wine and didn't like, nobody said that wines
+    without it are what they want."""
+    found = [
+        (of_word(term, is_unwanted=not is_wanted, of_axis=term if kind == "axis" else None), is_wanted)
+        for kind, term, is_wanted in before.tastes
+    ]
+    first: dict[str, Wish] = {}
+    for wish, is_wanted in found:
+        if wish:
+            first.setdefault(wish.word, replace(wish, is_a_fault=not is_wanted))
+    return list(first.values())
 
 
 def _word_for(axis: str) -> str:

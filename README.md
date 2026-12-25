@@ -101,6 +101,7 @@ sentence.
 | `get_drink_now_queue` | What to open first, and how to serve it; or by the last year to drink it alone |
 | `look_up_wine` | Says which wine a label means, or each label of a photo: among yours, also past ones, and in the outside data |
 | `suggest_what_to_buy` | Puts a case together: how many bottles of which kinds, and why each |
+| `scan_wine_shelf` | In a shop: which of the bottles in your photo to take, by what you like, the dish and the tag, and which you have already |
 | `find_wine_shops` | Wine shops near a town or ZIP code, or the one they name, with what to search for and to ask there |
 | `explain_bottle` | Where each fact about a bottle comes from |
 | `get_orders` | What you bought that is not here yet, and when it is to come |
@@ -114,7 +115,7 @@ sentence.
 | `save_web_pages` | Keeps what the assistant read about a wine on the web, with the page and its words |
 | `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
 
-What you think of a wine, food pairings, similar wines and a judgement of a shop shelf come with the next changes.
+What you think of a wine, food pairings from your cellar and similar wines come with the next changes.
 
 ## How far to trust it
 

@@ -13,13 +13,16 @@ from . import config, quoted
 class Judged:
     """A row of contracts/shelf_verdicts without its rank, and what gives the order: how near the wine comes to what they
     like, and the tag as a multiple of the usual price; None when it is not known. Without one, whether the tag is far above
-    what wines of its place cost. `is_undecided` when it may break a limit of theirs, and nobody can tell from what is known."""
+    what wines of its place cost. `is_undecided` when it may break a limit of theirs, and nobody can tell from what is known.
+    `let_down` is what they said of it, when they don't want it again. `price_for_750` is what the tag comes to for 750 ml."""
 
     verdict: dict[str, Any]
     points: float | None = None
     times: float | None = None
     is_far_above: bool = False
     is_undecided: bool = False
+    let_down: str | None = None
+    price_for_750: float | None = None
 
 
 def in_order(judged: Iterable[Judged]) -> list[Judged]:
@@ -33,7 +36,7 @@ def in_order(judged: Iterable[Judged]) -> list[Judged]:
             -round(j.points or 0),
             last if j.times is None else round(j.times, 1),
             j.is_far_above,
-            j.verdict["shelf_price_usd"] or last,
+            j.price_for_750 or last,
         )
 
     return sorted(judged, key=key)
@@ -51,10 +54,11 @@ def the_few(ranked: Sequence[Judged]) -> list[Judged]:
 
 
 def to_skip(ranked: Sequence[Judged], picked: Sequence[Judged]) -> list[str]:
-    """Those the tag speaks against, a line each, the worst first."""
+    """Those they said they don't want again, and those the tag speaks against, a line each, the worst first."""
+    again = [f"{quoted(j.verdict['label'])}: {j.let_down}" for j in ranked if j.let_down]
     dear = [j for j in ranked if j.verdict["verdict"] == "OVERPRICED" and not any(j is p for p in picked)]
     worst = sorted(dear, key=lambda j: -(j.times or 0))[: config()["shelf"]["few"]]
-    return [f"{quoted(j.verdict['label'])}: {_first_about_the_price(j)}" for j in worst]
+    return again + [f"{quoted(j.verdict['label'])}: {_first_about_the_price(j)}" for j in worst]
 
 
 def _first_about_the_price(judged: Judged) -> str:
@@ -65,16 +69,18 @@ def best_buy(ranked: Sequence[Judged]) -> dict[str, str] | None:
     """The one to take, with why; None when nothing speaks for any."""
     if not ranked or ranked[0].verdict["verdict"] != "BUY":
         return None
-    best, *others = (j.verdict for j in ranked)
-    why = " ".join(best["reasons"][:2])
-    rival = next((o for o in others if o["verdict"] == "BUY"), None)
+    best, *others = ranked
+    why = " ".join(best.verdict["reasons"][:2])
+    rival = next((o for o in others if o.verdict["verdict"] == "BUY"), None)
     if rival:
-        why += f" Next: {quoted(rival['label'])}{_dearer(best, rival)}."
-    return {"label": best["label"], "why": why}
+        why += f" Next: {quoted(rival.verdict['label'])}{_dearer(best, rival)}."
+    return {"label": best.verdict["label"], "why": why}
 
 
-def _dearer(best: dict[str, Any], other: dict[str, Any]) -> str:
-    if None in (best["shelf_price_usd"], other["shelf_price_usd"]):
+def _dearer(best: Judged, other: Judged) -> str:
+    """Of two bottles of 750 ml: beside a half bottle the difference says nothing."""
+    prices = [j.verdict["shelf_price_usd"] for j in (best, other)]
+    if None in prices or prices != [j.price_for_750 for j in (best, other)]:
         return ""
-    apart = other["shelf_price_usd"] - best["shelf_price_usd"]
+    apart = prices[1] - prices[0]
     return f", ${abs(apart):.2f} {'dearer' if apart > 0 else 'cheaper'}" if apart else ", at the same price"

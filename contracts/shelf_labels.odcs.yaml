@@ -1,0 +1,53 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: shelf_labels
+name: "A bottle on a shop shelf, as read"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What scan_wine_shelf is told of each wine on a shelf: the label and the tag, read by the assistant."
+  usage: "An interface, not a stored table: the scan writes nothing. The names are those of raw_bottle_photos.extracted_json.labels, with what only a shop has added."
+  limitations: "A reading can be wrong. What could not be read is left out, never filled in."
+schema:
+  - name: shelf_labels
+    physicalName: shelf_labels
+    physicalType: api_request
+    logicalType: object
+    description: "The wines read in the photos of a shelf."
+    dataGranularityDescription: "One entry per wine and size."
+    customProperties: [{property: layer, value: interface}]
+    properties:
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "The maker, as printed."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "The place it is named after, the narrowest one printed: 'Chablis Premier Cru', 'Willamette Valley'."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "The wine's own name, vineyard or level, without the maker, the place and the grape: 'Les Clos', 'Riserva'. Leave out what the bottle has none of."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "The year on the bottle itself. Leave it out when it can't be read there.", logicalTypeOptions: {minimum: 1800, maximum: 2100}}
+      - {name: tag_vintage, logicalType: integer, physicalType: INTEGER, description: "The year on the shelf tag, also when the bottle shows another.", logicalTypeOptions: {minimum: 1800, maximum: 2100}}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Only when the label or clear glass shows it. What you know of the wine doesn't count."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - name: tag_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour that only the tag or the sign over the shelf tells."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True when the label or the closure shows that it sparkles."}
+      - name: sweetness
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Only as printed."
+        enum: [{value: dry}, {value: off_dry}, {value: sweet}]
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "As printed.", items: {logicalType: string}}
+      - {name: shelf_price_usd, logicalType: number, physicalType: DOUBLE, description: "What one bottle costs today by the tag that is surely its own, in US dollars: the sale price, if there is one for everybody. Leave it out in another currency.", logicalTypeOptions: {minimum: 0, maximum: 1000000}}
+      - {name: regular_price_usd, logicalType: number, physicalType: DOUBLE, description: "The price before the sale, when the tag shows both.", logicalTypeOptions: {minimum: 0, maximum: 1000000}}
+      - {name: bottle_ml, logicalType: integer, physicalType: INTEGER, description: "Its size, when it isn't a bottle of 750 ml: 375 for a half bottle, 1500 for a magnum.", logicalTypeOptions: {minimum: 100, maximum: 30000}}
+      - name: legibility
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How well the names and the year could be read."
+        enum:
+          - {value: clear}
+          - {value: poor, description: "The name or the year is what it looks like, and may be another. The answer then says to check it."}
+      - {name: not_wine, logicalType: string, physicalType: VARCHAR, description: "What it is, such as 'cider', when it isn't wine."}

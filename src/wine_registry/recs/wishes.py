@@ -134,6 +134,7 @@ class Wishes:
         default_factory=dict
     )  # of the words for a taste that no axis stands for, when they were looked for, to whether it is wanted
     disliked: tuple[str, ...] = ()  # places and grapes that they turn down altogether, in a complaint
+    said_at: frozenset[int] = frozenset()  # the places of the words that name a wish, without those around it
 
     def __bool__(self) -> bool:
         return bool(self.tastes) or self.limits != Limits()
@@ -339,6 +340,7 @@ def _wishes(
         tuple((w.value, w.stance) for w in said if w.trait == "colour"),
         {w.start: w.stance.meaning for w in said if w.trait == "quality"},
         tuple(w.value for w in wines if w.stance.is_dislike),
+        frozenset(p for w in said for p in range(w.start, w.end)),
     )
 
 
