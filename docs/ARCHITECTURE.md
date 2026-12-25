@@ -36,6 +36,7 @@ flowchart TD
 | `raw/taste_remarks/` | What the person said about wine, word for word |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
+| `raw/buying_habits/` | What the person said of how they buy: rules and habits |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
 | `raw/outside_files/` | Where each came from, when, and under which licence |
@@ -350,6 +351,20 @@ the taxonomy), so "crisp" is not kept as "high acidity".
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
 
+**How they buy** (`taste/habits.py`) is neither liking nor disliking, and is kept apart from both. A rule limits what is
+suggested for buying, and never what is suggested from the cellar. It says where it applies ("of German wine only Riesling"
+leaves all other wine alone), can have exceptions ("nothing from Spain except Priorat") and an end ("no reds this summer"). A
+habit ("a red Chile gathers dust") limits nothing, and what is left lying isn't disliked. What the cellar's events say about
+habits is not worked out, because the day a bottle was recorded is not the day it was bought.
+
+A statement doesn't count while a name in it only sounds like their words, while the ontology lacks a place in it, while it
+shuts out what another rule names, or while it is somebody else's: a rule that another assistant proposes is one when the person
+says so. Every answer names the rules that hold afterwards and what they leave out together.
+
+Whether a wine passes (`taste/buying.py`) is yes, no or can't tell, with the reason: a wine is often on record without its
+grapes, or as a blend. Whoever asks has to say so and not take it for a yes or a no. That a grape is usual in the place is said
+beside it.
+
 ## From a label to a drinking window
 
 1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, order, Open Food Facts), then the latest.
@@ -372,8 +387,8 @@ bottles. None of this changes the cellar.
    - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
      the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
      (`serve_temp_basis`).
-5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
-   ones kept beside them.
+5. **The window** is the vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An
+   owner's peak years override it, with the computed ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
    DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
    one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).
@@ -408,6 +423,38 @@ is not what they like, so the cellar itself is never read as a taste.
   answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
+
+## Online
+
+`online.py` serves the same tools over HTTP, for any app that speaks MCP. `space/` is its image, [ONLINE.md](ONLINE.md) says what
+the owner clicks.
+
+- **One person.** The owner signs in with Hugging Face. The account's fixed id is compared then, and with the connection of an app
+  at every request. Hugging Face's token answers that one question and is not kept.
+- **Any app, by one click of the owner** (`sign_in.py`). An app needs nothing but the address: it names itself by a document that it
+  publishes, or registers itself, as the MCP specification says. Neither gives it anything. The owner sees a page with the name of the
+  app, the whole address that the access goes to, a warning when that is new, and the choice between reading and saving. No answer
+  sends the browser on to an app without that click. An answer goes to an https address, to the owner's own device, or by a link that
+  belongs to one app (a name with a dot, or one in `config/online.yaml`): any other link could open an address that the page does
+  not show.
+- **Nothing for strangers.** Before the owner has signed in, the server keeps nothing for a caller and looks nothing up: a registration
+  is signed and handed back, and a sign-in that is under way is a signed cookie. So a stranger can neither fill its disk nor make it
+  fetch an address.
+- **Tokens** (`connections.py`) are random and good for an hour, their renewals are used once, except by an app that has a secret.
+  Only their hashes are kept, in one small file for each app. The owner can make one by hand for a script, with an end date.
+- **What an app may do** is looked up at every request, so a change on the owner's page counts at once. `config/online.yaml` names
+  the tools that are online. None takes the path of a file.
+- **No key leaves.** The key of the dataset is a secret of the Space. No other process can read the server's memory or environment,
+  also of the same user, and the programs it starts get no key.
+- **Nothing lives there.** The disk is empty at every start. Questions read the finished tables of the dataset, and a change is
+  `recorded` once the dataset has it; until then the answer says that it is not saved. Tables that a stopped server left behind the
+  lines are worked out after the next start. Only the connections outlast a restart, in a storage bucket, without which the server
+  does not start.
+- **No sessions.** Every request stands alone, so a chat goes on after a restart. The price: an app of the protocol before 2026-07-28
+  gets no question from the server, and goes the way of two calls (Safety, below). A yes is good once, and for the run of the server
+  that asked for it: its key and the list of used ones are in memory, side by side, so neither outlives the other.
+- **Limits** (`config/online.yaml`) on the size of a request, on how long a stranger's may take, and on open connections. One photo is
+  opened at a time, and its number of pixels is read before it is opened.
 
 ## Safety
 

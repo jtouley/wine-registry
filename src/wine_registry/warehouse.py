@@ -14,7 +14,6 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -335,7 +334,7 @@ def _run_dbt(
         done = subprocess.run(
             command,
             cwd=folder,
-            env=os.environ | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"},
+            env=settings.without_keys() | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"},
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
