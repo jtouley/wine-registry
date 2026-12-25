@@ -11,12 +11,15 @@ aspects as (
         r.* exclude (remark_id, recorded_at, wine_ids),
         -- What they said of another wine in the same breath is about none of these.
         a.aspect_kind = 'whole' and a.term is not null as is_of_another,
-        case when a.aspect_kind = 'whole' and a.term is not null then [] else r.wine_ids end as wine_ids
+        case when a.aspect_kind = 'whole' and a.term is not null then [] else r.wine_ids end as wine_ids,
+        bool_or(a.aspect_kind in ('grape', 'place')) over kind_of_wine as is_by_name
     from {{ ref('raw_taste_readings') }} as a
     inner join latest as l on l.reading_id = a.reading_id
     inner join {{ ref('int_taste_remarks') }} as r on r.remark_id = a.remark_id
-    -- What may be another word than this name says nothing until they were asked.
-    where a.aspect_kind <> 'nothing' and a.name_is is distinct from 'to_confirm'
+    where a.aspect_kind <> 'nothing'
+    window kind_of_wine as (partition by a.reading_id, coalesce(a.part_of, a.aspect_id))
+    -- What may be another word than this name says nothing until they were asked, nor does what holds only with it.
+    qualify not bool_or(a.name_is is not distinct from 'to_confirm') over kind_of_wine
 ),
 
 of_faulty_bottles as (
@@ -68,7 +71,11 @@ select
     a.strength,
     a.sureness,
     a.quote,
-    case when a.aspect_kind in ('axis', 'word', 'style', 'other') then a.corrected_by end as corrected_by,
+    a.part_of,
+    case
+        when a.aspect_kind in ('axis', 'word', 'style', 'other') and a.feeling <> 'let_down' and not a.is_by_name
+            then a.corrected_by
+    end as corrected_by,
     a.remark_id in (select remark_id from of_faulty_bottles) as is_faulty
 from aspects as a
 left join makers as m on m.aspect_id = a.aspect_id

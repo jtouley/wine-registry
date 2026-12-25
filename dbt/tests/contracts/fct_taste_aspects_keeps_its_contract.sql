@@ -41,7 +41,7 @@ select 'amount_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_
 union all
 select 'feeling_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE feeling IS NULL) as broken_rows
 union all
-select 'feeling_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE feeling NOT IN ('liked', 'disliked', 'mixed', 'unsure')) as broken_rows
+select 'feeling_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE feeling NOT IN ('liked', 'disliked', 'let_down', 'mixed', 'unsure')) as broken_rows
 union all
 select 'strength_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE strength IS NULL) as broken_rows
 union all

@@ -1323,7 +1323,13 @@ def test_what_they_said_is_noted_by_an_app_that_may_save_and_read_by_one_that_ma
     said = {"words": "Cava is dull"}
     first = ask(online_server, saves, "note_taste", said)
     assert "Nothing is noted yet" in first["nothing_saved_yet"]
-    dull = {"aspect_kind": "other", "term": "dull", "feeling": "disliked", "quote": "dull"}
+    dull = {
+        "aspect_kind": "other",
+        "term": "dull",
+        "feeling": "disliked",
+        "sureness": "clear",
+        "quote": "dull",
+    }
     said |= {"aspects": [dull], "prompt_version": first["prompt_version"]}
     with pytest.raises(ToolError, match="insufficient permissions"):
         ask(online_server, reads, "note_taste", said)

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_taste_aspects
 name: What was said about taste
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -79,7 +79,12 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "What they feel about it."
-        enum: [{value: liked}, {value: disliked}, {value: mixed}, {value: unsure}]
+        enum:
+          - {value: liked}
+          - {value: disliked}
+          - {value: let_down, description: "They had hoped for more of this wine. It says nothing against its place or its grape."}
+          - {value: mixed}
+          - {value: unsure}
       - name: strength
         logicalType: string
         physicalType: VARCHAR
@@ -93,7 +98,8 @@ schema:
         description: "How sure the reading is."
         enum: [{value: clear}, {value: likely}]
       - {name: quote, logicalType: string, physicalType: VARCHAR, required: true, description: "The part of the words it rests on."}
-      - {name: corrected_by, logicalType: string, physicalType: VARCHAR, description: "remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place, an occasion, a dish."}
+      - {name: part_of, logicalType: string, physicalType: VARCHAR, description: "The kind of wine that only the rows of this remark with the same part_of describe together, in their words: for `whites from Tuscany` one row for white and one for Tuscany. Never count such a row alone. Null for what stands for itself."}
+      - {name: corrected_by, logicalType: string, physicalType: VARCHAR, description: "remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place, a kind of wine by its grape or place, an occasion, a dish, what they had hoped for."}
       - {name: is_faulty, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It was said of a bottle that was found faulty (fct_tasting_notes has the same rule): their words, and no liking or dislike of the wine."}
     quality:
       - id: wines_on_record

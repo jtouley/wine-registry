@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from .. import ontology, settings
-from . import names, vocabulary
+from . import kinds, names, vocabulary
 
 _WHOSE = {"someone_else": "as someone else's taste, not yours", "dish": "for that dish or occasion only"}
 _FROM = {"another_assistant": "another assistant", "another_person": "somebody else"}
@@ -43,6 +43,9 @@ _WHOLE = {
     ("disliked", "plain"): "you didn't like {it}",
     ("disliked", "strong"): "you want no more of {it}",
     ("mixed", "plain"): "{it} was all right, no more than that",
+    ("let_down", "slight"): "{it} let you down a little",
+    ("let_down", "plain"): "{it} let you down",
+    ("let_down", "strong"): "{it} let you down badly",
     ("unsure", "plain"): "you're not sure about {it}",
 }
 # The same where they have not drunk it yet.
@@ -71,6 +74,7 @@ _THING = {
     ("disliked", "a_little"): "you'd like {by}more {it}",
     ("mixed", None): "you're in two minds about {it}",
     ("unsure", None): "you're not sure about {it}",
+    ("let_down", None): "you had hoped for more from {it}",
 }
 _WISHED = {
     ("liked", None): "you {want} {it}",
@@ -111,31 +115,45 @@ def noted(
 ) -> str:
     """One short line about a reading, for the person to agree with or take back, and at most one short question: about a
     name that only sounds like what they said."""
-    said = [
-        phrase(row, kind, meant_for) for row in rows if row["aspect_kind"] != "nothing" and _is_known(row)
-    ]
+    said, read = read_back([row for row in rows if row["aspect_kind"] != "nothing"], kind, meant_for)
     asked = next((row for row in rows if row["name_is"] == names.TO_CONFIRM), None)
     about = f"on {about}" if about else None
     from_whom = f"as {_FROM[said_by]} put it, not yet from you" if said_by else None
     how = ", ".join(filter(None, (about, _KIND.get(kind), _WHOSE.get(meant_for), from_whom)))
-    line = f"Noted{how and f' {how}'}: {'; '.join(said)}." if said else ""
+    line = f"Noted{how and f' {how}'}{': ' if said else ''}{'; '.join(said)}." if said or read else ""
+    beside = f"My reading, not your words: {'; '.join(read)}." if read else ""
     question = f"Did you mean {ontology.name(asked['aspect_kind'], asked['term'])}?" if asked else ""
-    return " ".join(filter(None, (line, question))) or "Noted, in your words."
+    return " ".join(filter(None, (line, beside, question))) or "Noted, in your words."
 
 
-def _is_known(row: Mapping[str, Any]) -> bool:
-    return row["name_is"] != names.TO_CONFIRM
+def read_back(
+    rows: Sequence[Mapping[str, Any]], kind: str = "opinion", meant_for: str = "themselves"
+) -> tuple[list[str], list[str]]:
+    """What they said, and what was only read into it: nobody is told that they said the second. A kind of wine is one
+    thing, and waits as a whole for the name in it that they are asked about."""
+    found: dict[str, list[str]] = {"clear": [], "likely": []}
+    for parts in kinds.together(rows):
+        if all(row["name_is"] != names.TO_CONFIRM for row in parts):
+            found[parts[0]["sureness"]].append(phrase(parts, kind, meant_for))
+    return found["clear"], found["likely"]
 
 
-def phrase(row: Mapping[str, Any], kind: str = "opinion", meant_for: str = "themselves") -> str:
-    """What one aspect says. A term that they did not say like that shows what it came from."""
-    said, it = _whole(row, kind) if row["aspect_kind"] == "whole" else _thing(row, kind)
+def phrase(parts: Sequence[Mapping[str, Any]], kind: str = "opinion", meant_for: str = "themselves") -> str:
+    """What one aspect says, or those that make a kind of wine together. A term that they did not say like that shows what
+    it came from."""
+    row = parts[0] if len(parts) == 1 else {**parts[0], "aspect_kind": "kind", "amount": None}
+    if len(parts) > 1:
+        said, it = _of_a_thing(row, kind), _kind_of_wine(parts)
+    else:
+        said, it = _whole(row, kind) if row["aspect_kind"] == "whole" else _thing(row, kind)
     if meant_for == "someone_else":
-        for you, they in ((r"\bfor you\b", "for them"), (r"\byour\b", "their"), (r"\byou\b", "they")):
+        for you, they in ((r"\b(for|let) you\b", r"\1 them"), (r"\byour\b", "their"), (r"\byou\b", "they")):
             said = re.sub(you, they, said)
     more, other = ("more", "less") if row["amount"] == "a_lot" else ("less", "more")
     degree = _DEGREES.get(row["strength"], _DEGREES["plain"])
-    return said.format(it=it, than=row["than"], more=more, other=other, **degree) + _came_from(row)
+    return said.format(it=it, than=row["than"], more=more, other=other, **degree) + "".join(
+        map(_came_from, parts)
+    )
 
 
 def _whole(row: Mapping[str, Any], kind: str) -> tuple[str, str]:
@@ -148,15 +166,56 @@ def _whole(row: Mapping[str, Any], kind: str) -> tuple[str, str]:
 
 
 def _thing(row: Mapping[str, Any], kind: str) -> tuple[str, str]:
-    key, it, wished = (row["feeling"], row["amount"]), thing(row), kind == "request"
+    key, it = (row["feeling"], row["amount"]), thing(row)
     how = it.removesuffix(" wine")
     if row["than"]:
         return _COMPARED[row["feeling"]], how
-    if row["aspect_kind"] in ("word", "style") and key in _BEING:
-        return (_WISHED_BEING if wished else _BEING)[key], how
+    is_thing = row["term"] in settings.ontology("taste_words")["nouns"]
+    if row["aspect_kind"] in ("word", "style") and key in _BEING and not is_thing:
+        return (_WISHED_BEING if kind == "request" else _BEING)[key], how
+    return _of_a_thing(row, kind), it
+
+
+def _of_a_thing(row: Mapping[str, Any], kind: str) -> str:
     if row["strength"] == "favourite" and row["feeling"] == "liked":
-        return "{it} is your favourite", it
-    return (wished and _WISHED.get(key)) or _THING.get(key) or _THING[row["feeling"], None], it
+        return "{it} is your favourite"
+    key = row["feeling"], row["amount"]
+    return (kind == "request" and _WISHED.get(key)) or _THING.get(key) or _THING[row["feeling"], None]
+
+
+def _kind_of_wine(parts: Sequence[Mapping[str, Any]]) -> str:
+    """What several things describe together: “oaky” white wine from Tuscany."""
+    of = {k: [row for row in parts if row["aspect_kind"] == k] for k in kinds.PARTS}
+    before = [
+        _how_much(row) + thing(row).removesuffix(" wine") for row in (*of["other"], *of["word"], *of["style"])
+    ]
+    grapes = " and ".join(map(thing, of["grape"]))
+    places = " in ".join(
+        map(thing, sorted(of["place"], key=lambda row: -len(ontology.path(row["term"]))))
+    )  # the Mosel in Germany
+    qualities = " and ".join(_how_much(row, of_a_thing=True) + thing(row) for row in of["axis"])
+    return " ".join(
+        filter(
+            None,
+            (
+                *before,
+                grapes or "wine",
+                places and f"from {places}",
+                qualities and f"with {qualities}",
+            ),
+        )
+    )
+
+
+def _how_much(row: Mapping[str, Any], *, of_a_thing: bool = False) -> str:
+    amount = row["amount"]
+    if amount is None:
+        return ""
+    if of_a_thing:
+        return "little " if amount == "a_little" else "plenty of "
+    if amount == "a_little":
+        return "not very "
+    return "too " if row["feeling"] == "disliked" else "very "
 
 
 def thing(row: Mapping[str, Any]) -> str:

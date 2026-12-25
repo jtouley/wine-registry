@@ -377,6 +377,11 @@ models:
   - name: quote
     data_type: VARCHAR
     description: The part of their words it rests on, letter for letter.
+  - name: part_of
+    data_type: VARCHAR
+    description: 'When only several things together make the kind of wine they mean: the words that name that kind,
+      letter for letter, the same for each of its parts. `Whites from Tuscany` is a white wine and Tuscany; they
+      said nothing about white wine, nor about Tuscany. Null for a thing that stands for itself.'
 - name: raw_taste_remarks
   description: What the owner said about wine, in their own words, and what somebody else said of their taste, when
     they passed it on. The reading of the words is kept apart, in raw_taste_readings, so that a better one can be

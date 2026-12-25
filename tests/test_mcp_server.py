@@ -671,7 +671,15 @@ def dull(words):
     first, _ = call("note_taste", {"words": words})
     return {
         "words": words,
-        "aspects": [{"aspect_kind": "other", "term": "dull", "feeling": "disliked", "quote": "dull"}],
+        "aspects": [
+            {
+                "aspect_kind": "other",
+                "term": "dull",
+                "feeling": "disliked",
+                "sureness": "clear",
+                "quote": "dull",
+            }
+        ],
         "prompt_version": first["prompt_version"],
     }
 

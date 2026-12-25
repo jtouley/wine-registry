@@ -14,7 +14,7 @@ from typing import Any
 from .. import contracts, ontology, settings
 from ..ingest import change, wines
 from ..lake import Lake
-from . import names, phrases, telling, vocabulary
+from . import kinds, names, phrases, telling, vocabulary
 from .vocabulary import READINGS, REMARKS
 
 # What makes two lines one remark: the same words, about the same, meant the same way, on one day.
@@ -66,9 +66,9 @@ def remember(
     is the remark this one takes the place of; `corrects` are earlier ones on the same wine that stand, except that the
     reason given now counts for it. `said_by` is who put it in these words, when they pass on what somebody else wrote of
     their taste: one remark for each statement, and `vouch` takes their yes to all that are right. Two wines of which they
-    say different things are two remarks. `fault_ruled_out`: they speak of a corked bottle, and what they disliked is not
-    that. `noted` in the answer is the line to say back to them. With `dry_run` nothing is written. Raises ValueError, with
-    nothing written, for a reading their words don't bear out.
+    say different things are two remarks. `fault_ruled_out`: they speak of a corked bottle, or of a sparkling wine that
+    was flat, and what they disliked is not that. `noted` in the answer is the line to say back to them. With `dry_run`
+    nothing is written. Raises ValueError, with nothing written, for a reading their words don't bear out.
 
     The same words with `replaces` are another reading of that remark, as when they were asked which name they meant.
     """
@@ -130,20 +130,23 @@ def _said_before(
     faulty bottle changes no mind, before or after."""
     if remark["replaces"] or remark["corrects"] or remark["said_by"] or _is_on_a_fault(lake, remark):
         return []
-    of_it, feels = set(_wine_ids(lake, remark)), {(r["aspect_kind"], r["term"], r["feeling"]) for r in rows}
-    turned = {"liked": "disliked", "disliked": "liked"}
+    of_it, turned = set(_wine_ids(lake, remark)), {"liked": "disliked", "disliked": "liked"}
+    now = {(kind, turned.get(feeling)) for kind, feeling in _kinds_in(rows)}
     read, found = latest_readings(lake), []
     for key, line in standing(lake).items():
-        is_other_way = any(
-            row["aspect_kind"] in ("grape", "place", "style")
-            and (row["aspect_kind"], row["term"], turned.get(row["feeling"])) in feels
-            for row in read.get(key, ())
-        )
+        is_other_way = not now.isdisjoint(_kinds_in(read.get(key, ())))
         is_new = _said(line) == _said({column: change.as_kept(remark[column]) for column in _SAID})
         if _is_own(line) and not is_new and (is_other_way or of_it & set(_wine_ids(lake, line))):
             found += [] if _is_on_a_fault(lake, line) else [line]
     found.sort(key=lambda line: (line["said_on"], line["recorded_at"]), reverse=True)
     return [{name: line[name] for name in ("remark_id", "said_on", "words")} for line in found[:3]]
+
+
+def _kinds_in(rows: Sequence[Mapping[str, Any]]) -> Iterator[tuple[frozenset[tuple[str, str]], str]]:
+    """The grapes, places, styles and kinds of wine in a reading, each as a whole, with what they feel about it."""
+    for parts in kinds.together(rows):
+        if len(parts) > 1 or parts[0]["aspect_kind"] in ("grape", "place", "style"):
+            yield frozenset((row["aspect_kind"], row["term"]) for row in parts), parts[0]["feeling"]
 
 
 def _the_day_of(lake: Lake, remark_id: str | None, words: str) -> date | None:
@@ -554,10 +557,17 @@ def _checked(
         called += remark["about"]
     else:
         called += [wines.name(known[wine_id], wine_id) for wine_id in _wine_ids(lake, remark)]
+    is_sparkling = any(known[wine_id].get("is_sparkling") for wine_id in _wine_ids(lake, remark))
     unclear = (names.TO_CONFIRM, names.CONFIRMED)
     asked = [r["heard"] for r in latest_readings(lake).get(asked_in or "", []) if r["name_is"] in unclear]
     return vocabulary.checked(
-        aspects, remark["words"], called, on_record=known, asked=asked, fault_ruled_out=fault_ruled_out
+        aspects,
+        remark["words"],
+        called,
+        on_record=known,
+        asked=asked,
+        is_sparkling=is_sparkling,
+        fault_ruled_out=fault_ruled_out,
     )
 
 

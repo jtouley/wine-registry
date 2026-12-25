@@ -172,18 +172,27 @@ def _remark(rows: Sequence[Mapping[str, Any]], named: Mapping[str, str]) -> dict
     first = rows[0]
     about = next((row for row in rows if row["wine_ids"] or row["wineries"]), first)
     several = [named.get(wine_id, wine_id) for wine_id in about["wine_ids"]]
-    read: dict[bool, list[str]] = {True: [], False: []}
-    for row in rows:  # their words stand beside it, so what a name was heard as need not
-        read[row["corrected_by"] is None].append(
-            phrases.phrase({**row, "heard": None}, row["kind"], row["meant_for"])
+    # Their words stand beside it, so what a name was heard as need not.
+    count, no_more = (
+        phrases.read_back(
+            [
+                {**row, "heard": None, "name_is": None}
+                for row in rows
+                if (row["corrected_by"] is None) == counts
+            ],
+            first["kind"],
+            first["meant_for"],
         )
+        for counts in (True, False)
+    )
     known = {
         "said_on": first["said_on"],
         "words": first["words"],
         "about": about["subject"] or "; ".join(several) or None,
         "said_before": [one | {"said_on": one["said_on"].isoformat()} for one in first["said_before"]],
-        "read_as": read[True],
-        "not_for_this_wine_any_more": read[False],
+        "read_as": count[0],
+        "only_a_reading": count[1],
+        "not_for_this_wine_any_more": [*no_more[0], *no_more[1]],
         "written_by": _written_by(first),
         "not_theirs_yet": not first["is_own"],
         "of_a_faulty_bottle": first["is_faulty"],
@@ -230,7 +239,16 @@ def _names_in(rows: Sequence[Mapping[str, Any]], known: Mapping[str, Mapping[str
 def _has(entry: Mapping[str, Any], names: Collection[str], wanted: Sequence[str]) -> bool:
     """Whole words, in the singular or the plural: a "red" is not in "tired"."""
     earlier = [one["words"] for one in entry.get("said_before", ())]
-    said = {*names, *_words(entry["words"], entry.get("about") or "", *entry.get("read_as", ()), *earlier)}
+    said = {
+        *names,
+        *_words(
+            entry["words"],
+            entry.get("about") or "",
+            *entry.get("read_as", ()),
+            *entry.get("only_a_reading", ()),
+            *earlier,
+        ),
+    }
     singular = {word.removesuffix("s") for word in said}
     return all(word in said or word.removesuffix("s") in singular for word in wanted)
 

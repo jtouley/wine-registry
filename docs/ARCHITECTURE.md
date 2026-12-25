@@ -375,9 +375,8 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   gave it. Words that hold no feeling about wine are not kept, and what they own, buy or leave in the glass is no opinion.
 - **The reading** is made by the assistant they talk to, with the instructions in `config/taste_prompt.md`. It has one line per
   aspect: an axis, a tasting word, a grape, a place, a style, an occasion, a dish or the wine as a whole; the feeling about it;
-  and the words it rests on. A comparison ("not as crisp as the other one") names the other wine. What the ontology has no term
-  for is kept as `other`, and counts for nothing. So does, for now, a kind of wine that takes several of these together, "whites from
-  Tuscany": it is one liking in their words, and says nothing about white wine or about Tuscany.
+  and the words it rests on. A comparison ("less body than the last one") names the other wine. What the ontology has no term
+  for is kept as `other`, and counts for nothing.
 
 A reading is checked before anything is written; what fails is refused with the reason, and the assistant sends it again. Its quote
 has to stand in the words, and so does what they called a dish, an occasion or another wine: of a name the reader filled in, only
@@ -389,6 +388,21 @@ transcript mishears names, and some ordinary words are as close to a name as a m
 (`taste/names.py`) needs settling. A plain slip, "shardonay", the assistant settles itself (`understood`). Where the word could mean
 something else, the name is kept as `to_confirm` and counts for nothing: the assistant asks "Did you mean Barolo?" and sends the same
 words again with what they answered (`confirmed`).
+
+**A kind of wine** that takes several things together, "whites from Tuscany" or "Muscadet with some years on it", is one liking. They
+said nothing about white wine, nor about Tuscany. Each thing is an entry of its own, so that its name is checked like any other, and
+`part_of`, their words for the kind, holds them together (`taste/kinds.py`). They are said back as one, and while one of the names
+still waits for an answer none of them counts. Whoever works with the entries must not count one of them alone. A reading that pulls
+apart two things that stand side by side in their words is sent back.
+
+**What was only read into their words** (`likely`) is told as such: "My reading, not your words". That a wine is less crisp than
+another one, say, does not tell whether they mind.
+
+**A wine that let them down** has a feeling of its own, beside liked and disliked. It is about that wine, and in `other` about
+what had promised more, a Gran Reserva say. It is no dislike of the place or the grape, so it stands beside "I adore Rioja" and
+doesn't cancel it. What was missing is an entry of its own, and says that they want more of it. Some of the words for that name
+no axis: `qualities` in `ontology/taste_words.yaml` has those for depth, which are known and by which nothing is ranked. "Flat"
+is said of a taste, and of a sparkling wine whose bubbles are gone, which is no taste: there the person is asked.
 
 The check can't tell whether a feeling was read rightly, and now and then one is read in that nobody had. So the person gets one
 line that says all that was noted: about which wine, whose taste, a wish or an opinion, how strong. They can take it back. How often
@@ -404,8 +418,9 @@ A tasting word keeps its own term. What it says about the seven axes is this pro
 the taxonomy), so "crisp" is not kept as "high acidity".
 
 A later remark can give another reason for the same wine without taking the earlier one back (`corrects`): both stand, and for that
-wine the later reason counts, also when one of the two is put in other words afterwards. When the person passes on what somebody else wrote of their taste, another assistant say, each
-statement is a remark with `said_by`. It is theirs only after their yes (`vouch`), and it never replaces or corrects their own words.
+wine the later reason counts, also when one of the two is put in other words afterwards. When the person passes on what somebody
+else wrote of their taste, another assistant say, each statement is a remark with `said_by`, so that they can say "all right except
+the third". It is theirs only after their yes (`vouch`), and it never replaces or corrects their own words.
 Every line repeats the whole remark, with the days it was said, confirmed and taken back, so that a history can be told from it.
 
 `fct_taste_aspects` has the aspects of all remarks that stand, one row each, with the words, the wines and wineries they are about,

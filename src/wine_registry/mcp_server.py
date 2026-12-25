@@ -2383,8 +2383,9 @@ def what_they_said(
     Look here when they ask what they like or what they thought of a wine, and before you suggest one: give their own words
     as the reason. It is what they said and no verdict. That one wine let them down says nothing against its place or its
     grape, and what they own is not in it. What is not_theirs_yet was written by somebody else and counts for nothing until
-    they agree. of_a_faulty_bottle was said of a bottle with a fault, and is no opinion of the wine. noted_at_a_tasting was
-    written down when a bottle was opened. Never make a score of it.
+    they agree. only_a_reading is what was taken from their words: never tell them that they said it. of_a_faulty_bottle was
+    said of a bottle with a fault, and is no opinion of the wine. noted_at_a_tasting was written down when a bottle was
+    opened. Never make a score of it.
     """
     return _read(lambda reading: telling.what_they_said(reading.con, words, limit))
 

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_taste_readings
 name: What the words were read to mean
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -69,6 +69,7 @@ schema:
           - {value: liked}
           - {value: disliked}
           - {value: mixed, description: "Both, or neither: drinkable, fine, nothing special."}
+          - {value: let_down, description: "They had hoped for more: of a wine, or in `other` of what stood for more, such as a Gran Reserva. No dislike of its place or its grape, and what was missing is an aspect of its own."}
           - {value: unsure, description: "They said that they don't know."}
       - name: strength
         logicalType: string
@@ -87,6 +88,7 @@ schema:
           - {value: clear, description: "They said just that."}
           - {value: likely, description: "They did not say it outright, but hardly anything else can be meant."}
       - {name: quote, logicalType: string, physicalType: VARCHAR, description: "The part of their words it rests on, letter for letter."}
+      - {name: part_of, logicalType: string, physicalType: VARCHAR, description: "When only several things together make the kind of wine they mean: the words that name that kind, letter for letter, the same for each of its parts. `Whites from Tuscany` is a white wine and Tuscany; they said nothing about white wine, nor about Tuscany. Null for a thing that stands for itself."}
     quality:
       - id: an_aspect_is_complete
         dimension: completeness
@@ -136,4 +138,18 @@ schema:
         type: sql
         description: "A favourite is liked, and a wine that is better than another is not disliked for it."
         query: "SELECT COUNT(*) FROM {object} WHERE feeling = 'disliked' AND (strength = 'favourite' OR (aspect_kind = 'whole' AND than IS NOT NULL AND amount = 'a_lot'))"
+        mustBe: 0
+      - id: let_down_by_a_wine
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Only a wine, or what stood for more, can let them down; that is no comparison, has no amount, and is no favourite."
+        query: "SELECT COUNT(*) FROM {object} WHERE feeling = 'let_down' AND (aspect_kind NOT IN ('whole', 'other') OR than IS NOT NULL OR amount IS NOT NULL OR strength = 'favourite')"
+        mustBe: 0
+      - id: a_kind_of_wine_holds_together
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A kind of wine has two parts or more, all with the same feeling, as strongly and as surely."
+        query: "SELECT COUNT(*) FROM (SELECT 1 FROM {object} WHERE part_of IS NOT NULL GROUP BY reading_id, part_of HAVING COUNT(*) < 2 OR COUNT(DISTINCT (feeling, strength, sureness)) > 1 OR bool_or(than IS NOT NULL OR aspect_kind NOT IN ('style', 'word', 'axis', 'grape', 'place', 'other')))"
         mustBe: 0

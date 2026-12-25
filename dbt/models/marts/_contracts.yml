@@ -699,10 +699,16 @@ models:
   - name: quote
     data_type: VARCHAR
     description: The part of the words it rests on.
+  - name: part_of
+    data_type: VARCHAR
+    description: 'The kind of wine that only the rows of this remark with the same part_of describe together, in
+      their words: for `whites from Tuscany` one row for white and one for Tuscany. Never count such a row alone.
+      Null for what stands for itself.'
   - name: corrected_by
     data_type: VARCHAR
     description: 'remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise,
-      and always for what is no reason: a wine as a whole, a grape, a place, an occasion, a dish.'
+      and always for what is no reason: a wine as a whole, a grape, a place, a kind of wine by its grape or place,
+      an occasion, a dish, what they had hoped for.'
   - name: is_faulty
     data_type: BOOLEAN
     description: 'It was said of a bottle that was found faulty (fct_tasting_notes has the same rule): their words,

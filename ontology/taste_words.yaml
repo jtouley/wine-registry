@@ -65,8 +65,10 @@ several:
   jammy: {fruit_ripeness: 1, body: 0.3, acidity: -0.3}
   dry: {fruit_ripeness: -0.6, tannin: 0.4}
   bitter: {tannin: 1}
-  thin: {body: -1}
-  watery: {body: -1}
+  thin: {body: -0.5}
+  watery: {body: -0.5}
+  dilute: {body: -0.5}
+  hollow: {body: -0.3}
   elegant: {body: -0.5, oak_level: -0.3, tannin: -0.3}
   sour: {acidity: 1, fruit_ripeness: -0.3}
   juicy: {fruit_ripeness: 0.4, acidity: 0.4, tannin: -0.3}
@@ -82,19 +84,54 @@ several:
   strong: {body: 0.7, fruit_ripeness: 0.3}
   intense: {body: 0.5, aromatic_spice: 0.5}
   weak: {body: -0.8}
+  flat: {acidity: -1}
+  dull: {acidity: -0.6, aromatic_spice: -0.3}
+  lifeless: {acidity: -0.8, aromatic_spice: -0.3}
+  limp: {acidity: -0.8, body: -0.3}
+  zip: {acidity: 0.8}
+  zing: {acidity: 0.8}
+  tense: {acidity: 0.8, minerality: 0.3, body: -0.2}
+  crunchy: {acidity: 0.6, fruit_ripeness: -0.4, body: -0.3}
+  broad: {body: 0.5, acidity: -0.5}
+  oily: {body: 0.6, acidity: -0.5}
+  muted: {aromatic_spice: -0.6}
+  closed: {aromatic_spice: -0.6}
+  ashy: {tannin: 0.6}
   harsh: {tannin: 0.8, acidity: 0.4}
 
 # Words people say about a smell or a taste that tell nothing about an axis. They are known, so that a liking for them is kept.
 known: [
   petrol, diesel, kerosene, cat pee, wet wool, wet dog, barnyard, farmyard, funky, horsey, sweaty, cidery, nutty, bready, yeasty,
   smoky, gamey, meaty, earthy, honeyed, musty, soapy, metallic, medicinal, rubbery,
-  fizzy, sticky, burnt, bland, boring, plain, simple, complex,
+  fizzy, sticky, burnt, bland, boring, plain, long, lingering, short,
 ]
 
-# A bottle spoiled by its cork says nothing about their taste, nor about the wine.
 # Words by which a description speaks of another wine as well ("softer than the 2022"): it is not kept as this one's.
 comparing: [than, unlike, compared, versus, vs]
+
+# Qualities that people name and no wine on record has a number for: the words for much and for little of each. They are
+# known, and nothing is ranked by them. The opposite of what somebody missed is what they were looking for.
+qualities:
+  depth:
+    a_lot: [deep, depth, concentrated, concentration, layered, layers, complex, substance]
+    a_little: [thin, watery, dilute, hollow, shallow, empty, one dimensional, simple]
+
+# Tasting words that name a thing: a wine has more or less of them, where it is too or not enough of the others.
+nouns: [bite, zip, zing, depth, concentration, layers, substance]
+
+# What turns the word after it round: "not crisp" and "hardly any bite" are about little of it. The words in `between` can stand
+# in the middle. After a dislike, "no oaky wine" and "not another oaky one" say what they don't want, so `no` is not here.
+denied:
+  by: [not, t, without, hardly, barely, lack, lacks, lacked, lacking]
+  between: [any, much, enough, at, all, as, that, so, too, very, quite, really, exactly, particularly, especially, overly, be]
+
+# A bottle spoiled by its cork says nothing about their taste, nor about the wine. Nor does a sparkling wine that lost its
+# bubbles, but the same word is said of a taste: what names a sparkling wine, beside the sparkling_words of
+# name_normalisation.yaml, tells when to ask.
 faults: [corked, corky, cork taint]
+lost_bubbles:
+  said: [flat]
+  of: [champagne, prosecco, cava, franciacorta, bubbles, bubbly, fizz]
 
 # Words that stand for the wine they are speaking of: "that one from Sunday" is no other wine than "the Cava from Sunday".
 pointing: [a, an, bottle, it, one, that, this]
