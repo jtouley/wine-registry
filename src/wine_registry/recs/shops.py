@@ -6,7 +6,7 @@ No request leaves this computer, and nothing is written: the place is looked up 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache, lru_cache
 from typing import Any, Literal, NamedTuple, TypedDict
 
@@ -20,9 +20,11 @@ from .liking import Named, Places
 from .liking import read as read_liking
 
 _ZIP = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
+_HOST = re.compile(r"https?://(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[:/?#]|$)", re.IGNORECASE)
 _BRANCH = re.compile(r"#\s*(\d+)")
 _WHICH = "Which town, with its state, or which ZIP code?"
 Bought = Literal["yes", "maybe", "no name like it on record"]
+Row = Mapping[str, Any]
 _FIRST: dict[Bought, int] = {"yes": 0, "maybe": 1, "no name like it on record": 2}
 
 
@@ -36,10 +38,11 @@ class Shop(TypedDict):
     phone: str | None
     website: str | None
     listed_as: str
-    call_first: bool  # the listing is doubtful: it may be gone
+    call_first: bool  # it may be gone: the listing is doubtful, or nobody states that it is open
     bought_there_before: Bought
     stock: Literal["unknown"]
     search_words: str  # for a web search
+    search_its_page: str | None  # for one of its own page, when it has one
 
 
 class MaybeBought(TypedDict):
@@ -54,11 +57,11 @@ class NearbyShops(TypedDict):
     place: str | None
     radius_miles: float
     kind: str | None  # the kind of wine the search words name
+    about_the_shop: str | None  # what is known of the one they named, and what to ask
     search_words: str | None  # for shops that are not listed here
     shops: list[Shop]
     more_shops: int
     to_confirm: list[MaybeBought]
-    noted_but_not_here: list[str]  # shops on the person's record whose name no shop near the place has
     check: list[str]  # on the page of a shop
     ask_the_shop: str | None
     remarks: list[str]
@@ -76,8 +79,10 @@ def find_wine_shops(
     radius_miles: float = 10,
     looking_for: str | None = None,
     limit: int = 10,
+    shop: str | None = None,
 ) -> NearbyShops:
-    """Shops near `place`, a town with its state or a ZIP code, with what is needed to ask them for `looking_for`.
+    """Shops near `place`, a town with its state or a ZIP code, with what is needed to ask them for `looking_for`. When
+    they named a `shop`, those that can be it come first; when none can, there are no shops.
 
     A place that is not known, or could be two, comes back as a `question`. Of `looking_for` only the sweetness, bubbles,
     colour, places and grapes go into the search words: never a maker's whole name, a vintage, a price or anything else.
@@ -90,11 +95,11 @@ def find_wine_shops(
         place=None,
         radius_miles=radius_miles,
         kind=None,
+        about_the_shop=None,
         search_words=None,
         shops=[],
         more_shops=0,
         to_confirm=[],
-        noted_but_not_here=[],
         check=[],
         ask_the_shop=None,
         remarks=[],
@@ -106,8 +111,9 @@ def find_wine_shops(
         return answer
     answer["place"] = middle.name
     answer["kind"], remarks = _kind(con, looking_for)
+    named = f'"{_unquoted(shop)}"' if shop and _telling(shop, None) else "wine shop"
     answer["search_words"] = " ".join(
-        ["wine shop", *middle.name.replace(",", "").split(), answer["kind"] or ""]
+        [named, *middle.name.replace(",", "").split(), answer["kind"] or ""]
     ).strip()
     answer["check"] = list(config()["check"])
     answer["ask_the_shop"] = config()["ask_the_shop"].format(kind=answer["kind"] or config()["any_wine"])
@@ -115,44 +121,59 @@ def find_wine_shops(
         con,
         f"SELECT * FROM (SELECT *, {_miles('$lat', '$lon')} AS miles FROM dim_wine_shops)"
         " WHERE miles <= $radius ORDER BY miles, shop_id",
-        {"lat": middle.latitude, "lon": middle.longitude, "radius": radius_miles},
+        {
+            "lat": middle.latitude,
+            "lon": middle.longitude,
+            "radius": max(radius_miles, config()["named_within"]) if shop else radius_miles,
+        },
     )
     if not near:  # no listing is stored: the shop in the middle of a place is at 0 miles from it
         answer["remarks"] = [*middle.remarks, *remarks]
         return answer
-    bought, answer["noted_but_not_here"] = _bought(con, near)
+    how, fits = _named(shop, near, middle) if shop else (None, [])
+    if how:
+        answer["about_the_shop"] = _about(how, fits, quoted(shop or ""), middle)
+    first = {fit["shop_id"] for fit in fits}
+    near = [s for s in near if s["shop_id"] in first or s["miles"] <= radius_miles]
+    bought = _bought(con, near)
     # A stable sort: within each group the nearest stay first.
-    near.sort(key=lambda shop: (_FIRST[bought[shop["shop_id"]][0]], not _says_wine(shop["name"])))
-    shown = near[:limit]
-    answer["shops"] = [_shop(shop, bought[shop["shop_id"]][0], answer["kind"]) for shop in shown]
+    near.sort(
+        key=lambda s: (s["shop_id"] not in first, _FIRST[bought[s["shop_id"]][0]], not _says_wine(s["name"]))
+    )
+    shown = [] if how == "none" else near[:limit]
+    answer["shops"] = [_shop(s, bought[s["shop_id"]][0], answer["kind"]) for s in shown]
     answer["more_shops"] = len(near) - len(shown)
     answer["to_confirm"] = [
-        {
-            "shop": f"{clean(shop['name'])}, {clean(shop['address'] or shop['town'] or '')}",
-            "on_record_as": name,
-        }
-        for shop in shown
-        for said, name in [bought[shop["shop_id"]]]
+        {"shop": _where(s), "on_record_as": name}
+        for s in shown
+        for said, name in [bought[s["shop_id"]]]
         if said == "maybe" and name
     ]
-    first = "Shops you bought from come first, then those" if _is_known(answer["shops"]) else "Those"
-    answer["remarks"] = [
-        *middle.remarks,
-        *remarks,
-        *([config()["ask_which"]] if answer["noted_but_not_here"] else []),
-        f"{first} with wine in their name, then the nearest."
-        f" Miles are in a straight line from a shop in the middle of {middle.name}.",
-        f"The listing is of {shown[0]['release'][:10]}. No shop was asked what it has.",
-    ]
+    answer["remarks"] = [*middle.remarks, *remarks, *_remarks(answer, shown, near[0]["release"][:10])]
     return answer
 
 
-def _is_known(shown: Iterable[Shop]) -> bool:
-    return any(shop["bought_there_before"] == "yes" for shop in shown)
+def _remarks(answer: NearbyShops, shown: Iterable[Row], day: str) -> list[str]:
+    """How to read the list, which is never more than a listing."""
+    known = any(shop["bought_there_before"] == "yes" for shop in answer["shops"])
+    first = "Shops you bought from come first, then those" if known else "Those"
+    order = (
+        f"{first} with wine in their name, then the nearest."
+        f" Miles are in a straight line from a shop in the middle of {answer['place']}."
+    )
+    not_stated = sum(not shop["is_open_stated"] for shop in shown)
+    many = config()["many"]
+    is_many = answer["more_shops"] > many["over"] and not _ZIP.search(answer["place"] or "")
+    return [
+        *([order] if answer["shops"] else []),
+        *([config()["not_stated"].format(count=not_stated)] if not_stated else []),
+        *([many["remark"].format(over=many["over"], miles=f"{answer['radius_miles']:g}")] if is_many else []),
+        config()["listing"].format(day=day),
+    ]
 
 
-def _shop(shop: Mapping[str, Any], bought: Bought, kind: str | None) -> Shop:
-    name = clean(shop["name"], 90).replace('"', "'")
+def _shop(shop: Row, bought: Bought, kind: str | None) -> Shop:
+    name = _unquoted(shop["name"])
     town, state = _shown(shop, "town"), _shown(shop, "state")
     confidence = shop["confidence"]
     return Shop(
@@ -165,14 +186,34 @@ def _shop(shop: Mapping[str, Any], bought: Bought, kind: str | None) -> Shop:
         phone=_shown(shop, "phone"),
         website=_shown(shop, "website"),
         listed_as=config()["listed_as"][shop["listed_as"]],
-        call_first=confidence is not None and confidence < config()["doubtful_below"],
+        call_first=not shop["is_open_stated"]
+        or (confidence is not None and confidence < config()["doubtful_below"]),
         bought_there_before=bought,
         stock="unknown",
         search_words=" ".join(w for w in (f'"{name}"', town, state, kind or "wine") if w),
+        search_its_page=_on_its_page(shop["website"], kind or "wine"),
     )
 
 
-def _shown(shop: Mapping[str, Any], column: str) -> str | None:
+def _on_its_page(website: str | None, kind: str) -> str | None:
+    host = _HOST.match(website or "")
+    if not host:
+        return None
+    site = host[1].lower()
+    is_of_others = any(f".{site}".endswith(f".{other}") for other in config()["not_its_own_page"])
+    return None if is_of_others else f"site:{site} {kind}"
+
+
+def _unquoted(name: str) -> str:
+    return clean(name, 90).replace('"', "'")
+
+
+def _where(shop: Row) -> str:
+    """A shop with what tells it from another of its chain."""
+    return ", ".join(clean(part) for part in (shop["name"], shop["address"], shop["town"]) if part)
+
+
+def _shown(shop: Row, column: str) -> str | None:
     return clean(shop[column]) if shop[column] else None
 
 
@@ -195,6 +236,7 @@ class _Middle(NamedTuple):
     """Where to measure from: a shop in the middle of the place. Without a listing only the name is known."""
 
     name: str
+    town: str | None = None
     state: str | None = None
     latitude: float | None = None
     longitude: float | None = None
@@ -248,7 +290,7 @@ def _without_a_listing(said: _Place) -> _Middle | str:
 
 
 def _middle_of_town(
-    con: duckdb.DuckDBPyConnection, towns: Iterable[Mapping[str, Any]], place: _Place, said: str
+    con: duckdb.DuckDBPyConnection, towns: Iterable[Row], place: _Place, said: str
 ) -> _Middle | str:
     town, state = place.town, place.state
     if not town:
@@ -296,7 +338,7 @@ def _middle_of(
         return f"The shops listed for {name} are far apart. Which town or ZIP code nearby do you mean?"
     far = config()["some_are_far"].format(place=name, miles=one["miles"])
     remarks = (far,) if near["share"] < 1 else ()
-    return _Middle(name, shop["state"], shop["latitude"], shop["longitude"], remarks)
+    return _Middle(name, shop["town"], shop["state"], shop["latitude"], shop["longitude"], remarks)
 
 
 def _read(place: str) -> _Place:
@@ -360,14 +402,47 @@ def _places_and_grapes(places: Places, named: Iterable[Named]) -> list[str]:
     return [part for part in (where, grapes) if part]
 
 
+# --- the shop they name ---------------------------------------------------------------------------------------------
+
+
+def _named(said: str, near: Iterable[Row], middle: _Middle) -> tuple[str, list[Row]]:
+    """Which of the nearby shops can be the one they mean, and how that is to be said (`named` in config/shops.yaml).
+
+    One with the same name in the town they said is it. In doubt they are asked: a like name, another town, or a chain.
+    """
+    town = (_town_key(middle.town), middle.state)
+    like = [
+        (same_shop(said, shop["name"], shop["town"]), (_town_key(shop["town"]), shop["state"]) == town, shop)
+        for shop in near
+    ]
+    there = [shop for bought, is_there, shop in like if bought == "yes" and is_there]
+    if _kinds(said):  # "Quill Wines" is a whole name, "Quill" can be short for each of them
+        there = _of_that_very_name(said, there) or there
+    if len(there) == 1:
+        return "one", there
+    close = [shop for bought, is_there, shop in like if bought == "yes" or (bought == "maybe" and is_there)]
+    fits = there or close or [shop for bought, _, shop in like if bought == "maybe"]
+    if fits:
+        return "like" if len(fits) == 1 else "several", fits
+    return "none" if _telling(said, middle.town) else "no_name", []
+
+
+def _about(how: str, fits: Sequence[Row], said: str, middle: _Middle) -> str:
+    most = config()["named_shown"]
+    shops = "; ".join(_where(shop) for shop in fits[:most])
+    if len(fits) > most:
+        shops += f"; and {len(fits) - most} more"
+    text: str = config()["named"][how]
+    return text.format(
+        said=said, shops=shops, count=len(fits), place=middle.name, miles=config()["named_within"]
+    )
+
+
 # --- bought there before --------------------------------------------------------------------------------------------
 
 
-def _bought(
-    con: duckdb.DuckDBPyConnection, near: Iterable[Mapping[str, Any]]
-) -> tuple[dict[str, tuple[Bought, str | None]], list[str]]:
-    """For each shop, whether the person bought there, and the name under which they noted it. Then the noted names that
-    none of these shops has."""
+def _bought(con: duckdb.DuckDBPyConnection, near: Iterable[Row]) -> dict[str, tuple[Bought, str | None]]:
+    """For each shop, whether the person bought there, and the name under which they noted it."""
     on_record = [
         row["merchant"]
         for row in rows(
@@ -391,7 +466,7 @@ def _bought(
             found[shop_id] = ("yes", sure[0])
         else:
             found[shop_id] = ("maybe", like[0][1]) if like else ("no name like it on record", None)
-    return found, [clean(name) for name in on_record if name not in fits]
+    return found
 
 
 def _the_only_one(con: duckdb.DuckDBPyConnection, noted: str) -> str | None:
@@ -404,10 +479,13 @@ def _the_only_one(con: duckdb.DuckDBPyConnection, noted: str) -> str | None:
         [longest[:3]],
     )
     same = [s for s in like if same_shop(noted, s["name"], s["town"]) == "yes"]
-    if len(same) > 1:
-        words, branch = _all_words(noted), _branch(noted)
-        same = [s for s in same if _all_words(s["name"]) == words and branch <= _branch(s["name"])]
-    return same[0]["shop_id"] if len(same) == 1 else None
+    one = _of_that_very_name(noted, same) if len(same) > 1 else same
+    return one[0]["shop_id"] if len(one) == 1 else None
+
+
+def _of_that_very_name(noted: str, shops: Iterable[Row]) -> list[Row]:
+    words, branch = _all_words(noted), _branch(noted)
+    return [s for s in shops if _all_words(s["name"]) == words and branch <= _branch(s["name"])]
 
 
 def same_shop(on_record: str, listed: str, town: str | None = None) -> Bought:

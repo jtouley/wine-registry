@@ -37,5 +37,6 @@ schema:
       - {name: longitude, logicalType: number, physicalType: DOUBLE, required: true, description: "Degrees east; negative in the US.", logicalTypeOptions: {minimum: -180, maximum: 180}}
       - {name: phone, logicalType: string, physicalType: VARCHAR, description: "The first phone number listed."}
       - {name: website, logicalType: string, physicalType: VARCHAR, description: "The first address listed. Data of others: shown, never opened by this program."}
+      - {name: is_open_stated, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether anybody who listed it states that it is open. When false nobody states either, and it is only taken for open."}
       - {name: confidence, logicalType: number, physicalType: DOUBLE, description: "Overture's own figure for how sure it is that the place exists. Not comparable between those who gave the data.", logicalTypeOptions: {minimum: 0, maximum: 1}}
       - {name: release, logicalType: string, physicalType: VARCHAR, required: true, description: "The release of Overture Maps it is from; it begins with the day.", logicalTypeOptions: {pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}[.][0-9]+$"}}

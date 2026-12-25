@@ -105,8 +105,8 @@ mcp: FastMCP = FastMCP(
     instructions=(
         "One person's wine cellar.\n"
         "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
-        " Where a fact comes from: explain_bottle. How to read a photo: read_photo. Where to buy near a place:"
-        " find_wine_shops.\n"
+        " Where a fact comes from: explain_bottle. How to read a photo: read_photo. Where to buy near a place,"
+        " and any shop they name: find_wine_shops.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
         " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away),"
         " take_back (undo any of these)."
@@ -116,8 +116,8 @@ mcp: FastMCP = FastMCP(
         " to know into one message, once; that they don't know is an answer. Days are theirs: pass on the date where"
         " they are.\n"
         f"{TASTE_LATER} {ORDERS_LATER}\n"
-        "Look here before you search the web, and say which facts come from the web. When they name a shop, search that"
-        " shop's own site. Show at most three wines with name, size, price and page, and ask which one it is, also when"
+        "Look here before you search the web, and say which facts come from the web. When they name a shop, ask"
+        " find_wine_shops for it, with its town, and search that shop's own site. Show at most three wines with name, size, price and page, and ask which one it is, also when"
         " only one fits. Take the year from the bottle or the person, never from the shop, and call a price 'online, store"
         " not confirmed' unless the page names the store.\n"
         "A bottle with no_year_on_record: ask for a photo of its label or capsule when you recommend or show that very"
@@ -1388,8 +1388,8 @@ def find_wine_shops(
         str,
         Field(
             max_length=100,
-            description="Town and state, such as 'Springfield, IL', or a ZIP code in the US, in the person's own words. When they"
-            " say only 'near me', ask them for it: never take it from their account, their time zone or an earlier"
+            description="Town and state, such as 'Springfield, IL', or a ZIP code, in the person's own words. Only the United States"
+            " is listed. When they say only 'near me', ask them for it: never take it from their account, their time zone or an earlier"
             " purchase.",
         ),
     ],
@@ -1399,24 +1399,37 @@ def find_wine_shops(
             max_length=300, description="The kind of wine: colour, place, grape, sweetness, sparkling or not."
         ),
     ] = None,
+    shop: Annotated[
+        str | None,
+        Field(
+            max_length=100,
+            description="The name of the shop they speak of, or the one on record for that bottle when they say 'the shop where"
+            " I bought it'. Only the name.",
+        ),
+    ] = None,
     radius_miles: Annotated[
         float, Field(gt=0, le=100, description="How far a shop may be, in a straight line.")
     ] = 10,
     limit: Annotated[int, Field(ge=1, le=50, description="How many shops.")] = 10,
 ) -> dict[str, Any]:
-    """Shops near a place where they could buy wine like one they name, and what to ask there.
+    """The shop that they name, as in "I bought it at Dram Liquors in Quillhaven", or shops near a place where they could buy wine.
 
-    For wine like one of theirs, look that one up first, and pass on its place, grape and colour. An answer with `question`
-    has no shops: put that to the person and wait. Don't settle it yourself.
+    Whenever they name a shop, call this with it as `shop` before you search the web, whatever they ask about the wine, and go by
+    `about_the_shop`. For wine like one of theirs, look that one up first, and pass on its place, grape and colour. An answer with
+    `question` has no shops: put that to the person and wait. Don't settle it yourself.
 
-    The shops come from a stored listing that knows nothing of their stock. So search the web with the `search_words`, on the
-    shops' own sites first, and look at what is under `check`. Say "online, store not confirmed" unless the page names the
-    shop. Ask about `to_confirm` and `noted_but_not_here`, in one sentence. Give the `credit` with the shops.
+    The shops come from a stored listing that knows nothing of their stock. So search the web: a shop's own page with its
+    `search_its_page` first, then the `search_words`, and look at what is under `check`. In searches of your own too, name only
+    the kind of wine: no maker, year, price or note of a bottle of theirs, unless they ask for that very wine. Say "online, store
+    not confirmed" unless the page names the shop, and to call before going where `call_first` is true. Ask about `to_confirm`
+    only when they say that they bought there.
+
+    End with the `credit`, word for word, whenever you name a shop from here.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
         found = shops.find_wine_shops(
-            reading.con, place, radius_miles=radius_miles, looking_for=looking_for, limit=limit
+            reading.con, place, radius_miles=radius_miles, looking_for=looking_for, limit=limit, shop=shop
         )
         return ({"next": ONLY_THEY_KNOW} if found["question"] else {}) | found
 
