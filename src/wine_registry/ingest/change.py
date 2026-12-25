@@ -117,13 +117,20 @@ def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
 
 
 @contextmanager
-def changing(lake: Lake, dry_run: bool = False) -> Iterator[Change]:
-    """One change at a time, also between programs: what it finds on record still holds when it is written."""
+def alone(lake: Lake) -> Iterator[None]:
+    """One writer at a time, also between programs: what it finds on record still holds when it writes."""
     lock = lake.root / ".build" / "cellar.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("w") as handle:
         # The system lets go of the lock when its holder ends, however that ends.
         fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+@contextmanager
+def changing(lake: Lake, dry_run: bool = False) -> Iterator[Change]:
+    """A change to the cellar, alone."""
+    with alone(lake):
         yield Change(lake, dry_run)
 
 
