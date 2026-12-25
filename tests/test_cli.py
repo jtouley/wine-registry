@@ -226,8 +226,11 @@ def test_a_sync_that_left_something_to_do_is_a_failure(lake, builds, monkeypatch
     tie(lake)
     assert cli.main(["sync"]) == code
     assert sync.detail in capsys.readouterr().out and builds == [lake.root], "with tables as new as the lines"
-    cli.main(["sync", "--message", "Christmas", "--replace-settings"])
-    assert asked == [("Sync", {"replace_settings": False}), ("Christmas", {"replace_settings": True})]
+    cli.main(["sync", "--message", "Christmas", "--replace-settings", "--replace-tables"])
+    assert asked == [
+        ("Sync", {"replace_settings": False, "replace_tables": False}),
+        ("Christmas", {"replace_settings": True, "replace_tables": True}),
+    ]
 
 
 def test_new_files_are_sent_even_when_the_tables_cannot_be_built(lake, monkeypatch, capsys):

@@ -64,6 +64,16 @@ def utcnow() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def owns_tables() -> bool:
+    """Whether the tables that this server works out replace those in the dataset also when a newer version made them:
+    $WINE_REGISTRY_OWNS_TABLES, `yes` or `no`. It is for the one online server, so that its owner can go back to an older
+    version of it. Off unless it is said."""
+    said = os.environ.get("WINE_REGISTRY_OWNS_TABLES", "").strip() or "no"
+    if said not in ("yes", "no"):
+        raise ValueError("WINE_REGISTRY_OWNS_TABLES is yes or no")
+    return said == "yes"
+
+
 def time_zone() -> ZoneInfo | None:
     """Where the owner's days begin and end: $WINE_REGISTRY_TIME_ZONE, such as Europe/Paris. None: this computer's
     clock, which is the owner's own unless the server runs somewhere else."""
