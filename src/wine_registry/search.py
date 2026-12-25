@@ -714,11 +714,14 @@ WITH wines AS (
     FROM dim_wines AS w LEFT JOIN dim_appellations AS a USING (appellation_id)
 ),
 bottles AS (
-    SELECT wine_id, count(*) FILTER (status = 'in_cellar') AS bottles_here, count(*) AS bottles_ever
+    SELECT wine_id, count(*) FILTER (status = 'in_cellar') AS bottles_here,
+        count(*) FILTER (status NOT IN ('on_order', 'cancelled', 'arrived_broken')) AS bottles_ever,
+        count(*) FILTER (status = 'on_order') AS bottles_on_order
     FROM fct_cellar_inventory WHERE is_current GROUP BY wine_id
 )
 SELECT wines.* REPLACE (nullif(name, '') AS name),
-    coalesce(bottles_here, 0) AS bottles_here, coalesce(bottles_ever, 0) AS bottles_ever
+    coalesce(bottles_here, 0) AS bottles_here, coalesce(bottles_ever, 0) AS bottles_ever,
+    coalesce(bottles_on_order, 0) AS bottles_on_order
 FROM wines LEFT JOIN bottles USING (wine_id) ORDER BY wine_id
 """
 
@@ -748,4 +751,5 @@ def _every(wine: Wine) -> Iterable[str]:
 
 def _described_own(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]:
     shown = ("wine_id", "producer", "name", "place", "vintage", "colour", "bottles_here", "bottles_ever")
-    return {k: fit.wine[k] for k in shown} | _how_well(fit, found, asked)
+    waiting = {k: fit.wine[k] for k in ("bottles_on_order",) if fit.wine[k]}
+    return {k: fit.wine[k] for k in shown} | waiting | _how_well(fit, found, asked)

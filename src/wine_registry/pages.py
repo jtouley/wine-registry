@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from starlette.responses import HTMLResponse
 
+from wine_registry import settings
 from wine_registry.connections import Connection
 
 SAVE, READ = "Read and save", "Only read"
@@ -138,7 +139,7 @@ def overview(
 
 
 def _card(tool: Connection, proof: str) -> str:
-    ends = datetime.fromtimestamp(tool.ends, UTC).date().isoformat()
+    ends = settings.day_of(datetime.fromtimestamp(tool.ends, UTC))
     where = escape(tool.where) if tool.where else f"a token, good until {ends}"
     address = f"<small><code>{escape(tool.address)}</code></small><br>" if tool.address else ""
     used = f"last used {tool.used}" if tool.used else "not used yet"

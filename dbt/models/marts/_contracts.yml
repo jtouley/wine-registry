@@ -656,7 +656,7 @@ models:
     data_type: VARCHAR[]
     description: 'The wines on record it is about, with all vintages when they meant any. With several, a word can
       be about only one of them: which one isn''t kept. Empty for a winery as such, for a wine that is not on record,
-      and when they spoke of wine in general. dim_wines lacks those whose appellation is not known.'
+      and when they spoke of wine in general. All are in dim_wines but for those that nobody described.'
   - name: aspect_kind
     data_type: VARCHAR
     description: What sort of thing the feeling is about (raw_taste_readings).

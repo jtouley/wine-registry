@@ -1,5 +1,5 @@
--- Every wine that somebody described. Where its appellation does not resolve the place is null, and mart_review_queue asks
--- for it. One that only the event log names is not here.
+-- Every wine that somebody described, also one whose appellation does not resolve: its place is null. A wine that only the
+-- event log names is not here.
 select
     w.wine_id,
     w.display_name,

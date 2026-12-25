@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_taste_aspects
 name: What was said about taste
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -49,7 +49,7 @@ schema:
         enum: [{value: bottle}, {value: wine}, {value: winery}]
       - {name: subject, logicalType: string, physicalType: VARCHAR, description: "What this aspect is about, by name: the wine, when it is one, without a year when they meant any, and by its wine_id when it left the lists with a bottle entered by mistake; the winery; or what they called a wine that is not on record. Null for several wines, and when they spoke of wine in general."}
       - {name: wineries, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wineries of those wines, or the one the remark is about, normalised. May be empty."}
-      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."}
+      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. All are in dim_wines but for those that nobody described."}
       - name: aspect_kind
         logicalType: string
         physicalType: VARCHAR

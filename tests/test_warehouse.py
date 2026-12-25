@@ -1125,6 +1125,14 @@ SHOWN_AS: dict[str, tuple[Row, str]] = {
         "Mas Essai Alto Adige Merlot",
     ),
     "merlot-nowhere": ({"vintage": 2015, "grapes": ["Merlot"]}, "2015 Mas Essai Merlot"),
+    "cut-off": (  # it can only be that grape, so these are one
+        {"appellation_label": "Alto Adige", "vintage": 2017, "grapes": ["Sauvignon Bl", "Sauvignon Blanc"]},
+        "2017 Mas Essai Alto Adige Sauvignon Bl",
+    ),
+    "middle-dot": (
+        {"appellation_label": "Alto Adige", "vintage": 2018, "grapes": ["Xarel·lo"]},
+        "2018 Mas Essai Alto Adige Xarel·lo",
+    ),
     # The place says it already, in whole or in part, or the maker does.
     "barbera": (
         {"appellation_label": "Barbera d'Asti", "vintage": 2020, "grapes": ["Barbera"]},
@@ -1548,6 +1556,14 @@ def test_a_sparkling_wine_gets_nothing_of_a_still_one(odd_cellar: OddCellar):
 def test_a_wine_is_called_by_its_grape_when_the_name_does_not_say_it(odd_cellar: OddCellar, wine: str):
     row = odd_cellar.built.one("mart_cellar_current", bottle_id=bottle(wine))
     assert row["display_name"] == SHOWN_AS[wine][1]
+
+
+@dbt
+def test_a_wine_is_called_alike_in_python_and_in_sql(odd_cellar: OddCellar, built_cellar: BuiltCellar):
+    for lake, built in ((odd_cellar.lake, odd_cellar.built), (built_cellar.copy, built_cellar.second)):
+        known = wines.on_record(lake)
+        shown = {r["wine_id"]: r["display_name"] for r in built.tables["dim_wines"]}
+        assert shown and shown == {wine: wines.name(known.get(wine, {}), wine) for wine in shown}
 
 
 @dbt
@@ -2573,6 +2589,20 @@ def test_it_is_only_rebuilt_when_something_changed(
     assert len(built) == 3
 
 
+def test_tables_of_another_zone_are_not_fresh(
+    built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """They say since which day a bottle is open, by the zone they were made in."""
+    lake, built = Lake(tmp_path / "lake"), []
+    shutil.copytree(built_cellar.copy.root, lake.root)
+    monkeypatch.setattr(warehouse, "_build", lambda *_: built.append(settings.time_zone()))
+    monkeypatch.setenv("WINE_REGISTRY_AS_OF", LATER.isoformat())
+    warehouse.ensure_fresh(lake)
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "Asia/Tokyo")
+    warehouse.ensure_fresh(lake)
+    assert [str(zone) for zone in built] == ["Asia/Tokyo"]
+
+
 @dbt
 def test_without_the_text_model_the_cellar_is_built_and_a_later_build_adds_the_vectors(
     lake: Lake, patched: pytest.MonkeyPatch, monkeypatch: pytest.MonkeyPatch
@@ -2987,8 +3017,8 @@ def test_the_names_of_storage_units_are_compared_alike_in_python_and_in_sql(rend
     texts = ["ΟΙΝΟΣ", "Οίνος", "Old  BÉSS!", "_a_", "सोमा", *letters]
     sql = rendered("{{ name_key('t') }}").strip()
     got = duckdb.execute(f"SELECT t, trim({sql}) FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
-    assert [(t, k) for t, k in got if units.key(t) != k] == []
-    assert units.key("ΟΙΝΟΣ") == units.key("Οίνος")
+    assert [(t, k) for t, k in got if wines.key(t) != k] == []
+    assert wines.key("ΟΙΝΟΣ") == wines.key("Οίνος")
 
 
 LABELS = [

@@ -4,14 +4,13 @@ whether the tag is fair, when to drink it, and which of them they have at home."
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from datetime import date
 from statistics import median
 from typing import Any
 
 import duckdb
 from rapidfuzz import fuzz, process
 
-from .. import contracts, ontology
+from .. import contracts, ontology, settings
 from ..queries import check_limit, rows
 from . import FAIR, POOR, clean, config, explain, known_producers, plain_words, quoted
 from .choice import Judged, best_buy, in_order, the_few, to_skip
@@ -190,7 +189,7 @@ def _usual_price(bottle: Bottle) -> tuple[float | None, str, str]:
     words. Only prices that are about the same make one. The median of a place says nothing about one wine of it."""
     offer = next((o for o in bottle.offers if o["price_usd"] is not None), None)
     if offer:
-        words = f"the cheapest US offer on Vivino on {str(offer['fetched_at'])[:10]}"
+        words = f"the cheapest US offer on Vivino on {settings.day_of(offer['fetched_at'])}"
         of_the_year = offer["vintage"] == bottle.vintage
         return (
             offer["price_usd"],
@@ -306,7 +305,7 @@ def _by_its_age(bottle: Bottle, liking: Liking) -> list[str]:
 
 
 def _this_year() -> int:
-    return date.today().year
+    return settings.today().year
 
 
 def _not_known(bottle: Bottle, places: Places) -> list[str]:
