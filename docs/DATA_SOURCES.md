@@ -76,7 +76,9 @@ places are tens of millions of rows, so what is stored is a file with the few th
   names are of the `taxonomy` field, which Overture has had since the release of December 2025. The older `categories` field, with other
   names, is gone since 2026-09-23.0, so the query needs a release that has `taxonomy`.
 - **How the file is made:** the lines below, in an empty folder. Its `sha256sum` then goes into the catalog, and
-  `wine-registry refresh overture_shops --from .` stores it.
+  `wine-registry refresh overture_shops --from .` stores it, on a lake of its own that has no dataset (`WINE_REGISTRY_LAKE`): on a lake
+  that has one, the command also makes and sends tables, and that is the online server's work. From there `Lake.connect_remote` and
+  `Lake.push(..., tables=False)` send the file and its line alone.
 
   ```python
   import duckdb
