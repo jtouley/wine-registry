@@ -68,22 +68,25 @@ titles:
   red: [sparkling red, rouge sparkling, red spumante]
 
 # What the review of a reference wine states of its colour, where the title is silent; it outranks the grape
-# (dbt/models/intermediate/int_review_colours.sql). A colour counts within six words of one of `this_wine`, unless one of
-# `leads_away` stands between or one of `not_before` follows; the phrases of `outright` count anywhere. The first list
-# that matches decides. No red is read from a review: those that seem to call the wine of a white grape red speak of
-# something else. A comma stands for the start of a clause.
+# (dbt/models/intermediate/int_review_colours.sql). A colour counts within six words of one of `this_wine`, in the same
+# sentence, unless one of `leads_away` stands between or one of `not_before` follows; `not_this_wine` opens nothing. The
+# phrases of `outright` count anywhere. The first list that matches decides. No red is read from a review: those that seem
+# to call the wine of a white grape red speak of something else. A comma stands for the start of a clause.
+# Two gaps are left open. "Is a" and a clause that starts with "a" may be about another wine named just before, as in
+# "its neighbour is a rosé". And `outright` also counts where it tells of one part, not of the whole wine.
 reviews:
   this_wine: [this, these, is a, is an, s a, s an, are a, are an, means a, means an, ", a", ", an"]
+  not_this_wine: [there is a, there is an, there s a, there s an]
   states:
-    rose: [rosé, rosato, rosado, pink wine, blush wine]
+    rose: [rosé, rosato, rosado, pink wine, blush wine, white zinfandel, white merlot]
     white: [white wine, blanc de noir, blanc de noirs]
   leads_away: [
-    a, an, the, not, than, like, as, almost, between, either, or, of, for, with, to, by, from, in, its,
-    think,
+    a, an, the, not, is no, s no, t, never, than, like, unlike, as, almost, between, either, or, of, for, with, to, by,
+    from, in, its, think, red, reds,
   ]
   not_before: [
-    colored, coloured, color, colour, hue, hued, like, lover, lovers, drinkers, producer, producers,
-    portfolio,
+    colored, coloured, color, colour, hue, hued, tint, tinted, like, lover, lovers, fan, fans, drinker, drinkers,
+    producer, producers, portfolio, grape, grapes, barrel, barrels, acidity, freshness,
   ]
   outright:
     white: [
