@@ -238,8 +238,8 @@ class Client:
                 if answer:  # an old answer is better than none
                     return answer
                 raise AskedBefore(
-                    f"asked on {_when(failure):%Y-%m-%d} and came to nothing ({why}): not asked again before"
-                    f" {again:%Y-%m-%d}, unless the question changes"
+                    f"asked on {settings.day_of(_when(failure))} and came to nothing ({why}): not asked again before"
+                    f" {settings.day_of(again)}, unless the question changes"
                 )
         days = self.config["max_age_days"].get(row["capability"])
         expired = answer and days is not None and _when(answer) + timedelta(days=days) < settings.utcnow()

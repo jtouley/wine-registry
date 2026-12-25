@@ -33,8 +33,6 @@ OF_ONE_WINE = (
     "menu_price",
     "menu_price_for",
 )  # what does not hold for each of several wines drunk together
-# Where nobody said where the owner is, their day may have begun already: somewhere it has, this long before.
-_FIRST_TO_SEE_A_DAY = timedelta(hours=14)
 ONLY_ELSEWHERE = f"{', '.join(SERVED)}: these are for a wine drunk elsewhere, not for a bottle of their own."
 
 
@@ -88,10 +86,12 @@ def when(stated: datetime | date | str | None) -> datetime | date | None:
             stated = stated.date()
     if stated is None:
         return None
-    begins = stated if isinstance(stated, datetime) else settings.start_of(stated)
-    ahead = timedelta() if isinstance(stated, datetime) or settings.time_zone() else _FIRST_TO_SEE_A_DAY
-    if begins - ahead > settings.utcnow():
-        raise ValueError(f"{stated:%Y-%m-%d} is still to come: occurred_at is a day that has been, or today.")
+    if isinstance(stated, datetime):
+        day, is_to_come = settings.day_of(stated), stated > settings.utcnow()
+    else:
+        day, is_to_come = stated, stated > settings.latest_day()
+    if is_to_come:
+        raise ValueError(f"{day} is still to come: occurred_at is a day that has been, or today.")
     return stated
 
 
@@ -187,7 +187,7 @@ def of_a_wine(
     read from. Returns the id of the note."""
     occurred = tasting.at(change.now)
     for note in _notes_on(change, wine_id):
-        if str(note["opened_at"])[:10] == str(occurred)[:10]:
+        if _day(note["opened_at"]) == _day(occurred):
             on = "on that day" if occurred else "on a day nobody named"
             change.say(
                 f"{wine_id} is on record as drunk {on} already (note {note['note_id']}), so it is there twice now. Ask"
@@ -213,7 +213,7 @@ def known_already(change: Change, wine_id: str, tasting: Tasting) -> str | None:
     said = {**tasting.taste, **tasting.served}
     for note in notes:
         same = all(note[column] == value for column, value in said.items())
-        when = str(note["opened_at"])[:10] == str(tasting.at(change.now))[:10]
+        when = _day(note["opened_at"]) == _day(tasting.at(change.now))
         if (
             (tasting.taste or tasting.occurred_at)
             and same
@@ -229,6 +229,10 @@ def known_already(change: Change, wine_id: str, tasting: Tasting) -> str | None:
         return f"in note {had[0]}"
     gone = (b for b in change.bottles.values() if b["wine_id"] == wine_id and b["status"] in LEAVES)
     return next((f"as bottle {b['bottle_id']}, {ended(b)}" for b in gone), None)
+
+
+def _day(moment: datetime | str | None) -> date | None:
+    return settings.day_of(moment) if moment else None
 
 
 def _notes_on(change: Change, wine_id: str) -> list[Mapping[str, Any]]:
@@ -271,4 +275,4 @@ def _what_happened(bottle: Mapping[str, Any]) -> str:
 
 def refuse_before(since: datetime | None, occurred: datetime | None, event: str) -> None:
     if since and occurred and occurred < since:
-        raise ValueError(f"occurred_at is before the bottle was {event} ({since:%Y-%m-%d %H:%M} UTC).")
+        raise ValueError(f"occurred_at is before the bottle was {event} ({settings.minute_of(since)}).")

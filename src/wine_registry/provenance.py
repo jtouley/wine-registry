@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
-from datetime import datetime
 from typing import Any
 
 import duckdb
@@ -56,6 +55,7 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
         if bottle["status"] not in HERE:
             why = "it is not here" if bottle["status"] in NEVER_HERE else "it is gone"
         worked_out = {"nothing": why}
+    built = reading.manifest.get("built_at")
     return {
         "bottle": name,
         "status": bottle["status"],
@@ -65,7 +65,7 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
         "recorded": list(_recorded(lines, bottle_id)),
         "tables": {
             "dataset_commit": reading.commit or "none: worked out on this computer",
-            "built_at": reading.manifest.get("built_at"),
+            "built_at": built and settings.minute_of(built),
         },
         "outside_data_in_the_tables": outside(reading.manifest),
     }
@@ -160,8 +160,10 @@ def _recorded(lines: Lake, bottle_id: str) -> Iterator[dict[str, Any]]:
         # Of a bottle that was not ordered, "acquired" has the time at which it was entered.
         named = (event["event_type"] in _HAS_ITS_DAY or event["order_id"]) and event["occurred_at"]
         on = {"on": _day(event["occurred_at"])} if named else {}
+        if event["event_type"] == "ordered" and event["purchase_date"]:
+            on = {"on": event["purchase_date"]}  # the day as it was said, wherever that was
         yield {"what": event["event_type"], **on, "recorded_on": _day(event["recorded_at"]), **said}
 
 
 def _day(moment: str) -> str:
-    return settings.day_of(datetime.fromisoformat(moment)).isoformat()
+    return settings.day_of(moment).isoformat()
