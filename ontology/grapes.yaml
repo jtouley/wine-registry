@@ -61,6 +61,10 @@ blends_on_labels:
 # and for sweetness.
 after_a_blend: [Red, White, Wine, Table, Estate, Blend]
 
+# From which share, in percent, a grape is the main part of a wine. The largest one gives a wine its years and its structure
+# in any case; below this share the answer says whose years they are. An estimate.
+main_grape_from: 50
+
 # How many years the curves of a place's usual grapes of one colour may lie apart, at any point, for the first of them
 # to tell how a wine ages whose grape nobody stated. Only where the rules of the place name grapes. How often it is
 # right, and how often without these two conditions: evals/windows.

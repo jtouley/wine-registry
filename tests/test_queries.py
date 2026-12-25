@@ -222,29 +222,6 @@ def test_words_narrow_the_cellar_down_whatever_their_order_and_accents(tables):
         queries.query_cellar(con, words="% _")
 
 
-def test_a_wine_is_looked_up_among_theirs_and_in_the_outside_data(tables):
-    outside = [
-        {"title": "Domaine Imaginé 2019 Les Tests (Chablis)", "vintage": 2019, "colour": "white"},
-        {"title": "Domaine Imaginé 2020 Les Tests (Chablis)", "vintage": 2020, "colour": "white"}
-        | {"note_text": "x" * 1000, "price_usd": 40.0},
-        {"title": "Domaine Imaginé 2020 Les Tests Rouge", "vintage": 2020, "colour": "red"},
-        {"title": "Weingut Erfunden 2020", "vintage": 2020, "colour": "white"},
-    ]
-    con = tables(
-        mart_cellar_current=[bottle(1, display_name="Domaine Imaginé Les Tests", colour="white")],
-        dim_reference_wines=outside,
-    )
-    found = queries.look_up(con, "imagine TESTS", vintage=2020, limit=2)
-    assert [b["no_year_on_record"] for b in found["in_the_cellar"]] == [True]
-    assert found["outside_wines_found"] == 3 and len(found["outside_wines"]) == 2
-    assert {w["vintage"] for w in found["outside_wines"]} == {2020}, "the year asked for comes first"
-    assert max(len(w.get("note_text", "")) for w in found["outside_wines"]) == 300
-    white = queries.look_up(con, "imagine", colour="white")
-    assert [w["vintage"] for w in white["outside_wines"]] == [2019, 2020]
-    red = queries.look_up(con, "imagine", colour="red")
-    assert red["in_the_cellar"] == [] and len(red["outside_wines"]) == 1
-
-
 def test_a_whole_cellar_is_short_and_counts_equal_bottles(tables):
     known = {"region": "Burgundy", "vintage": 2020, "drink_by": 2030, "storage_unit": "basement_fridge_1"}
     cellar = [
@@ -328,11 +305,10 @@ SPELLED = [
 
 @pytest.fixture
 def spelled(tables):
-    wines = [{"title": b["display_name"], "corpus": "winemag", "rating": 88.0} for b in SPELLED]
     queue = [
         {"bottle_id": b["bottle_id"], "queue_position": n, "reason": "because"} for n, b in enumerate(SPELLED)
     ]
-    return tables(mart_cellar_current=SPELLED, mart_drink_now=queue, dim_reference_wines=wines)
+    return tables(mart_cellar_current=SPELLED, mart_drink_now=queue)
 
 
 @pytest.mark.parametrize(
@@ -344,11 +320,9 @@ def spelled(tables):
         *((words, "bottle-5") for words in ("muster", "Müster", "weingut-müster")),
     ],
 )
-def test_all_three_searches_read_a_name_alike(spelled, words, found):
+def test_both_searches_read_a_name_alike(spelled, words, found):
     assert ids(queries.query_cellar(spelled, words=words)) == [found]
     assert ids(queries.drink_now(spelled, style=words)) == [found]
-    looked_up = queries.look_up(spelled, words)
-    assert ids(looked_up["in_the_cellar"]) == [found] and looked_up["outside_wines_found"] == 1
 
 
 @pytest.mark.parametrize(
@@ -363,7 +337,6 @@ def test_all_three_searches_read_a_name_alike(spelled, words, found):
 def test_a_place_is_found_by_any_of_its_names_and_holds_what_lies_in_it(spelled, place, found):
     assert ids(queries.query_cellar(spelled, region=place)) == found
     assert ids(queries.drink_now(spelled, style=place)) == found
-    assert {*ids(queries.look_up(spelled, place)["in_the_cellar"])} == {*found}
 
 
 def test_a_colour_and_a_place_go_together(spelled):
@@ -394,7 +367,6 @@ def test_a_long_list_ends_and_says_how_much_it_left_out(tables, monkeypatch):
         assert (shown["count"], len(lines)) == (450, queries._MOST_LINES)
         assert shown["lines_left_out"].startswith("250: narrow it down")
         assert ("not_in_full" in shown) is in_full and len(json.dumps(shown)) < 20_000
-    assert queries.look_up(con, "wine")["in_the_cellar"]["count"] == 450
 
 
 def test_what_is_an_estimate_is_called_one_in_the_short_list_too(tables):
@@ -407,19 +379,9 @@ def test_what_is_an_estimate_is_called_one_in_the_short_list_too(tables):
 
 
 def test_a_rating_has_its_scale_a_glass_its_words_and_a_last_year_its_nought(tables):
-    con = tables(
-        mart_cellar_current=[bottle(1, vivino_rating=4.1)],
-        dim_reference_wines=[
-            {"title": "Wine A", "corpus": "winemag", "rating": 88.0},
-            {"title": "Wine B", "corpus": "xwines", "rating": 4.25},
-        ],
-    )
+    con = tables(mart_cellar_current=[bottle(1, vivino_rating=4.1)])
     [mine] = queries.query_cellar(con)
     assert queries.for_people(mine, full=True)["vivino_rating"] == "4.1 out of 5"
-    assert [w["rating"] for w in queries.look_up(con, "wine")["outside_wines"]] == [
-        "88 out of 100",
-        "4.25 out of 5",
-    ]
     glass = contracts.enum("dim_wines", "glass")[0]
     [last] = queries.queue_for_people(
         [{"bottle_id": "1", "years_left": 0, "glass": glass, "drink_by_is_estimate": False}]
