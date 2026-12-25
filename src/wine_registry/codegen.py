@@ -8,10 +8,11 @@ covenant writes them, as covenant.yaml says: dbt/models/base/, dbt/models/marts/
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from covenant.contracts import Tables, load_tables
-from covenant.generate import generate, sync
+from covenant.generate import generate, raw_sql, sync
 from covenant.project import Project
 
 from .settings import ROOT
@@ -20,6 +21,18 @@ from .settings import ROOT
 def tables() -> Tables:
     """Every contract as covenant reads it. Raises ValueError naming what is wrong with one."""
     return load_tables(Project.load(ROOT))
+
+
+def kept_rows(staged: Mapping[str, Path]) -> Iterator[tuple[str, str]]:
+    """For each raw table, the query of its base model over its staged file: the rows a build keeps."""
+    known = tables()
+    for name, path in staged.items():
+        call = f"{{{{ staged('{name}') }}}}"
+        sql = raw_sql(known[name])
+        if sql.count(call) != 1:
+            raise ValueError(f"the base model of {name} does not read {call} exactly once")
+        literal = str(path).replace("'", "''")
+        yield name, sql.replace(call, f"read_parquet('{literal}')")
 
 
 def _sync(write: bool) -> list[str]:

@@ -249,10 +249,11 @@ def _validate(args: argparse.Namespace) -> int:
     if (lake.root / "manifest.json").exists():
         with warehouse.connect(lake) as con, tempfile.TemporaryDirectory() as folder:
             raw = contracts.names("raw")
-            for name in raw:  # the rules of a mart may compare it with these
-                staged = Path(folder) / f"{name}.parquet"
-                lake.stage(name, staged, latest_only=True)  # the rows a build judges
-                con.read_parquet(str(staged)).create(name)
+            staged = {name: Path(folder) / f"{name}.parquet" for name in raw}
+            for name, path in staged.items():
+                lake.stage(name, path)
+            for name, kept in codegen.kept_rows(staged):  # the rules of a mart may compare it with these
+                con.execute(f"CREATE TABLE {name} AS {kept}")
             problems += contracts.broken_rules(con, [*raw, *contracts.names("mart")])
         checked = "contracts, ontology, dbt files and the lake's tables"
     else:

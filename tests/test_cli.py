@@ -5,7 +5,7 @@ import pytest
 from conftest import export
 from PIL import Image
 
-from wine_registry import cli, settings, warehouse
+from wine_registry import cli, contracts, settings, warehouse
 from wine_registry.enrichment import embeddings, outside, vivino
 from wine_registry.ingest import api_reader, cellar, extract, wines
 from wine_registry.lake import Lake, Pull, Sync
@@ -385,17 +385,36 @@ def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model
 
 
 @pytest.mark.dbt
-def test_validate_judges_the_line_of_a_key_that_the_tables_keep(lake, no_text_model, photo, capsys):
+def test_validate_judges_the_line_of_a_key_that_the_tables_keep(
+    lake, no_text_model, photo, capsys, monkeypatch
+):
     cellar.store_photo(lake, photo, "front_label")
     label = {"producer": "Domaine Invente", "vintage": 2020, "legibility": "clear"}
     reading = {"labels": [label], "unread_bottles": 0}
     cellar.ingest_photo(lake, photo, "front_label", purpose="cellar", reading=reading)
     assert len(list(lake.rows("raw_bottle_photos"))) == 2
+    [first, *_] = lake.files("raw_bottle_photos")
+    # Lines written at one time: the base model picks one of them by their other values.
+    for name, model in [("tied-1", "b"), ("tied-2", "a"), ("tied-3", "c")]:
+        tied = json.loads(first.read_text()) | {
+            "extraction_model": model,
+            "ingested_at": "2098-01-01T00:00:00",
+        }
+        first.with_name(f"{name}.jsonl").write_text(json.dumps(tied) + "\n")
     assert cli.main(["build"]) == 0
     capsys.readouterr()
+    judged: list[tuple] = []
+    broken_rules = contracts.broken_rules
+
+    def look(con, tables):
+        judged.extend(con.execute("SELECT * FROM raw_bottle_photos").fetchall())
+        return broken_rules(con, tables)
+
+    monkeypatch.setattr(contracts, "broken_rules", look)
     assert cli.main(["validate"]) == 0, capsys.readouterr().out
+    with duckdb.connect(str(lake.root / ".build/registry.duckdb"), read_only=True) as con:
+        assert judged == con.execute("SELECT * FROM raw_bottle_photos").fetchall()
     # A later line that breaks a rule is the one that counts. `append` refuses such a line, so it is written by hand.
-    [first, *_] = lake.files("raw_bottle_photos")
     later = json.loads(first.read_text()) | {"media_type": "text/plain", "ingested_at": "2099-01-01T00:00:00"}
     first.with_name("later.jsonl").write_text(json.dumps(later) + "\n")
     capsys.readouterr()
