@@ -18,7 +18,7 @@ from typing import Any
 from .. import contracts, ontology, settings
 from ..enrichment import openfoodfacts
 from ..lake import Lake
-from . import drinking, photos, seeds, wines
+from . import blend, drinking, photos, seeds, wines
 from .assistant import handed_in
 from .change import (
     EVENTS,
@@ -191,7 +191,7 @@ def _was(name: str, before: Mapping[str, Any], after: Mapping[str, Any]) -> str:
 def _new_in(change: Change, label: Facts, wine: Facts) -> Facts:
     """What a label adds to a wine on record: only what nobody has stated. What it reads otherwise is reported."""
     known = wines.OF_THE_YEAR if wine.get("no_year_on_label") else ()  # a year is then for the owner to say
-    new = {k: v for k, v in label.items() if wine.get(k) in (None, []) and k not in known}
+    new = {k: v for k, v in wines.not_on_record(label, wine).items() if k not in known}
     if other := [f for f in label if f not in new and wines.unlike(f, label, wine)]:
         said = "; ".join(
             f"{f} {wines.worded(f, label[f])}, on record {wines.worded(f, wine[f])}" for f in other
@@ -1252,6 +1252,16 @@ def _facts_on(label: Mapping[str, Any], change: Change) -> Facts:
         change.say(f"The label reads {year}, which cannot be the vintage; it was left out.")
         facts["vintage"] = None
     facts["is_nv"] = False if facts["vintage"] else (label.get("is_nv") or None)
+    names, shares, unclear = blend.read(facts["grapes"] or [])
+    if unclear:
+        change.say(
+            f"The label gives {', '.join(unclear)}: which grape and how much is not clear, so it was left out."
+        )
+    facts["grapes"] = names
+    try:
+        facts = blend.apart(facts | {"grape_shares": shares})
+    except ValueError as e:
+        change.say(f"How much there is of each grape was left out: {e}")
     return {k: v for k, v in facts.items() if v not in (None, [])}
 
 
@@ -2234,6 +2244,8 @@ def _carry_over(change: Change, old_id: str, new_id: str, without: Iterable[str]
     for source in contracts.enum(WINES, "source"):
         own = [line for line in said if line["source"] == source]
         facts = {k: v for k, v in wines.merged(own).get(old_id, {}).items() if k not in without}
+        if "grapes" not in facts:
+            facts.pop("grape_shares", None)
         if facts:
             photo = next((line["photo_sha256"] for line in reversed(own) if line["photo_sha256"]), None)
             change.state(new_id, source, photo_sha256=photo, **facts)

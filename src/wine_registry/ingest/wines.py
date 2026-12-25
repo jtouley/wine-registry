@@ -56,9 +56,14 @@ def merged(records: Iterable[Mapping[str, Any]]) -> dict[str, Facts]:
     for line in sorted(newest_first, key=lambda r: strongest_first.index(r["source"])):
         wine = wines.setdefault(line["wine_id"], {})
         settled = any(wine.get(f) for f in OF_THE_YEAR)  # by a stronger statement
-        for f in FIELDS:
-            if line[f] not in (None, []) and f not in wine and not (settled and f in OF_THE_YEAR and line[f]):
-                wine[f] = line[f]
+        found = {
+            f: line[f]
+            for f in FIELDS
+            if line[f] not in (None, []) and f not in wine and not (settled and f in OF_THE_YEAR and line[f])
+        }
+        if "grapes" not in found:  # the shares are those of the grapes in the same line
+            found.pop("grape_shares", None)
+        wine.update(found)
     for wine in wines.values():
         if wine.get("vintage"):
             wine["is_nv"] = False
@@ -74,6 +79,18 @@ def overlay(wine: Facts, stated: Mapping[str, Any]) -> None:
     wine.update(stated)
     if stated.get("vintage"):
         wine["is_nv"] = False
+
+
+def not_on_record(stated: Mapping[str, Any], wine: Mapping[str, Any]) -> Facts:
+    """What nobody has stated of the wine yet. The shares of its grapes come with their names, which are then stated
+    again, and only when none of the grapes on record would be missing."""
+    new = {k: v for k, v in stated.items() if wine.get(k) in (None, [])}
+    if "grape_shares" in new and "grapes" not in new:
+        if _among(wine["grapes"], stated["grapes"], loosely=True):
+            new["grapes"] = stated["grapes"]
+        else:
+            del new["grape_shares"]
+    return new
 
 
 def names_before(records: Iterable[Mapping[str, Any]]) -> dict[str, list[Facts]]:
@@ -259,6 +276,11 @@ def unlike(field: str, a: Mapping[str, Any], b: Mapping[str, Any], loosely: bool
     one, other = _value(a, field), _value(b, field)
     if one is None or other is None:
         return False
+    if field == "grape_shares":  # of the grapes that both name
+        shares, others = (
+            dict(zip(map(ontology.normalise, w["grapes"]), w[field], strict=True)) for w in (a, b)
+        )
+        return any(None not in (s, others.get(g)) and s != others[g] for g, s in shares.items())
     if field == "grapes":
         return not (_among(one, other, loosely) or _among(other, one, loosely))
     if field in TRAITS or not isinstance(one, str):
@@ -345,6 +367,8 @@ def worded(field: str, value: Any) -> str:
     """A value as a person would say it."""
     if field == "is_sparkling":
         return "sparkling" if value else "still"
+    if field == "grape_shares":
+        return ", ".join("not stated" if share is None else f"{share:g} %" for share in value)
     return ", ".join(value) if isinstance(value, list) else str(value).replace("_", " ")
 
 

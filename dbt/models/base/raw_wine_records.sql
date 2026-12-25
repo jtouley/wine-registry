@@ -19,6 +19,7 @@ select
     cast(sweetness as VARCHAR) as sweetness,
     cast(is_sparkling as BOOLEAN) as is_sparkling,
     cast(grapes as VARCHAR[]) as grapes,
+    cast(grape_shares as DOUBLE[]) as grape_shares,
     cast(abv as DOUBLE) as abv,
     cast(importer as VARCHAR) as importer,
     cast(barcode as VARCHAR) as barcode,

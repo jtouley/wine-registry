@@ -474,7 +474,11 @@ models:
     description: True for a sparkling wine.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grapes as stated, main one first.
+    description: 'Grapes as stated, main one first. The names alone: a share is in grape_shares.'
+  - name: grape_shares
+    data_type: DOUBLE[]
+    description: Share of each of the grapes as stated, in percent and in the same order. A null inside says that
+      this one's share is not stated; the whole is null when none is.
   - name: abv
     data_type: DOUBLE
     description: Alcohol by volume, percent.
