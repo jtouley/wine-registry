@@ -1702,7 +1702,12 @@ def query_cellar(
         bool,
         Field(
             description="Everything on record for each bottle: structure, grapes, ratings, serving. For"
-            f" {queries.ONE_BY_ONE} bottles at most."
+            f" {queries.ONE_BY_ONE} bottles at most. Of the structure (acidity to aromatic_spice) somebody stated only the"
+            " stated_axes. Call every other value typical of such a wine, never one that is on record for it."
+            " structure_basis says typical of what: its grape, its appellation, its colour, or for label the kind of blend"
+            " that its name gives; vivino is how people there find it. grapes_basis: appellation means that nobody stated a"
+            " grape. unknown_grapes were stated, but are not on the list here: name them as they are. region_label is the"
+            " region as stated, region that of its appellation."
         ),
     ] = False,
 ) -> dict[str, Any]:

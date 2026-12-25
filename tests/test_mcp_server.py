@@ -1592,6 +1592,14 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     added, _ = call("ingest_bottle_photo", label | {"storage_unit": "basement_fridge_1", "price": 30})
     call("add_bottle", {"producer": "Weingut Erfunden", "appellation_label": "Mosel", "grapes": ["Riesling"]})
     [theirs] = added["bottle_ids"]
+    [its_label] = [line for line in lake.rows("raw_wine_records") if line["producer"] == "Domaine Imaginaire"]
+    said = {
+        "record_id": str(uuid.uuid4()),
+        "wine_id": its_label["wine_id"],
+        "source": "owner",
+        "acidity": 5.0,
+    }
+    lake.append("raw_wine_records", [said | {"recorded_at": settings.utcnow()}])
     drunk, _ = (
         cellar.add_bottle(lake, producer=name, region_label="Bourgogne")["bottle_id"]
         for name in ("Domaine Fictif", "Domaine Restant")
@@ -1630,6 +1638,11 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     assert facts["stated"]["producer"]["value"] == "Domaine Imaginaire"
     assert facts["stated"]["producer"]["photo_sha256"] == added["photo_sha256"]
     assert facts["worked_out"]["drinking_window"]["estimated_years"]
+    assert facts["stated"]["acidity"]["value"] == 5
+    typical = facts["worked_out"]["structure"]["value"]
+    assert "body" in typical and "acidity" not in typical, "what somebody stated is not worked out"
+    in_full = call("query_cellar", {"words": "imaginaire tests", "in_full": True})[0]["bottles"][0]
+    assert (in_full["structure_basis"], in_full["stated_axes"]) == ("stated", ["acidity"])
     assert [entry["what"] for entry in facts["recorded"]] == ["acquired"]
     with pytest.raises(ToolError, match="take the id from query_cellar"):
         call("explain_bottle", {"bottle_id": "nobody"})
