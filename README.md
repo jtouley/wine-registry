@@ -1,5 +1,8 @@
 # wine-registry
 
+[![CI](https://github.com/jtouley/wine-registry/actions/workflows/ci.yml/badge.svg)](https://github.com/jtouley/wine-registry/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jtouley/wine-registry/badge)](https://scorecard.dev/viewer/?uri=github.com/jtouley/wine-registry)
+
 A wine cellar you can ask questions: photograph a label, and it knows what the bottle is, where it sits, when to
 drink it, what to eat with it and what to buy next. It is an [MCP](https://modelcontextprotocol.io) server, so you talk to it
 through the assistant you already use.
@@ -14,7 +17,7 @@ through the assistant you already use.
 
 ## Start
 
-Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it is missing.
+Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it is missing. On a Mac: macOS 15 or newer.
 
 ```sh
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
@@ -37,11 +40,12 @@ not pass a picture dropped into the chat on to a server like this one. The bottl
 without a photo, and you can add the file later. A barcode read from a label is looked up at Open Food Facts, which gets the
 number only.
 
-`wine-registry ingest` only stores photos. A reading you have goes with one: `--reading reading.json`. To read many photos
-without an assistant, `--read-with-api` asks the Claude API, which is paid for separately and never used unless you add that
-flag. It needs `ant auth login` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or
-`ANTHROPIC_API_KEY`. The API may keep the copy it is sent for up to 30 days, and longer if it is flagged as a breach of the
-usage policy.
+`wine-registry ingest` stores a photo, for good since nothing is ever deleted, and does no more until you say what the wine is to
+you: with `--purpose cellar` the bottles it shows are added, and `drinking`, `elsewhere` and `past` are for wine you drank. A
+reading you have goes with one photo, with `--reading reading.json`. To read many photos without an assistant, `--read-with-api`
+asks the Claude API, which is paid for separately and never used unless you add that flag. It needs `ant auth login`
+([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or `ANTHROPIC_API_KEY`. The API may keep the
+copy it is sent for up to 30 days, and longer if it is flagged as a breach of the usage policy.
 
 To keep a private copy on Hugging Face (`uv run hf auth login` first). It refuses a dataset that is not private. Photos go there as they
 were taken, with the location if your camera stores one:
@@ -77,11 +81,16 @@ connect it without that:
 `claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp`.
 
 Then send a photo of a bottle and say "add this one", or ask in your own words: "what should I open next, a white and a red,
-going by the date alone?", "where is that Chablis, and what do you know about it?", "we drank it yesterday".
+going by the date alone?", "where is that Chablis, and what do you know about it?", "we drank it yesterday", "no wait, that was
+the other one".
 
 Tools that change something show you every field first and wait for your yes: in a question of their own where your app can show
 one, else in the chat. A change counts as recorded once it is in your dataset, or on this computer if you set none. The tables
-follow within a minute or so, and an answer given before that says what it lacks.
+follow within a minute or so, and an answer given before that names what it lacks. Whatever was saved can be taken back in one
+sentence.
+
+"Today" is the day on the computer that runs the server. Where that is not your day, set `WINE_REGISTRY_TIME_ZONE`, for example to
+`Europe/Paris`.
 
 ## Tools
 
@@ -92,10 +101,11 @@ follow within a minute or so, and an answer given before that says what it lacks
 | `look_up_wine` | Finds a wine by words of its name, among yours and in the outside data |
 | `explain_bottle` | Where each fact about a bottle comes from |
 | `read_photo` | Tells the assistant how to read a label |
-| `add_bottle` | Adds a bottle, from its label or from what you say |
+| `add_bottle` | Adds one bottle or several of the same wine, from the label or from what you say |
 | `ingest_bottle_photo` | Adds the bottles of one photo; on a computer it keeps the photo too |
 | `update_bottle` | Places a bottle; corrects or fills in a detail |
 | `log_tasting_event` | Opened, drunk, given away or faulty |
+| `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
 
 What you think of a wine, food pairings, similar wines and a judgement of a shop shelf come with the next changes.
 
@@ -121,3 +131,5 @@ of your cellar saved elsewhere, or written into `seeds/example.yaml`, would beco
 commands, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design,
 [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) the outside data and its licences. The code is MIT; the datasets it downloads
 have their own terms, some of them non-commercial.
+
+Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately.

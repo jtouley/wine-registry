@@ -177,7 +177,9 @@ QUOTED = httpx2.LocalProtocolError("Illegal header value b'Bearer sk-ant-FAKE\\n
 def test_no_message_and_no_stored_line_holds_the_credential(lake, credential, api, said):
     out = io.BytesIO()
     Image.new("RGB", (40, 60), "beige").save(out, "PNG")
-    result = cellar.ingest_photo(lake, out.getvalue(), "front_label", extractor=api.extractor(**credential))
+    result = cellar.ingest_photo(
+        lake, out.getvalue(), "front_label", purpose="cellar", extractor=api.extractor(**credential)
+    )
     [message] = [m for m in result["messages"] if "not read" in m]
     assert result["extraction_status"] == "failed" and said in message
     stored = "".join(path.read_text() for path in lake.root.rglob("*.jsonl"))

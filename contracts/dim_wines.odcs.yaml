@@ -29,7 +29,7 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "Whether the vintage is known."
-        enum: [{value: stated}, {value: non_vintage}, {value: unknown, description: "Neither a vintage nor NV was stated. No window is computed until the owner says which."}]
+        enum: [{value: stated}, {value: non_vintage}, {value: not_on_label, description: "The owner says that the label states no year. Not known, and there is nothing to look at again."}, {value: unknown, description: "None of these was stated. No window is computed until the owner says which."}]
       - name: colour
         logicalType: string
         physicalType: VARCHAR
@@ -57,13 +57,14 @@ schema:
       - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva."}
       - {name: country, logicalType: string, physicalType: VARCHAR, required: true, description: "Country."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region of the resolved node, else as stated."}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids, main one first. May be empty.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes, main one first. Empty when nobody stated one the ontology knows: never filled from the place.", items: {logicalType: string}}
+      - {name: usual_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grapes usual in the place, main one first, when nobody stated any and its rules name grapes (dim_appellations.prescribed_grapes). Good for finding the wine under a likely grape, never for saying what it is made of. Else empty.", items: {logicalType: string}}
       - name: grapes_basis
         logicalType: string
         physicalType: VARCHAR
         required: true
-        description: "Where the grapes come from."
-        enum: [{value: stated}, {value: appellation, description: "The grapes usual in the appellation, not this wine's actual blend."}, {value: unknown}]
+        description: "What is known of its grapes."
+        enum: [{value: stated}, {value: appellation, description: "Nobody stated them. The rules of the place name grapes, and usual_grapes has those usual there."}, {value: unknown, description: "Nobody stated them and the place has no such rules, or what was stated is not in the ontology."}]
       - {name: soils, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Soil ids: stated for the wine, else those of its appellation. May be empty.", items: {logicalType: string}}
       - name: oak_regime
         logicalType: string
@@ -88,8 +89,10 @@ schema:
         enum:
           - {value: stated, description: "At least one axis was stated for this wine; the rest are filled in from its style."}
           - {value: vivino, description: "Acidity, body and tannin from Vivino's community taste profile of this wine; the rest from its style."}
-          - {value: appellation, description: "The baseline of its appellation."}
-          - {value: grape, description: "The baseline of its main grape."}
+          - {value: appellation, description: "The baseline of its appellation, or, for a wine whose grape nobody stated, of the grape that the rules of the place make its main one."}
+          - {value: grape, description: "The baseline of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}
+          - {value: label, description: "The baseline of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}
+          - {value: colour, description: "The baseline of every rosé or orange wine, where no stated grape and no named blend has one."}
           - {value: unknown, description: "No baseline; the axes are null."}
       - {name: drink_from, logicalType: integer, physicalType: INTEGER, description: "First year it is ready to drink."}
       - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year."}
@@ -102,9 +105,11 @@ schema:
         description: "Where the window comes from."
         enum:
           - {value: owner_override, description: "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."}
-          - {value: appellation, description: "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart."}
+          - {value: appellation, description: "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."}
           - {value: vivino, description: "Vivino's drinking window for this wine and vintage."}
-          - {value: grape, description: "Vintage plus the ageing curve of the main grape."}
+          - {value: grape, description: "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}
+          - {value: label, description: "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}
+          - {value: colour, description: "Vintage plus the ageing curve of every rosé or orange wine, where no stated grape and no named blend has one."}
           - {value: none, description: "No vintage, no colour or no curve; the window is null."}
       - {name: drink_from_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window."}
       - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
@@ -117,13 +122,32 @@ schema:
       - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone. Null when they gave none, also where window_note then holds the chart's note."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
-      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
+      - name: serve_temp_basis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where the serving temperature comes from; null without one."
+        enum: [{value: stated}, {value: appellation, description: "The style of its appellation."}, {value: grape, description: "The style of its main stated grape."}, {value: label, description: "The style of the kind of blend its label names."}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time as stated, else that of its style; 0 for none. For a red wine after its peak see mart_drink_now."}
       - name: glass
         logicalType: string
         physicalType: VARCHAR
         description: "Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style is that of its still wine."
-        enum: [{value: burgundy_bowl}, {value: ap_white, description: "All-purpose white wine glass."}, {value: bordeaux}, {value: universal}, {value: tulip, description: "Sparkling wine."}, {value: dessert}]
+        enum: [{value: burgundy_bowl, description: "Wide, round red wine glass, as for Burgundy."}, {value: ap_white, description: "All-purpose white wine glass."}, {value: bordeaux, description: "Tall red wine glass, as for Bordeaux."}, {value: universal, description: "Any wine glass."}, {value: tulip, description: "Tall, narrow glass, as for Champagne."}, {value: dessert, description: "Small glass, as for sweet wine."}]
     quality:
+      - id: a_grape_is_stated_or_only_usual
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "grapes has a grape exactly when somebody stated it, and usual_grapes only when nobody did."
+        query: "SELECT COUNT(*) FROM {object} WHERE (len(grapes) > 0) <> (grapes_basis = 'stated') OR (len(usual_grapes) > 0 AND grapes_basis <> 'appellation')"
+        mustBe: 0
+      - id: a_grape_tells_only_when_it_is_stated
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Structure, window and serving temperature are those of a grape only when somebody stated the grape."
+        query: "SELECT COUNT(*) FROM {object} WHERE grapes_basis <> 'stated' AND 'grape' IN (structure_basis, window_source, coalesce(serve_temp_basis, ''))"
+        mustBe: 0
       - id: window_monotonicity
         dimension: consistency
         severity: error

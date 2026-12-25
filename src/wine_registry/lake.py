@@ -16,6 +16,7 @@ only a lake that has every photo and raw file of the dataset sends them.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -43,6 +44,7 @@ _WHICH = (
     f"to keep this one, run `wine-registry sync --replace-settings`; to take the dataset's, move {PROFILE} out of the"
     " lake and run `wine-registry sync --pull`"
 )
+GIVES_UP_AFTER = 60.0  # seconds in which Hugging Face says nothing at all
 _LONGEST_LINE = 64 * 2**20  # bytes; what the reader of a build takes
 
 
@@ -116,6 +118,7 @@ def _encode(value: Any) -> Any:
 class Lake:
     def __init__(self, root: Path | None = None):
         self.root = (root or settings.lake_dir()).resolve()
+        self.last_change: str | None = None  # the id of the one written through this object (ingest/undo.py)
 
     # --- writing ---
 
@@ -207,11 +210,13 @@ class Lake:
         return sorted((self.root / self.folder(table)).glob("dt=*/*.jsonl"))
 
     def rows(self, table: str) -> Iterator[dict[str, Any]]:
-        """Every line of a table, oldest file first, as written (timestamps are ISO strings)."""
+        """Every line of a table, oldest file first, as written (timestamps are ISO strings). A column that is younger
+        than the line is null, as it is in a build."""
+        columns = dict.fromkeys(contracts.load(table).columns)
         for path in self.files(table):
             with path.open(encoding="utf-8") as lines:
                 for line in lines:
-                    yield json.loads(line)
+                    yield columns | json.loads(line)
 
     def stage(self, table: str, out: Path) -> int:
         """Write every line of a table to one Parquet file with the contract's types; returns the line count."""
@@ -334,23 +339,29 @@ class Lake:
                 f"{PROFILE} here is not the one in the dataset, so neither it nor the tables were replaced: {_WHICH}"
             ]
         tables = [name for name in replaceable if name != PROFILE]
-        if tables and not self._tables_are_current():
-            return tables, [
-                "the tables here are older than the files they are made from and were not sent: run"
-                " `wine-registry build`, then sync again"
-            ]
-        return [], []
+        why = self._why_tables_stay() if tables else None
+        return (tables, [why]) if why else ([], [])
 
     def _other_settings(self, there: Mapping[str, Any]) -> bool:
         mine = self.root / PROFILE
         return PROFILE in there and _is_there(mine) and not _is_copy(mine, there[PROFILE])
 
-    def _tables_are_current(self) -> bool:
-        try:
-            manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8"))
-            return manifest["raw_sha256"] == self.fingerprint()
-        except (OSError, ValueError, KeyError, TypeError):
-            return False
+    def _why_tables_stay(self) -> str | None:
+        """What keeps the tables here from replacing those of the dataset."""
+        manifest: Mapping[str, Any] = {}
+        with contextlib.suppress(OSError, ValueError):
+            manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8")) or {}
+        if manifest.get("raw_sha256") != self.fingerprint():
+            return (
+                "the tables here are older than the files they are made from and were not sent: run"
+                " `wine-registry build`, then sync again"
+            )
+        if not manifest.get("all_vectors", True):
+            return (
+                "the tables here were made without the text model and were not sent, since they lack vectors: run"
+                " `wine-registry fetch model` and `wine-registry build`, then sync again"
+            )
+        return None
 
     def _to_send(self) -> tuple[list[str], list[str], list[str]]:
         """What belongs in the dataset, by path: files it only ever gains, files a sync replaces; and what does not."""
@@ -590,7 +601,16 @@ def _key() -> str:
 
 
 def _api() -> Any:
-    from huggingface_hub import HfApi
+    from huggingface_hub import HfApi, get_session
 
+    client = get_session()
+    if _give_up_on_silence not in (hooks := client.event_hooks)["request"]:
+        client.event_hooks = {**hooks, "request": [*hooks["request"], _give_up_on_silence]}
     # True asks for the saved login by name: settings.py keeps the client from using it by itself.
     return HfApi(library_name="wine-registry", token=_key() or True)
+
+
+def _give_up_on_silence(request: Any) -> None:
+    """Hugging Face's client waits for ever wherever it was not told how long, which is in nearly every request."""
+    waits = request.extensions.get("timeout", {})
+    request.extensions["timeout"] = {k: GIVES_UP_AFTER if v is None else v for k, v in waits.items()}

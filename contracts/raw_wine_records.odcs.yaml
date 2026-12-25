@@ -32,6 +32,7 @@ schema:
           - {value: owner, description: "The cellar's owner."}
           - {value: seed, description: "The owner's seed file."}
           - {value: extraction, description: "Read from a photo, by the assistant the owner was talking to or by a vision model."}
+          - {value: order, description: "What an order called the wine, as the owner or their assistant handed it over. A label counts more: shops shorten names."}
           - {value: openfoodfacts, description: "Looked up by barcode in Open Food Facts (ODbL)."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo it was read from, for source extraction. Null when only the reading was handed in and the photo is not stored.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
@@ -39,6 +40,7 @@ schema:
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year.", logicalTypeOptions: {minimum: 1950}}
       - {name: is_nv, logicalType: boolean, physicalType: BOOLEAN, description: "True for a non-vintage wine."}
+      - {name: no_year_on_label, logicalType: boolean, physicalType: BOOLEAN, description: "True when the owner says that the label states no year. The wine may well be of one year: its vintage stays unknown, and nobody is asked for it, until a year is stated."}
       - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated."}
       - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva. It tells wines apart like a name, except for a classification of estates."}
       - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated."}

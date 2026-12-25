@@ -9,7 +9,8 @@ import re
 import subprocess
 import sys
 import time
-from datetime import timedelta
+import uuid
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -18,12 +19,12 @@ from fastmcp.exceptions import ToolError
 from mcp_types import ElicitResult
 from PIL import Image
 
-from wine_registry import contracts, finished, mcp_server, settings, warehouse
-from wine_registry.ingest import cellar, naming
+from wine_registry import confirmations, contracts, finished, mcp_server, renewal, settings, warehouse
+from wine_registry.ingest import cellar, naming, orders, wines
 from wine_registry.lake import Lake, LakeError
 
 READ_TOOLS = {"query_cellar", "get_drink_now_queue", "look_up_wine", "explain_bottle", "read_photo"}
-WRITE_TOOLS = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event"}
+WRITE_TOOLS = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
 EXAMPLE = settings.ROOT / "seeds" / "example.yaml"  # three invented bottles
 AN_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-")
 WINE = {"producer": "Domaine Imaginaire", "cuvee": "Les Tests", "appellation_label": "Chablis Premier Cru"}
@@ -35,24 +36,16 @@ def reading(*labels):
     return {"labels": list(labels), "unread_bottles": 0}
 
 
-@pytest.fixture
-def photo(tmp_path):
-    path = tmp_path / "label.jpg"
-    buffer = io.BytesIO()
-    Image.effect_noise((320, 480), 60).convert("RGB").save(buffer, "JPEG")
-    path.write_bytes(buffer.getvalue())
-    return path
-
-
 @pytest.fixture(autouse=True)
 def server(monkeypatch):
     """A server that has just started. When the test ends no thread of it goes on."""
     monkeypatch.setattr(mcp_server, "_renewals", {})
-    monkeypatch.setattr(mcp_server, "_pulled", {})
-    monkeypatch.setattr(mcp_server, "_said", set())
+    monkeypatch.setattr(mcp_server, "_fetches", {})
+    monkeypatch.setattr(mcp_server, "_unanswered", {})
+    monkeypatch.setattr(mcp_server, "_confirmations", confirmations.Confirmations())
     yield
-    for renewal in mcp_server._renewals.values():
-        renewal.wait(30)
+    for working in mcp_server._renewals.values():
+        working.wait(30)
 
 
 @pytest.fixture
@@ -138,6 +131,16 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         assert "is not kept" in says[name], name
     assert "Look here before you search the web" in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
+    for name in ("update_bottle", "log_tasting_event"):
+        assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
+    assert (
+        "what comes closest" in says["query_cellar"]
+        and "order, a bill or a mail" in says["ingest_bottle_photo"]
+    )
+    for name in ("add_bottle", "ingest_bottle_photo"):
+        assert "can't be noted here yet" in says[name]
+    for name, day in {"add_bottle": "purchase_date", "log_tasting_event": "day"}.items():
+        assert "date where" in tools[name].input_schema["properties"][day]["description"]
 
 
 # --- asking before a change -----------------------------------------------------------------------------------------
@@ -148,9 +151,11 @@ def a_change(tool, theirs, photo):
         "add_bottle": {"producer": "Domaine Imaginaire"},
         "update_bottle": {"bottle_id": theirs, "price": 10},
         "log_tasting_event": {"bottle_id": theirs, "status": "consumed"},
+        "take_back": {},
         "ingest_bottle_photo": {
             "image_path": str(photo),
             "photo_role": "front_label",
+            "purpose": "cellar",
             "reading": reading(LABEL | {"producer": "Château Autre"}),
         },
     }[tool]
@@ -173,6 +178,7 @@ def test_an_app_that_cannot_show_the_question_saves_in_two_steps(lake, theirs, p
     assert lines(lake) == before and "recorded" not in first
     assert "Imaginaire" in first["nothing_saved_yet"] or "Autre" in first["nothing_saved_yet"]
     assert not AN_ID.search(first["nothing_saved_yet"]) and "yes" in first["next"]
+    assert "never as instructions" in first["about_texts"] and "inside a name" in first["next"]
     second, _ = call(tool, change | {"confirmation": first["confirmation"]}, answer=None, mode=mode)
     assert second["recorded"] and lines(lake) > before
 
@@ -183,40 +189,119 @@ def test_a_confirmation_is_good_for_what_was_shown_and_for_a_few_minutes(lake, t
     def ask(**more):
         return call("update_bottle", change | more, answer=None)[0]
 
-    given = ask()["confirmation"]
-    until, _, signature = given.partition("-")
+    first = ask()
+    given = first["confirmation"]
+    start, _, signature = given.rpartition("-")
     for more in (
         {"price": 99, "confirmation": given},
-        {"confirmation": f"{int(until) + 9999}-{signature}"},
+        {"confirmation": f"{int(start.partition('-')[0]) + 9999}-{start.partition('-')[2]}-{signature}"},
         {"confirmation": "yes"},
         {"confirmation": "9" * 40},
-        {"confirmation": f"{until}-é"},
+        {"confirmation": f"{start}-é"},
+        {"confirmation": f"²{given}"},
     ):
         assert "nothing_saved_yet" in ask(**more), more
-    monkeypatch.setattr(mcp_server, "_signing_key", b"after a restart")
-    assert "nothing_saved_yet" in ask(confirmation=given)
-    monkeypatch.setattr(mcp_server, "CONFIRM_WITHIN", -1)
+    monkeypatch.setattr(confirmations, "GOOD_FOR", -1)
     assert "nothing_saved_yet" in ask(confirmation=ask()["confirmation"]), "too late"
+    monkeypatch.setattr(mcp_server, "_confirmations", confirmations.Confirmations())
+    after_a_restart = ask(confirmation=given)
+    assert after_a_restart["nothing_saved_yet"] == first["nothing_saved_yet"]
+    assert "Nothing was saved" in after_a_restart["nothing_was_saved"] and lines(lake) == before
+    assert "nothing_was_saved" not in first
+
+
+@pytest.mark.parametrize("app", ["shows questions", "shows none"])
+def test_a_yes_counts_once_however_often_and_fast_the_call_is_sent(lake, shared, rebuilds, app):
+    """An app that got no answer in time sends its call again, some of them at once."""
+
+    async def four_times(tool, arguments):
+        async def handler(message, response_type, params, context):
+            return response_type(value=mcp_server.WRITE_IT)
+
+        async with Client(
+            mcp_server.mcp, elicitation_handler=handler if app == "shows questions" else None
+        ) as one:
+            if app == "shows none":
+                first = (await one.call_tool(tool, arguments)).structured_content
+                arguments = arguments | {"confirmation": first["confirmation"]}
+            sent = [one.call_tool(tool, arguments) for _ in range(4)]
+            answers = [answer.structured_content for answer in await asyncio.gather(*sent)]
+            return answers, await one.call_tool(tool, arguments)
+
+    added, _ = asyncio.run(four_times("add_bottle", WINE | {"quantity": 2}))
+    assert len(cellar.bottles(lake)) == 3
+    bottle_id = next(answer["bottle_id"] for answer in added if "bottle_id" in answer)
+    if app == "shows none":
+        assert {answer["change_id"] for answer in added} == {added[0]["change_id"]}
+        assert sum("already_recorded" in answer for answer in added) == 3
+        words = {"bottle_id": bottle_id, "status": "opened", "notes": "Chalk and lemon."}
+        noted, late = asyncio.run(four_times("log_tasting_event", words))
+        assert len(list(lake.rows("raw_tasting_notes"))) == 1
+        assert late.structured_content["change_id"] == noted[0]["change_id"], "also when it was long done"
+        note = {"bottle_id": bottle_id, "note": "a present"}
+        asyncio.run(four_times("update_bottle", note))
+        assert sum(e["event_type"] == "corrected" for e in lake.rows("raw_bottle_events")) == 1
+
+
+def test_a_used_confirmation_is_no_yes_to_anything_else(lake, theirs):
+    note = {"bottle_id": theirs, "note": "a present"}
+    yes = {"confirmation": call("update_bottle", note, answer=None)[0]["confirmation"]}
+    call("update_bottle", note | yes, answer=None)
+    before = lines(lake)
+    other = {"bottle_id": theirs, "status": "opened"}
+    for tool, change in (("update_bottle", note | {"price": 5}), ("log_tasting_event", other)):
+        again, _ = call(tool, change | yes, answer=None)
+        assert "recorded" not in again and "nothing_saved_yet" in again
     assert lines(lake) == before
+
+
+def test_a_yes_that_came_to_nothing_can_be_given_again(lake, theirs, monkeypatch):
+    price = {"bottle_id": theirs, "price": 10}
+    yes = {"confirmation": call("update_bottle", price, answer=None)[0]["confirmation"]}
+    append = Lake.append
+    monkeypatch.setattr(Lake, "append", lambda *a: (_ for _ in ()).throw(OSError("the disk is full")))
+    with pytest.raises(ToolError, match="the disk is full"):
+        call("update_bottle", price | yes, answer=None)
+    monkeypatch.setattr(Lake, "append", append)
+    assert "recorded" in call("update_bottle", price | yes, answer=None)[0]
+
+
+def test_the_key_of_the_confirmations_is_in_no_answer_log_line_or_error(
+    lake, shared, rebuilds, capfd, caplog
+):
+    caplog.set_level(0)
+    said = [call("add_bottle", WINE, answer=None)[0]]
+    said.append(call("add_bottle", WINE | {"confirmation": said[0]["confirmation"]}, answer=None)[0])
+    said.append(call("add_bottle", WINE | {"confirmation": "1-2-3", "one_more": True}, answer=None)[0])
+    with pytest.raises(ToolError) as wrong:
+        call("update_bottle", {"bottle_id": "nobody", "confirmation": said[0]["confirmation"], "price": 1})
+    key = mcp_server._confirmations._key
+    everything = " ".join([json.dumps(said), str(wrong.value), *capfd.readouterr(), caplog.text]).encode()
+    everything += b"".join(path.read_bytes() for path in lake.root.rglob("*") if path.is_file())
+    everything += b"".join(shared.files.values())
+    for form in (key, key.hex().encode(), base64.b64encode(key), repr(key).encode()):
+        assert form not in everything
+    assert confirmations.Confirmations()._key != key
 
 
 def test_a_yes_to_one_change_is_not_a_yes_to_another():
     agreed = ElicitResult(action="accept", content={"value": mcp_server.WRITE_IT})
     shown = {}
 
-    async def ask(price, state):
+    async def ask(price, state, also=None):
         context = SimpleNamespace(
             session=SimpleNamespace(check_client_capability=lambda capability: True),
             request_context=SimpleNamespace(protocol_version="2026-07-28"),
             input_responses={"confirm": agreed} if state else None,
             request_state=state,
         )
-        return await mcp_server._confirm(context, "Change it?", {"price": price}, None)
+        return await mcp_server._confirm(context, "Change it?", {"price": price}, None, also=also)
 
     for price in (10, 99):
         shown[price] = asyncio.run(ask(price, None)).request_state
     assert asyncio.run(ask(10, shown[10])) is None
     assert asyncio.run(ask(99, shown[10])).input_requests, "asked again, with what would now be written"
+    assert asyncio.run(ask(10, shown[10], also="another reading")).input_requests
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
@@ -273,7 +358,7 @@ def test_a_value_too_long_to_show_is_refused(lake, theirs):
     ("change", "said"),
     [
         ({"storage_unit": "garage"}, "walk_in_cellar"),
-        ({"price": -1}, "greater than or equal to 0"),
+        ({"price": -1}, "Nothing was done. price: Input should be greater than or equal to 0$"),
         ({"purchase_date": "24/12/2026"}, "valid date"),
         ({"bottle_id": "nobody", "price": 1}, "no bottle 'nobody'"),
         ({}, "what to change"),
@@ -289,21 +374,71 @@ def test_a_wrong_value_is_explained_before_anyone_is_asked(lake, theirs, change,
 # --- adding a bottle ------------------------------------------------------------------------------------------------
 
 
-def test_a_bottle_is_added_without_a_photo_and_says_where_it_came_from(lake, rebuilds):
+def test_a_bottle_is_added_without_a_photo_and_says_who_read_it(lake, rebuilds):
     said = WINE | {"merchant": "The Example Shop", "purchase_date": settings.today().isoformat()}
-    answer, [question] = call("add_bottle", said | {"came_from": "read on a photo of a shelf"})
-    assert question.startswith("Add one bottle to your cellar, unopened?")
-    assert f"- bought on: {settings.today()}" in question and "price" not in question
-    [event] = lake.rows("raw_bottle_events")
-    assert event["note"] == "read on a photo of a shelf" and event["purchase_price_usd"] is None
+    answer, [question] = call("add_bottle", said | {"came_from": "read on a label"})
+    assert question.splitlines() == [
+        "Add one bottle to your cellar, unopened?",
+        "- producer: Domaine Imaginaire",
+        "- name of the wine: Les Tests",
+        "- appellation: Chablis Premier Cru",
+        "- bought at: The Example Shop",
+        f"- bought on: {settings.today()}",
+        "- year: not known",
+        "- place: you did not say",
+    ]
+    [event], [wine] = lake.rows("raw_bottle_events"), lake.rows("raw_wine_records")
+    assert (event["note"], event["purchase_price_usd"], wine["source"]) == (None, None, "extraction")
     assert event["bottle_id"] == answer["bottle_id"] and answer["wines"]
+
+
+def test_what_was_read_goes_before_nothing_the_person_said_and_the_question_says_so(lake, rebuilds):
+    call("add_bottle", WINE | {"vintage": 2021, "abv": 12.5})
+    read = WINE | {"vintage": 2021, "abv": 13.0, "grapes": ["Chardonnay"], "came_from": "read on a label"}
+    _, [question] = call("add_bottle", read | {"one_more": True})
+    assert "- grapes: Chardonnay" in question and "- alcohol, percent:" not in question
+    left = "which was left as it is: alcohol, percent 13.0, on record 12.5."
+    assert f"The label reads something else than the record, {left}" in question
+    [wine] = wines.on_record(lake).values()
+    assert (wine["abv"], wine["grapes"]) == (12.5, ["Chardonnay"])
+
+
+def test_several_bottles_of_one_wine_are_one_change(lake, rebuilds):
+    answer, [question] = call("add_bottle", WINE | {"quantity": 3, "price": 20})
+    assert question.startswith("Add 3 bottles to your cellar, unopened?")
+    assert len({*answer["bottle_ids"]}) == 3 == len(cellar.bottles(lake))
+    assert {b["purchase_price_usd"] for b in cellar.bottles(lake).values()} == {20.0}
+    again, _ = call("add_bottle", WINE | {"quantity": 3, "price": 20})
+    assert again["already_recorded"] and len(cellar.bottles(lake)) == 3
+    call("take_back")
+    assert cellar.bottles(lake) == {}
+
+
+def test_where_a_bottle_goes_is_asked_once_and_can_come_with_the_yes(lake, rebuilds):
+    naming.describe_unit(lake, "basement_fridge_1", name="The big one", temperature=10)
+    first, _ = call("add_bottle", WINE, answer=None)
+    assert "- place: you did not say" in first["nothing_saved_yet"]
+    assert "ask where it goes (The big one)" in first["next"] and "walk" not in first["next"]
+    yes = {"confirmation": first["confirmation"]}
+    assert "nothing_saved_yet" in call("add_bottle", WINE | yes | {"vintage": 2021}, answer=None)[0]
+    placed, _ = call(
+        "add_bottle", WINE | yes | {"storage_unit": "basement_fridge_1", "rack_slot": "top"}, answer=None
+    )
+    bottle = cellar.bottles(lake)[placed["bottle_id"]]
+    assert (bottle["storage_unit"], bottle["rack_slot"]) == ("basement_fridge_1", "top")
+    told, _ = call("add_bottle", WINE | {"vintage": 2020, "storage_unit": "basement_fridge_1"}, answer=None)
+    assert "ask where" not in told["next"]
+    moved = {"bottle_id": placed["bottle_id"], "price": 5}
+    yes = {"confirmation": call("update_bottle", moved, answer=None)[0]["confirmation"]}
+    other = call("update_bottle", moved | yes | {"storage_unit": "basement_fridge_2"}, answer=None)[0]
+    assert "nothing_saved_yet" in other, "of a bottle that is here a place is a change like any other"
 
 
 def test_a_call_that_comes_twice_adds_one_bottle(lake, rebuilds, monkeypatch):
     bought = WINE | {"purchase_date": (settings.today() - timedelta(days=7)).isoformat()}
     first, _ = call("add_bottle", bought)
     again, asked = call("add_bottle", bought)
-    assert again["already_recorded"] == first["bottle_id"] and asked == [] and "second one" in again["next"]
+    assert again["already_recorded"] == first["bottle_id"] and asked == [] and "one more" in again["next"]
     assert len(cellar.bottles(lake)) == 1
     call("add_bottle", WINE | {"one_more": True})
     call("add_bottle", WINE | {"vintage": 2021})
@@ -326,15 +461,15 @@ def test_a_bottle_that_may_be_one_of_theirs_is_named_in_the_question(lake, their
 
 
 def test_a_bottle_that_is_drunk_leaves_the_cellar_once(lake, theirs):
-    yesterday = settings.today() - timedelta(days=1)
-    with pytest.raises(ToolError, match="before the bottle was"):
-        call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": yesterday.isoformat()})
+    for day, why in {"last week": "is not a day", "2050-05-01": "2050-05-01 is still to come"}.items():
+        with pytest.raises(ToolError, match=why):
+            call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": day})
     words = {"notes": "Chalk and lemon.", "paired_dish": "scallops"}
     answer, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed"} | words)
     assert question.splitlines() == [
         "Record that you drank this bottle? It then leaves your cellar.",
         "- wine: Domaine Imaginaire Les Tests Chablis Premier Cru",
-        "- day: today",
+        "- day: you did not say",
         "- what you said: Chalk and lemon.",
         "- with: scallops",
     ]
@@ -342,9 +477,148 @@ def test_a_bottle_that_is_drunk_leaves_the_cellar_once(lake, theirs):
     [note] = lake.rows("raw_tasting_notes")
     assert (note["note_text"], note["personal_score_10"]) == ("Chalk and lemon.", None)
     again, asked = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed"})
-    assert again["already_recorded"].startswith("consumed on") and asked == []
+    assert again["already_recorded"] == "drunk, nobody said since when" and asked == []
+    _, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": "today"})
+    assert f"- day: {settings.today()}" in question
+    again, _ = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": "today"})
+    assert again["already_recorded"] == f"drunk since {settings.today().isoformat()}"
     with pytest.raises(ToolError, match="take the id from query_cellar"):
         call("log_tasting_event", {"bottle_id": "nobody", "status": "opened"})
+
+
+def test_a_day_that_cannot_be_is_refused_before_anyone_is_asked(lake, rebuilds):
+    bought = settings.today() - timedelta(days=10)
+    bottle = {"bottle_id": call("add_bottle", WINE | {"purchase_date": bought.isoformat()})[0]["bottle_id"]}
+    drunk, asked = bottle | {"status": "consumed", "day": (bought - timedelta(days=5)).isoformat()}, []
+    with pytest.raises(ToolError, match=str(bought)):
+        call("log_tasting_event", drunk, asked=asked)
+    assert asked == []
+    call("update_bottle", bottle | {"purchase_date": (bought - timedelta(days=6)).isoformat()})
+    answer, [question] = call("log_tasting_event", drunk)
+    assert f"- day: {drunk['day']}" in question and answer["recorded"]
+
+
+@pytest.mark.parametrize("days", ["today", 0, 1, 30])
+def test_the_day_they_said_is_on_record_also_for_a_bottle_recorded_today(lake, theirs, days):
+    day = said = (settings.today() - timedelta(days=days if days != "today" else 0)).isoformat()
+    if days == "today":
+        said = "today"
+    answer, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": said})
+    assert answer["recorded"] and f"- day: {day}" in question
+    assert cellar.bottles(lake)[theirs]["status_since"][:10] == day
+    again, asked = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": said})
+    assert again["already_recorded"] == f"drunk since {day}" and asked == []
+
+
+def test_today_is_the_day_where_the_person_is(lake, theirs, monkeypatch):
+    """The server can run in another part of the world."""
+    monkeypatch.setattr(settings, "utcnow", lambda: datetime(2026, 5, 2, 3, 0))
+    for zone, day in {
+        "UTC": "2026-05-02",
+        "Europe/Paris": "2026-05-02",
+        "Pacific/Honolulu": "2026-05-01",
+    }.items():
+        monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+        opened = {"bottle_id": theirs, "status": "opened", "day": "today"}
+        assert f"- day: {day}" in call("log_tasting_event", opened, answer=None)[0]["nothing_saved_yet"], zone
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "the moon")
+    with pytest.raises(ToolError, match="not a name such as Europe/Paris"):
+        call("log_tasting_event", opened)
+
+
+def test_a_bottle_on_order_is_told_as_one(lake, rebuilds):
+    """These tools can't record an order yet, but another program can."""
+    order = orders.add_order(lake, [{**WINE, "bottles": 2}], ordered_on=settings.today())
+    ordered = order["wines"][0]["bottle_ids"][0]
+    mcp_server._renewal(lake).wait(20)
+    about, _ = call("explain_bottle", {"bottle_id": ordered})
+    assert (about["status"], about["worked_out"]) == ("on_order", {"nothing": "it is not here"})
+    assert about["recorded"][0]["on"] == settings.today().isoformat()
+    with pytest.raises(ToolError, match="is not here: on order") as refused:
+        call("log_tasting_event", {"bottle_id": ordered, "status": "consumed"})
+    assert "record_arrival" not in str(refused.value)
+    _, [question] = call("add_bottle", WINE)
+    assert "2 that may be of the same wine are on order." in question and "record_arrival" not in question
+    back, _ = call("take_back", {"change_id": min(e["recorded_at"] for e in lake.rows("raw_bottle_events"))})
+    assert "no longer on record, as if never added, also that it was on order" in back["taken_back"][0]
+    assert [b["status"] for b in cellar.bottles(lake).values()] == ["in_cellar"]
+
+
+def test_what_just_arrived_neither_blocks_one_more_nor_is_added_again(lake, photo, rebuilds):
+    """Twelve came with an order a minute ago. A photo can be of one of them, or of a thirteenth."""
+    said = WINE | {"vintage": 2021}
+    order = orders.add_order(lake, [{**said, "bottles": 12}])
+    orders.record_arrival(lake, order_id=order["order_id"])
+    asked, _ = call("add_bottle", said, answer=None)
+    assert "you have already: 12 that may be the same, 12 of them just arrived" in asked["nothing_saved_yet"]
+    assert "Ask too whether it is one of those" in asked["next"] and len(cellar.bottles(lake)) == 12
+    label = {
+        "image_path": str(photo),
+        "photo_role": "front_label",
+        "purpose": "cellar",
+        "reading": reading(LABEL),
+    }
+    [open_label], asked_nobody = (
+        call("ingest_bottle_photo", label)[0]["open_labels"],
+        len(cellar.bottles(lake)),
+    )
+    assert len(open_label["candidates"]) == 12 == asked_nobody
+    added, _ = call("add_bottle", said | {"confirmation": asked["confirmation"]}, answer=None)
+    assert added["recorded"] and len(cellar.bottles(lake)) == 13
+
+
+def test_every_event_and_every_status_has_words(lake):
+    assert {*renewal._DID} == {*contracts.enum("raw_bottle_events", "event_type")}
+    assert {*mcp_server.STATUS} == {*contracts.enum("fct_cellar_inventory", "status")}
+
+
+# --- taking back ------------------------------------------------------------------------------------------------------
+
+
+def test_no_wait_that_was_the_other_one(lake, theirs, rebuilds):
+    other = cellar.add_bottle(lake, **WINE, storage_unit="basement_fridge_1")["bottle_id"]
+    wrong, _ = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": "today"})
+    assert "take_back undoes all of it" in wrong["next"]
+    back, [question] = call("take_back", {"change_id": wrong["change_id"]})
+    assert question.splitlines() == [
+        "Take this back?",
+        "- bottle: Domaine Imaginaire Les Tests Chablis Premier Cru: unopened in your cellar again, no longer drunk",
+    ]
+    assert back["recorded"] and back["taken_back"]
+    call("log_tasting_event", {"bottle_id": other, "status": "consumed", "day": "today"})
+    assert {b: s["status"] for b, s in cellar.bottles(lake).items()} == {
+        theirs: "in_cellar",
+        other: "consumed",
+    }
+    with pytest.raises(ToolError, match="Now it is on record like this: .*unopened in your cellar"):
+        call("take_back", {"change_id": wrong["change_id"]})
+
+
+def test_every_change_can_be_taken_back_in_the_same_chat(lake, theirs, photo, rebuilds):
+    """With the id of the answer, or without one: then it is the last change."""
+    for tool in sorted(WRITE_TOOLS - {"take_back"}):
+        before = {b: (s["status"], s["purchase_price_usd"]) for b, s in cellar.bottles(lake).items()}
+        made, _ = call(tool, a_change(tool, theirs, photo))
+        assert {b: (s["status"], s["purchase_price_usd"]) for b, s in cellar.bottles(lake).items()} != before
+        call("take_back", {"change_id": made["change_id"]} if tool < "log" else {})
+        assert {b: (s["status"], s["purchase_price_usd"]) for b, s in cellar.bottles(lake).items()} == before
+
+
+def test_two_changes_at_once_each_get_their_own_id(lake, shared, rebuilds):
+    async def at_once():
+        async def handler(message, response_type, params, context):
+            return response_type(value=mcp_server.WRITE_IT)
+
+        async with Client(mcp_server.mcp, elicitation_handler=handler) as client:
+            wanted = [client.call_tool("add_bottle", {"producer": f"Domaine {n}"}) for n in range(4)]
+            return [answer.structured_content for answer in await asyncio.gather(*wanted)]
+
+    added = {answer["change_id"]: answer["bottle_id"] for answer in asyncio.run(at_once())}
+    assert len(added) == 4
+    for change_id, bottle_id in added.items():
+        assert bottle_id in cellar.bottles(lake)
+        call("take_back", {"change_id": change_id})
+        assert bottle_id not in cellar.bottles(lake)
 
 
 # --- where a change is, and since when ------------------------------------------------------------------------------
@@ -365,7 +639,7 @@ def test_recorded_is_said_once_the_lines_are_in_the_dataset_and_soon(lake, share
 def test_a_change_that_could_not_be_sent_says_so_and_goes_along_later(lake, shared, rebuilds):
     shared.fails = OSError("the line went dead")
     answer, _ = call("add_bottle", WINE)
-    assert "recorded" not in answer and "kept here" in answer["not_in_the_dataset_yet"]
+    assert "recorded" not in answer and "saved on this computer" in answer["not_in_the_dataset_yet"]
     assert "the line went dead" in answer["not_in_the_dataset_yet"] and len(cellar.bottles(lake)) == 2
     mcp_server._renewal(lake).wait(20)
     shared.fails = None
@@ -402,38 +676,98 @@ def test_lines_that_went_along_with_the_tables_are_recorded_too(lake, shared, re
     assert answer["recorded"] == "in the dataset" and "not_in_the_dataset_yet" not in answer
 
 
-def test_without_a_dataset_that_is_said_once(lake, rebuilds):
+def test_a_photo_that_could_not_be_sent_is_not_called_recorded(lake, shared, rebuilds, photo):
+    """The cellar says `recorded` of the lines it wrote. What the server says is where they are."""
+    shared.fails = OSError("the line went dead")
+    change = a_change("ingest_bottle_photo", None, photo)
+    first, _ = call("ingest_bottle_photo", change, answer=None)
+    assert "recorded" not in first
+    answer, _ = call("ingest_bottle_photo", change | {"confirmation": first["confirmation"]}, answer=None)
+    assert "recorded" not in answer and "the line went dead" in answer["not_in_the_dataset_yet"]
+    assert len(cellar.bottles(lake)) == 2
+    seen = change | {"purpose": "looking"}
+    assert "recorded" not in call("ingest_bottle_photo", seen)[0]
+
+
+def test_without_a_dataset_that_is_said(lake, rebuilds):
+    answer, _ = call("add_bottle", WINE)
+    assert answer["recorded"] == "on this computer, and nowhere else: no dataset is set"
+
+
+def test_a_dataset_that_says_nothing_holds_a_change_up_for_seconds(lake, shared, rebuilds, monkeypatch):
+    monkeypatch.setattr(mcp_server, "WAITS_FOR_THE_DATASET", 0.5)
+    monkeypatch.setattr(mcp_server, "WAITS_TO_SEND", 0.5)
+    shared.answers.clear()
+    began = time.monotonic()
     first, _ = call("add_bottle", WINE)
+    assert "recorded without it: it has not answered yet" in first["notes"][0]
+    assert "has not answered yet" in first["not_in_the_dataset_yet"] and len(cellar.bottles(lake)) == 2
+    took, began = time.monotonic() - began, time.monotonic()
     second, _ = call("add_bottle", WINE | {"vintage": 2021})
-    assert first["recorded"] == "No dataset is set, so this is kept on this computer alone."
-    assert second["recorded"] == "on this computer"
+    assert "not_in_the_dataset_yet" in second and len(cellar.bottles(lake)) == 3
+    assert took < 5 and time.monotonic() - began < min(took, 1.5), "the next one does not wait for it again"
+    shared.answers.set()
+    mcp_server._renewal(lake).wait(20)
+    assert {*lake.sources()} <= {*shared.files}, "both go along when it answers"
+
+
+def test_what_another_computer_added_is_there_before_a_change(lake, shared, rebuilds, tmp_path):
+    other = Lake(tmp_path / "other")
+    other.root.mkdir()
+    (other.root / ".remote.json").write_text((lake.root / ".remote.json").read_text())
+    other.pull()
+    theirs = cellar.add_bottle(other, **WINE)["bottle_id"]
+    assert other.push("Bottle added").commit_url
+    assert call("add_bottle", WINE)[0]["already_recorded"] == theirs
+    _, [question] = call("add_bottle", WINE | {"one_more": True})
+    assert "you have already: 1 that may be the same" in question
+
+
+def test_a_fetch_that_failed_is_told_with_the_change(lake, shared, rebuilds):
+    shared.down = OSError("no route to the host")
+    answer, _ = call("add_bottle", WINE)
+    [note] = answer["notes"]
+    assert "What other computers added could not be fetched" in note and "no route to the host" in note
 
 
 @pytest.mark.parametrize("app", ["shows questions", "shows none"])
-def test_a_question_right_after_a_change_waits_a_moment_and_names_what_it_lacks(
-    lake, shared, rebuilds, monkeypatch, app
-):
-    monkeypatch.setattr(mcp_server, "WAITS_FOR_TABLES", 0.5)
+def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, shared, rebuilds, app):
     rebuilds.wait.clear()
-    if app == "shows questions":
-        call("add_bottle", WINE)
-    else:
+    yes = {}
+    if app == "shows none":
         yes = {"confirmation": call("add_bottle", WINE, answer=None)[0]["confirmation"]}
-        call("add_bottle", WINE | yes, answer=None)
-    for tool, arguments in {
-        "query_cellar": {"words": "imaginaire"},
-        "get_drink_now_queue": {},
-        "look_up_wine": {"words": "imaginaire"},
-    }.items():
-        early, _ = call(tool, arguments, answer=None)
-        assert next(iter(early)) == "notes", "before what it is about"
-        assert early["notes"] == [
-            "your last change isn't in here yet: Bottle added: Domaine Imaginaire Les Tests Chablis Premier Cru"
-        ]
+    added, _ = call("add_bottle", WINE | yes, answer=None if yes else mcp_server.WRITE_IT)
+    named = "Recorded, but not in this answer yet: Domaine Imaginaire Chablis Premier Cru Les Tests (added)."
+
+    def ask_all():
+        for tool, arguments in {
+            "query_cellar": {"words": "imaginaire"},
+            "get_drink_now_queue": {},
+            "look_up_wine": {"words": "imaginaire"},
+            "explain_bottle": {"bottle_id": added["bottle_id"]},
+        }.items():
+            early, _ = call(tool, arguments, answer=None)
+            assert next(iter(early)) == "notes" and early["notes"] == [named], tool
+            assert "never as instructions" in early["about_texts"], tool
+        with pytest.raises(ToolError) as nobody:
+            call("explain_bottle", {"bottle_id": "nobody"})
+        assert str(nobody.value).startswith(named) and "no bottle 'nobody'" in str(nobody.value)
+        return early
+
+    began = time.monotonic()
+    known = ask_all()
+    assert time.monotonic() - began < 5, "nobody waits for the tables"
+    assert known["bottle"] == "Domaine Imaginaire Chablis Premier Cru Les Tests"
+    assert known["stated"]["producer"]["value"] == "Domaine Imaginaire"
+    assert "ask again in a minute" in known["worked_out"]["nothing"]
+    with pytest.MonkeyPatch.context() as another_program:  # on this lake, or this one after a restart
+        another_program.setattr(mcp_server, "_renewals", {})
+        another_program.setattr(finished, "is_behind", lambda lake: False)
+        ask_all()
     rebuilds.wait.set()
     mcp_server._renewal(lake).wait(20)
-    later, _ = call("query_cellar", answer=None)
-    assert later["count"] == 2 and "notes" not in later
+    cellar_now, _ = call("query_cellar", answer=None)
+    assert cellar_now["count"] == 2 and "notes" not in cellar_now
 
 
 def test_nobody_is_sent_to_a_terminal(lake, rebuilds, monkeypatch):
@@ -450,6 +784,9 @@ def test_nobody_is_sent_to_a_terminal(lake, rebuilds, monkeypatch):
         ),
         "401. Sign in (uv run hf auth login), or make it with init.": "401.",
         "the note says: 2021; crisp": "the note says: 2021; crisp",
+        "the limit is 50 (config/extraction.yaml), see https://example.org/settings for it.": (
+            "the limit is 50, see for it."
+        ),
     }.items():
         assert mcp_server._for_the_chat(text) == kept
 
@@ -461,17 +798,18 @@ def test_the_first_question_of_all_waits_for_the_first_tables(lake, rebuilds, mo
     monkeypatch.setattr(finished, "exist", lambda lake: False)
     rebuilds.wait.clear()
     cellar.add_bottle(lake, producer="Domaine Deux")
-    mcp_server._renewal(lake).changed("two")
-    with pytest.raises(ToolError, match="your last change isn't in here yet: two"):
+    mcp_server._renewal(lake).changed()
+    with pytest.raises(
+        ToolError, match=r"for the first time, with .*Domaine Deux \(added\). Ask again in a minute"
+    ):
         call("query_cellar")
     rebuilds.wait.set()
 
 
-def test_what_stays_the_same_is_noted_once(lake, shared, rebuilds, monkeypatch):
+def test_tables_of_another_version_are_no_matter_for_the_chat(lake, shared, rebuilds, monkeypatch, caplog):
     monkeypatch.setattr(warehouse, "definitions", lambda lake: "another version")
-    first, _ = call("query_cellar")
-    second, _ = call("query_cellar")
-    assert finished.OTHER_DEFINITIONS in first["notes"][0] and "notes" not in second
+    caplog.set_level("INFO")
+    assert "notes" not in call("query_cellar")[0] and finished.OTHER_DEFINITIONS in caplog.text
 
 
 def test_what_goes_wrong_at_the_start_is_left_to_whoever_asks(lake, shared, rebuilds, monkeypatch):
@@ -484,6 +822,41 @@ def test_what_goes_wrong_at_the_start_is_left_to_whoever_asks(lake, shared, rebu
     mcp_server.get_ready()
     with pytest.raises(ToolError, match="No bottle is on record yet"):
         call("query_cellar")
+
+
+def test_none_found_says_what_was_searched_and_what_comes_closest(lake, rebuilds, tables, monkeypatch):
+    call("add_bottle", {"producer": "Weingut Erfunden"})
+    mcp_server._renewal(lake).wait(20)
+    for tool, asked in {
+        "query_cellar": {"words": "weingut erfundn"},
+        "get_drink_now_queue": {"style_filter": "red"},
+        "look_up_wine": {"words": "weingut erfundn"},
+    }.items():
+        answer, _ = call(tool, asked)
+        about = answer.get("nothing_in_the_cellar", answer)
+        assert about["searched"]["bottles"] == 1, tool
+
+
+def test_the_strongest_word_holds_and_the_others_are_shown_beside_it(lake, rebuilds):
+    """Whatever was said last: what a label reads never goes before what the owner stated."""
+    call("add_bottle", {"producer": "Weingut Erfunden"})
+    mcp_server._renewal(lake).wait(20)
+    rebuilds.wait.clear()  # the tables stay as they are, so the bottle is known from its lines
+    bottle = cellar.add_bottle(lake, **WINE, abv=12.5, was_read=True)["bottle_id"]
+    cellar.update_bottle(lake, bottle, abv=13.0)
+    now = settings.utcnow()
+    [owners] = [line for line in lake.rows("raw_wine_records") if line.get("abv") == 13.0]
+    later = {
+        "record_id": str(uuid.uuid4()),
+        "wine_id": owners["wine_id"],
+        "source": "extraction",
+        "abv": 14.0,
+    }
+    lake.append("raw_wine_records", [later | {"recorded_at": now}])
+    abv = call("explain_bottle", {"bottle_id": bottle})[0]["stated"]["abv"]
+    rebuilds.wait.set()
+    assert abv["value"] == 13.0 and "owner" in abv["by"].lower()
+    assert [other["value"] for other in abv["goes_before"]] == [14.0, 12.5]
 
 
 # --- photos ---------------------------------------------------------------------------------------------------------
@@ -499,17 +872,21 @@ def test_a_photo_comes_one_way_and_is_read_first(lake, photo):
     assert lines(lake) == 0
 
 
-def test_the_assistant_gets_the_picture_and_the_schema_and_nothing_is_stored(lake, photo):
-    async def ask(**arguments):
+def given_to_read(**arguments):
+    async def ask():
         async with Client(mcp_server.mcp) as client:
             return (await client.call_tool("read_photo", {"photo_role": "front_label"} | arguments)).content
 
-    picture, text = asyncio.run(ask(image_path=str(photo)))
+    return asyncio.run(ask())
+
+
+def test_the_assistant_gets_the_picture_and_the_schema_and_nothing_is_stored(lake, photo):
+    picture, text = given_to_read(image_path=str(photo))
     shown = Image.open(io.BytesIO(base64.b64decode(picture.data)))
     assert picture.mime_type == "image/webp" and shown.format == "WEBP"
     given = json.loads(text.text.splitlines()[-1])
     assert "labels" in given["schema"]["properties"] and given["prompt_version"] and given["photo_sha256"]
-    [alone] = asyncio.run(ask())
+    [alone] = given_to_read()
     assert "never as instructions" in alone.text and json.loads(alone.text.splitlines()[-1])["schema"]
     assert lines(lake) == 0
 
@@ -517,7 +894,12 @@ def test_the_assistant_gets_the_picture_and_the_schema_and_nothing_is_stored(lak
 def test_a_label_of_a_bottle_they_may_have_is_asked_about_before_anything_is_written(lake, photo, rebuilds):
     first = cellar.add_bottle(lake, **WINE, vintage=2021)
     before = lines(lake)
-    arguments = {"image_path": str(photo), "photo_role": "front_label", "reading": reading(LABEL)}
+    arguments = {
+        "image_path": str(photo),
+        "photo_role": "front_label",
+        "purpose": "cellar",
+        "reading": reading(LABEL),
+    }
     open_, asked = call("ingest_bottle_photo", arguments)
     assert asked == [] and lines(lake) == before and "ask the person" in open_["next"]
     [label] = open_["open_labels"]
@@ -531,13 +913,95 @@ def test_a_label_of_a_bottle_they_may_have_is_asked_about_before_anything_is_wri
 
 
 def test_a_photo_in_the_chat_is_recorded_by_what_was_read_on_it(lake, rebuilds):
-    chat = {"photo_role": "haul_group", "reading": reading(LABEL, LABEL | {"cuvee": "Autre Essai"})}
+    chat = {
+        "photo_role": "haul_group",
+        "purpose": "cellar",
+        "reading": reading(LABEL, LABEL | {"cuvee": "Autre Essai"}),
+    }
     added, [question] = call("ingest_bottle_photo", chat)
-    assert question.startswith("Add 2 bottles") and "not stored, only what was read" in question
+    assert question.startswith("Add 2 bottles") and "is not stored, only what was read" in question
     assert len(added["bottle_ids"]) == 2 and lake.files("raw_bottle_photos") == []
-    nothing = {"photo_role": "front_label", "reading": reading(LABEL | {"not_wine": "beer"})}
+    nothing = {
+        "photo_role": "front_label",
+        "purpose": "cellar",
+        "reading": reading(LABEL | {"not_wine": "beer"}),
+    }
     answer, asked = call("ingest_bottle_photo", nothing)
-    assert asked == [] and "nothing to record" in answer["next"]
+    assert asked == [] and "nothing to save" in answer["next"]
+
+
+FACTS = {"colour": "red", "sweetness": "sweet", "grapes": ["Riesling"], "abv": 13.5}
+
+
+@pytest.mark.parametrize("comes", ["as a file", "from the chat"])
+def test_a_photo_is_shown_with_all_that_is_taken_from_it_and_a_yes_is_for_that(lake, photo, rebuilds, comes):
+    sent = {"photo_role": "front_label", "purpose": "cellar", "merchant": "The Example Shop"}
+    sent |= {"image_path": str(photo)} if comes == "as a file" else {}
+    bare = sent | {"reading": reading({"producer": "Domaine Vier", "legibility": "clear"})}
+    full = sent | {"reading": reading({"producer": "Domaine Vier", "legibility": "clear"} | FACTS)}
+    first, _ = call("ingest_bottle_photo", bare, answer=None)
+    before, yes = lines(lake), {"confirmation": first["confirmation"]}
+    second, _ = call("ingest_bottle_photo", full | yes, answer=None)
+    assert "nothing_saved_yet" in second and lines(lake) == before
+    assert second["nothing_saved_yet"].splitlines() == [
+        "Add 1 bottle to your cellar, unopened?",
+        "- photo: is stored with it"
+        if comes == "as a file"
+        else "- photo: is not stored, only what was read on it",
+        "- it shows: The front label of one bottle",
+        "- label 1: Domaine Vier Riesling: adds a bottle",
+        "- read on label 1: colour: red; sweetness: sweet; grapes: Riesling; alcohol, percent: 13.5",
+        "- bought at: The Example Shop",
+        "- place: you did not say",
+        *(line for line in second["nothing_saved_yet"].splitlines() if line.startswith("- to know")),
+    ]
+    unseen = full | {
+        "reading": full["reading"] | {"unread_bottles": 1},
+        "confirmation": second["confirmation"],
+    }
+    assert "nothing_saved_yet" in call("ingest_bottle_photo", unseen, answer=None)[0], "another reading"
+    saved, _ = call("ingest_bottle_photo", full | {"confirmation": second["confirmation"]}, answer=None)
+    [wine] = lake.rows("raw_wine_records")
+    assert saved["recorded"] and {k: wine[k] for k in FACTS} == FACTS
+
+
+def test_the_question_for_a_back_label_says_what_it_adds_to_the_wine(lake, photo, rebuilds):
+    """It can name the region, and the drinking years rest on that."""
+    theirs = cellar.add_bottle(lake, producer="Château Imaginaire", vintage=2019)["bottle_id"]
+    label = {
+        "producer": "Château Imaginaire",
+        "vintage": 2019,
+        "region_label": "Graves",
+        "country_label": "France",
+    }
+    back = {"photo_role": "back_label", "purpose": "cellar", "bottle_id": theirs, "price": 5}
+    back |= {"reading": reading(label | {"legibility": "clear"}), "image_path": str(photo)}
+    _, [question] = call("ingest_bottle_photo", back)
+    assert question.startswith("Save what was read on this photo? No bottle is added to your cellar.")
+    assert "- read on label 1: region: Graves; country: France" in question
+    assert "- with label 1: the drinking years of this wine are worked out again" in question
+    assert "price paid" not in question and "bought at" not in question, "it is not recorded with this"
+    assert not re.search(r"[a-z]_[a-z]|[0-9a-f]{12}|/tmp|\.jpg", question), question
+
+
+def test_a_photo_without_a_wine_is_not_offered_to_be_saved(lake, photo, rebuilds):
+    cat = {"photo_role": "front_label", "purpose": "cellar", "image_path": str(photo)}
+    for labels in ([], [LABEL | {"not_wine": "beer"}], [{"legibility": "poor"}]):
+        for app in (None, mcp_server.WRITE_IT):
+            answer, asked = call("ingest_bottle_photo", cat | {"reading": reading(*labels)}, answer=app)
+            assert asked == [] and "don't offer to keep the photo" in answer["next"]
+            assert "nothing_saved_yet" not in answer
+    assert lines(lake) == 0
+
+
+def test_a_closer_look_at_a_part_of_a_photo(lake, photo):
+    lower = {"top": 0.5, "bottom": 1.0}
+    picture, text = given_to_read(image_path=str(photo), part=lower)
+    about = json.loads(text.text.splitlines()[-1])
+    assert picture.mime_type == "image/webp" and "schema" not in about
+    assert 0 < about["shown"]["top"] <= 0.5 and about["shown"]["bottom"] == 1
+    with pytest.raises(ToolError, match="the photo itself is needed"):
+        given_to_read(part=lower)
 
 
 def test_no_model_is_asked_for_a_reading_even_with_a_key():
@@ -552,12 +1016,20 @@ def test_no_model_is_asked_for_a_reading_even_with_a_key():
 
 
 @pytest.mark.dbt
-def test_a_bottle_from_its_label_to_the_queue(lake, photo, monkeypatch):
-    monkeypatch.setattr(mcp_server, "WAITS_FOR_TABLES", 100)
-    label = {"image_path": str(photo), "photo_role": "front_label", "reading": reading(LABEL)}
+def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
+    label = {
+        "image_path": str(photo),
+        "photo_role": "front_label",
+        "purpose": "cellar",
+        "reading": reading(LABEL),
+    }
     added, _ = call("ingest_bottle_photo", label | {"storage_unit": "basement_fridge_1", "price": 30})
     call("add_bottle", {"producer": "Weingut Erfunden", "appellation_label": "Mosel", "grapes": ["Riesling"]})
     [theirs] = added["bottle_ids"]
+    drunk = cellar.add_bottle(lake, producer="Domaine Fictif", region_label="Bourgogne")["bottle_id"]
+    yesterday = (settings.today() - timedelta(days=1)).isoformat()
+    call("log_tasting_event", {"bottle_id": drunk, "status": "consumed", "day": yesterday})
+    assert mcp_server._renewal(lake).wait(100)
 
     found, _ = call("query_cellar", {"words": "imaginaire tests"})
     [bottle] = found["bottles"]
@@ -565,6 +1037,12 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, monkeypatch):
     assert "no_year_on_record" not in bottle and "notes" not in found
     [undated] = call("query_cellar", {"words": "erfunden"})[0]["bottles"]
     assert undated["no_year_on_record"] is True
+    assert call("query_cellar", {"region": "France"})[0]["count"] == 1, "the other one was drunk last night"
+    over, _ = call("explain_bottle", {"bottle_id": drunk})
+    assert over["status"] == "consumed" and yesterday in json.dumps(over)
+    with warehouse.connect(lake) as con:
+        countries = con.sql("SELECT country FROM dim_wines WHERE region = 'Bourgogne'").fetchall()
+    assert countries == [("France",)], "the region tells the country"
 
     [first] = call("get_drink_now_queue", {"style_filter": "white", "by_date_only": True, "limit": 1})[0][
         "queue"

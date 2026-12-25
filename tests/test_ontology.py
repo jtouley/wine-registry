@@ -583,6 +583,43 @@ def test_a_label_may_give_a_grape_a_shorter_name(
     assert (grape, may_mean) in meant and (grape, never) not in meant and (may_mean, grape) not in meant
 
 
+@pytest.mark.parametrize(
+    ("label", "colour", "grape", "whole"),
+    [
+        # Every grape the rules allow is known.
+        ("Colline Inventée", "red", "montepulciano", True),
+        ("Côte Inventée", "red", None, True),  # but Cabernet Sauvignon and Gamay don't age alike
+        # The rules leave room for others, and the usual ones age alike.
+        ("Rosso Piceno", "red", "montepulciano", False),
+        ("Offida", "red", "montepulciano", False),  # its first grapes are white
+        ("Bolgheri", "white", "vermentino", False),  # which only the register names
+        ("Bolgheri", "red", None, False),  # Cabernet Sauvignon and Merlot don't
+        # No rule names their grapes, though Barolo is planted with one alone.
+        ("Napa Valley", "red", None, False),
+        ("Barolo", "red", None, False),
+        ("Bolgheri", "rose", None, False),  # there the colour tells it, not the place
+    ],
+)
+def test_a_place_tells_how_a_wine_ages_only_where_its_grapes_age_alike(
+    lake: Lake, tmp_path: Path, label: str, colour: str, grape: str | None, whole: bool
+):
+    register(
+        lake,
+        ("PDO-FR-A9998", "Colline Inventée", "Colline Inventée", "Red", "Montepulciano N; Sangiovese N"),
+        ("PDO-FR-A9997", "Côte Inventée", "Côte Inventée", "Red", "Cabernet-Sauvignon N; Gamay N"),
+        ("PDO-IT-A0427", "Rosso Piceno", "Rosso Piceno", "Red", "Montepulciano N", "Sangiovese N"),
+        ("PDO-IT-A0477", "Offida", "Offida", "Red", "Montepulciano N", "Pecorino B"),
+        ("PDO-IT-A1348", "Bolgheri", "Bolgheri", "Red", "Cabernet Sauvignon N; Vermentino B"),
+    )
+    tables, place = staged(lake, tmp_path), ontology.resolve(label)
+    node = next(n for n in tables("ontology_appellations") if n["appellation_id"] == place)
+    assert node["prescribed_is_complete"] is whole
+    rows = [
+        r for r in tables("ontology_implied_grapes") if (r["appellation_id"], r["colour"]) == (place, colour)
+    ]
+    assert [r["grape_id"] for r in rows] == ([grape] if grape else [])
+
+
 def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):
     new = ("PDO-IT-A9999", "Collina Inventata/Inventata")
     register(
@@ -713,21 +750,27 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
         "grapes": {
             "made_as": {},
             "cut_name_letters": 5,
+            "implied_within_years": 2,
+            "serve_c_by_colour": dict.fromkeys(contracts.enum("dim_wines", "colour"), [10, 12]),
             "not_in_register": [],
             "never_cut_off": [],
             "compared_by_words": [],
+            "blends_on_labels": {},
+            "after_a_blend": [],
             "grapes": [{"id": i, "name": i, "colour": "red"} for i in ("testone", "testtwo")],
             "legal_blends": [
                 {"appellation": "tl-burgundy-hill", "colour": "red", "grape": "testone", "min_percent": 100}
             ],
         },
         "vintage_charts": {"charts": [chart]},
+        "serving": {"after_peak": {"colours": ["red"], "decant_minutes": None, "advice": "Invented."}},
         "tasting_taxonomy": {
             "axes": {"acidity": {}, "body": {}},
             "terms": {"acidity": {"crisp": 1}, "body": {}},
             "negation": {"factor": -0.5, "negating": ["not"], "passed_over": ["very"]},
         },
         "name_normalisation": names | {"steps": list(names["steps"])},
+        "names_in_questions": {"also_called": {"tl": ["Testania"], "tl-burgundy": ["Bourgogne"]}},
     }
 
     def problems_after(name: str, edit: Edit) -> list[str]:
@@ -785,6 +828,7 @@ def negation(**fields: Any) -> Edit:
         ("regions_hierarchy", lambda f: f["rose_of_black_grapes"].append("tl-burgundy"), "makes rosé"),
         ("regions_hierarchy", lambda f: f["rules_name_every_grape"].update({"xx": "?"}), "names the node xx"),
         ("grapes", lambda f: f["compared_by_words"].append("Testfour"), "Testfour is not the name"),
+        ("grapes", lambda f: f["blends_on_labels"].update(testone=["Testone"]), "testone is not a blend"),
         ("grapes", grape(id="testone"), "grape testone is there twice"),
         ("grapes", grape(aliases=["Testóne"]), "the name 'testone' could be grape testone or testtwo"),
         ("grapes", grape(colour="green"), "unknown colour green"),
@@ -794,11 +838,29 @@ def negation(**fields: Any) -> Edit:
         ("grapes", lambda f: f["grapes"][0].update(styles={"mauve": "testtwo"}), "unknown colour mauve"),
         ("grapes", lambda f: f["grapes"][0].pop("colour"), "unknown colour None"),
         ("grapes", lambda f: f["legal_blends"][0].update(appellation="tl-moor"), "the node tl-moor"),
+        (
+            "grapes",
+            lambda f: f["serve_c_by_colour"].pop("orange"),
+            "its colours are not those of the contract",
+        ),
+        ("grapes", lambda f: f["serve_c_by_colour"].update(red=[18, 14]), "red: serve_c [18, 14] is not 2"),
         ("soils_and_climate", lambda f: f["node_soils"].update({"tl-burgundy": ["cheese"]}), "cheese"),
         ("soils_and_climate", lambda f: f["node_climates"].update({"tl-moor": "alpine"}), "the node tl-moor"),
         ("soils_and_climate", lambda f: f.update(soils={"cheese": {}}), "its soils are not those"),
         ("vintage_charts", lambda f: f["charts"][0].update(node="tl-moor"), "the node tl-moor"),
         ("vintage_charts", lambda f: f["charts"].append(f["charts"][0]), "red 2001 is there twice"),
+        (
+            "serving",
+            lambda f: f["after_peak"].update(colours=["purple"]),
+            "after_peak: unknown colour purple",
+        ),
+        (
+            "serving",
+            lambda f: f["after_peak"].update(decant_minutes="half an hour"),
+            "'half an hour' is not a",
+        ),
+        ("serving", lambda f: f["after_peak"].update(decant_minutes=-5), "-5 is not a whole number from 0"),
+        ("serving", lambda f: f["after_peak"].update(advice=""), "after_peak: no advice"),
         ("tasting_taxonomy", lambda f: f["terms"].update(bite={"sharp": 1}), "an unknown axis bite"),
         ("tasting_taxonomy", lambda f: f["terms"]["body"].update({"as light as air": -1}), "not one or two"),
         ("tasting_taxonomy", lambda f: f["terms"]["body"].update(crisp=1), "'crisp' is there twice"),
@@ -825,12 +887,19 @@ def test_two_places_apart_cannot_share_a_name(broken: Callable[[str, Edit], list
     assert found == ["the name 'hill' could be tl-burgundy-hill or tl-burgundy-moor"]
 
 
-def test_a_key_written_twice_is_a_problem(tmp_path: Path):
+@pytest.mark.parametrize(
+    ("name", "line", "again", "key"),
+    [
+        ("tasting_taxonomy", "    crisp: 0.75\n", "    crisp: 1\n", "crisp"),
+        ("serving", "  colours: [red]\n", "  colours: [white]\n", "colours"),
+    ],
+)
+def test_a_key_written_twice_is_a_problem(tmp_path: Path, name: str, line: str, again: str, key: str):
     shutil.copytree(settings.ONTOLOGY, tmp_path / "ontology")
-    file = tmp_path / "ontology" / "tasting_taxonomy.yaml"
-    file.write_text(file.read_text().replace("    crisp: 0.75\n", "    crisp: 0.75\n    crisp: 1\n"))
+    file = tmp_path / "ontology" / f"{name}.yaml"
+    file.write_text(file.read_text().replace(line, line + again))
     (problem,) = ontology.problems(tmp_path / "ontology")
-    assert "written twice: ['crisp']" in problem
+    assert f"written twice: ['{key}']" in problem
 
 
 def test_yaml_is_read_without_its_c_library():

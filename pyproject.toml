@@ -10,6 +10,7 @@ dependencies = [
     "dbt-duckdb>=1.10",
     "duckdb>=1.4",
     "fastmcp>=4.2,<5",
+    "health-data-registry==0.1.6", # exactly: src/wine_registry/upstream.py says why
     "httpx>=0.27",
     "huggingface_hub>=0.34",
     "jsonschema>=4.20",
@@ -87,10 +88,10 @@ dead_code_kinds = ["function", "method", "class", "property", "import", "unreach
 paths = ["src", "scripts", "tests"]
 min_confidence = 60
 ignore_decorators = ["@pytest.fixture", "@mcp.tool"]
-# Called by name: pytest hooks, an http.server handler, what the MCP library's sign-in client keeps its tokens in, and what its
-# sign-in server asks of the one that says who may come in (sign_in.py).
+# Called by name: pytest hooks, an http.server handler, FastMCP's middleware, what the MCP library's sign-in client keeps its
+# tokens in, and what its sign-in server asks of the one that says who may come in (sign_in.py).
 ignore_names = [
-    "pytest_*", "do_GET", "do_POST", "log_message", "[gs]et_tokens", "[gs]et_client_info",
+    "pytest_*", "do_GET", "do_POST", "log_message", "on_call_tool", "[gs]et_tokens", "[gs]et_client_info",
     "register_client", "load_*_code", "load_*_token", "exchange_*_code", "exchange_*_token", "revoke_token",
 ]
 

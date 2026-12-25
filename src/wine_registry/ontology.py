@@ -28,11 +28,13 @@ from .lake import Lake
 
 FILES = (
     "name_normalisation",
+    "names_in_questions",
     "regions_hierarchy",
     "soils_and_climate",
     "grapes",
     "tasting_taxonomy",
     "vintage_charts",
+    "serving",
 )
 
 # The ends of an ageing curve, in the order of a `window`.
@@ -93,6 +95,7 @@ class _Graph:
     settled_names: dict[str, str]  # as ingest compares them (settled_grape)
     cut_grape_names: dict[str, str]  # what a photo can leave of one, to id
     styles: dict[tuple[str, str, str], dict[str, Any]]  # (scope, id, colour) to its row
+    implied: dict[tuple[str, str], str]  # (node, colour) to the grape that tells how a wine ages
     rose_places: frozenset[str]  # ids of the places where black grapes do not tell the colour
 
 
@@ -140,7 +143,8 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
     rose_places = frozenset(i for i, path in paths.items() if rose & set(path))
     whole = {normalise(n, folder) for n in grape_file["never_cut_off"]}
     cut = _cut_grape_names(grapes, grape_names, grape_file["cut_name_letters"], whole)
-    return _Graph(rows, paths, names, grapes, grape_names, settled_names, cut, styles, rose_places)
+    implied = _implied(rows, styles, grape_file)
+    return _Graph(rows, paths, names, grapes, grape_names, settled_names, cut, styles, implied, rose_places)
 
 
 def _paths(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, ...]]:
@@ -583,6 +587,28 @@ def _grape_styles(
     return styles
 
 
+def _implied(
+    rows: Mapping[str, Mapping[str, Any]],
+    styles: Mapping[tuple[str, str, str], Mapping[str, Any]],
+    grape_file: Mapping[str, Any],
+) -> dict[tuple[str, str], str]:
+    """Whose style a wine has when nobody stated its grape: that of the first usual grape of a place whose rules name
+    grapes, in each colour in which the curves of all its usual grapes are alike. The list need not be whole: other
+    grapes may be allowed besides, but the main one is fixed, and it decides the ageing. It says how a wine ages, never
+    what it is of. Rosé and orange wines are not here: they have the one style of their colour (made_as)."""
+    implied = {}
+    for node, row in rows.items():
+        for colour in row["colours"] or contracts.enum("dim_wines", "colour"):
+            if colour in grape_file["made_as"]:
+                continue
+            found = ((g, styles.get(("grape", g, colour), {})) for g in row["grapes"])
+            curves = {g: [s[c] for c in _CURVE] for g, s in found if s.get(_CURVE[0]) is not None}
+            apart = [max(years) - min(years) for years in zip(*curves.values(), strict=True)]
+            if row["prescribed_grapes"] and apart and max(apart) <= grape_file["implied_within_years"]:
+                implied[node, colour] = next(iter(curves))
+    return implied
+
+
 # --- questions ------------------------------------------------------------------------------------------------------
 
 
@@ -607,6 +633,13 @@ def _label_words() -> tuple[tuple[str, ...], frozenset[str]]:
     """The cru tiers, normalised, and the words a label may add to a place."""
     words = settings.ontology("name_normalisation")
     return tuple(normalise(tier) for tier in words["cru_words"]), frozenset(words["added_words"])
+
+
+@cache
+def countries() -> frozenset[str]:
+    """Their names, normalised. `resolve` knows none of them: a country tells no place of a wine."""
+    nodes = _current().nodes.values()
+    return frozenset(normalise(n["name"]) for n in nodes if n["level"] == "country")
 
 
 def _readings(label: str, cuvee: str | None) -> list[str]:
@@ -668,6 +701,29 @@ def path(place: str) -> tuple[str, ...]:
     return _current().paths[place]
 
 
+def place_meant(text: str) -> str | None:
+    """The place somebody asks for. A country or a region goes before the appellation of its name, which is what the same
+    words are on a label (`resolve`): whoever asks for Burgundy means all of it."""
+    wanted, places = normalise(text), _places_in_questions()
+    return places.get(wanted) or _current().names.get(wanted)
+
+
+@cache
+def _places_in_questions() -> dict[str, str]:
+    nodes = settings.ontology("regions_hierarchy")["nodes"]
+    also = settings.ontology("names_in_questions")["also_called"]
+    return {normalise(name): node for node, name in _names_in_questions(nodes, also) if normalise(name)}
+
+
+def _names_in_questions(
+    nodes: Iterable[Mapping[str, Any]], also: Mapping[str, Iterable[str]]
+) -> list[tuple[str, str]]:
+    """What the countries and the regions are called, each name with its node."""
+    wide = [n for n in nodes if n["level"] in ("country", "region")]
+    own = [(n["id"], name) for n in wide for name in (n["name"], *n.get("aliases", []))]
+    return [*own, *((node, name) for node, names in also.items() for name in names)]
+
+
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
     """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
@@ -701,6 +757,23 @@ def style(appellation_id: str | None, grape_ids: Sequence[str], colour: str | No
         found = own or grape
         return dict(found) if found else None
     return {column: grape[column] if value is None else value for column, value in own.items()}
+
+
+def window(style_row: Mapping[str, Any], appellation_id: str | None, vintage: int) -> list[int] | None:
+    """Ready, best from, best until, drink by: the ageing curve of a style, moved by the vintage chart nearest to the place
+    but never to before the vintage, as in dbt's int_drink_windows. None without a curve."""
+    years = [style_row[column] for column in _CURVE]
+    if None in years:
+        return None
+    graph = _current()
+    charts = [
+        chart
+        for above in reversed(graph.paths.get(appellation_id or "", ()))
+        for chart in settings.ontology("vintage_charts")["charts"]
+        if chart["node"] == above and style_row["colour"] in chart["colours"] and vintage in chart["vintages"]
+    ]
+    shift = charts[0]["shift_years"] if charts else 0
+    return [max(vintage, vintage + year + shift) for year in years]
 
 
 @cache
@@ -746,7 +819,7 @@ def _staged_columns() -> dict[str, dict[str, str]]:
     return {
         "ontology_appellations": contracts.load("dim_appellations").columns,
         "ontology_names": columns("VARCHAR", "name_norm", "appellation_id") | columns("INTEGER", "depth"),
-        # The role is tier, added, colour (with the colour) or sparkling.
+        # The role is tier, added, colour (with the colour), sparkling, grape_filler or after_a_blend.
         "ontology_label_words": columns("VARCHAR", "word", "role", "colour"),
         "ontology_rose_places": columns("VARCHAR", "appellation_id"),
         "ontology_styles": columns("VARCHAR", "scope", "scope_id", "colour")
@@ -759,8 +832,12 @@ def _staged_columns() -> dict[str, dict[str, str]]:
         "ontology_grapes": columns("VARCHAR", "grape_id", "name", "colour", "colour_in_reviews")
         | columns("BOOLEAN", "is_blend"),
         "ontology_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
+        "ontology_label_blends": columns("VARCHAR", "name_norm", "grape_id"),
         # Only for names read from a label, and only when ontology_grape_names does not have them.
         "ontology_cut_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
+        "ontology_implied_grapes": columns("VARCHAR", "appellation_id", "colour", "grape_id"),
+        "ontology_made_as": columns("VARCHAR", "colour", "grape_id"),
+        "ontology_serving": columns("VARCHAR", "colour") | columns("DOUBLE", *_SERVE),
         "ontology_short_names": columns("VARCHAR", "grape_id", "may_mean"),
         "vintage_shifts": columns("VARCHAR", "appellation_id", "colour")
         | columns("INTEGER", "vintage", "shift_years")
@@ -805,8 +882,24 @@ def stage(lake: Lake, staged: Path) -> None:
             for i, g in graph.grapes.items()
         ],
         "ontology_grape_names": [{"name_norm": n, "grape_id": i} for n, i in graph.grape_names.items()],
+        "ontology_label_blends": [
+            {"name_norm": normalise(name), "grape_id": blend}
+            for blend, called in settings.ontology("grapes")["blends_on_labels"].items()
+            for name in called
+        ],
         "ontology_cut_grape_names": [
             {"name_norm": n, "grape_id": i} for n, i in graph.cut_grape_names.items()
+        ],
+        "ontology_implied_grapes": [
+            {"appellation_id": i, "colour": colour, "grape_id": g} for (i, colour), g in graph.implied.items()
+        ],
+        "ontology_made_as": [
+            {"colour": colour, "grape_id": rule["style"]}
+            for colour, rule in settings.ontology("grapes")["made_as"].items()
+        ],
+        "ontology_serving": [
+            {"colour": colour} | dict(zip(_SERVE, span, strict=True))
+            for colour, span in settings.ontology("grapes")["serve_c_by_colour"].items()
         ],
         "ontology_short_names": [{"grape_id": g, "may_mean": other} for g, other in _short_names(graph)],
         "vintage_shifts": _shifts(graph),
@@ -821,8 +914,8 @@ def stage(lake: Lake, staged: Path) -> None:
 
 
 def _telling_words() -> list[dict[str, Any]]:
-    """The words of a label that tell the colour of the wine or that it is sparkling, whatever its country, and those
-    in a grape's name that do not tell the grape."""
+    """The words of a label that tell the colour of the wine or that it is sparkling, whatever its country, those in a
+    grape's name that do not tell the grape, and those that may follow the name of a blend."""
     words = settings.ontology("name_normalisation")
     colours = {
         (normalise(w), colour)
@@ -836,6 +929,14 @@ def _telling_words() -> list[dict[str, Any]]:
         *(
             {"word": w, "role": "grape_filler"}
             for w in sorted({w for w, _ in colours} | {*words["grape_name_fillers"]})
+        ),
+        *(
+            {"word": w, "role": "after_a_blend"}
+            for w in sorted(
+                {normalise(w) for w in settings.ontology("grapes")["after_a_blend"]}
+                | {w for w, _ in colours}
+                | {*words["added_words"]}
+            )
         ),
     ]
 
@@ -894,7 +995,9 @@ def _problems(folder: Path) -> tuple[str, ...]:
         *_name_problems(graph, regions["nodes"], folder),
         *_style_problems(regions, graph),
         *_reference_problems(files, graph),
+        *_question_problems(files, folder),
         *_taxonomy_problems(files["tasting_taxonomy"]),
+        *_serving_problems(files["serving"]["after_peak"]),
     )
 
 
@@ -1029,9 +1132,16 @@ def _grape_problems(file: Mapping[str, Any], folder: Path) -> Iterator[str]:
     newer = (n for n in file["compared_by_words"] if normalise(n, folder) not in held)
     yield from (f"compared_by_words: {name} is not the name of a grape" for name in newer)
     ids = {g["id"] for g in entries}
+    blends = {g["id"] for g in entries if g.get("is_blend")}
+    yield from (f"blends_on_labels: {b} is not a blend" for b in file["blends_on_labels"] if b not in blends)
     named = [rule["style"] for rule in file["made_as"].values()] + [b["grape"] for b in file["legal_blends"]]
     named += [other for grape in entries for other in grape.get("styles", {}).values()]
     yield from (f"grapes.yaml names the grape {g}, which does not exist" for g in named if g not in ids)
+    served = file["serve_c_by_colour"]
+    if set(served) != set(contracts.enum("dim_wines", "colour")):
+        yield "serve_c_by_colour: its colours are not those of the contract"
+    for colour, span in served.items():
+        yield from _value_problems(f"serve_c_by_colour {colour}", {"serve_c": span}, set())
 
 
 def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str]:
@@ -1051,6 +1161,7 @@ def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str
         "soils_and_climate.yaml": [*places["node_soils"], *places["node_climates"]],
         "vintage_charts.yaml": [c["node"] for c in charts],
         "grapes.yaml": [b["appellation"] for b in files["grapes"]["legal_blends"]],
+        "names_in_questions.yaml": [*files["names_in_questions"]["also_called"]],
     }
     for file, nodes in named.items():
         yield from (f"{file} names the node {n}, which does not exist" for n in nodes if n not in graph.nodes)
@@ -1062,6 +1173,27 @@ def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str
     yield from (
         f"vintage chart of {node}: {c} {vintage} is there twice" for node, c, vintage in _repeated(entries)
     )
+
+
+def _question_problems(files: Mapping[str, Any], folder: Path) -> Iterator[str]:
+    also, claims = files["names_in_questions"]["also_called"], dict[str, set[str]]()
+    for node, name in _names_in_questions(files["regions_hierarchy"]["nodes"], also):
+        claims.setdefault(normalise(name, folder), set()).add(node)
+    yield from (
+        f"names_in_questions.yaml: {name!r} could be {' or '.join(sorted(nodes))}"
+        for name, nodes in claims.items()
+        if len(nodes) > 1
+    )
+
+
+def _serving_problems(rule: Mapping[str, Any]) -> Iterator[str]:
+    where, minutes = "serving.yaml: after_peak", rule["decant_minutes"]
+    known = contracts.enum("dim_wines", "colour")
+    yield from (f"{where}: unknown colour {c}" for c in rule["colours"] if c not in known)
+    if minutes is not None and (type(minutes) is not int or minutes < 0):
+        yield f"{where}: decant_minutes {minutes!r} is not a whole number from 0"
+    if not rule["advice"]:
+        yield f"{where}: no advice"
 
 
 def _taxonomy_problems(file: Mapping[str, Any]) -> Iterator[str]:
