@@ -277,13 +277,13 @@ readings and names come out right is measured in `evals/taste`.
 
 A remark and its reading are checked together and then written, and a call that is sent again adds what is missing. A correction is a
 new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. When two computers noted
-the same remark, or replaced the same one, the later line counts, once.
+the same remark, or replaced the same one, the later line counts, once; somebody else's words never count instead of the person's own.
 
 A tasting word keeps its own term. What it says about the seven axes is this project's estimate (`ontology/taste_words.yaml` and
 the taxonomy), so "crisp" is not kept as "high acidity".
 
 A later remark can give another reason for the same wine without taking the earlier one back (`corrects`): both stand, and for that
-wine the later reason counts. When the person passes on what somebody else wrote of their taste, another assistant say, each
+wine the later reason counts, also when one of the two is put in other words afterwards. When the person passes on what somebody else wrote of their taste, another assistant say, each
 statement is a remark with `said_by`. It is theirs only after their yes (`vouch`), and it never replaces or corrects their own words.
 Every line repeats the whole remark, with the days it was said, confirmed and taken back, so that a history can be told from it.
 

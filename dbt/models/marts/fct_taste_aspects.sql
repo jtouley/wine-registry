@@ -5,12 +5,6 @@ with latest as (
     group by remark_id
 ),
 
-corrected as (
-    select c.remark_id, arg_max(r.remark_id, r.recorded_at) as corrected_by
-    from {{ ref('int_taste_remarks') }} as r, unnest(r.corrects) as c (remark_id)
-    group by c.remark_id
-),
-
 aspects as (
     select
         a.*,
@@ -37,9 +31,10 @@ select
     a.aspect_id,
     a.remark_id,
     a.said_on,
+    a.noted_at,
     a.words,
     a.said_by,
-    a.said_by is null or a.confirmed_on is not null as is_own,
+    a.is_own,
     a.kind,
     a.meant_for,
     a.occasion,
@@ -48,7 +43,8 @@ select
         when a.is_of_another then a.term
         when a.about_kind = 'winery' then a.about[1]
         when a.about_kind is null then a.about_name
-        when len(a.wine_ids) = 1 or a.any_vintage then w.display_name
+        when a.any_vintage and len(a.about) = 1 then coalesce(w.full_name, a.about[1])
+        when len(a.wine_ids) = 1 then coalesce(w.display_name, a.wine_ids[1])
     end as subject,
     case
         when a.about_kind = 'winery' and not a.is_of_another then [{{ normalise("a.about[1]") }}]
@@ -64,9 +60,8 @@ select
     a.strength,
     a.sureness,
     a.quote,
-    case when a.aspect_kind in ('axis', 'word', 'other') then c.corrected_by end as corrected_by
+    case when a.aspect_kind in ('axis', 'word', 'style', 'other') then a.corrected_by end as corrected_by
 from aspects as a
 left join makers as m on m.aspect_id = a.aspect_id
-left join corrected as c on c.remark_id = a.remark_id
-left join {{ ref('int_wine_enriched') }} as w on w.wine_id = a.wine_ids[1]
+left join {{ ref('int_wine_enriched') }} as w on w.wine_id = case when a.any_vintage then a.about[1] else a.wine_ids[1] end
 left join {{ ref('int_wine_enriched') }} as other on other.wine_id = a.than

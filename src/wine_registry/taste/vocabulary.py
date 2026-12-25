@@ -50,7 +50,7 @@ def to_read() -> dict[str, Any]:
     return {
         "instructions": text,
         "version": version,
-        "remark": {f: _described(REMARKS, f) for f in ("kind", "meant_for")},
+        "remark": {f: _described(REMARKS, f) for f in ("kind", "meant_for", "said_by")},
         "aspect": {f: _described(READINGS, f) for f in _FIELDS},
         "terms": {
             "axis": {axis: words["is"] for axis, words in own["axes"].items()},

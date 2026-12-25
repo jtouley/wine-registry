@@ -14,6 +14,7 @@ from .. import ontology, settings
 from . import names, vocabulary
 
 _WHOSE = {"someone_else": "as someone else's taste, not yours", "dish": "for that dish or occasion only"}
+_FROM = {"another_assistant": "another assistant", "another_person": "somebody else"}
 _KIND = {
     "request": "as a wish for this time",
     "choice": "from what you picked",
@@ -115,7 +116,7 @@ def noted(
     ]
     asked = next((row for row in rows if row["name_is"] == names.TO_CONFIRM), None)
     about = f"on {about}" if about else None
-    from_whom = f"as {said_by} put it, not yet from you" if said_by else None
+    from_whom = f"as {_FROM[said_by]} put it, not yet from you" if said_by else None
     how = ", ".join(filter(None, (about, _KIND.get(kind), _WHOSE.get(meant_for), from_whom)))
     line = f"Noted{how and f' {how}'}: {'; '.join(said)}." if said else ""
     question = f"Did you mean {ontology.name(asked['aspect_kind'], asked['term'])}?" if asked else ""

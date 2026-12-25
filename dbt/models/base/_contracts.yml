@@ -350,16 +350,16 @@ models:
     description: Whose taste it speaks of. Only `themselves` counts for the profile.
   - name: said_by
     data_type: VARCHAR
-    description: 'Who put it in these words, when it wasn''t the owner: `another assistant`, say, whose text they
-      passed on. Never the name of a person. It counts for less than their own words, and never against them. Null:
-      the owner.'
+    description: 'Who put it in these words, when they pass on what somebody else wrote or said of their taste,
+      as in "you avoid oaky wine". It counts for less than their own words, and never against them. Null: the owner.
+      Never a name.'
   - name: confirmed_on
     data_type: DATE
     description: Day they said that it is so. From then on it counts as their own.
   - name: corrects
     data_type: VARCHAR[]
     description: remark_ids of earlier remarks on the same wine that gave another reason. They stand, but for this
-      wine the reason given here counts.
+      wine the reason given here counts. That holds as well for a remark that takes the place of one of them.
   - name: replaces
     data_type: VARCHAR
     description: remark_id of an earlier remark that this one takes the place of.

@@ -21,8 +21,13 @@ schema:
       - {name: aspect_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The aspect (raw_taste_readings)."}
       - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark it was read from. A remark can have several aspects.", relationships: [{to: raw_taste_remarks.remark_id}]}
       - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said. Null when nobody knows."}
+      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the remark was first written, UTC. Of two on one day it tells which came last."}
       - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The whole remark, as it was said."}
-      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who put it in these words, when it wasn't the owner. Null: the owner."}
+      - name: said_by
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Who put it in these words, when it wasn't the owner (raw_taste_remarks). Null: the owner."
+        enum: [{value: another_assistant}, {value: another_person}]
       - {name: is_own, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for the owner's own words, and for somebody else's that they confirmed."}
       - name: kind
         logicalType: string
@@ -42,9 +47,9 @@ schema:
         physicalType: VARCHAR
         description: "What the remark is about, when that is on record."
         enum: [{value: bottle}, {value: wine}, {value: winery}]
-      - {name: subject, logicalType: string, physicalType: VARCHAR, description: "What this aspect is about, by name: the wine, when it is one, the winery, or what they called a wine that is not on record. Null for several wines, and when they spoke of wine in general."}
+      - {name: subject, logicalType: string, physicalType: VARCHAR, description: "What this aspect is about, by name: the wine, when it is one, without a year when they meant any, and by its wine_id when it left the lists with a bottle entered by mistake; the winery; or what they called a wine that is not on record. Null for several wines, and when they spoke of wine in general."}
       - {name: wineries, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wineries of those wines, or the one the remark is about, normalised. May be empty."}
-      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about, with all vintages when they meant any. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."}
+      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."}
       - name: aspect_kind
         logicalType: string
         physicalType: VARCHAR
@@ -87,7 +92,7 @@ schema:
         description: "How sure the reading is."
         enum: [{value: clear}, {value: likely}]
       - {name: quote, logicalType: string, physicalType: VARCHAR, required: true, description: "The part of the words it rests on."}
-      - {name: corrected_by, logicalType: string, physicalType: VARCHAR, description: "remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place."}
+      - {name: corrected_by, logicalType: string, physicalType: VARCHAR, description: "remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place, an occasion, a dish."}
     quality:
       - id: wines_on_record
         dimension: consistency

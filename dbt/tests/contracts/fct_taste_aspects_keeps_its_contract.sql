@@ -9,7 +9,11 @@ select 'remark_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_asp
 union all
 select 'remark_id_exists_in_raw_taste_remarks' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE remark_id IS NOT NULL AND remark_id NOT IN (SELECT remark_id FROM {{ ref('raw_taste_remarks') }} WHERE remark_id IS NOT NULL)) as broken_rows
 union all
+select 'noted_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE noted_at IS NULL) as broken_rows
+union all
 select 'words_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE words IS NULL) as broken_rows
+union all
+select 'said_by_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE said_by NOT IN ('another_assistant', 'another_person')) as broken_rows
 union all
 select 'is_own_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE is_own IS NULL) as broken_rows
 union all
