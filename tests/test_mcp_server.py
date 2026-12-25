@@ -151,7 +151,7 @@ def test_the_tools_and_their_vocabularies_come_from_the_contracts(tools):
     assert change["vintage"]["minimum"] == 1950
     assert "Never your own guess" in change["peak_end"]["description"]
     outcomes = tools["log_tasting_event"].input_schema["properties"]["status"]["enum"]
-    assert outcomes == ["opened", "consumed", "gifted", "flawed_premox"]
+    assert outcomes == ["opened", "consumed", "gifted", "corked", "flawed_premox", "flawed_other"]
 
 
 def test_the_parameters_are_plain_enough_for_every_app(tools):
@@ -549,6 +549,48 @@ def test_a_bottle_that_is_drunk_leaves_the_cellar_once(lake, theirs):
     assert again["already_recorded"] == f"drunk since {settings.today().isoformat()}"
     with pytest.raises(ToolError, match="take the id from query_cellar"):
         call("log_tasting_event", {"bottle_id": "nobody", "status": "opened"})
+
+
+def test_it_was_corked_by_the_way(lake, theirs):
+    """The bottle they drank is put right. Nothing sends anybody to another one, which is sound."""
+    sound = cellar.add_bottle(lake, **WINE)["bottle_id"]
+    drunk = {"bottle_id": theirs, "status": "consumed", "day": "today"}
+    call("log_tasting_event", drunk)
+    corked = {"bottle_id": theirs, "status": "corked", "notes": "Wet cardboard."}
+    answer, [question] = call("log_tasting_event", corked)
+    today = settings.today()
+    assert question.splitlines() == [
+        f"Change what is on record of the bottle that you drank on {today}: it was corked?",
+        "- wine: Domaine Imaginaire Chablis Premier Cru Les Tests",
+        "- what you said: Wet cardboard.",
+    ]
+    assert answer["recorded"]
+    assert {b: s["status"] for b, s in cellar.bottles(lake).items()} == {theirs: "corked", sound: "in_cellar"}
+    again, asked = call("log_tasting_event", {"bottle_id": theirs, "status": "corked"})
+    assert again["already_recorded"] == f"corked since {today}" and asked == []
+    _, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed"})
+    assert question.startswith(
+        f"Change what is on record of the bottle that you found corked on {today}: there was nothing wrong with it?"
+    )
+    _, [question] = call("take_back")
+    assert "corked again, no longer drunk" in question
+
+
+@pytest.mark.parametrize("answer", [mcp_server.LEAVE_IT, None])
+def test_a_closed_bottle_said_to_be_corked_may_be_the_one_they_drank(lake, theirs, answer):
+    sound = cellar.add_bottle(lake, **WINE)["bottle_id"]
+    corked = {"bottle_id": sound, "status": "corked"}
+    before = "- you drank one before: nobody said when. Say no if it was that one"
+    _, [question] = call("log_tasting_event", corked | {"bottle_id": theirs, "status": "consumed"})
+    assert "before" not in question
+    if answer is None:
+        shown, _ = call("log_tasting_event", corked, answer=None)
+        assert before in shown["nothing_saved_yet"] and theirs in shown["another_one"]
+        assert theirs not in shown["nothing_saved_yet"], "no id for a person"
+    else:
+        with pytest.raises(ToolError, match=f"did not agree.*bottle_id {theirs}: give that"):
+            call("log_tasting_event", corked, answer=answer)
+    assert cellar.bottle_state(lake, sound)["status"] == "in_cellar"
 
 
 def test_every_question_tells_two_wines_of_one_maker_apart_as_the_tables_do(lake, rebuilds):

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_bottle_events
 name: What happened to each bottle
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -36,7 +36,9 @@ schema:
           - {value: opened}
           - {value: consumed}
           - {value: gifted}
-          - {value: flawed_premox, description: "Found faulty, premature oxidation included."}
+          - {value: corked, description: "Found faulty: cork taint."}
+          - {value: flawed_premox, description: "Found faulty: oxidised before its time. In lines older than the other two values, any fault."}
+          - {value: flawed_other, description: "Found faulty in another way. What it was is in the words of the tasting."}
           - {value: entered_by_mistake, description: "There never was this bottle: none of its events and tastings counts."}
           - {value: ordered, description: "It was bought and is not here yet. acquired follows once it has arrived."}
           - {value: cancelled, description: "It was ordered and will not come."}

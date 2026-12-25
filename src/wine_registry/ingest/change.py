@@ -30,13 +30,19 @@ PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
 WEB = "raw_web_facts"
 HERE = ("in_cellar", "opened")
 NEVER_HERE = ("on_order", "cancelled", "arrived_broken")  # that were ordered: dbt's never_here has the same
-LEAVES = ("consumed", "gifted", "flawed_premox")  # events after which the bottle is gone
+FAULTY = ("corked", "flawed_premox", "flawed_other")
+LEAVES = ("consumed", "gifted", *FAULTY)  # after these the bottle is gone
 TASTINGS = ("opened", *LEAVES)
 MISTAKE = "entered_by_mistake"  # the event of a bottle that never was
 # What comes first in the life of a bottle, whatever the dates say. Of what became of an order an arrival counts before
 # a cancellation: a bottle that somebody had in hand did come.
 _FIRST = ("ordered", "acquired", "arrived_broken", "cancelled")
-_IN_WORDS = {"gifted": "given away", "flawed_premox": "found faulty"}  # that do not say it by themselves
+_IN_WORDS = {  # that do not say it by themselves
+    "gifted": "given away",
+    "corked": "found corked",
+    "flawed_premox": "found faulty",
+    "flawed_other": "found faulty",
+}
 # The status after an event that is not called like it.
 _STATUS_AFTER = {"ordered": "on_order", "acquired": "in_cellar"}
 

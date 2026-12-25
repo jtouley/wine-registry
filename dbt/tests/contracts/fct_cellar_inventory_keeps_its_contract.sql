@@ -13,7 +13,7 @@ select 'event_seq_limits' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inve
 union all
 select 'event_type_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type IS NULL) as broken_rows
 union all
-select 'event_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'flawed_premox', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) as broken_rows
+select 'event_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) as broken_rows
 union all
 select 'wine_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE wine_id IS NULL) as broken_rows
 union all
@@ -25,15 +25,15 @@ select 'storage_temp_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref
 union all
 select 'provenance_risk_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE provenance_risk NOT IN ('none', 'retail_warm_shelf')) as broken_rows
 union all
-select 'prior_status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE prior_status NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'flawed_premox', 'on_order', 'cancelled', 'arrived_broken')) as broken_rows
+select 'prior_status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE prior_status NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'on_order', 'cancelled', 'arrived_broken')) as broken_rows
 union all
 select 'status_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE status IS NULL) as broken_rows
 union all
-select 'status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE status NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'flawed_premox', 'on_order', 'cancelled', 'arrived_broken')) as broken_rows
+select 'status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE status NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'on_order', 'cancelled', 'arrived_broken')) as broken_rows
 union all
 select 'is_current_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE is_current IS NULL) as broken_rows
 union all
-select 'inventory_conservation' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type IN ('opened', 'consumed', 'gifted', 'flawed_premox') AND COALESCE(prior_status, 'absent') NOT IN ('in_cellar', 'opened')) AS q(n)) as broken_rows
+select 'inventory_conservation' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type IN ('opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other') AND COALESCE(prior_status, 'absent') NOT IN ('in_cellar', 'opened')) AS q(n)) as broken_rows
 union all
 select 'first_event_is_ordered_or_acquired' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE (event_seq = 1 AND event_type NOT IN ('ordered', 'acquired')) OR (event_seq > 1 AND event_type = 'ordered')) AS q(n)) as broken_rows
 union all

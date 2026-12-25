@@ -694,6 +694,10 @@ models:
     data_type: VARCHAR
     description: 'remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise,
       and always for what is no reason: a wine as a whole, a grape, a place, an occasion, a dish.'
+  - name: is_faulty
+    data_type: BOOLEAN
+    description: 'It was said of a bottle that was found faulty (fct_tasting_notes has the same rule): their words,
+      and no liking or dislike of the wine.'
 - name: fct_tasting_notes
   description: Every tasting with the wine it was of, from the cellar or drunk elsewhere.
   config:
@@ -759,6 +763,11 @@ models:
   - name: menu_price_for
     data_type: VARCHAR
     description: What that price buys. Null when nobody said.
+  - name: is_faulty
+    data_type: BOOLEAN
+    description: 'It was said of a faulty bottle: that tells nothing about the wine, and mart_palate leaves it out.
+      False for what was said of it on an earlier day, before anybody found a fault, and for a wine drunk elsewhere,
+      which has no bottle here.'
 - name: mart_cellar_current
   description: One row per bottle still in the cellar or open, with where it is, what it cost and where it stands
     in its window.

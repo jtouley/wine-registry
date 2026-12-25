@@ -1,6 +1,7 @@
 -- One row, or none for an empty cellar. Tastings at or above the liking threshold count by how far above it they are;
 -- before the first of them, every wine that ever was in the cellar counts the same. One that was only noted as drunk does
--- not: nobody said that it was liked. Nor does one that was ordered and never arrived.
+-- not: nobody said that it was liked. Nor does one that was ordered and never arrived. A faulty bottle was bought like any
+-- other, and what it tasted of counts for nothing.
 {% set threshold = var("recommendations")["liking_threshold"] %}
 with liked as (
     select
@@ -19,7 +20,7 @@ with liked as (
         sha256(n.note_text) as note_text_sha
     from {{ ref('fct_tasting_notes') }} as n
     inner join {{ ref('int_wine_enriched') }} as w on w.wine_id = n.wine_id
-    where n.personal_score_10 >= {{ threshold }}
+    where n.personal_score_10 >= {{ threshold }} and not n.is_faulty
 ),
 
 bought as (
