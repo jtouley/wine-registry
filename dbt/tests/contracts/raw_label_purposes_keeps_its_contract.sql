@@ -13,7 +13,7 @@ select 'photo_label_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_label_pur
 union all
 select 'purpose_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_label_purposes') }} WHERE purpose IS NULL) as broken_rows
 union all
-select 'purpose_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_label_purposes') }} WHERE purpose NOT IN ('cellar', 'drinking', 'elsewhere', 'past', 'looking')) as broken_rows
+select 'purpose_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_label_purposes') }} WHERE purpose NOT IN ('cellar', 'drinking', 'elsewhere', 'past', 'looking', 'ordered')) as broken_rows
 union all
 select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_label_purposes') }} WHERE recorded_at IS NULL) as broken_rows
 )
