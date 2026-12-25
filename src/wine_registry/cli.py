@@ -352,7 +352,9 @@ def _parser() -> argparse.ArgumentParser:
     p = command("drink-now", _drink_now, "What to drink first.")
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--style")
-    command("reminders", _reminders, "The cellar check for vintages: bottles without one, and what to photograph.")
+    command(
+        "reminders", _reminders, "The cellar check for vintages: bottles without one, and what to photograph."
+    )
     return parser
 
 

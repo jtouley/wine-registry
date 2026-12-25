@@ -1,0 +1,32 @@
+# The words that tell a sparkling or a sweet wine among the outside wines, whose table has no column for either, and the
+# other names of countries. Used by recs/reference.py, so that a still, dry wine brings up still, dry ones. They are looked
+# for in the wine's name without its maker, with its grape and its place, in lower case, without accents and signs.
+#
+# What a word usually means on a label is an estimate, not the law: a Kabinett is dry only when it says so. A wine with
+# none of these words is unknown, and passes for what most wines are: still and dry.
+
+sweetness: # the first group with a match decides
+  - {is: off_dry, words: [off dry, semi dry, semidry, medium dry, demi sec, semi seco, semisecco, halbtrocken, feinherb, amabile, abboccato]}
+  - {is: sweet, words: [semi sweet, medium sweet, semi dulce]}
+  - {is: dry, words: [dry, sec, secco, seco, trocken, grosses gewachs, gg, brut]}
+  - is: sweet
+    words: [
+      sweet, dessert, late harvest, late picked, noble rot, botrytis, ice wine, icewine, eiswein, auslese, beerenauslese,
+      trockenbeerenauslese, lieblich, suss, vendange tardive, vendanges tardives, vendemmia tardiva, vendimia tardia,
+      colheita tardia, grains nobles, moelleux, doux, liquoreux, vin de paille, dolce, dulce, doce, passito, recioto,
+      vin santo, vinsanto, picolit, aszu, szamorodni, sauternes, barsac, monbazillac, loupiac, sainte croix du mont,
+      coteaux du layon, quarts de chaume, bonnezeaux, banyuls, maury, rivesaltes, muscat de beaumes de venise, port, porto,
+      tawny, moscato, moscatel, pedro ximenez, px, brachetto d acqui,
+    ]
+  - {is: off_dry, words: [kabinett, spatlese]}
+off_dry_in_a_review: [off dry]
+not_these: [port phillip, porto vecchio, porto pino] # places by the sea
+
+# Beside sparkling_words of name_normalisation.yaml, and the places and grapes whose every style is sparkling.
+sparkling_in_a_review: [sparkler, this sparkling wine]
+
+# As the ontology or a corpus names it, to the other names in use.
+countries:
+  United States: [US, USA, America]
+  United Kingdom: [UK, Great Britain, England]
+  North Macedonia: [Macedonia]

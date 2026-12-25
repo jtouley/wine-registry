@@ -1,21 +1,23 @@
-"""Buy it or leave it: the bottles read from a photo of a shop shelf, against the owner's palate and usual prices."""
+"""Buy it or leave it: the bottles of a shop shelf, from a photo or a typed list, against the owner's palate and usual prices."""
 
 from __future__ import annotations
 
 import re
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from statistics import median
 from typing import Any
 
 import duckdb
 from rapidfuzz import fuzz
 
-from .. import contracts, ontology
+from .. import contracts, ontology, settings
 from ..queries import rows
 from . import (
     AXES,
+    NO_PALATE,
     Embed,
     clean,
     config,
@@ -23,14 +25,21 @@ from . import (
     default_embed,
     explain,
     mean_vector,
+    palate,
     plain_words,
     price_today_sql,
     same_producers,
     stored_vectors,
     structure_vector,
+    typical_style,
+    why_no_style,
 )
+from .choice import Judged, choose
+from .colour import colour_name
+from .reference import says_sparkling, styles
 
 _VINTAGE = re.compile(r"(19|20)\d\d")
+_IN_THE_NAME = ("cuvee", "classification")  # beside the place
 
 
 @dataclass
@@ -43,6 +52,7 @@ class _Bottle:
     path: list[dict[str, Any]]  # its node and those above it, up to the appellation
     grapes: list[str]
     colour: str | None
+    sparkling: bool | None  # None when nothing on the label says
     reviews: list[dict[str, Any]] = field(
         default_factory=list
     )  # the same wine in dim_reference_wines, any vintage
@@ -50,7 +60,8 @@ class _Bottle:
         default_factory=list
     )  # the same wine in dim_vivino_wines, any vintage
     axes: dict[str, float | None] = field(default_factory=dict)
-    texts: list[tuple[str, str]] = field(default_factory=list)
+    texts: list[tuple[str, str]] = field(default_factory=list)  # reviews
+    typical: tuple[str, str] | None = None  # what the ontology says such a wine tastes of
     basis: str = ""
 
 
@@ -66,6 +77,39 @@ class _Usual:
     )
 
 
+class _Taste:
+    """The palate, and how close every style of the ontology is to it: that tells what close means."""
+
+    def __init__(self, con: duckdb.DuckDBPyConnection, liked: Mapping[str, Any], embed: Embed) -> None:
+        self.palate, self._con, self._embed = liked, con, embed
+        nodes = rows(con, "SELECT appellation_id, name FROM dim_appellations ORDER BY appellation_id")
+        fits = (self._fit(s, s["likeness"]) for s in styles(nodes, liked["note_vector"], embed))
+        self._fits = sorted(f for f in fits if f is not None)
+
+    def _fit(self, axes: Mapping[str, Any], words: float | None) -> float | None:
+        """Similarity on 0 to 1, structure and tasting words weighed as in the recommendations."""
+        structure = cosine(structure_vector(axes), self.palate["structure_vector"])
+        if structure is None:
+            return None
+        weights, ranges = config()["weights"], config()["shelf"]["similarity_range"]
+        halves = [(weights["structure"], _mapped(structure, ranges["structure"]))]
+        if words is not None:
+            halves.append((weights["notes"], _mapped(words, ranges["notes"])))
+        total = sum(w for w, _ in halves)
+        return sum(w * v for w, v in halves) / total if total else None
+
+    def fit(self, bottle: _Bottle) -> float | None:
+        """Reviews and typical words count alike, as in the recommendations."""
+        texts = [bottle.texts, [bottle.typical] if bottle.typical else []]
+        vectors = [mean_vector(stored_vectors(self._con, t, self._embed)) for t in texts if t]
+        words = mean_vector([v for v in vectors if v is not None])
+        return self._fit(bottle.axes, cosine(words, self.palate["note_vector"]))
+
+    def share(self, fit: float) -> float:
+        """The share of all styles that is further from the palate."""
+        return bisect_left(self._fits, fit) / len(self._fits)
+
+
 def judge(
     con: duckdb.DuckDBPyConnection,
     labels: Sequence[Mapping[str, Any]],
@@ -73,13 +117,15 @@ def judge(
     budget_max: float | None = None,
     embed: Embed | None = None,
 ) -> dict[str, Any]:
-    """A verdict on every label (raw_bottle_photos.extracted_json.labels), best first; see contracts/shelf_verdicts.
+    """A verdict on every label (raw_bottle_photos.extracted_json.labels), read from a photo or typed, best first; see
+    contracts/shelf_verdicts. `best_buy` names the one to take, and why it goes before the next.
 
-    Says UNSURE when the label can't be read, nothing is known about the wine's structure, there is no palate profile
-    or no price was read. A bottle over the budget is a PASS whatever else is known. A drink that is not wine gets no
-    verdict, only a remark.
+    Says UNSURE when the label can't be read, nothing is known about the wine's structure, its colour or its producer is
+    missing, there is no palate profile or no price was read. A bottle over the budget is a PASS whatever else is known. A
+    drink that is not wine gets no verdict, only a remark.
     """
-    palate = next(iter(rows(con, "SELECT * FROM mart_palate")), None)
+    liked = palate(con)
+    taste = _Taste(con, liked, embed or default_embed) if liked else None
     names = [
         n["producer"]
         for n in rows(
@@ -89,39 +135,29 @@ def judge(
         )
     ]
     judged = [
-        _judge_one(con, label, palate, names, budget_max, embed or default_embed)
-        for label in labels
-        if not label.get("not_wine")
+        _judge_one(con, label, taste, names, budget_max) for label in labels if not label.get("not_wine")
     ]
-    order = config()["shelf"]["order"]
-
-    def merit(verdict: Mapping[str, Any]) -> tuple[int, float, float]:
-        tag, usual = verdict["shelf_price_usd"], verdict["typical_price_usd"]
-        return order.index(verdict["verdict"]), -(verdict["fit"] or 0), tag / usual if tag and usual else 1.0
-
-    judged.sort(key=merit)
+    ranked, best_buy = choose(judged)
     return {
         "verdicts": [
-            contracts.complete_row("shelf_verdicts", {"rank": i, **v}) for i, v in enumerate(judged, 1)
+            contracts.complete_row("shelf_verdicts", {"rank": i, **v}) for i, v in enumerate(ranked, 1)
         ],
+        "best_buy": best_buy,
         "budget_max_usd": budget_max,
-        "palate_basis": palate and palate["basis"],
-        "remarks": [*_remarks(palate), *_not_judged(labels)],
+        "palate_basis": liked and liked["basis"],
+        "remarks": [*_remarks(liked is not None), *_not_judged(labels)],
     }
 
 
-def _remarks(palate: Mapping[str, Any] | None) -> list[str]:
+def _remarks(is_taste_known: bool) -> list[str]:
     remarks = [
         "Usual prices from reviews are old ones brought to today's price level: an estimate, not an offer."
     ]
-    if palate is None:
-        remarks.insert(0, "There is no palate profile yet, so nothing can be said about fit.")
-    elif palate["basis"] == "cold_start":
-        remarks.insert(
-            0,
-            f"No tasting has been scored above the liking threshold yet: fit is against the {palate['wines_used']} wines"
-            " you bought, not against what you liked.",
+    if not is_taste_known:
+        by_price = (
+            "the bottles are in order of their price against the usual one, and none is called the best buy"
         )
+        remarks.insert(0, f"{NO_PALATE}, so nothing is said about fit: {by_price}.")
     return remarks
 
 
@@ -134,11 +170,10 @@ def _not_judged(labels: Sequence[Mapping[str, Any]]) -> list[str]:
 def _judge_one(
     con: duckdb.DuckDBPyConnection,
     label: Mapping[str, Any],
-    palate: Mapping[str, Any] | None,
+    taste: _Taste | None,
     names: Sequence[str],
     budget_max: float | None,
-    embed: Embed,
-) -> dict[str, Any]:
+) -> Judged:
     bottle = _identified(con, label)
     verdict: dict[str, Any] = {
         "label": bottle.line,
@@ -148,55 +183,102 @@ def _judge_one(
         "price_basis": "none",
     }
     if not (label.get("producer") or label.get("appellation_label") or label.get("grapes")):
-        return verdict | {"verdict": "UNSURE", "reasons": ["The label could not be read."]}
+        return Judged(verdict | {"verdict": "UNSURE", "reasons": ["The label could not be read."]})
 
     _find_same_wine(con, bottle, names)
     _find_structure(bottle)
     usual = _usual_price(con, bottle)
-    fit = _fit(con, bottle, palate, embed)
-    answer, reasons = _decided(bottle, palate, fit, usual, budget_max)
+    fit = taste.fit(bottle) if taste else None
+    answer, reasons = _decided(bottle, taste, fit, usual, budget_max)
     if usual.price is not None or answer == "BUY":
         reasons.append(usual.reason)
     if bottle.basis:
         reasons.append(bottle.basis)
     if label.get("legibility") == "poor":
         reasons.append("The label was hard to read: check it is this wine.")
-    return verdict | {
+    verdict |= {
         "verdict": answer,
         "fit": None if fit is None else round(fit, 2),
         "typical_price_usd": None if usual.price is None else round(usual.price, 2),
         "price_basis": usual.basis,
         "reasons": reasons + _owned(con, bottle),
     }
+    return Judged(verdict, bottle.axes)
 
 
 def _decided(
-    bottle: _Bottle,
-    palate: Mapping[str, Any] | None,
-    fit: float | None,
-    usual: _Usual,
-    budget_max: float | None,
+    bottle: _Bottle, taste: _Taste | None, fit: float | None, usual: _Usual, budget_max: float | None
 ) -> tuple[str, list[str]]:
     """The verdict and what decided it: budget and filters first, then what is not known, then fit and price."""
     tag = bottle.label.get("shelf_price_usd")
-    alike, differs = explain(palate or {}, bottle.axes)
-    fits = fit is not None and fit >= config()["shelf"]["fit_good"]
-    taste = ["Fits your palate" + (f": {', '.join(alike)}." if alike else ".")] if fits else []
+    fits, liked = _liking(bottle, taste, fit)
     if tag is not None and budget_max is not None and tag > budget_max:
-        return "PASS", [f"Over your budget: ${tag:.2f} against ${budget_max:.2f}.", *taste]
+        return "PASS", [f"Over your budget: ${tag:.2f} against ${budget_max:.2f}.", *(liked if fits else [])]
     if broken := _broken_filter(bottle):
         return "PASS", [broken]
-    if palate is None:
-        return "UNSURE", ["There is no palate profile to compare it with."]
+    if taste is None:
+        times = _overpriced(tag or 0, usual)
+        price = [f"${tag:.2f} is {times:.1f} times the usual price."] if times else []
+        return "UNSURE", [f"{NO_PALATE}, so this goes by the price alone.", *price, *_missing(bottle.label)]
     if fit is None:
-        return "UNSURE", ["Nothing is known about how this wine tastes: neither it nor its style was found."]
+        return "UNSURE", [_unknown(bottle, taste)]
     if not fits:
-        return "PASS", ["Not close to what you like" + (f": {differs}." if differs else ".")]
-    if tag is None:
-        return "UNSURE", [*taste, "No price could be read, so it can't be judged."]
-    if times := _overpriced(tag, usual):
-        return "OVERPRICED", [f"${tag:.2f} is {times:.1f} times the usual price.", *taste]
-    return "BUY", taste
+        return "PASS", liked
+    if missing := _missing(bottle.label):
+        return "UNSURE", [*missing, *liked]
+    if times := _overpriced(tag or 0, usual):
+        return "OVERPRICED", [f"${tag:.2f} is {times:.1f} times the usual price.", *liked]
+    return "BUY", liked
+
+
+def _missing(label: Mapping[str, Any]) -> list[str]:
+    """What a yes would need."""
+    missing = []
+    if not label.get("producer"):
+        missing.append("No producer is given: only the style could be judged, not who made it.")
+    if label.get("shelf_price_usd") is None:
+        missing.append("No price could be read, so it can't be judged.")
+    return missing
+
+
+def _liking(bottle: _Bottle, taste: _Taste | None, fit: float | None) -> tuple[bool, list[str]]:
+    """Whether it fits the palate, and that in words."""
+    if taste is None or fit is None:
+        return False, []
+    alike, differs = explain(taste.palate, bottle.axes)
+    share, needed = taste.share(fit), config()["shelf"]["fit_from"]
+    closer = f"closer to it than {share:.0%} of the kinds of wine on record"
+    if share >= needed:
+        return True, [f"Fits your palate, {closer}" + (f": {', '.join(alike)}." if alike else ".")]
+    text = f"Not close enough to what you like: {closer}, and it takes {needed:.0%}"
+    return False, [f"{text}. It has {differs}." if differs else f"{text}."]
+
+
+def _unknown(bottle: _Bottle, taste: _Taste) -> str:
+    """Why nothing is known about how it tastes. With only the colour missing, what each colour would mean."""
+    if not (bottle.path or bottle.grapes or bottle.basis):
+        return "Nothing is known about how this wine tastes: neither it nor its style was found."
+    if bottle.colour is None:
+        made = [c for c in contracts.enum("dim_wines", "colour") if c in _made_in(bottle.path)]
+        text = "Its colour is missing, and without it nothing is known about how it tastes."
+        return " ".join([text, *_by_colour(bottle, taste, made)])
+    return f"Nothing is known about how this wine tastes: {why_no_style(bottle.colour, bottle.sparkling)}."
+
+
+def _by_colour(bottle: _Bottle, taste: _Taste, made: Sequence[str]) -> list[str]:
+    if len(made) < 2:
+        return []
+    said = [f"{bottle.path[0]['name']} is made in {' and '.join(map(colour_name, made))}."]
+    for colour in made:
+        one = replace(bottle, colour=colour, reviews=[], offers=[], axes={}, texts=[], basis="")
+        _find_structure(one)
+        fit = taste.fit(one)
+        if fit is not None:
+            fits = "would fit" if _liking(one, taste, fit)[0] else "would not fit"
+            said.append(
+                f"In {colour_name(colour)} it {fits} your palate (closer than {taste.share(fit):.0%})."
+            )
+    return said
 
 
 def _overpriced(tag: float, usual: _Usual) -> float | None:
@@ -221,9 +303,45 @@ def _identified(con: duckdb.DuckDBPyConnection, label: Mapping[str, Any]) -> _Bo
         # Only when the appellation leaves no choice: its list of authorised grapes is not this wine's blend.
         own: list[str] = next((n["grapes"] for n in path if n["grapes"]), [])
         grapes = list(own) if len(own) == 1 else []
-    colours: list[str] = next((n["colours"] for n in path if n["colours"]), [])
-    colour = label.get("colour") or (colours[0] if len(colours) == 1 else None)
-    return _Bottle(label, line or "Unreadable label", appellation_id, path, grapes, colour)
+    colour = label.get("colour") or _said_colour(label, path) or _only_colour(path, grapes)
+    return _Bottle(
+        label, line or "Unreadable label", appellation_id, path, grapes, colour, _is_sparkling(label)
+    )
+
+
+def _made_in(path: Sequence[Mapping[str, Any]]) -> list[str]:
+    return next((n["colours"] for n in path if n["colours"]), [])
+
+
+def _said_colour(label: Mapping[str, Any], path: Sequence[Mapping[str, Any]]) -> str | None:
+    """The colour a word of the label names, by the rule of dbt's int_wine_traits: behind the place any does ("Sancerre
+    Blanc"), in the wine's own name only one the place makes, and not a rose without its accent: that is a flower."""
+    words = settings.ontology("name_normalisation")["colour_words"].values()
+    written = {(ontology.normalise(w), c) for by_colour in words for c, ws in by_colour.items() for w in ws}
+    made, named = _made_in(path), " ".join(str(label.get(k) or "") for k in _IN_THE_NAME)
+
+    def told(text: str) -> set[str]:
+        return {colour for word, colour in written if f" {word} " in f" {ontology.normalise(text)} "}
+
+    behind = told(str(label.get("appellation_label") or ""))
+    own = {c for c in told(named) if (not made or c in made) and (c != "rose" or "rosé" in named.lower())}
+    return next((found.pop() for found in (behind, own) if len(found) == 1), None)
+
+
+def _only_colour(path: Sequence[Mapping[str, Any]], grapes: Sequence[str]) -> str | None:
+    """The one colour the appellation makes. Not of grapes of another colour: then the place or the grapes were misread,
+    and neither tells. A rosé is made of either."""
+    made = _made_in(path)
+    if len(made) != 1:
+        return None
+    theirs = {s["colour"] for g in grapes if (s := ontology.style(None, [g], None))}
+    return made[0] if made[0] == "rose" or len(theirs) != 1 or theirs == {made[0]} else None
+
+
+def _is_sparkling(label: Mapping[str, Any]) -> bool | None:
+    """True when the label or one of its words says so. A reading of False is no proof that the wine is still."""
+    named = " ".join(str(label.get(k) or "") for k in ("appellation_label", *_IN_THE_NAME))
+    return True if label.get("is_sparkling") or says_sparkling(named) else None
 
 
 def _path(con: duckdb.DuckDBPyConnection, appellation_id: str | None) -> list[dict[str, Any]]:
@@ -343,21 +461,24 @@ def _same_words(a: set[str], b: set[str]) -> bool:
 
 
 def _find_structure(bottle: _Bottle) -> None:
-    """The axes and tasting words: reviews of the wine, else its style, with Vivino's profile of the wine over it."""
+    """The axes and tasting words: reviews of the wine beside its style, or the style alone, with Vivino's profile of the
+    wine over it. The colour too, when nothing but its grapes tells it."""
     # A row without words has the structure of its grape and nothing of its own.
     described = [r for r in bottle.reviews if r["note_text"] and r["structure_vector"] is not None]
-    if described:
+    # Reviews of it in several colours: the grapes don't settle which one this is.
+    style = None if bottle.basis else _style(bottle)
+    if style:
+        bottle.colour = bottle.colour or style["colour"]
+        bottle.typical = (style["text_sha"], style["style_text"]) if style["style_text"] else None
+    if described and not (bottle.sparkling and _is_of_a_still_grape(described)):
         bottle.axes = {a: sum(r[a] for r in described) / len(described) for a in AXES}
         bottle.texts = [(r["text_sha"], r["note_text"]) for r in described if r["text_sha"]]
         count = "1 tasting note" if len(described) == 1 else f"{len(described)} tasting notes"
         bottle.basis = f"Structure from {count} on this wine."
         return
-    style = ontology.style(bottle.appellation_id, bottle.grapes, bottle.colour)
     if not style:
         return
     bottle.axes = {a: style[a] for a in AXES}
-    if style["style_text"]:
-        bottle.texts = [(style["text_sha"], style["style_text"])]
     where = bottle.path[0]["name"] if style["scope"] == "appellation" and bottle.path else "its grape"
     bottle.basis = f"Structure is what is typical of {where}, not measured on this wine."
     profile = next((o for o in bottle.offers if o["acidity"] is not None), None)
@@ -366,23 +487,13 @@ def _find_structure(bottle: _Bottle) -> None:
         bottle.basis = f"Acidity, body and tannin from Vivino's users; the rest is typical of {where}."
 
 
-def _fit(
-    con: duckdb.DuckDBPyConnection, bottle: _Bottle, palate: Mapping[str, Any] | None, embed: Embed
-) -> float | None:
-    """Similarity to the palate on 0 to 1, structure and tasting words weighed as in the recommendations."""
-    if palate is None:
-        return None
-    structure = cosine(structure_vector(bottle.axes), palate["structure_vector"])
-    if structure is None:
-        return None
-    weights, ranges = config()["weights"], config()["shelf"]["similarity_range"]
-    halves = [(weights["structure"], _mapped(structure, ranges["structure"]))]
-    if palate["note_vector"] is not None and bottle.texts:
-        words = cosine(mean_vector(stored_vectors(con, bottle.texts, embed)), palate["note_vector"])
-        if words is not None:
-            halves.append((weights["notes"], _mapped(words, ranges["notes"])))
-    total = sum(w for w, _ in halves)
-    return sum(w * v for w, v in halves) / total if total else None
+def _style(bottle: _Bottle) -> dict[str, Any] | None:
+    return typical_style(bottle.appellation_id, bottle.grapes, bottle.colour, bottle.sparkling)
+
+
+def _is_of_a_still_grape(reviews: Iterable[Mapping[str, Any]]) -> bool:
+    """The reference tables don't know that a wine sparkles: they give a sparkling Chardonnay the still one's structure."""
+    return not any(typical_style(None, [r["grape_id"]], None, True) for r in reviews if r["grape_id"])
 
 
 def _mapped(value: float, limits: Sequence[float]) -> float:

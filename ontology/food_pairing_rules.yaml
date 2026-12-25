@@ -26,7 +26,8 @@ negations:
     instead of: [or, nor]
   after: [free]
 
-# Words that say nothing about the pairing. Any other word that is not in the lexicon is reported as not understood.
+# Words that name no food and no drink: they are passed over without a word. Any other word that is not in the lexicon is
+# reported as not understood, but for a number.
 ignored: [
   a, an, the, with, and, or, in, "on", of, for, to, my, our, some, any, over, under, from, by, at, is, it, we, i, are,
   having, have, making, make, cooking, eating, serving, served, serve, topped, side, style, type, kind, dish, plate,
@@ -37,6 +38,22 @@ ignored: [
   american, greek, neapolitan, tuscan, roman, provencal, black, white, green, red, yellow, young, old, spring,
   summer, autumn, winter, weeknight, sunday, family, one, two, three, four, few, couple, people, vegan, vegetarian,
   gluten free, dairy free, nut free, sugar free, no fuss,
+  # where it comes from, and what it comes in
+  takeout, take out, takeaway, take away, delivery, delivered, ordered, order, restaurant, cafe, bar, pub, store, shop,
+  market, bought, home, house, kitchen, place, street, food, meal, box, bag, tin, can, jar, packet, frozen, fridge,
+  freezer, shell, half shell, bone, skin, skewer, stick, platter, board, tray, plank, deck, air fryer, slow cooker, instant pot,
+  # when, and with whom
+  tomorrow night, night, midnight, evening, afternoon, morning, today, weekend, week, day, hour, minute,
+  saturday, friday, thursday, wednesday, tuesday, monday, date, birthday, anniversary, party, potluck, picnic, holiday,
+  christmas, thanksgiving, easter, new year, game, football, movie, wife, husband, partner, friend, kid, guest, mom, dad,
+  # how it looks, and what is done to it
+  crunchy, cold, hot from, hearty, light, rich, fancy, famous, favorite, favourite, nice, great, delicious, melted,
+  dipped, finished, cut, thinly, thin, thick, shucked, open, opened, rare, medium, medium rare, well done, shoulder, tail,
+  rack, top, bottom, degree, straight, hydration,
+  # small words
+  all, this, that, these, those, her, his, their, your, its, me, us, you, he, she, they, was, were, be, been, will, would,
+  want, wants, like, love, need, get, got, going, maybe, perhaps, something, anything, before, after, while, during,
+  about, around, just, only, so, but, if, when, what, which, up, down, out, into, onto, near, along, per, watching, snack,
 ]
 
 # phrase: what it contributes. The longest phrase wins ("butter chicken" is not butter and chicken). Of several phrases

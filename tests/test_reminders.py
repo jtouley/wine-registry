@@ -61,7 +61,7 @@ def test_the_list_says_where_the_bottle_is_what_to_photograph_and_the_way_out(sh
     assert reminder["text"] == (
         "Château Hill has no vintage on record, so it is not known whether it is ready to drink. Photograph the front"
         " label, the neck label, the back label or the capsule (basement fridge 1, slot B2). If no year is printed"
-        " anywhere, not even on the cork, it can be marked non-vintage."
+        " anywhere, not even on the cork, say so, and nobody asks again."
     )
     [bottle] = reminder["bottles"]
     assert (bottle["bottle_id"], bottle["storage_unit"], bottle["rack_slot"]) == (
@@ -100,7 +100,7 @@ def test_a_close_up_shows_one_place_on_the_neck(shelved, photographed, close_ups
     [firm] = reminders.for_picks(con, [pick("a", STRONG)])
     [note] = reminders.for_picks(con, [pick("a", WEAK)])
     for text in (reminder["text"], firm["text"], note["text"]):
-        assert ("hotograph the" in text) == bool(left) and "non-vintage" in text
+        assert ("hotograph the" in text) == bool(left) and "o year is printed anywhere" in text
         assert ("photos of every place" in text) != bool(left)
 
 
@@ -159,7 +159,7 @@ def test_a_strong_pick_is_asked_for_before_it_is_opened(shelved):
         f"Château Hill is a good match ({STRONG} of 100), but its vintage is missing, so it is not known whether it is"
         " ready to drink. Before you open it, photograph the front label"
     )
-    assert reminder["text"].endswith("it can be marked non-vintage.")
+    assert reminder["text"].endswith("say so, and nobody asks again.")
 
 
 def test_a_weak_pick_gets_one_short_sentence(shelved):
@@ -167,17 +167,21 @@ def test_a_weak_pick_gets_one_short_sentence(shelved):
     assert not reminder["strong"]
     assert reminder["text"] == (
         "The vintage of Château Hill is missing: photograph the front label, the neck label, the back label or the"
-        " capsule, or mark it non-vintage if no year is printed anywhere."
+        " capsule, or say that no year is printed anywhere."
     )
 
 
-def test_strong_picks_come_first_and_the_cap_holds(shelved):
-    names = [f"wine-{i}" for i in range(LIMITS["most_per_answer"] + 2)]
+def test_strong_picks_come_first_and_every_bottle_shown_has_its_reminder(shelved):
+    names = [f"wine-{i}" for i in range(6)]
     con = shelved(*({"bottle_id": n, "wine_id": n} for n in names), undated=names)
     picks = [pick(n, WEAK, n) for n in names[:-1]] + [pick(names[-1], STRONG, names[-1])]
-    found = reminders.for_picks(con, picks)
-    assert [r["wine_id"] for r in found] == [names[-1], *names[: LIMITS["most_per_answer"] - 1]]
-    assert len(reminders.missing_vintages(con)) == len(names)
+    assert [r["wine_id"] for r in reminders.for_picks(con, picks)] == [names[-1], *names[:-1]]
+
+
+def test_a_row_of_the_cellar_without_a_score_or_an_urgency_is_no_strong_pick(shelved):
+    con = shelved({"bottle_id": "a"})
+    [reminder] = reminders.for_picks(con, [{"bottle_id": "a", "wine_id": "hill"}])
+    assert not reminder["strong"]
 
 
 def test_in_the_queue_a_bottle_to_drink_at_once_is_the_strong_one(shelved):
@@ -197,10 +201,12 @@ def test_in_the_queue_a_bottle_to_drink_at_once_is_the_strong_one(shelved):
 
 
 def queued(con, *bottles):
-    con.executemany(
-        "INSERT INTO mart_drink_now (bottle_id, wine_id, urgency_tier, queue_position) VALUES (?, ?, 'UNKNOWN', ?)",
-        [(bottle_id, wine_id, n) for n, (bottle_id, wine_id) in enumerate(bottles, 1)],
-    )
+    """The queue: bottle_id, wine_id and any other columns of each bottle, most urgent first."""
+    for n, (bottle_id, wine_id, *more) in enumerate(bottles, 1):
+        row = {"bottle_id": bottle_id, "wine_id": wine_id, "urgency_tier": "ENJOY_NOW", "queue_position": n}
+        row |= more[0] if more else {}
+        marks = ", ".join("?" * len(row))
+        con.execute(f"INSERT INTO mart_drink_now ({', '.join(row)}) VALUES ({marks})", list(row.values()))
     return con
 
 
@@ -235,7 +241,61 @@ def test_bottles_the_queue_does_not_show_are_only_counted(shelved, others, line)
 def test_nothing_is_said_when_every_bottle_has_its_vintage(shelved):
     con = queued(shelved({"bottle_id": "a", "wine_id": "dated"}, undated=()), ("a", "dated"))
     answer = reminders.with_queue(con, limit=1)
-    assert answer["reminders"] == [] and set(answer) == {"queue", "reminders"}
+    assert answer["reminders"] == [] and "others_without_a_vintage" not in answer
+
+
+def test_the_others_are_not_counted_for_a_style_they_may_not_be_of(shelved):
+    con = shelved({"bottle_id": "a", "wine_id": "dated", "colour": "red"}, {"bottle_id": "u"})
+    queued(con, ("a", "dated"), ("u", "hill"))
+    assert "others_without_a_vintage" in reminders.with_queue(con, limit=1)
+    assert "others_without_a_vintage" not in reminders.with_queue(con, limit=1, style="red")
+
+
+# --- the groups of the queue ----------------------------------------------------------------------------------------
+
+
+COLD = {"storage_temp_c": 11.0, "serve_temp_min_c": 16.0, "serve_temp_max_c": 18.0, "decant_minutes": 60}
+
+
+def groups(answer):
+    names = ("queue", "past_their_window", "without_a_window")
+    return tuple([b["bottle_id"] for b in answer[name]] for name in names)
+
+
+def test_what_may_be_over_and_what_nobody_knows_are_kept_apart_from_the_best_right_now(shelved):
+    here = [{"bottle_id": b, "wine_id": b} for b in ("over", "best", "new", "old")]
+    here[2] |= {"purchase_date": "2024-05-01"}
+    here[3] |= {"purchase_date": "2020-05-01"}
+    con = shelved(*here, undated=())
+    past = {"drink_status": "PAST_PEAK", "urgency_tier": "DRINK_IMMEDIATELY", "serving_warning": "Taste it."}
+    unknown = {"urgency_tier": "UNKNOWN", "reason": "No drinking window: its grape is not known."}
+    here = (
+        ("over", "over", past | COLD),
+        ("best", "best", COLD),
+        ("new", "new", unknown),
+        ("old", "old", unknown),
+    )
+    answer = reminders.with_queue(queued(con, *here), limit=1)
+    assert groups(answer) == (["best"], ["over"], ["old"]), "each group has room of its own"
+    assert "2 of the bottles" in answer["window_note"] and "no order of urgency" in answer["window_note"]
+    assert answer["without_a_window"][0]["reason"] == unknown["reason"]
+    assert [answer[g][0]["decant_minutes"] for g in ("queue", "past_their_window")] == [60, None]
+
+
+def test_an_open_bottle_whose_window_has_ended_is_finished_first(shelved):
+    con = shelved({"bottle_id": "a", "status": "opened"}, undated=())
+    row = {"drink_status": "PAST_PEAK", "urgency_tier": "DRINK_IMMEDIATELY"} | COLD
+    answer = reminders.with_queue(queued(con, ("a", "hill", row)), limit=5)
+    assert groups(answer) == (["a"], [], [])
+    assert answer["queue"][0]["decant_minutes"] == 0
+
+
+def test_the_queue_says_how_long_to_warm_a_bottle_and_nothing_without_both_temperatures(shelved):
+    con = shelved({"bottle_id": "a"}, {"bottle_id": "b"}, undated=())
+    queued(con, ("a", "hill", COLD), ("b", "hill", COLD | {"serve_temp_min_c": None}))
+    known, unknown = reminders.with_queue(con, limit=5)["queue"]
+    assert known["lead_time"]["action"] == "take_out" and "rough estimate" in known["lead_time"]["text"]
+    assert unknown["lead_time"] is None
 
 
 def test_a_window_the_owner_stated_is_not_called_unknown(shelved):

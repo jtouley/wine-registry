@@ -9,14 +9,15 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from functools import cache
+from functools import cache, lru_cache
 from typing import Any
 
 import duckdb
 import numpy as np
 from rapidfuzz import fuzz, process
 
-from .. import contracts, settings
+from .. import contracts, ontology, settings
+from ..queries import rows
 
 Embed = Callable[[str], Sequence[float]]
 MIDDLE = 2.5  # of the 0 to 5 scale; structure_vector is the axes less this (contracts/mart_palate.odcs.yaml)
@@ -61,13 +62,14 @@ def stored_vectors(
     """The vector of each (text_sha, text): the one in mart_wine_embeddings, else a new one."""
     stored = dict(
         con.execute(
-            "SELECT text_sha, embedding FROM mart_wine_embeddings WHERE list_contains(?::VARCHAR[], text_sha)",
+            "SELECT text_sha, embedding FROM mart_wine_embeddings WHERE text_sha IN (SELECT unnest(?::VARCHAR[]))",
             [[sha for sha, _ in texts]],
         ).fetchall()
     )
     return [stored[sha] if sha in stored else embed(text) for sha, text in texts]
 
 
+@lru_cache(maxsize=4096)  # the ontology's own words are compared with every question
 def default_embed(text: str) -> Sequence[float]:
     """The vector of a text from the model behind mart_wine_embeddings; loaded only when a text is new."""
     from ..enrichment.embeddings import embed
@@ -91,6 +93,35 @@ def explain(seed: Mapping[str, float | None], wine: Mapping[str, Any]) -> tuple[
             apart.append((abs(a - b), f"{words['more' if b > a else 'less']} ({b:.1f} against {a:.1f})"))
     shared.sort(key=lambda s: -s[0])
     return [text for _, text in shared[:3]], max(apart)[1] if apart else None
+
+
+# --- styles ---------------------------------------------------------------------------------------------------------
+
+
+def typical_style(
+    appellation_id: str | None, grape_ids: Sequence[str], colour: str | None, sparkling: bool | None
+) -> dict[str, Any] | None:
+    """`ontology.style`, without the styles of the other kind of wine: that of a still wine says nothing about a
+    sparkling one, nor the other way round. dbt's int_wine_styles does the same. None for `sparkling`: nothing says.
+    """
+    found = ontology.style(appellation_id, grape_ids, colour)
+    if found is None or sparkling is None:
+        return found
+    made = found["colour"]
+
+    def is_other_kind(place: str | None, grapes: Sequence[str]) -> bool:
+        style = ontology.style(place, grapes, made)
+        return style is not None and style["is_sparkling"] != sparkling
+
+    grapes = [g for g in grape_ids if not is_other_kind(None, [g])]
+    return ontology.style(None if is_other_kind(appellation_id, []) else appellation_id, grapes, made)
+
+
+def why_no_style(colour: str | None, sparkling: bool | None) -> str:
+    """Why nothing is typical of a wine whose appellation is known, to end a sentence with."""
+    if colour is None:
+        return "its colour is not known"
+    return f"no style is on record for a {'sparkling ' if sparkling else ''}wine of its place and grapes"
 
 
 # --- names ----------------------------------------------------------------------------------------------------------
@@ -127,6 +158,14 @@ def same_producers(name: str, others: Iterable[str]) -> list[str]:
         wanted, choices, scorer=fuzz.token_sort_ratio, score_cutoff=matching["producer"], limit=None
     )
     return [other for _, _, other in found]
+
+
+def palate(con: duckdb.DuckDBPyConnection) -> dict[str, Any] | None:
+    """What the owner likes. None as long as nobody said so: what they bought or were sent is not what they like."""
+    return next(iter(rows(con, "SELECT * FROM mart_palate WHERE basis <> 'cold_start'")), None)
+
+
+NO_PALATE = "What you like is not on record yet"  # to end a sentence with
 
 
 # --- prices ---------------------------------------------------------------------------------------------------------

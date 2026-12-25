@@ -117,13 +117,20 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 ## Engines
 
 - **Pairing** (`recs/pairing.py`) reads a dish with the word list in `ontology/food_pairing_rules.yaml` and scores every bottle with the
-  rules beside it. No model is involved, so the same question gets the same answer, with its reasons.
-- **Similar wines** (`recs/similar.py`) adds two cosines, half each: the seven structure axes, and the embedding of tasting text.
-  The scan is exact; an approximate index would save nothing at this size.
-- **Shelf** (`recs/shelf.py`) reads the labels, compares each with the palate profile, and its price with what the wine or its
-  appellation usually costs.
-- **Palate** (`mart_palate`) is the weighted mean of the wines scored well. Until there is one, it is the mean of everything bought,
-  and answers say so.
+  rules beside it. No model is involved, so the same question gets the same answer, with its reasons. A bottle whose window has ended
+  is offered beside the others, never before them. One whose taste is not on record, as when its grape is not known, is judged by the
+  average of the outside wines of its colour and place (`recs/likely.py`), and the answer says so.
+- **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
+  which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
+- **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,
+  which is the wine's review and the words typical of its place and grape. The scan is exact; an approximate index would save nothing
+  at this size. A list keeps to the colour of the wine asked about, to still or sparkling and to dry or sweet, unless told otherwise,
+  and repeats every limit. Kinds of wine that the ontology describes alike come beside it; they are no bottles.
+- **Shelf** (`recs/shelf.py`) takes a photo or a typed list, compares each wine with what the owner likes, and its price with what the
+  wine or its appellation usually costs. It names the best buy and what sets the others apart from it.
+- **Palate** (`mart_palate`) is the weighted mean of the wines scored well. Until there is one, the table holds the mean of everything
+  bought. No engine uses that: what someone bought is not what they like. They go by the dish, the wine asked about, the window or the
+  price instead, and say so.
 
 ## Safety
 

@@ -13,9 +13,10 @@ import duckdb
 
 from .. import contracts, settings
 from ..queries import rows
-from . import AXES, clean, config, price_today_sql, reminders
+from . import AXES, clean, config, price_today_sql, reminders, why_no_style
 from .colour import colour_name, colours_wished
-from .serving import fahrenheit, lead_time, temperature_text
+from .likely import Likely, by_colour_and_place
+from .serving import fahrenheit, lead_time, serving_text, stored_at
 
 CATEGORIES = ("protein", "cooking_method", "sauce_base")
 _BREAK = ","  # stands for any punctuation that ends a phrase
@@ -127,7 +128,7 @@ def _phrases(description: str) -> tuple[list[_Phrase], list[_Phrase], list[str]]
             negation = phrase
         elif phrase == (_BREAK,):
             negation = None
-        elif phrase not in lexicon.ignored and phrase not in lexicon.after:
+        elif phrase not in lexicon.ignored and phrase not in lexicon.after and not phrase[0].isdigit():
             unknown.append(written[start])
     return found, left_out, unknown
 
@@ -222,8 +223,11 @@ def _match(rule: Mapping[str, Any], wine: Mapping[str, Any], dish: _Dish) -> flo
     return 1 - 2 * min(max(share, 0.0), 1.0)
 
 
-def _score(wine: Mapping[str, Any], dish: _Dish, limits: Mapping[str, Any]) -> _Score | None:
-    """The weighted mean of the rules' matches; None when too little is known about the wine."""
+def _score(
+    wine: Mapping[str, Any], dish: _Dish, limits: Mapping[str, Any], *, is_likely: bool = False
+) -> _Score | None:
+    """The weighted mean of the rules' matches; None when too little is known about the wine. The reasons give no numbers
+    when the structure is only what is likely."""
     rules = settings.ontology("food_pairing_rules")
     scale = rules["sweetness_scale"]
     wine = {**wine, "sweetness": scale[wine.get("sweetness") or "dry"]}
@@ -241,7 +245,8 @@ def _score(wine: Mapping[str, Any], dish: _Dish, limits: Mapping[str, Any]) -> _
             continue
         total, weight = total + share * match, weight + share
         text = rule["for"] if match > 0 else rule["against"]
-        effects.append((share * match, match, rule["wine"], _sentence(text, source, rule["wine"], wine)))
+        measured = {} if is_likely else wine
+        effects.append((share * match, match, rule["wine"], _sentence(text, source, rule["wine"], measured)))
     if weight == 0 or weight < limits["min_known"] * (weight + missing):
         return None
     return _Score(
@@ -253,7 +258,7 @@ def _score(wine: Mapping[str, Any], dish: _Dish, limits: Mapping[str, Any]) -> _
 
 def _sentence(text: str, source: str, column: str, wine: Mapping[str, Any]) -> str:
     text = text.replace("{source}", source)
-    if column in AXES:
+    if column in AXES and column in wine:
         text += f" ({column.replace('_', ' ')} {wine[column]:.1f} of 5)"
     return text[0].upper() + text[1:]
 
@@ -280,7 +285,8 @@ def pair(
 ) -> dict[str, Any]:
     """The bottles of the cellar that suit a dish best, with the reasons, the place and how to serve them.
 
-    `reminders` asks for a photo of a bottle picked without a known vintage (reminders.for_picks).
+    A bottle whose window has ended never competes with the others: `past_their_window` offers it beside them, to open
+    first and with a second bottle ready. `reminders` asks for a photo of a bottle picked without a known vintage.
     With a `colour`, only wines known to be of it. One in the description is not applied, since wine is also cooked
     with, but `remarks` then names the option. Raises ValueError for a colour that dim_wines doesn't have.
     """
@@ -288,21 +294,34 @@ def pair(
         raise ValueError(f"colour is one of {', '.join(contracts.enum('dim_wines', 'colour'))}")
     parsed, dish = _read(description)
     answer: dict[str, Any] = {"dish": parsed, "pairings": [], "not_scored": [], "advice": parsed["question"]}
-    answer |= {"remarks": [] if colour else _colour_wished(description), "reminders": []}
+    answer |= {
+        "past_their_window": [],
+        "remarks": [] if colour else _colour_wished(description),
+        "reminders": [],
+    }
     if parsed["status"] == "unknown":
         return answer if in_cellar_only else answer | {"to_buy": []}
 
     limits = config()["pairing"]
     scored, answer["not_scored"] = _bottles(con, dish, limits, colour)
-    best = _one_per_wine(scored)[:limit]
-    answer["pairings"] = [{"rank": i, **p} for i, p in enumerate(best, 1)]
-    answer["reminders"] = reminders.for_picks(con, best)
-    answer["advice"] = _advice(best, answer["not_scored"], colour)
+    ranked = _one_per_wine(scored)
+    sound = [b for b in ranked if not b["_is_over"]]
+    over = [b for b in ranked if b["_is_over"] and b["fit"] != "poor"][:limit]
+    answer["pairings"] = _shown(sound[:limit])
+    answer["past_their_window"] = _shown(over)
+    answer["reminders"] = reminders.for_picks(con, [*sound[:limit], *over])
+    answer["advice"] = " ".join(
+        [_advice(sound, [*ranked, *answer["not_scored"]], colour), *_curiosity(over, sound)]
+    )
     if parsed["ignored"]:
         answer["advice"] += f" Not understood and left out: {', '.join(parsed['ignored'])}."
     if not in_cellar_only:
         answer["to_buy"] = _to_buy(con, dish, limits, limit, colour)
     return answer
+
+
+def _shown(ranked: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    return [{"rank": i, **{k: v for k, v in b.items() if k[0] != "_"}} for i, b in enumerate(ranked, 1)]
 
 
 def _colour_wished(description: str) -> list[str]:
@@ -318,39 +337,52 @@ def _bottles(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     cellar = rows(
         con,
-        "SELECT c.*, w.sweetness, w.abv, w.structure_basis, w.serve_temp_min_c, w.serve_temp_max_c, w.decant_minutes,"
-        f" w.glass, c.wine_id IN ({reminders.UNDATED_WINES}) AS is_undated FROM mart_cellar_current AS c"
-        " LEFT JOIN dim_wines AS w USING (wine_id) ORDER BY c.bottle_id",
+        # dim_wines leaves out a wine whose appellation is not resolved; the queue has every bottle. The cellar's own
+        # columns come last, so that they win over one of the same name.
+        "SELECT w.sweetness, w.abv, w.structure_basis, w.appellation_id, q.*, q.reason AS queue_reason, c.*,"
+        f" c.wine_id IN ({reminders.UNDATED_WINES}) AS is_undated FROM mart_cellar_current AS c"
+        " LEFT JOIN dim_wines AS w USING (wine_id) LEFT JOIN mart_drink_now AS q USING (bottle_id) ORDER BY c.bottle_id",
     )
+    likely = by_colour_and_place(con, cellar)
     scored, not_scored = [], []
     for bottle in cellar:
         if colour and bottle["colour"] not in (colour, None):
             continue
-        score = _score(bottle, dish, limits)
+        guess = likely.get(bottle["wine_id"])
+        score = _score(bottle | guess.axes if guess else bottle, dish, limits, is_likely=guess is not None)
         if colour and bottle["colour"] is None:
             why = "Its colour is not known."
         elif score:
-            scored.append(_described(bottle, score, limits))
+            scored.append(_described(bottle, score, limits, guess))
             continue
-        elif bottle["needs_review"]:
-            why = "Its appellation is not resolved, so nothing is known about its structure."
         else:
-            why = "Too little is known about its structure."
+            why = f"Too little is known about its structure: {_missing(bottle)}."
         place = {k: bottle[k] for k in ("bottle_id", "wine_id", "storage_unit", "rack_slot")}
         not_scored.append({"display_name": clean(bottle["display_name"]), **place, "reason": why})
     return scored, not_scored
 
 
-def _described(bottle: Mapping[str, Any], score: _Score, limits: Mapping[str, Any]) -> dict[str, Any]:
+def _missing(bottle: Mapping[str, Any]) -> str:
+    """What a bottle's structure would have come from. `needs_review` can be true for a vintage or a curve as well."""
+    if bottle["appellation_id"] is None:
+        colour = "" if bottle["colour"] else ", nor is its colour known"
+        return f"its appellation is not resolved{colour}"
+    if not bottle["grapes"] and bottle["colour"]:
+        return "its grape is not known"
+    return why_no_style(bottle["colour"], bottle["is_sparkling"])
+
+
+def _described(
+    bottle: Mapping[str, Any], score: _Score, limits: Mapping[str, Any], likely: Likely | None
+) -> dict[str, Any]:
     status, is_open = bottle["drink_status"], bottle["status"] == "opened"
+    is_over = reminders.is_over(bottle)
     points = score.points + limits["status_points"].get(status, 0)
     points += limits["open_bottle_points"] if is_open else 0
-    reasons = list(score.reasons)
-    if bottle["is_undated"] and status is None:
-        reasons.append("Its vintage is missing, so the score leaves out whether it is ready to drink.")
+    reasons = [*score.reasons, *_not_known(bottle, likely)]
     points = min(max(points, 0.0), 100.0)
     low, high = bottle["serve_temp_min_c"], bottle["serve_temp_max_c"]
-    decant = 0 if is_open else bottle["decant_minutes"]
+    decant = 0 if is_open else None if is_over else bottle["decant_minutes"]
     return {
         "wine_id": bottle["wine_id"],
         "display_name": clean(bottle["display_name"]),
@@ -364,15 +396,32 @@ def _described(bottle: Mapping[str, Any], score: _Score, limits: Mapping[str, An
         "status": bottle["status"],
         "storage_unit": bottle["storage_unit"],
         "rack_slot": bottle["rack_slot"],
-        "serve": temperature_text(low, high),
+        "serve": serving_text(bottle),
         "serve_temp_c": None if low is None or high is None else [low, high],
         "serve_temp_f": None if low is None or high is None else [round(fahrenheit(t)) for t in (low, high)],
         "glass": bottle["glass"],
         "decant_minutes": decant,
-        "lead_time": lead_time(bottle["storage_temp_c"], low, high, decant),
+        "lead_time": lead_time(stored_at(bottle), low, high, decant),
         "structure_basis": bottle["structure_basis"],
         "_points": points,
+        "_is_a_risk": bool(bottle["serving_warning"]),
+        "_is_over": is_over,
     }
+
+
+def _not_known(bottle: Mapping[str, Any], likely: Likely | None) -> list[str]:
+    """What is not on record about it and how the score deals with that, in one go. A photo is asked for only of a wine
+    whose year may be found on it."""
+    said, age = [], "whether it is ready to drink"
+    if likely:
+        why = _missing(bottle)
+        said.append(f"{why[0].upper()}{why[1:]}, so it is judged by {likely.said}.")
+    if bottle["drink_status"] is None and bottle["status"] != "opened":
+        if bottle["is_undated"]:
+            said.append(f"Its vintage is missing, so the score leaves out {age}.")
+        elif bottle["queue_reason"] and not bottle["serving_warning"]:  # else the queue has another reason
+            said.append(f"{bottle['queue_reason']} So the score leaves out {age}.")
+    return [" ".join(said)] if said else []
 
 
 def _warnings(bottle: Mapping[str, Any]) -> list[str]:
@@ -381,12 +430,12 @@ def _warnings(bottle: Mapping[str, Any]) -> list[str]:
         source = "by the estimate " if bottle["drink_from_is_estimate"] else ""
         ready = f" before {bottle['drink_from']}" if bottle["drink_from"] else " yet"
         warnings.append(f"Better kept: {source}it is not ready{ready}.")
-    elif status == "PAST_PEAK":
-        warnings.append("Probably past its peak: open and taste it first, with another bottle at hand.")
     elif status == "DRINK_SOON":
         warnings.append("Drink it soon.")
-    if bottle["provenance_risk"] not in (None, "none"):
-        warnings.append("It was kept warm before you bought it: check for oxidation when you open it.")
+    if bottle["serving_warning"]:  # in the words of the queue, which ask for a second bottle
+        warnings.append(f"{bottle['queue_reason']} {bottle['serving_warning']}")
+    if reminders.is_over(bottle):
+        warnings.append(reminders.NO_DECANTING)
     if bottle["status"] == "opened":
         warnings.append("Already open: taste it first.")
     return warnings
@@ -403,24 +452,50 @@ def _one_per_wine(scored: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     for bottle in sorted(scored, key=lambda b: (-b["_points"], b["display_name"], b["bottle_id"])):
         wines.setdefault(bottle["wine_id"], bottle)
         counts[bottle["wine_id"]] = counts.get(bottle["wine_id"], 0) + 1
-    return [{k: v for k, v in b.items() if k != "_points"} | {"bottles": counts[w]} for w, b in wines.items()]
+    return [b | {"bottles": counts[w]} for w, b in wines.items()]
 
 
-def _advice(best: list[dict[str, Any]], not_scored: list[Any], colour: str | None) -> str:
+def _advice(best: Sequence[Mapping[str, Any]], others: Sequence[Any], colour: str | None) -> str:
     if not best and colour:
         return (
-            f"No wine in the cellar that is known to be {colour_name(colour)} could be scored for this dish."
+            f"No wine in the cellar that is known to be {colour_name(colour)}, and within its window, could be scored for"
+            " this dish."
         )
     if not best:
-        return "No bottle could be scored." if not_scored else "There is no bottle in the cellar."
+        return (
+            "No bottle within its window could be scored." if others else "There is no bottle in the cellar."
+        )
     first = best[0]
     if first["fit"] == "poor":
         return (
             f"{f'No {colour_name(colour)} wine' if colour else 'Nothing'} in the cellar really suits this dish. The least bad is {first['display_name']}"
             f" ({first['score']} of 100)."
         )
-    lead = first["lead_time"]["text"]
+    lead = " ".join([first["lead_time"]["text"], *first["warnings"], *_backup(best)])
     return f"{first['display_name']} ({first['score']} of 100, a {first['fit']} match). {lead}"
+
+
+def _backup(ranked: Sequence[Mapping[str, Any]]) -> list[str]:
+    """When the best bottle may be spoilt: the next one that suits the dish and carries no such risk."""
+    if not ranked[0]["_is_a_risk"]:
+        return []
+    second = next((b for b in ranked[1:] if not b["_is_a_risk"] and b["fit"] != "poor"), None)
+    if second is None:
+        return ["No other bottle suits this dish well enough to stand by."]
+    return [f"The bottle to have ready: {second['display_name']} ({second['score']} of 100)."]
+
+
+def _curiosity(over: Sequence[Mapping[str, Any]], sound: Sequence[Mapping[str, Any]]) -> list[str]:
+    if not over:
+        return []
+    ready = (
+        f" with {sound[0]['display_name']} ready"
+        if sound
+        else ", though no other bottle is there to stand by"
+    )
+    return [
+        f"Out of curiosity, open {over[0]['display_name']} first{ready}: its window has ended, so it may be over."
+    ]
 
 
 # --- the shop -------------------------------------------------------------------------------------------------------
@@ -434,6 +509,7 @@ def _to_buy(
     styles = rows(
         con,
         f"SELECT grape_id, colour, mode(variety ORDER BY variety) AS variety, {axes}, avg(abv) AS abv, count(*) AS wines,"
+        " list_sort(list(DISTINCT corpus) FILTER (WHERE price_usd IS NOT NULL)) AS priced_by,"
         f" median({price_today_sql()}) AS price FROM dim_reference_wines"
         " WHERE grape_id IS NOT NULL AND acidity IS NOT NULL AND (?::VARCHAR IS NULL OR colour = ?)"
         " GROUP BY grape_id, colour HAVING count(*) >= ? ORDER BY grape_id, colour",
@@ -458,7 +534,14 @@ def _to_buy(
             "cautions": score.cautions,
             "reference_wines": style["wines"],
             "median_price_usd": None if style["price"] is None else round(style["price"]),
-            "price_note": "Median of the reference wines, brought to today's price level; an estimate.",
+            "price_note": _price_note(style["priced_by"]),
         }
         for points, style, score in found[:limit]
     ]
+
+
+def _price_note(corpora: Sequence[str] | None) -> str | None:
+    if not corpora:
+        return None
+    ages = "; ".join(config()["prices"][c]["age"] for c in corpora)
+    return f"Median, brought to today's price level: an estimate from old prices ({ages})."
