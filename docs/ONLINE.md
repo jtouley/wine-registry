@@ -20,7 +20,7 @@ more, so what gets hold of it can reach neither your other work nor the server's
 2. Check that it names this one dataset, and tap Create token.
 3. Tap Copy.
 4. Open `https://huggingface.co/spaces/<you>/wine-registry-online/settings`.
-5. Under Variables and secrets, tap New secret. Not New variable: Hugging Face shows variables to everyone.
+5. Under Repository variables and secrets, tap New secret. Not New variable: Hugging Face shows variables to everyone.
 6. Name: `HF_TOKEN`. Paste the key as the value.
 7. Tap Save. The server starts again by itself, which takes about a minute.
 
@@ -30,8 +30,8 @@ Do this in the browser of your phone, not in the Claude app. The app has it afte
 
 1. Open `https://<you>-wine-registry-online.hf.space` and tap Sign in with Hugging Face.
 2. The first time Hugging Face asks whether this server may see who you are. Tap Authorize.
-3. Tap Add to Claude. Claude's form opens, filled in.
-4. Check the address and tap Add. If Claude shows another step, tap Continue or Connect.
+3. Tap Add to Claude. Claude's window Add custom connector opens, filled in.
+4. Check the address, tap Continue if there is one, and then Add. If Connect is there afterwards, tap it.
 5. Your server asks: Connect a tool? Check that the address begins with `https://claude.ai/`, and tap Read and save.
 6. In the Claude app, send a photo of a bottle and say "Add this one".
 
@@ -74,12 +74,29 @@ also when you know the app and have it connected. Somebody may have sent you the
   only one that has the change, and a restart would lose it. Ask again later whether the bottle is there.
 - **An answer says "not saved":** the server had just started and could not reach your dataset. Nothing was kept. Send it again.
 - **Stop everything now:** pause the Space in its settings.
-- **A new version is worse than the last one:** set the secret `WINE_REGISTRY_OWNS_TABLES` to `yes`, and start the older image. It
-  replaces the tables of the newer one and says so in its log; without that secret it leaves them. Nothing recorded is lost. If the
-  newer version recorded something of a kind that the older one doesn't know, the older one can't build, and its answers
-  say so. Take the secret away once you are on a newer version again.
+- **A new version is worse than the last one:** go back to it, as below.
 - **The key leaked:** delete it at <https://huggingface.co/settings/tokens>, and make a new one as above.
 - **An app asks you to connect again:** normal when it was not used for 90 days.
+
+## Another version of the server
+
+From the day it is online, only the running server makes and sends the tables: no `wine-registry sync` from another computer.
+Whoever puts a new version online keeps this order:
+
+1. Try the new version on a copy of the lake, and compare its tables with those in the dataset. Send nothing.
+2. Ask the running server one question. If the answer says that something is not in the dataset yet, wait.
+3. Pause the Space. A server that is only told to stop finishes its tables first, and could send old ones over the new.
+4. Write down the dataset's commit and how many lines and bottles it has.
+5. Put the new version's commit into the Space's Dockerfile and start the Space. The server fetches everything, makes
+   its tables from every line and sends them once. Until then it answers from the old ones, or says that it needs a
+   minute or two.
+6. Compare with step 4, only reading, and once more ten minutes later: still private, and no line gone.
+
+**Back to an older version** is the same way. Before the start in step 5, also set the secret
+`WINE_REGISTRY_OWNS_TABLES` to `yes`: without it the older version leaves the tables of the newer one. With it, it
+replaces them and says so in its log. Nothing recorded is lost. If the newer version recorded something of a kind that
+the older one doesn't know and can't build with, its answers say so. Take the secret away once you are on a newer
+version again. Connected apps stay connected either way.
 
 ## What a stranger can do
 

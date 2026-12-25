@@ -22,7 +22,7 @@ UNDATED_WINES = "SELECT wine_id FROM mart_review_queue WHERE kind = 'unknown_vin
 # dim_wines leaves out a wine whose appellation is not resolved; the queue has every bottle. The cellar's own columns come
 # last, so that they win over one of the same name.
 _BOTTLES = f"""
-SELECT w.sweetness, w.abv, w.structure_basis, w.appellation_id, w.classification, q.*, q.reason AS queue_reason, c.*,
+SELECT w.sweetness, w.abv, w.appellation_id, w.classification, q.*, q.reason AS queue_reason, c.*,
     c.wine_id IN ({UNDATED_WINES}) AS is_undated,
     o.opened_at AS opened_at
 FROM mart_cellar_current AS c

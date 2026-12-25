@@ -50,9 +50,9 @@ select
     -- All of them, known or not; place is the one they were stated in.
     list({'grape_id': grape_id, 'name': name, 'share': share, 'place': place} order by rank) as stated,
     -- The grape, spelled as it was stated first, when it was the only one. Several describe a blend, also when they were
-    -- stated in one text ("Shiraz, Grenache"): the name of a grape has letters only.
+    -- stated in one text with a sign between them ("Shiraz, Grenache"): the name of a grape has letters only.
     case
-        when count(name) = 1 and regexp_full_match(any_value(name), '[\p{L}\p{M} .''’-]+') then any_value(name)
+        when count(name) = 1 and regexp_full_match(any_value(name), '[\p{L}\p{M} .·''’-]+') then any_value(name)
     end as only_name
 from in_order
 group by wine_id

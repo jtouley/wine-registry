@@ -928,9 +928,8 @@ def test_a_stranger_cannot_hold_a_request_open(accounts, settings, monkeypatch):
         slow.sendall(
             f"POST /register HTTP/1.1\r\nHost: {host.netloc}\r\nContent-Length: 9\r\n\r\n{{".encode()
         )
-        assert b" 408 " in slow.recv(100)
-        while slow.recv(1000):  # and then the server hangs up
-            pass
+        answer = b"".join(iter(lambda: slow.recv(1000), b""))  # until the server hangs up
+    assert b" 408 " in answer and b"connection: close" in answer.lower()
 
 
 def test_a_request_for_another_host_is_refused(online_server):
