@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Literal
+from typing import Any
 
 from rapidfuzz import fuzz
 
@@ -90,7 +90,7 @@ def traits(
     return Traits(
         maker=stated.get("producer"),
         place=place,
-        place_name=_place_name(stated),
+        place_name=_place_name(stated, nodes),
         is_appellation=bool(stated.get("appellation_id") or label),
         within=within,
         path=up_to_the_appellation(nodes),
@@ -111,7 +111,9 @@ def traits(
     )
 
 
-def _place_name(stated: Mapping[str, Any]) -> str | None:
+def _place_name(stated: Mapping[str, Any], nodes: Sequence[Mapping[str, Any]]) -> str | None:
+    if stated.get("appellation_id") and nodes and nodes[0]["level"] == "climat":
+        return str(nodes[0]["name"])  # a vineyard often stands beside the appellation, not in it
     if stated.get("appellation_id") and not stated.get("appellation_label"):
         return ontology.name("place", stated["appellation_id"])
     return stated.get("appellation_label") or stated.get("region") or stated.get("country")
@@ -146,9 +148,8 @@ class Kind(Enum):
     FIRST_SAYS_LESS = 1
     SECOND_SAYS_LESS = 2
     SPELLING = 3
-    MAYBE_ANOTHER = (
-        4  # one states what the other doesn't: a Riserva, bubbles, a second grape, a part of the place
-    )
+    # One states what the other doesn't: a Riserva, bubbles, a second grape, a part of the place.
+    MAYBE_ANOTHER = 4
 
 
 @dataclass(frozen=True)
@@ -197,7 +198,7 @@ def _place(label: Traits, wine: Traits) -> _Answer:
         return _one_side("place", here and quoted(here, 40), theirs and f"from {quoted(theirs, 40)}")
     if label.within and wine.within and not _is_nested(label.within, wine.within):
         return False
-    if label.place == wine.place and (label.place or ontology.normalise(here) == ontology.normalise(theirs)):
+    if (label.place and label.place == wine.place) or ontology.normalise(here) == ontology.normalise(theirs):
         return True
     kind = Kind.MAYBE_ANOTHER  # a part of an appellation, or a place that nobody knows
     if label.place in wine.within and not label.is_appellation:
@@ -246,7 +247,9 @@ def _one_says_more(label: Traits, here: frozenset[str], wine: Traits, theirs: fr
 def _colour(label: Traits, wine: Traits) -> _Answer:
     here, theirs = (one.colour and colour_name(one.colour) for one in (label, wine))
     if not here or not theirs or here == theirs:
-        return _one_side("colour", here, theirs)
+        # A label that gives no colour leaves it to its place or its grape; nobody leaves out that it is a rosé.
+        is_rare = not {"rose", "orange"}.isdisjoint((label.colour, wine.colour))
+        return _one_side("colour", here, theirs, is_mostly_said=is_rare)
     if label.is_colour_stated and wine.is_colour_stated:
         return False
     # A rosé whose label doesn't say so is taken for the red wine of its grape.
@@ -281,8 +284,8 @@ def _one_names_no_grape(label: Traits, wine: Traits) -> _Answer:
         named = words_of(*(ontology.name("grape", g) for g in other.grapes))
         if usual == set(other.grapes) or named <= words_of(*silent.names):
             return True
-    answer = _one_side("grape", *(one.names_a_grape and grapes_of(one) for one in (label, wine)))
-    return Doubt("grape", Kind.MAYBE_ANOTHER, answer.why) if usual and isinstance(answer, Doubt) else answer
+    stated = (one.names_a_grape and grapes_of(one) for one in (label, wine))
+    return _one_side("grape", *stated, is_mostly_said=bool(usual))
 
 
 def _bubbles(label: Traits, wine: Traits) -> _Answer:
@@ -302,8 +305,7 @@ def _sweetness(label: Traits, wine: Traits) -> _Answer:
         return here == theirs
     if "dry" in (here, theirs) and not (label.may_be_sweet or wine.may_be_sweet):
         return True  # what such wines are when nothing says
-    answer = _one_side("sweetness", here, theirs)
-    return Doubt("sweetness", Kind.MAYBE_ANOTHER, answer.why) if isinstance(answer, Doubt) else answer
+    return _one_side("sweetness", here, theirs, is_mostly_said=True)
 
 
 _ASPECTS: tuple[Callable[[Traits, Traits], _Answer], ...] = (
@@ -311,14 +313,18 @@ _ASPECTS: tuple[Callable[[Traits, Traits], _Answer], ...] = (
 )
 
 
-def _one_side(about: str, here: str | bool | None, theirs: str | bool | None) -> Doubt | Literal[True]:
-    """The doubt when only one of them says something about it."""
-    if theirs and not here:
-        return Doubt(about, Kind.FIRST_SAYS_LESS, f"the label gives no {about}, yours is {theirs}")
-    if here and not theirs:
+def _one_side(
+    about: str, here: str | bool | None, theirs: str | bool | None, *, is_mostly_said: bool = False
+) -> _Answer:
+    """The doubt when only one of them says something about it. What is mostly said when it is so, and isn't here, speaks for
+    another wine."""
+    if bool(here) == bool(theirs):
+        return True
+    kind = Kind.SECOND_SAYS_LESS if here else Kind.FIRST_SAYS_LESS
+    why = f"the label gives no {about}, yours is {theirs}"
+    if here:
         why = f"the label says {here}, and the {about} of yours is not on record"
-        return Doubt(about, Kind.SECOND_SAYS_LESS, why)
-    return True
+    return Doubt(about, Kind.MAYBE_ANOTHER if is_mostly_said else kind, why)
 
 
 # --- what tells several of them apart -------------------------------------------------------------------------------
@@ -346,7 +352,7 @@ _TOLD_BY = (
     ),
 )
 
-_LACKING = {"name": "with no such name", "bubbles": "not known to sparkle"}
+_LACKING = {"name": "with no further name", "bubbles": "not known to sparkle"}
 
 
 def differ_in(wines: Sequence[Traits]) -> list[str]:

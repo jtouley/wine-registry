@@ -525,7 +525,7 @@ def cellar(**wines):
         } | stated
         unknown = wine.pop("unknown_grapes", [])
         if place := wine.get("appellation_label"):
-            wine["appellation_id"] = ontology.resolve(place)
+            wine["appellation_id"] = ontology.resolve(place, wine.get("cuvee"))
         known.append(wine)
         bottle = {"wine_id": name, "unknown_grapes": unknown}
         here += [bottle | {"bottle_id": f"{name}-{n}"} for n in range(count)]
@@ -755,6 +755,20 @@ NO_YEAR = {"vintage": None, "is_nv": True}
 @pytest.mark.parametrize(
     ("on_label", "at_home", "expected"),
     [
+        # A vineyard that stands beside the appellation, and the same wine without it.
+        (
+            WHITE | {"cuvee": "Montée de Tonnerre", "appellation_label": "Chablis Premier Cru"},
+            {
+                "a": (
+                    WHITE | {"cuvee": "Montée de Tonnerre", "appellation_label": "Chablis Premier Cru"},
+                    3,
+                    0,
+                ),
+                "b": (WHITE | {"appellation_label": "Chablis Premier Cru"}, 4, 0),
+            },
+            'You have 7 bottles by them: 3 from "Montée de Tonnerre", 4 from "Chablis Premier Cru"; '
+            'the label says "Montée de Tonnerre".',
+        ),
         # A label that is silent about what they differ in.
         (
             WHITE,
@@ -804,7 +818,7 @@ NO_YEAR = {"vintage": None, "is_nv": True}
         (
             CHABLIS,
             {"a": (CHABLIS | {"classification": "Reserva"}, 3, 0), "b": (CHABLIS, 4, 0)},
-            f'You have 7 bottles {BY_THEM}: 3 "Reserva", 4 with no such name.',
+            f'You have 7 bottles {BY_THEM}: 3 "Reserva", 4 with no further name.',
         ),
         # The name may stand behind the place, too.
         (

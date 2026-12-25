@@ -200,7 +200,7 @@ def _each(label: Traits, part: Sequence[_Fit], stage: str) -> str:
         if d.about not in about and all(any(x.about == d.about for x in f.doubts) for f in part)
     ]
     worked_out = {"colour"} if not label.is_colour_stated else set()
-    stated = in_words(label, {*about} - worked_out, unknown=False)
+    stated = in_words(label, {*about} - worked_out, unknown=False).removeprefix("from ")
     return "; ".join([", ".join(each), *([f"the label says {stated}"] if stated else []), *all_doubt])
 
 
