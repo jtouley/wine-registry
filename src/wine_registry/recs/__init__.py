@@ -145,10 +145,14 @@ def plain_words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", re.sub(r"['’`]", " ", bare))
 
 
-@cache
-def _producer_key(name: str, generic: frozenset[str]) -> str:
+def producer_key(name: str) -> str:
     """A producer's name without the words many producers share, in alphabetical order: 'Domaine Dupont & Fils' and
     'Dupont' are one."""
+    return _producer_key(name, frozenset(config()["matching"]["generic_words"]))
+
+
+@cache
+def _producer_key(name: str, generic: frozenset[str]) -> str:
     words = plain_words(name)
     return " ".join(sorted([w for w in words if w not in generic] or words))
 

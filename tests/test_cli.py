@@ -378,7 +378,7 @@ def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model
         con.read_parquet(str(bottles)).project("* REPLACE ('elsewhere' AS wine_id)").create("changed")
         con.table("changed").write_parquet(str(bottles))
     assert cli.main(["validate"]) == 1
-    assert "wine_is_known_or_queued" in capsys.readouterr().out
+    assert "wine_has_a_place_or_is_queued" in capsys.readouterr().out
     bottles.write_bytes(b"not a table")
     assert cli.main(["validate"]) == 1
     assert capsys.readouterr().err.startswith("wine-registry validate: ")

@@ -44,6 +44,7 @@ UNUSED_FOR = 3600.0  # seconds until a table of an older commit goes; no questio
 LOCK_SECONDS = 60.0
 BEHIND = "newer entries exist"  # in the note of tables that are older than the lines
 OTHER_DEFINITIONS = "made with other settings, or with another version of wine-registry"
+OLDER = "made by an older version of wine-registry, so something may be missing from this answer"
 _WORK_OUT = "`wine-registry sync --pull`, `wine-registry build` and `wine-registry sync`"
 
 
@@ -116,7 +117,12 @@ def tables(lake: Lake, *, build: bool = True) -> Iterator[Reading]:
 
 def _built(lake: Lake, state: _State | None) -> list[str]:
     """Work this computer's own tables out when they would be the better ones. Trouble is a note if there are others."""
-    if state is None or _would_be_better(lake, {*lake.sources()}, state):
+    sources = {*lake.sources()}
+    if (
+        state is None
+        or _would_be_better(lake, sources, state)
+        or (are_older(state.manifest) and sources >= state.made_of)
+    ):
         try:
             warehouse.ensure_fresh(lake)
         except WarehouseError as e:
@@ -146,14 +152,14 @@ def is_behind(lake: Lake) -> bool:
     here = {*lake.sources()}
     if state is None:
         mine = _mine(lake)
-        current = mine and {*mine.get("raw_files", [])} == here and not _of_another_year(mine)
-        return bool(here) and not current
+        has_all = mine is not None and {*mine.get("raw_files", [])} == here
+        return bool(here) and (mine is None or not has_all or _is_out_of_date(mine))
     if here - {*state.held.files}:
         return True
     lost = {*state.held.sources()} - here
     if not here & state.made_of or any(name.startswith((f"{SNAPSHOTS}/", f"{OUTSIDE}/")) for name in lost):
         return False
-    return state.outdated or _of_another_year(state.manifest)
+    return state.outdated or _is_out_of_date(state.manifest)
 
 
 def would_lose(lake: Lake) -> list[str]:
@@ -184,6 +190,20 @@ def follow_other_rules(lake: Lake) -> bool:
     """Whether the dataset's tables were worked out by another version of the program, or with other settings."""
     state, _ = _seen(lake)
     return state is not None and state.manifest["definitions_sha256"] != warehouse.definitions(lake)
+
+
+def are_older(manifest: Mapping[str, Any]) -> bool:
+    """Whether tables were made for an earlier version of their contracts than this program's. They have its columns, but
+    maybe not its rows. Not when one is of a later version: then it is this program that is older."""
+    made_for = manifest.get("contracts", {})  # a manifest of an earlier program names none
+    versions = [
+        [
+            [int(n) for n in version.split(".")]
+            for version in (made_for.get(name, "0"), contracts.load(name).version)
+        ]
+        for name in contracts.names("mart")
+    ]
+    return any(made < asked for made, asked in versions) and not any(made > asked for made, asked in versions)
 
 
 def _lines(lake: Lake, held: Held | None, tables: Sequence[str]) -> Lake:
@@ -220,6 +240,10 @@ def _of_another_year(manifest: Mapping[str, Any]) -> bool:
     return str(manifest["as_of"])[:4] != str(settings.today().year)
 
 
+def _is_out_of_date(manifest: Mapping[str, Any]) -> bool:
+    return _of_another_year(manifest) or are_older(manifest)
+
+
 def _notes_on_this_computer(lake: Lake, mine: Mapping[str, Any], state: _State | None) -> Iterator[str]:
     here, in_it = {*lake.sources()}, {*mine.get("raw_files", lake.sources())}
     if state:
@@ -229,6 +253,8 @@ def _notes_on_this_computer(lake: Lake, mine: Mapping[str, Any], state: _State |
             yield f"{len(missing)} files of the dataset are not in this answer: `wine-registry sync --pull` first"
     if here - in_it:
         yield f"this is the state of {settings.minute_of(mine['built_at'])}, and {BEHIND} here: `wine-registry build` adds them"
+    if are_older(mine):
+        yield f"these tables were {OLDER}: `wine-registry build` makes them anew"
 
 
 def _notes_on_the_dataset(lake: Lake, state: _State) -> Iterator[str]:
@@ -243,6 +269,8 @@ def _notes_on_the_dataset(lake: Lake, state: _State) -> Iterator[str]:
         )
     if PROFILE in state.held.files and not (lake.root / PROFILE).exists():
         yield f"the owner's settings ({PROFILE}) are not on this computer: `wine-registry sync --pull` fetches them"
+    elif are_older(state.manifest):
+        yield f"these tables were {OLDER}: {_WORK_OUT} make them anew"
     elif state.manifest["definitions_sha256"] != warehouse.definitions(lake):
         yield (
             f"these tables were {OTHER_DEFINITIONS}, than there are on this computer: {_WORK_OUT} apply those here"

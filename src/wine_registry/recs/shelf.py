@@ -3,7 +3,7 @@ whether the tag is fair, when to drink it, and which of them they have at home."
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from statistics import median
 from typing import Any
 
@@ -11,11 +11,12 @@ import duckdb
 from rapidfuzz import fuzz, process
 
 from .. import contracts, ontology, settings
-from ..queries import check_limit, rows
-from . import FAIR, POOR, clean, config, explain, known_producers, plain_words, quoted
+from ..queries import check_limit
+from . import FAIR, POOR, clean, config, explain, plain_words, quoted
+from .at_home import have, on_record
 from .choice import Judged, best_buy, in_order, the_few, to_skip
 from .colour import colour_name, colours_named
-from .labels import Bottle, bottles, left_by_the_place, made_in, same_grapes, same_words
+from .labels import Bottle, bottles, made_in
 from .liking import Fit, Liking, Places
 from .liking import read as read_liking
 from .reference import allows_sweetness, said_sweetness
@@ -53,9 +54,11 @@ def judge(
     liking, remarks = read_liking(places, likes, liked_less, asked.colour if asked else None)
     limits = _both(checked(asked or Limits()), liking.limits)
     found = bottles(con, labels, places)
-    at_home = _at_home(con, found)
+    mine = on_record(con, places)
+    at_home = [have(b.traits(places), mine) for b in found]
     ranked = in_order(
-        _judge_one(b, liking, limits, known, places) for b, known in zip(found, at_home, strict=True)
+        _judge_one(b, liking, limits, known.said if known else None, places)
+        for b, known in zip(found, at_home, strict=True)
     )
     judged, to_look_at = ([j for j in ranked if j.is_undecided is so] for so in (False, True))
     first = to_ask_first(liking.unclear, asked or Limits())
@@ -67,6 +70,8 @@ def judge(
     said_nothing = not liking and limits == Limits() and not first
     picked = judged[:limit] if limit else the_few(judged)
     most = limit or config()["shelf"]["few"]
+    theirs = [(b, known) for b, known in zip(found, at_home, strict=True) if known]
+    left_out = [known for _, known in theirs if not known.is_it][most:]
     verdicts, shared = _said_once([j.verdict for j in picked])
     return {
         "question": QUESTION if said_nothing else " ".join(first) or None,
@@ -74,9 +79,7 @@ def judge(
             contracts.complete_row("shelf_verdicts", {"rank": i, **v}) for i, v in enumerate(verdicts, 1)
         ],
         "best_buy": None if first else best_buy(judged),
-        "already_yours": [
-            f"{quoted(b.line)}: {known}" for b, known in zip(found, at_home, strict=True) if known
-        ],
+        "already_yours": [f"{quoted(b.line)}: {known.said}" for b, known in theirs if known not in left_out],
         "to_skip": to_skip(judged, picked),
         "look_at_the_label": [_look_at(j) for j in to_look_at[:most]],
         "remarks": [
@@ -85,6 +88,7 @@ def judge(
             *shared,
             *_the_rest(judged, picked),
             *_more_to_look_at(len(to_look_at) - most),
+            *_more_by_their_makers(len(left_out)),
             *_not_judged(labels),
         ],
     }
@@ -346,155 +350,6 @@ def _not_known(bottle: Bottle, places: Places) -> list[str]:
     return said
 
 
-# --- what is at home ------------------------------------------------------------------------------------------------
-
-# Every wine on record, the ones that are gone too. One that was only ordered was never theirs.
-_MINE = """
-SELECT w.producer, w.cuvee, w.vintage, w.colour, w.appellation_id, w.appellation_label, w.region, w.grapes,
-    coalesce(c.here, 0) AS here, coalesce(b.on_order, 0) AS on_order,
-    coalesce(b.was_here, true) OR w.wine_id IN (SELECT wine_id FROM fct_tasting_notes) AS had
-FROM dim_wines AS w
-LEFT JOIN (SELECT wine_id, count(*) AS here FROM mart_cellar_current GROUP BY wine_id) AS c USING (wine_id)
-LEFT JOIN (
-    SELECT wine_id, count(*) FILTER (status = 'on_order') AS on_order,
-        bool_or(status NOT IN ('on_order', 'cancelled', 'arrived_broken')) AS was_here
-    FROM fct_cellar_inventory WHERE is_current GROUP BY wine_id
-) AS b USING (wine_id)
-WHERE w.producer IS NOT NULL
-ORDER BY w.vintage DESC NULLS LAST, w.producer, w.cuvee
-"""
-
-
-def _at_home(con: duckdb.DuckDBPyConnection, found: Sequence[Bottle]) -> list[str | None]:
-    """For each, whether they have it, had it or are waiting for it, this year or another. That says nothing about whether
-    they liked it."""
-    mine = rows(con, _MINE)
-    makers = known_producers({b.producer for b in found if b.producer}, {w["producer"] for w in mine})
-    return [_have(b, [w for w in mine if w["producer"] in makers.get(b.producer or "", ())]) for b in found]
-
-
-def _have(bottle: Bottle, theirs: Sequence[Mapping[str, Any]]) -> str | None:
-    """What is surely the wine is counted. What may be one of another grape or place is told by its name, and never counted
-    with it."""
-    cuvee = set(plain_words(bottle.label.get("cuvee") or ""))
-    alike = [
-        (w, _all(_is_from_there(bottle, w), _is_of_its_grapes(bottle, w)))
-        for w in theirs
-        if (w["colour"] == bottle.colour or None in (w["colour"], bottle.colour))
-        and same_words(cuvee, set(plain_words(w["cuvee"] or "")))
-    ]
-    said = (
-        _have_it(bottle, [w for w, is_it in alike if is_it]),
-        _have_others(bottle, [w for w, is_it in alike if is_it is None]),
-    )
-    return " ".join(filter(None, said)) or None
-
-
-def _all(*answers: bool | None) -> bool | None:
-    return False if False in answers else None if None in answers else True
-
-
-def _is_from_there(bottle: Bottle, wine: Mapping[str, Any]) -> bool | None:
-    """Whether both are from one place. A label that names none agrees with any. Where a place isn't resolved, on the label or
-    at home, only its words are left to compare."""
-    if bottle.appellation_id and wine["appellation_id"]:
-        return bool(bottle.appellation_id == wine["appellation_id"])
-    appellation, region = (bottle.label.get(f"{kind}_label") for kind in ("appellation", "region"))
-    if not appellation and (wine["appellation_id"] or not region):
-        return True
-    names = [name for node in bottle.path for name in (node["name"], *(node["aliases"] or []))]
-    theirs = ontology.normalise(wine["appellation_label"] or wine["region"] or "")
-    return theirs in {ontology.normalise(name) for name in (appellation, region, *names) if name} or None
-
-
-def _is_of_its_grapes(bottle: Bottle, wine: Mapping[str, Any]) -> bool | None:
-    """A side that states no grape is taken for the one its place leaves for the colour, but that rules out no other."""
-    on_label, on_record = bottle.stated_grapes, {*(wine["grapes"] or [])}
-    if on_label and on_record:
-        return same_grapes(on_label, on_record)
-    usual = left_by_the_place(bottle, bottle.colour or wine["colour"])
-    return True if (on_label or usual) == (on_record or usual) else None
-
-
-def _have_it(bottle: Bottle, same: Sequence[Mapping[str, Any]]) -> str | None:
-    of_the_year = [w for w in same if w["vintage"] == bottle.vintage or bottle.vintage is None]
-    had = [w for w in same if w["had"]]
-    return (
-        _here_or_to_come(of_the_year, lambda wines: _years(wines) if bottle.vintage is None else "")
-        or _here_or_to_come(same, _another_year)
-        or (f"You have had it before{_years(had)}." if had else None)
-    )
-
-
-def _have_others(bottle: Bottle, wines: Sequence[Mapping[str, Any]]) -> str | None:
-    """The maker's wines that may be of another grape, or of another place: those of the wanted year, else those of any."""
-    of_the_year = [w for w in wines if w["vintage"] == bottle.vintage]
-    is_from_here = bottle.appellation_id and all(_is_from_there(bottle, w) for w in wines)
-    theirs = "by them from here" if is_from_here else "by them"
-    for some in (of_the_year, wines):
-        here, to_come = (sum(w[column] for w in some) for column in ("here", "on_order"))
-        said = [f"You have {_count(here)} {theirs}: {_named(some, bottle, 'here')}."] if here else []
-        if to_come:
-            kinds = _named(some, bottle, "on_order")
-            said.append(f"{_count(to_come)} {theirs} {_is_or_are(to_come)} on order: {kinds}.")
-        if said:
-            return " ".join(said)
-    had = [w for w in wines if w["had"]]
-    return f"You have had wine {theirs}: {_named(had, bottle)}." if had else None
-
-
-def _named(wines: Iterable[Mapping[str, Any]], bottle: Bottle, column: str | None = None) -> str:
-    """By their grapes: how many of each where there are several, and the years unless it is the wanted one."""
-    kinds: dict[str, list[Mapping[str, Any]]] = {}
-    for wine in wines:
-        if column is None or wine[column]:
-            kinds.setdefault(_grapes_of(wine), []).append(wine)
-    said = []
-    for grapes, some in kinds.items():
-        count = f"{sum(w[column] for w in some)} " if column and len(kinds) > 1 else ""
-        years = sorted({str(w["vintage"] or "year not known") for w in some})
-        is_wanted = all(w["vintage"] == bottle.vintage for w in some)
-        said.append(f"{count}{grapes}{'' if is_wanted else f' ({", ".join(years)})'}")
-    return ", ".join(said)
-
-
-def _grapes_of(wine: Mapping[str, Any]) -> str:
-    names = [ontology.name("grape", g) for g in wine["grapes"] or []]
-    return ("-".join(names) if len(names) < 4 else f"blend of {len(names)} grapes") or "of unknown grape"
-
-
-def _here_or_to_come(
-    wines: Sequence[Mapping[str, Any]], year: Callable[[Sequence[Mapping[str, Any]]], str]
-) -> str | None:
-    """What they have of these wines, and what is on order."""
-    here, to_come = ([w for w in wines if w[column]] for column in ("here", "on_order"))
-    said = []
-    if here:
-        said.append(f"You have {_count(sum(w['here'] for w in here))} of it{year(here)}.")
-    if to_come:
-        count = sum(w["on_order"] for w in to_come)
-        said.append(f"{_count(count)} of it{year(to_come)} {_is_or_are(count)} on order.")
-    return " ".join(said) or None
-
-
-def _another_year(wines: Iterable[Mapping[str, Any]]) -> str:
-    years = _years(wines)
-    return f" of another year{years}" if years else " whose year is not known"
-
-
-def _years(wines: Iterable[Mapping[str, Any]]) -> str:
-    years = sorted({str(w["vintage"]) for w in wines if w["vintage"]})
-    return f" ({', '.join(years)})" if years else ""
-
-
-def _count(number: int) -> str:
-    return "1 bottle" if number == 1 else f"{number} bottles"
-
-
-def _is_or_are(number: int) -> str:
-    return "is" if number == 1 else "are"
-
-
 # --- the answer as a whole ------------------------------------------------------------------------------------------
 
 
@@ -540,6 +395,14 @@ def _more_to_look_at(count: int) -> list[str]:
     return (
         [f"The colour of {count} more isn't known either: ask with a limit to see them."] if count > 0 else []
     )
+
+
+def _more_by_their_makers(count: int) -> list[str]:
+    if not count:
+        return []
+    return [
+        f"{count} more may be wines you have, or others of the same makers: ask with a limit to see them."
+    ]
 
 
 def _not_judged(labels: Sequence[Mapping[str, Any]]) -> list[str]:

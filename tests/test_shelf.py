@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from itertools import permutations
 
 import pytest
 
@@ -415,7 +416,10 @@ def test_a_long_shelf_gives_the_best_few_and_counts_the_rest(shop):
     assert len(answer["verdicts"]) == config()["shelf"]["few"]
     assert [v["rank"] for v in answer["verdicts"]] == [1, 2, 3, 4, 5]
     assert "97 of the 102 wines are not listed" in " ".join(answer["remarks"])
-    assert len(answer["already_yours"]) == 1 and "of another year (2015)" in answer["already_yours"][0]
+    *others, theirs = answer["already_yours"]
+    assert theirs.endswith("You have 1 bottle of it of another year (2015).")
+    assert len(others) == config()["shelf"]["few"] and all("maybe another wine" in line for line in others)
+    assert "96 more may be wines you have" in " ".join(answer["remarks"])
     [skip] = answer["to_skip"]
     assert "Les Dunes" in skip and "times the usual price" in skip
     assert len(json.dumps(answer)) < 5000
@@ -509,20 +513,43 @@ def test_what_is_only_on_order_is_said_to_be_and_was_not_had_before(shop, vintag
     assert told == ([f'"2021 Domaine Durand Chablis": {expected}'] if expected else [])
 
 
-def by_grape(**wines):
-    """The tables of a cellar with red wines of one maker and place: name=(grapes, vintage, bottles here, on order)."""
-    known, here, log = [], [], []
-    pauillac_id = ontology.resolve("Pauillac")
-    for name, (grapes, vintage, count, to_come) in wines.items():
-        wine = {"wine_id": name, "producer": "Durand", "vintage": vintage}
-        known.append(wine | {"colour": "red", "appellation_id": pauillac_id, "grapes": grapes})
-        here += [wine | {"bottle_id": f"{name}-{n}"} for n in range(count)]
+def cellar(**wines):
+    """The tables of a cellar with wines of one maker: name=(what is on record of it, bottles here, on order)."""
+    known, here, log, queue = [], [], [], []
+    for name, (stated, count, to_come) in wines.items():
+        wine = {
+            "wine_id": name,
+            "display_name": f"The {name}",
+            "producer": "Durand",
+            "vintage": 2021,
+        } | stated
+        unknown = wine.pop("unknown_grapes", [])
+        if place := wine.get("appellation_label"):
+            wine["appellation_id"] = ontology.resolve(place)
+        known.append(wine)
+        bottle = {"wine_id": name, "unknown_grapes": unknown}
+        here += [bottle | {"bottle_id": f"{name}-{n}"} for n in range(count)]
         ordered = {"wine_id": name, "status": "on_order", "is_current": True}
         log += [ordered | {"event_id": f"{name}-{n}", "bottle_id": f"{name}-o{n}"} for n in range(to_come)]
-    return {"dim_wines": known, "mart_cellar_current": here, "fct_cellar_inventory": log}
+        queue += [{"wine_id": name, "kind": "unknown_grape"}] if unknown else []
+    return {
+        "dim_wines": known,
+        "mart_cellar_current": here,
+        "fct_cellar_inventory": log,
+        "mart_review_queue": queue,
+    }
 
 
-MERLOT, CABERNET, BLEND = ["merlot"], ["cabernet_sauvignon"], ["cabernet_sauvignon", "merlot"]
+def told_of(con, **fields):
+    """What is said about a label of theirs with nothing on it but a year and these fields."""
+    read = {"producer": "Domaine Durand", "vintage": 2021, "grapes": []} | fields
+    told = judge(con, [read])["already_yours"]
+    return told[0].split('": ', 1)[1] if told else None
+
+
+PAUILLAC = {"appellation_label": "Pauillac", "colour": "red"}
+MERLOT, MALBEC = ({"grapes": [grape]} | PAUILLAC for grape in ("merlot", "malbec"))
+BLEND = {"grapes": ["cabernet_sauvignon", "merlot"]} | PAUILLAC
 BY_THEM = "by them from here"
 
 
@@ -530,103 +557,369 @@ BY_THEM = "by them from here"
     ("on_label", "at_home", "expected"),
     [
         # Two grapes are two wines, and each is counted for itself.
-        (["Merlot"], {"a": (MERLOT, 2021, 1, 0), "b": (CABERNET, 2021, 2, 0)}, "You have 1 bottle of it."),
-        (["Malbec"], {"a": (MERLOT, 2021, 1, 0), "b": (CABERNET, 2021, 2, 0)}, None),
-        (["Merlot"], {"a": (MERLOT, 2019, 1, 0)}, "You have 1 bottle of it of another year (2019)."),
-        (["Merlot"], {"a": (CABERNET, 2021, 0, 3), "b": (MERLOT, 2021, 0, 1)}, "1 bottle of it is on order."),
-        # One side says nothing of the grape, or less than the other: what is there is named.
-        (
-            None,
-            {"a": (MERLOT, 2021, 1, 0), "b": (["malbec"], 2021, 2, 0)},
-            f"You have 3 bottles {BY_THEM}: 1 Merlot, 2 Malbec.",
-        ),
-        (
-            None,
-            {"a": (MERLOT, 2020, 1, 0), "b": (["malbec"], 2019, 2, 0), "c": (MERLOT, None, 1, 0)},
-            f"You have 4 bottles {BY_THEM}: 2 Merlot (2020, year not known), 2 Malbec (2019).",
-        ),
-        (
-            None,
-            {"a": (MERLOT, 2021, 1, 0), "b": (["malbec"], 2019, 2, 0)},
-            f"You have 1 bottle {BY_THEM}: Merlot.",
-        ),
-        (None, {"a": (MERLOT, 2019, 0, 2)}, f"2 bottles {BY_THEM} are on order: Merlot (2019)."),
-        (None, {"a": (MERLOT, None, 0, 0)}, f"You have had wine {BY_THEM}: Merlot (year not known)."),
-        (["Merlot"], {"a": ([], 2021, 1, 0)}, f"You have 1 bottle {BY_THEM}: of unknown grape."),
-        (["Merlot"], {"a": (BLEND, 2021, 1, 0)}, f"You have 1 bottle {BY_THEM}: Cabernet Sauvignon-Merlot."),
-        (["Merlot", "Cabernet Sauvignon"], {"a": (BLEND, 2021, 1, 0)}, "You have 1 bottle of it."),
-        (
-            ["Meritage"],
-            {"a": (BLEND, 2021, 1, 0)},
-            f"You have 1 bottle {BY_THEM}: Cabernet Sauvignon-Merlot.",
-        ),
-        # Both kinds, in two sentences.
+        (["Merlot"], {"a": (MERLOT, 3, 0), "b": (MALBEC, 5, 0)}, "You have 3 bottles of it."),
+        (["Tannat"], {"a": (MERLOT, 3, 0), "b": (MALBEC, 5, 0)}, None),
         (
             ["Merlot"],
-            {"a": (MERLOT, 2021, 1, 0), "b": ([], 2021, 1, 0)},
-            f"You have 1 bottle of it. You have 1 bottle {BY_THEM}: of unknown grape.",
+            {"a": (MERLOT | {"vintage": 2019}, 4, 0)},
+            "You have 4 bottles of it of another year (2019).",
         ),
-        # A grape that the ontology doesn't know is another one all the same.
-        (["Mystery Grape"], {"a": (MERLOT, 2021, 1, 0)}, None),
+        (["Merlot"], {"a": (MALBEC, 0, 3), "b": (MERLOT, 0, 7)}, "7 bottles of it are on order."),
+        (["Merlot", "Cabernet Sauvignon"], {"a": (BLEND, 3, 0)}, "You have 3 bottles of it."),
+        # The label names none: it may be any of them, and each is told with what tells it from the others.
+        (
+            [],
+            {"a": (MERLOT, 3, 0), "b": (MALBEC, 5, 0)},
+            f"You have 8 bottles {BY_THEM}: 3 Merlot, 5 Malbec.",
+        ),
+        (
+            [],
+            {"a": (MERLOT, 3, 0), "b": (MALBEC | {"vintage": 2019}, 5, 0)},
+            f"You have 8 bottles {BY_THEM}: 3 Merlot, 5 Malbec (2019).",
+        ),
+        (
+            [],
+            {
+                "a": (MERLOT | {"vintage": 2020}, 3, 0),
+                "b": (MALBEC | {"vintage": 2019}, 5, 0),
+                "c": (MERLOT | {"vintage": None}, 1, 0),
+            },
+            f"You have 9 bottles {BY_THEM}: 4 Merlot (2020, year not known), 5 Malbec (2019).",
+        ),
+        (
+            [],
+            {"a": (MERLOT, 0, 0), "b": (MALBEC, 0, 0)},
+            f"You have had wine {BY_THEM}: Merlot, Malbec.",
+        ),
+        # Only one wine at home fits, so it is probably that.
+        (
+            [],
+            {"a": (MERLOT, 3, 0)},
+            "You have 3 bottles of what is probably this wine: the label gives no grape, yours is Merlot.",
+        ),
+        (
+            [],
+            {"a": (MERLOT | {"vintage": 2019}, 0, 4)},
+            "4 bottles of what is probably this wine of another year (2019) are on order:"
+            " the label gives no grape, yours is Merlot.",
+        ),
+        (
+            [],
+            {"a": (MERLOT | {"vintage": 2019}, 0, 0)},
+            "You have had what is probably this wine (2019): the label gives no grape, yours is Merlot.",
+        ),
+        (
+            ["Merlot"],
+            {"a": (PAUILLAC, 3, 0)},
+            "You have 3 bottles of what is probably this wine:"
+            " the label says Merlot, and the grape of yours is not on record.",
+        ),
+        # Not when another one that they had fits as well.
+        (
+            [],
+            {"a": (MERLOT, 3, 0), "b": (MALBEC, 0, 0)},
+            f"You have 3 bottles {BY_THEM}, maybe another wine: the label gives no grape, yours is Merlot.",
+        ),
+        # One says a part of what the other says.
+        (
+            ["Merlot"],
+            {"a": (BLEND, 3, 0)},
+            f"You have 3 bottles {BY_THEM}, maybe another wine:"
+            " the label says Merlot, yours is Cabernet Sauvignon-Merlot.",
+        ),
+        (
+            ["Meritage"],
+            {"a": (BLEND, 3, 0)},
+            f"You have 3 bottles {BY_THEM}, maybe another wine:"
+            " the label says Meritage, yours is Cabernet Sauvignon-Merlot.",
+        ),
+        (
+            ["Merlot"],
+            {"a": (MERLOT, 3, 0), "b": (PAUILLAC, 4, 0)},
+            f"You have 7 bottles {BY_THEM}: 3 Merlot, 4 of unknown grape; the label says Merlot.",
+        ),
+        # What is surely it is told too when it is gone.
+        (
+            ["Merlot"],
+            {"a": (MERLOT | {"vintage": 2016}, 0, 0), "b": (PAUILLAC, 4, 0)},
+            "You have 4 bottles of what is probably this wine: the label says Merlot, and the grape of yours is not"
+            " on record. You have had it before (2016).",
+        ),
+        # A name that the ontology doesn't know is neither another grape nor none.
+        (
+            ["Mystery Grape"],
+            {"a": (MERLOT, 3, 0)},
+            f'You have 3 bottles {BY_THEM}, maybe another wine: the label says "Mystery Grape", yours is Merlot.',
+        ),
+        (
+            ["Mystery Grape"],
+            {"a": (MERLOT, 3, 0), "b": (MALBEC, 4, 0)},
+            f'You have 7 bottles {BY_THEM}: 3 Merlot, 4 Malbec; the label says "Mystery Grape".',
+        ),
+        (
+            ["Merlott Noir"],
+            {"a": (MERLOT, 3, 0)},
+            "You have 3 bottles of what is probably this wine:"
+            ' the label says "Merlott Noir", yours is Merlot.',
+        ),
+        (
+            ["Merlot"],
+            {"a": (PAUILLAC | {"unknown_grapes": ["Mystery Grape"]}, 3, 0)},
+            f'You have 3 bottles {BY_THEM}, maybe another wine: the label says Merlot, yours is "Mystery Grape".',
+        ),
+        (
+            ["Mystery grape"],
+            {"a": (PAUILLAC | {"unknown_grapes": ["Mystery Grape"]}, 3, 0)},
+            "You have 3 bottles of it.",
+        ),
     ],
 )
 def test_a_wine_of_another_grape_is_not_the_one_at_home(shop, on_label, at_home, expected):
-    con = shop(**by_grape(**at_home))
-    con.execute(
-        "UPDATE dim_appellations SET grapes = ['cabernet_sauvignon', 'merlot'] WHERE name = 'Pauillac'"
-    )
-    told = judge(con, [label(appellation_label="Pauillac", colour="red", vintage=2021, grapes=on_label)])
-    assert told["already_yours"] == ([f'"2021 Domaine Durand Pauillac": {expected}'] if expected else [])
+    con = shop(**cellar(**at_home))
+    con.execute("UPDATE dim_appellations SET grapes = ['malbec', 'merlot'] WHERE name = 'Pauillac'")
+    assert told_of(con, **PAUILLAC, grapes=on_label) == expected
 
 
 def test_a_grape_that_the_place_leaves_no_choice_of_need_not_be_stated(shop):
-    mine = owned(2021, appellation_id=ontology.resolve("Sancerre"), grapes=["sauvignon_blanc"])
-    con, sancerre = shop(**mine), label(appellation_label="Sancerre", colour="white", vintage=2021)
-    [without_rules] = judge(con, [sancerre])["already_yours"]
-    assert without_rules.endswith("You have 1 bottle by them from here: Sauvignon Blanc.")
+    sancerre = {"appellation_label": "Sancerre", "colour": "white"}
+    con = shop(**cellar(a=(sancerre | {"grapes": ["sauvignon_blanc"]}, 3, 0)))
+    probably = "You have 3 bottles of what is probably this wine: the label gives no grape, yours is Sauvignon Blanc."
+    assert told_of(con, **sancerre) == probably
     con.execute("UPDATE dim_appellations SET prescribed_grapes = grapes WHERE name = 'Sancerre'")
-    [with_rules] = judge(con, [sancerre])["already_yours"]
-    assert with_rules.endswith("You have 1 bottle of it.")
+    assert told_of(con, **sancerre) == "You have 3 bottles of it."
+    # The rule is for still wines: a sparkling one can be of any grape there.
+    con.execute("UPDATE dim_wines SET is_sparkling = true")
+    assert told_of(con, **sancerre, is_sparkling=True) == probably
     # It is only what is usual: a wine of theirs that states another one may still be this.
-    con.execute("UPDATE dim_wines SET grapes = ['chardonnay']")
-    [another] = judge(con, [sancerre])["already_yours"]
-    assert another.endswith("You have 1 bottle by them from here: Chardonnay.")
+    con.execute("UPDATE dim_wines SET is_sparkling = false, grapes = ['chardonnay']")
+    another = "maybe another wine: the label gives no grape, yours is Chardonnay."
+    assert told_of(con, **sancerre) == f"You have 3 bottles {BY_THEM}, {another}"
 
 
-KNOWN_PLACE = {"appellation_id": "fr-burgundy-chablis", "appellation_label": "Chablis", "region": "Burgundy"}
+WHITE = {"colour": "white"}
+CHABLIS, SANCERRE = ({"appellation_label": place} | WHITE for place in ("Chablis", "Sancerre"))
+OF_NO_PLACE = 'You have 3 bottles by them, maybe another wine: the label says "{}", yours is from "{}".'
+PROBABLY = "You have 3 bottles of what is probably this wine: "
 
 
 @pytest.mark.parametrize(
     ("at_home", "on_label", "expected"),
     [
-        # Its place is on record in words only: they are those of the label, or the name of the label's place.
-        ({"region": "Orbit of Test"}, {"region_label": "Orbit of test"}, "You have 1 bottle of it."),
-        ({"region": "chablis"}, {"appellation_label": "Chablis"}, "You have 1 bottle of it."),
-        ({"region": "Orbit of Test"}, {"appellation_label": "Chablis"}, "You have 1 bottle by them: Merlot."),
-        ({"region": None}, {"appellation_label": "Chablis"}, "You have 1 bottle by them: Merlot."),
-        # A label that names no place doesn't speak against any.
-        ({"region": "Orbit of Test"}, {}, "You have 1 bottle of it."),
-        # The other way round: it is the label whose place nobody knows.
-        (KNOWN_PLACE, {"appellation_label": "Planet of Test"}, "You have 1 bottle by them: Merlot."),
-        (KNOWN_PLACE, {"region_label": "Orbit of Test"}, "You have 1 bottle of it."),
+        # Places that nobody knows are compared by their words.
+        ({"region": "Orbit of Test"}, {"region_label": "Orbit of test"}, "You have 3 bottles of it."),
+        ({"region": "chablis"}, {"appellation_label": "Chablis"}, "You have 3 bottles of it."),
+        (
+            {"region": "Orbit of Test"},
+            {"appellation_label": "Chablis"},
+            OF_NO_PLACE.format("Chablis", "Orbit of Test"),
+        ),
+        (CHABLIS, {"appellation_label": "Planet of Test"}, OF_NO_PLACE.format("Planet of Test", "Chablis")),
+        (CHABLIS, {"region_label": "Orbit of Test"}, OF_NO_PLACE.format("Orbit of Test", "Chablis")),
+        # One names none.
+        ({}, CHABLIS, f'{PROBABLY}the label says "Chablis", and the place of yours is not on record.'),
+        (CHABLIS, {}, f'{PROBABLY}the label gives no place, yours is from "Chablis".'),
+        # A region or a country that the other's place lies in, or doesn't.
+        (
+            CHABLIS,
+            {"region_label": "Burgundy"},
+            f'{PROBABLY}the label says "Burgundy", yours is from "Chablis".',
+        ),
+        ({"region": "Burgundy"}, CHABLIS, f'{PROBABLY}the label says "Chablis", yours is from "Burgundy".'),
+        (
+            CHABLIS,
+            {"country_label": "France"},
+            f'{PROBABLY}the label says "France", yours is from "Chablis".',
+        ),
+        (SANCERRE, {"region_label": "Burgundy"}, None),
+        (SANCERRE, {"region_label": "Burgundy", "appellation_label": "Planet of Test"}, None),
+        ({"region": "Burgundy"}, SANCERRE, None),
+        (CHABLIS, SANCERRE, None),
+        # A part of an appellation is a wine of its own.
+        (
+            {"appellation_label": "Chablis Premier Cru"},
+            CHABLIS,
+            f'You have 3 bottles {BY_THEM}, maybe another wine: the label says "Chablis", yours is from'
+            ' "Chablis Premier Cru".',
+        ),
     ],
 )
-def test_where_a_place_is_not_known_the_words_are_compared(shop, at_home, on_label, expected):
-    con = shop(**owned(2021, **{"appellation_id": None, "grapes": ["merlot"]} | at_home))
-    wine = {"producer": "Domaine Durand", "vintage": 2021, "colour": "white", "grapes": ["Merlot"]}
-    [told] = judge(con, [wine | on_label])["already_yours"]
-    assert told.endswith(f'": {expected}')
+def test_the_places_of_a_label_and_of_a_wine_at_home_are_compared(shop, at_home, on_label, expected):
+    con = shop(**cellar(a=(WHITE | at_home, 3, 0)))
+    assert told_of(con, **{**WHITE, **on_label}) == expected
+
+
+CHAMPAGNE = {"appellation_label": "Champagne", "colour": "white", "is_sparkling": True}
+NO_YEAR = {"vintage": None, "is_nv": True}
+
+
+@pytest.mark.parametrize(
+    ("on_label", "at_home", "expected"),
+    [
+        # A label that is silent about what they differ in.
+        (
+            WHITE,
+            {"a": (CHABLIS, 3, 0), "b": (SANCERRE, 4, 0)},
+            'You have 7 bottles by them: 3 from "Chablis", 4 from "Sancerre".',
+        ),
+        (
+            {"appellation_label": "Sancerre"},
+            {"a": (SANCERRE, 3, 0), "b": (SANCERRE | {"colour": "rose"}, 4, 0)},
+            f"You have 7 bottles {BY_THEM}: 3 white, 4 rosé.",
+        ),
+        (
+            {"appellation_label": "Sancerre"},
+            {"a": (SANCERRE, 3, 0)},
+            f"{PROBABLY}the label gives no colour, yours is white.",
+        ),
+        (
+            SANCERRE,
+            {"a": ({"appellation_label": "Sancerre"}, 3, 0)},
+            f"{PROBABLY}the label says white, and the colour of yours is not on record.",
+        ),
+        (SANCERRE, {"a": (SANCERRE | {"colour": "red"}, 3, 0)}, None),
+        # A colour that only the grape tells speaks against none that is stated.
+        (
+            {"region_label": "Burgundy", "grapes": ["Pinot Noir"]},
+            {"a": ({"region": "Burgundy", "colour": "rose", "grapes": ["pinot_noir"]}, 3, 0)},
+            "You have 3 bottles by them, maybe another wine: the label's is taken for red, yours for rosé, and one of"
+            " the two was only worked out.",
+        ),
+        # Classifications, stated on both sides or on one.
+        (
+            CHABLIS | {"classification": "Reserva"},
+            {"a": (CHABLIS | {"classification": "Riserva"}, 3, 0)},
+            "You have 3 bottles of it.",
+        ),
+        (
+            CHABLIS | {"classification": "Gran Reserva"},
+            {"a": (CHABLIS | {"classification": "Reserva"}, 3, 0)},
+            None,
+        ),
+        (
+            CHABLIS | {"classification": "Reserva"},
+            {"a": (CHABLIS, 3, 0)},
+            f'You have 3 bottles {BY_THEM}, maybe another wine: the label says "Reserva", which is not on record of'
+            " yours.",
+        ),
+        (
+            CHABLIS,
+            {"a": (CHABLIS | {"classification": "Reserva"}, 3, 0), "b": (CHABLIS, 4, 0)},
+            f'You have 7 bottles {BY_THEM}: 3 "Reserva", 4 with no such name.',
+        ),
+        # The name may stand behind the place, too.
+        (
+            WHITE | {"appellation_label": "Chablis Reserva"},
+            {"a": (CHABLIS | {"cuvee": "Reserva"}, 3, 0)},
+            "You have 3 bottles of it.",
+        ),
+        (
+            CHABLIS | {"cuvee": "Les Grivottes"},
+            {"a": (CHABLIS | {"cuvee": "Le Merle"}, 3, 0)},
+            None,
+        ),
+        (
+            CHABLIS | {"cuvee": "Les Grivottes"},
+            {"a": (CHABLIS | {"cuvee": "Les Grivotes"}, 3, 0)},
+            f'{PROBABLY}the label says "Les Grivottes", yours is "Les Grivotes".',
+        ),
+        # Bubbles and sugar.
+        (
+            CHABLIS | {"is_sparkling": True},
+            {"a": (CHABLIS, 3, 0)},
+            f"You have 3 bottles {BY_THEM}, maybe another wine: the label's is sparkling, yours is not on record as"
+            " that.",
+        ),
+        (
+            CHABLIS,
+            {"a": (CHABLIS | {"is_sparkling": True}, 3, 0), "b": (CHABLIS, 4, 0)},
+            f"You have 7 bottles {BY_THEM}: 3 sparkling, 4 not known to sparkle.",
+        ),
+        (CHABLIS | {"sweetness": "sweet"}, {"a": (CHABLIS | {"sweetness": "dry"}, 3, 0)}, None),
+        (CHABLIS, {"a": (CHABLIS | {"sweetness": "dry"}, 3, 0)}, "You have 3 bottles of it."),
+        (
+            CHABLIS,
+            {"a": (CHABLIS | {"sweetness": "sweet"}, 3, 0)},
+            f"You have 3 bottles {BY_THEM}, maybe another wine: the label gives no sweetness, yours is sweet.",
+        ),
+        (
+            CHABLIS | {"grapes": ["Riesling"]},
+            {"a": (CHABLIS | {"grapes": ["riesling"], "sweetness": "dry"}, 3, 0)},
+            f"You have 3 bottles {BY_THEM}, maybe another wine: the label gives no sweetness, yours is dry.",
+        ),
+        # With and without a year.
+        (
+            CHAMPAGNE | NO_YEAR,
+            {"a": (CHAMPAGNE | NO_YEAR, 3, 0), "b": (CHAMPAGNE, 4, 0)},
+            "You have 3 bottles of it.",
+        ),
+        (CHAMPAGNE, {"a": (CHAMPAGNE | NO_YEAR, 3, 0)}, None),
+        (
+            CHAMPAGNE | {"vintage": None},
+            {"a": (CHAMPAGNE | NO_YEAR, 3, 0), "b": (CHAMPAGNE, 4, 0)},
+            "You have 7 bottles by them: 4 (2021), 3 (NV).",
+        ),
+        (
+            CHAMPAGNE | NO_YEAR | {"cuvee": "Brut"},
+            {"a": (CHAMPAGNE | NO_YEAR | {"cuvee": "Extra Brut"}, 3, 0)},
+            None,
+        ),
+        # The maker's name.
+        (
+            CHABLIS | {"producer": "Maison Durand"},
+            {"a": (CHABLIS | {"producer": "Domaine Durand"}, 3, 0)},
+            f'{PROBABLY}the label says "Maison Durand", yours is by "Domaine Durand".',
+        ),
+        (
+            CHABLIS | {"producer": "Château Montrevel"},
+            {
+                "a": (CHABLIS | {"producer": "Château Montrevell"}, 3, 0),
+                "b": (CHABLIS | {"producer": "Montrevel"}, 4, 0),
+            },
+            "You have 4 bottles of it.",
+        ),
+    ],
+)
+def test_what_makes_it_another_wine_is_told(shop, on_label, at_home, expected):
+    assert told_of(shop(**cellar(**at_home)), **on_label) == expected
 
 
 def test_two_wines_of_different_grapes_are_judged_each_for_itself(shop):
-    red = [label(appellation_label="Pauillac", colour="red", grapes=[g]) for g in ("Merlot", "Malbec")]
-    assert len(judge(shop(), red)["verdicts"]) == 2
+    red = [label(**PAUILLAC, grapes=[grape], shelf_price_usd=30.0) for grape in ("Merlot", "Malbec")]
+    con = shop(**cellar(a=(MERLOT | {"vintage": THIS_YEAR - 3}, 3, 0)))
+    answer = judge(con, red)
+    names = {f"{THIS_YEAR - 3} Domaine Durand Pauillac, {grape}" for grape in ("Merlot", "Malbec")}
+    assert {v["label"] for v in answer["verdicts"]} == names
+    assert answer["already_yours"] == [
+        f'"{THIS_YEAR - 3} Domaine Durand Pauillac, Merlot": You have 3 bottles of it.'
+    ]
 
 
-def test_another_wine_of_the_same_maker_is_not_the_one_at_home(shop):
-    con = shop(**owned(2021))
-    others = [label(cuvee="Vieilles Vignes"), label(appellation_label="Sancerre", colour="white")]
-    assert judge(con, others)["already_yours"] == []
+SILENT = label(**SANCERRE)
+NAMED = [SILENT | {"grapes": ["Pinot Gris"]}, SILENT | {"grapes": ["Pinot Gris"], "shelf_price_usd": 27.0}]
+
+
+@pytest.mark.parametrize(
+    ("shelf", "wines"),
+    [
+        (NAMED, 1),
+        # A label without the grape is that of the one wine it fits, and of neither when it fits two.
+        ([SILENT, *NAMED], 1),
+        ([SILENT, *NAMED, SILENT | {"grapes": ["Chardonnay"]}], 3),
+        ([SILENT | {"region_label": "Loire"}, SILENT, *NAMED], 1),
+        # What says more on one of them can be another wine.
+        ([SILENT, SILENT | {"classification": "Riserva"}], 2),
+        ([SILENT, SILENT | {"is_sparkling": True}], 2),
+        ([SILENT, SILENT | {"vintage": 2015}], 2),
+        ([SILENT, SILENT | {"appellation_label": "Chablis"}], 2),
+    ],
+)
+def test_the_order_of_the_photos_makes_no_difference(shop, shelf, wines):
+    con, answers = shop(), set()
+    for order in permutations(shelf):
+        verdicts = judge(con, order, limit=10)["verdicts"]
+        answers.add(tuple(sorted((v["label"], v["shelf_price_usd"]) for v in verdicts)))
+    [found] = answers
+    assert len(found) == wines
 
 
 # --- what the label says --------------------------------------------------------------------------------------------

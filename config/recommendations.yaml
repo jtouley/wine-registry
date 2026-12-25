@@ -91,6 +91,8 @@ matching:
     vineyard, vineyards, cellar, cellars, estate, vignoble, vignobles, vigneron, et, e, and, y, und, fils, pere, figli,
     di, de, du, des, della, del, la, le, les, il, lo, the, family,
   ]
+  # In a wine's own name these tell nothing: "Cuvée Marie" is "Marie".
+  small_words: [the, le, la, les, l, il, lo, el, los, de, du, des, d, di, da, del, della, et, and, e, y, und, cuvee, vin, wine, blend]
   # Dropped as well when two wines are compared: the colour is compared on its own.
   # "other" is how a corpus names a wine of no particular place.
   wine_words: [

@@ -55,6 +55,8 @@ cru_words: [Premier Cru, Grand Cru]
 # A name that is not found is looked for again without them.
 added_words: [brut, extra, dry, nature, sec, secco, seco, trocken, crianza, reserva, riserva, reserve, gran, selezione,
   roble, joven]
+# Those of them on how dry it is. The others are on how it was aged: two different ones are two wines.
+dryness_words: [brut, extra, dry, nature, sec, secco, seco, trocken]
 
 # Words that only a sparkling or lightly sparkling wine carries. Of the names in X-Wines that have one, 99.6% are of
 # sparkling wines. "Sec", "extra dry" and "blanc de blancs" are not here: still and fortified wines carry them too.
@@ -62,4 +64,4 @@ sparkling_words: [Brut, Bruto, Crémant, Mousseux, Pétillant, Pét-Nat, Spumant
   Méthode Traditionnelle, Méthode Champenoise, Metodo Classico, Método Tradicional, Traditional Method, Cap Classique]
 
 # Words in a wine's own name that state that it saw no oak, "Unoaked Chardonnay". A stated oak_regime goes before them.
-unoaked_words: [Unoaked, Unwooded]
+unoaked_words: [Unoaked, Un-Oaked, Unwooded, Un-Wooded]

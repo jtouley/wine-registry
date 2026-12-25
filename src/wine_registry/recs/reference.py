@@ -45,6 +45,17 @@ def says_sparkling(name: str) -> bool:
     return re.search(_sparkling(), ontology.normalise(name)) is not None
 
 
+def without_sparkling_words(name: str) -> str:
+    """The name as `ontology.normalise` writes it, without the words that say it sparkles."""
+    return re.sub(_sparkling(), " ", ontology.normalise(name))
+
+
+def says_unoaked(name: str) -> bool:
+    """By the rule of dbt's int_wine_enriched: "Unoaked Chardonnay" has not the oak of its grape."""
+    words = settings.ontology("name_normalisation")["unoaked_words"]
+    return re.search(_any_of(map(ontology.normalise, words)), ontology.normalise(name)) is not None
+
+
 def said_sweetness(name: str) -> str | None:
     """dry, off_dry or sweet; None when no word of the name tells."""
     plain = re.sub(_any_of(_words()["not_these"]), "", ontology.normalise(name))
@@ -67,7 +78,7 @@ def allows_sweetness(limits: Limits, found: str | None) -> bool:
 
 
 @cache
-def _country(name: str) -> str:
+def country_name(name: str) -> str:
     """A country in the one name that countries are compared in."""
     plain = ontology.normalise(name)
     for usual, others in _words()["countries"].items():
@@ -79,7 +90,7 @@ def _country(name: str) -> str:
 @cache
 def _place(country: str, region: str, label: str) -> tuple[str | None, str]:
     """The place of an outside wine in the ontology, and all its names as they are compared."""
-    names = " | ".join((_country(country), ontology.normalise(region), ontology.normalise(label)))
+    names = " | ".join((country_name(country), ontology.normalise(region), ontology.normalise(label)))
     return ontology.resolve(label) or ontology.resolve(region), names
 
 
@@ -107,7 +118,7 @@ class Atlas:
         self.labels = [self._label(r) for r in rows(con, _LABELS)]
 
     def _find(self, name: str) -> _Named:
-        words = _country(name)
+        words = country_name(name)
         found = {
             n["appellation_id"]
             for n in self.nodes

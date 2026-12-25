@@ -79,7 +79,7 @@ OUT_OF_REACH = (  # what it says of a change while it has not reached the datase
 BY_A_NEWER_VERSION = (
     "Something here was recorded by a newer version of this program, so this answer may be without it."
 )
-UPDATED = (  # what the online server says until it has made the tables of the version before anew
+UPDATED = (  # what a server says until it has made the tables of the version before anew
     "The wine server was updated and is working its tables out again. Nothing is lost. Ask again in a minute or two."
 )
 WAITS_TO_SEND = 15.0  # seconds until a change that is still on its way to the dataset is answered
@@ -329,9 +329,14 @@ def _read(question: Callable[[finished.Reading], dict[str, Any]]) -> dict[str, A
     try:
         return _guarded(work)
     except ToolError as e:
-        if _is_online() and isinstance(e.__cause__, finished.AnotherVersion):
+        if isinstance(e.__cause__, finished.AnotherVersion) and (_is_online() or _is_at_work()):
             raise ToolError(UPDATED) from e
         raise
+
+
+def _is_at_work() -> bool:
+    """Whether the tables are being made anew now."""
+    return not _renewal(Lake()).wait(0)
 
 
 def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]:
@@ -350,6 +355,8 @@ def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]
         _log.info(by_others[0])  # changes no answer here, and the person can do nothing about it
     # None of these tools compares tastes, so texts without a vector change no answer.
     warned = [w for w in reading.manifest.get("warnings", []) if not w.startswith(NO_VECTORS)]
+    if any(finished.OLDER in note for note in notes) and _is_at_work():
+        notes.append("The tables are being made anew: ask again in a few minutes.")
     notes += [*renewal.trouble(), *(f"left out of the tables: {warning}" for warning in warned)]
     return [_for_the_chat(note) for note in notes if note not in by_others]
 

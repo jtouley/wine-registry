@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "One row per wine and vintage, with the traits its appellation and grapes imply filled in where nobody stated them."
   usage: "Read the *_basis and *_source columns before quoting a trait: they say whether it was stated for this wine or implied by its appellation or grape."
-  limitations: "Implied traits and drinking windows are typical values for a style, not measurements of the wine. A wine whose appellation does not resolve has a null appellation_id. mart_review_queue asks for its place, unless the wine is gone and nobody stated an appellation."
+  limitations: "Implied traits and drinking windows are typical values for a style, not measurements of the wine. A wine whose appellation does not resolve has a null appellation_id. mart_review_queue asks for its place while a bottle is in the cellar; of one that is on order or gone only when the stated appellation is unknown; never of a wine that was only tasted elsewhere."
 schema:
   - name: dim_wines
     physicalName: dim_wines

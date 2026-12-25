@@ -1434,6 +1434,36 @@ def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, s
     assert cellar_now["count"] == 2 and "notes" not in cellar_now
 
 
+@pytest.mark.parametrize("lacks_a_table", [False, True])
+def test_after_an_update_the_tables_are_made_anew_and_until_then_every_answer_says_so(
+    lake, shared, rebuilds, monkeypatch, lacks_a_table
+):
+    call("add_bottle", WINE)
+    mcp_server._renewal(lake).wait(20)
+    manifest = json.loads((lake.root / "manifest.json").read_text())
+    tables = {k: v for k, v in manifest["tables"].items() if k != "mart_cellar_current" or not lacks_a_table}
+    before = {"contracts": {}, "tables": tables, "definitions_sha256": "the version before"}
+    older = json.dumps(manifest | before).encode()
+    (lake.root / "manifest.json").write_bytes(older)
+    shared.at(shared.sha)["manifest.json"] = older
+    monkeypatch.setattr(finished, "_watches", {})
+    monkeypatch.setattr(mcp_server, "_renewals", {})
+    rebuilds.wait.clear()
+    if lacks_a_table:
+        with pytest.raises(ToolError, match="was updated and is working its tables out again"):
+            call("query_cellar", answer=None)
+    else:
+        early, _ = call("query_cellar", answer=None)
+        assert early["notes"] == [
+            "these tables were made by an older version of wine-registry, so something may be missing from this answer",
+            "The tables are being made anew: ask again in a few minutes.",
+        ]
+    rebuilds.wait.set()
+    mcp_server._renewal(lake).wait(20)
+    later, _ = call("query_cellar", answer=None)
+    assert later["count"] == 2 and "notes" not in later
+
+
 def tables_once_and_never_again(lake, rebuilds):
     mcp_server._renewal(lake).start()
     mcp_server._renewal(lake).wait(20)

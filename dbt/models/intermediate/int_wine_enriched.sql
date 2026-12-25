@@ -14,7 +14,10 @@ claims as (
         c.* replace (
             coalesce(
                 c.oak_regime,
-                case when list_has_any(string_split({{ normalise("c.cuvee") }}, ' '), l.unoaked) then 'unoaked' end
+                case
+                    when list_bool_or(list_transform(l.unoaked, lambda w: contains(' ' || {{ normalise("c.cuvee") }} || ' ', ' ' || w || ' ')))
+                        then 'unoaked'
+                end
             ) as oak_regime
         ),
         -- Of a page's only one that the ontology knows: a page can write anything there, and a name is no place for it.

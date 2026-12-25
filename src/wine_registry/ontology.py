@@ -944,7 +944,7 @@ def stage(lake: Lake, staged: Path) -> None:
 
 
 @cache
-def _colour_words() -> frozenset[tuple[str, str]]:
+def colour_words() -> frozenset[tuple[str, str]]:
     """The words of a label that tell the colour of the wine, whatever its country, each with that colour."""
     return frozenset(
         (normalise(w), colour)
@@ -958,7 +958,7 @@ def _colour_words() -> frozenset[tuple[str, str]]:
 def words_that_tell_no_grape() -> frozenset[str]:
     """Those in the names of many grapes, colours among them."""
     fillers = settings.ontology("name_normalisation")["grape_name_fillers"]
-    return frozenset({w for w, _ in _colour_words()} | {*fillers})
+    return frozenset({w for w, _ in colour_words()} | {*fillers})
 
 
 def _telling_words() -> list[dict[str, Any]]:
@@ -967,13 +967,13 @@ def _telling_words() -> list[dict[str, Any]]:
     words = settings.ontology("name_normalisation")
     after_a_blend = {normalise(w) for w in settings.ontology("grapes")["after_a_blend"]}
     return [
-        *({"word": w, "role": "colour", "colour": colour} for w, colour in sorted(_colour_words())),
+        *({"word": w, "role": "colour", "colour": colour} for w, colour in sorted(colour_words())),
         *({"word": normalise(w), "role": "sparkling"} for w in words["sparkling_words"]),
         *({"word": normalise(w), "role": "unoaked"} for w in words["unoaked_words"]),
         *({"word": w, "role": "grape_filler"} for w in sorted(words_that_tell_no_grape())),
         *(
             {"word": w, "role": "after_a_blend"}
-            for w in sorted(after_a_blend | {w for w, _ in _colour_words()} | {*words["added_words"]})
+            for w in sorted(after_a_blend | {w for w, _ in colour_words()} | {*words["added_words"]})
         ),
     ]
 

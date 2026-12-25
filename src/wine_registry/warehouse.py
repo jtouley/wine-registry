@@ -238,6 +238,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "sources": sources,
         "code_date": _code_date(),
         "all_vectors": all_vectors,
+        "contracts": {name: contracts.load(name).version for name in tables},
         "columns": {name: [*contracts.load(name).columns] for name in tables},
         "outside": came_from,
         "warnings": left_out,

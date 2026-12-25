@@ -224,7 +224,8 @@ def _from_wine(con: duckdb.DuckDBPyConnection, wine_id: str) -> _Seed:
     found = rows(con, "SELECT * FROM dim_wines WHERE wine_id = ?", [wine_id])
     if not found:
         raise ValueError(
-            f"nothing is known about the wine {clean(wine_id, 80)!r}: take a wine_id from query_cellar"
+            f"nothing is on record that describes the wine {clean(wine_id, 80)!r}: describe it first, or take the"
+            " wine_id of another one from query_cellar"
         )
     wine = found[0]
     seed = _Seed(

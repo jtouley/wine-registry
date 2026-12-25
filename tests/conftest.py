@@ -194,6 +194,7 @@ def export(
         "raw_sha256": lake.fingerprint(),
         "raw_files": [*lake.sources()],
         "definitions_sha256": warehouse.definitions(lake),
+        "contracts": {name: contracts.load(name).version for name in known},
         "tables": known,
     }
     (lake.root / "manifest.json").write_text(json.dumps(about | manifest))

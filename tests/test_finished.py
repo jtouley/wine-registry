@@ -335,6 +335,42 @@ def test_other_settings_here_are_named_and_apply_after_a_build(home: Computer, h
     assert note.startswith("the owner's settings (profile.yaml) are not on this computer")
 
 
+OLDER = "these tables were made by an older version of wine-registry, so something may be missing"
+
+
+@pytest.mark.parametrize(
+    ("versions", "is_older"),
+    [
+        (None, True),  # of a program that named none yet
+        ({"dim_wines": "0.0.9"}, True),
+        (
+            {"dim_wines": "0.0.9", "dim_appellations": "99.0.0"},
+            False,
+        ),  # then it is this program that is older
+        ({"dim_wines": "99.0.0"}, False),
+        ({}, False),
+    ],
+)
+def test_tables_of_an_older_contract_say_so_and_are_made_anew_where_the_lines_are(
+    home: Computer,
+    here: Computer,
+    hub: FakeHub,
+    built: list[str],
+    versions: dict[str, str] | None,
+    is_older: bool,
+) -> None:
+    """They have the columns that are asked for, but maybe not the rows."""
+    now = json.loads(hub.files["manifest.json"])["contracts"]
+    before = {"contracts": {} if versions is None else now | versions}
+    if is_older:
+        before["definitions_sha256"] = "the version before"
+    spoil(hub, lambda manifest: manifest.update(before))
+    bottles, notes = here.reads()
+    assert bottles == ["first"] and [note[: len(OLDER)] for note in notes] == ([OLDER] if is_older else [])
+    assert finished.is_behind(home.lake) is is_older and not finished.is_behind(here.lake)
+    assert home.reads() == (["first"], []) and built == (["home"] if is_older else [])
+
+
 def test_a_public_dataset_is_named(here: Computer, hub: FakeHub) -> None:
     hub.private = False
     bottles, [note] = here.reads()
@@ -359,6 +395,19 @@ def test_without_a_dataset_the_tables_of_this_computer_are_read(
 
 
 # --- when it does not answer ---
+
+
+def test_without_a_dataset_tables_of_an_older_contract_are_behind(lake: Lake, tables: Tables) -> None:
+    alone = Computer(lake, tables)
+    alone.records("mine")
+    alone.builds()
+    assert not finished.is_behind(lake)
+    manifest = json.loads((lake.root / "manifest.json").read_text())
+    (lake.root / "manifest.json").write_text(json.dumps(manifest | {"contracts": {}}))
+    assert finished.is_behind(lake)
+    with finished.tables(lake, build=False) as reading:
+        [note] = reading.notes
+    assert note.startswith(OLDER)
 
 
 def test_without_a_connection_the_last_state_is_read_and_says_so(here: Computer, hub: FakeHub) -> None:

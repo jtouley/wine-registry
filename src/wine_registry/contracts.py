@@ -119,6 +119,10 @@ class Contract:
         return next((c["value"] for c in holder.get("customProperties", []) if c["property"] == key), None)
 
     @property
+    def version(self) -> str:
+        return str(self.doc["version"])
+
+    @property
     def layer(self) -> str:
         """raw (JSONL in the lake), mart (built by dbt) or interface (the shape of an answer)."""
         return self.custom("layer")

@@ -3,19 +3,32 @@ outside ones. A shelf holds a hundred labels, so the tables are read once for al
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import combinations
 from typing import Any
 
 import duckdb
-from rapidfuzz import fuzz
 
-from .. import ontology, settings
+from .. import contracts, ontology, settings
 from ..queries import rows
 from . import AXES, clean, config, known_producers, plain_words, price_today_sql, typical_style
 from .liking import Places, Wine
-from .reference import says_sparkling
+from .one_wine import (
+    NV,
+    Doubt,
+    Kind,
+    Traits,
+    compare,
+    differ_in,
+    in_words,
+    same_words,
+    traits,
+    up_to_the_appellation,
+)
+from .reference import says_sparkling, says_unoaked
 from .wishes import VINTAGE
 
 _IN_THE_NAME = ("cuvee", "classification")  # beside the place
@@ -32,6 +45,7 @@ class Bottle:
     path: list[dict[str, Any]]  # its node and those above it, up to the appellation
     grapes: list[str]
     colour: str | None
+    is_colour_stated: bool  # on the label or the tag, or the place makes no other
     sparkling: bool | None  # None when nothing on the label says
     vintage: int | None
     tags: list[float] = field(default_factory=list)  # every price it has on this shelf
@@ -57,15 +71,15 @@ class Bottle:
         return self.label.get("producer")
 
     @property
-    def stated_grapes(self) -> set[str]:
-        """Their ids, or the name of one that the ontology doesn't know."""
-        return {
-            ontology.grape_id(name) or ontology.normalise(name) for name in self.label.get("grapes") or []
-        }
-
-    @property
     def is_sparkling(self) -> bool:
         return bool(self.sparkling or (self.style and self.style["is_sparkling"]))
+
+    @property
+    def _is_of_a_sparkling_place(self) -> bool:
+        """Whether the place makes no still wine, by the rule of dbt's int_wine_traits. Nobody writes that on a Champagne."""
+        colours = contracts.enum("dim_wines", "colour")
+        styles = [s for c in colours if (s := ontology.style(self.appellation_id, [], c))]
+        return bool(styles) and all(s["is_sparkling"] for s in styles)
 
     @property
     def is_readable(self) -> bool:
@@ -76,44 +90,97 @@ class Bottle:
             self.producer, self.vintage, self.places, self.grapes, self.colour, self.is_sparkling, self.axes
         )
 
+    def traits(self, places: Places) -> Traits:
+        """What tells whether it is another wine."""
+        label, named = self.label, self.label.get("grapes") or []
+        known = [ontology.grape_id(name) for name in named]
+        return traits(
+            places,
+            {
+                **{k: label.get(k) for k in ("producer", *_IN_THE_NAME, "appellation_label", "sweetness")},
+                "appellation_id": self.appellation_id,
+                "region": label.get("region_label"),
+                "country": label.get("country_label"),
+            },
+            colour=self.colour,
+            is_colour_stated=self.is_colour_stated,
+            is_sparkling=self.is_sparkling or self._is_of_a_sparkling_place,
+            year=self.vintage or (NV if label.get("is_nv") else None),
+            grapes=[g for g in dict.fromkeys(known) if g],
+            grape_names=named,
+            has_unknown_grape=None in known,
+        )
+
 
 def bottles(
     con: duckdb.DuckDBPyConnection, labels: Sequence[Mapping[str, Any]], places: Places
 ) -> list[Bottle]:
     """The wines on the labels, each once, with all that is known of them. What is not wine is left out."""
-    found = _once_each([_identified(label, places) for label in labels if not label.get("not_wine")])
+    found = _once_each([_identified(label, places) for label in labels if not label.get("not_wine")], places)
     _find_elsewhere(con, found)
     _find_prices_of_the_place(con, found)
     for bottle in found:
         _find_structure(bottle)
+        if bottle.axes and says_unoaked(str(bottle.label.get("cuvee") or "")):
+            bottle.axes["oak_level"] = 0
     return found
 
 
-def _once_each(bottles: Sequence[Bottle]) -> list[Bottle]:
-    """A wine that is on two photos, or has two tags, is one."""
-    makers = {b.producer for b in bottles if b.producer}
-    kin = known_producers(makers, makers)
-    found: list[Bottle] = []
-    for bottle in bottles:
-        same = next((b for b in found if _is_same_wine(b, bottle, kin)), None)
-        if same:
-            same.tags += [t for t in bottle.tags if t not in same.tags]
-        else:
-            found.append(bottle)
-    return found
+def _once_each(bottles: Sequence[Bottle], places: Places) -> list[Bottle]:
+    """A wine that is on two photos, or has two tags, is one, whichever photo came first. A label that leaves something out
+    is one with another only when no second wine of the shelf fits it too."""
+    seen = [(b, b.traits(places)) for b in bottles]
+    doubts = {
+        (i, j): found
+        for (i, (a, x)), (j, (b, y)) in combinations(enumerate(seen), 2)
+        if a.vintage == b.vintage and (found := compare(x, y)) is not None
+    }
+    wine = list(range(len(bottles)))  # for each label the first that is of the same wine
+    for (i, j), why in doubts.items():
+        if _is_one(i, j, {d.kind for d in why}, doubts):
+            wine = [wine[i] if w == wine[j] else w for w in wine]
+    once: list[Bottle] = []
+    for first in dict.fromkeys(wine):
+        of_it = [bottles[i] for i, w in enumerate(wine) if w == first]
+        bottle = max(of_it, key=_how_much_it_says)
+        bottle.tags = sorted({t for b in of_it for t in b.tags})
+        once.append(bottle)
+    _tell_apart(once, places)
+    return once
 
 
-def _is_same_wine(a: Bottle, b: Bottle, kin: Mapping[str, Sequence[str]]) -> bool:
-    """The same maker, place, wine and vintage, however each is spelled."""
-    if not a.producer or not b.producer or b.producer not in kin.get(a.producer, ()):
+type _Doubts = Mapping[tuple[int, int], Sequence[Doubt]]
+
+
+def _is_one(i: int, j: int, why: Collection[Kind], doubts: _Doubts) -> bool:
+    if Kind.MAYBE_ANOTHER in why:
         return False
-    if a.vintage != b.vintage or len({a.colour, b.colour} - {None}) > 1:
-        return False
-    if same_grapes(a.stated_grapes, b.stated_grapes) is False:
-        return False
-    place, other = (ontology.normalise(str(x.label.get("appellation_label") or "")) for x in (a, b))
-    is_same_place = place == other or (a.appellation_id is not None and a.appellation_id == b.appellation_id)
-    return is_same_place and same_words(*(set(plain_words(str(x.label.get("cuvee") or ""))) for x in (a, b)))
+    silent = {Kind.FIRST_SAYS_LESS: i, Kind.SECOND_SAYS_LESS: j}
+    return all(_fits_one_wine(label, doubts) for kind, label in silent.items() if kind in why)
+
+
+def _fits_one_wine(label: int, doubts: _Doubts) -> bool:
+    """Whether all that a label can be the same as can be one wine among themselves."""
+    fitting = sorted({label}.union(*(pair for pair in doubts if label in pair)))
+    among_them = [doubts.get(pair) for pair in combinations(fitting, 2)]
+    return all(d is not None and all(x.kind != Kind.MAYBE_ANOTHER for x in d) for d in among_them)
+
+
+def _how_much_it_says(bottle: Bottle) -> tuple[int, str]:
+    """The fullest label stands for the wine; the text decides between two, so that their order does not."""
+    stated = {k: v for k, v in bottle.label.items() if v not in (None, [], "")}
+    return len(stated), json.dumps(stated, sort_keys=True, default=str)
+
+
+def _tell_apart(bottles: Sequence[Bottle], places: Places) -> None:
+    """Two wines of one name get what tells them apart in their line, such as the grape."""
+    lines = Counter(b.line for b in bottles)
+    for line in [line for line, count in lines.items() if count > 1]:
+        alike = [(b, b.traits(places)) for b in bottles if b.line == line]
+        about = differ_in([wine for _, wine in alike])
+        for bottle, wine in alike:
+            if more := in_words(wine, about, unknown=False):
+                bottle.line = f"{line}, {clean(more)}"
 
 
 # --- what the label says --------------------------------------------------------------------------------------------
@@ -125,9 +192,10 @@ def _identified(label: Mapping[str, Any], places: Places) -> Bottle:
     name = label.get("appellation_label")
     appellation_id = ontology.resolve(name, label.get("cuvee")) if name else None
     above = places.above(appellation_id)
-    path = _up_to_the_appellation([places.nodes[p] for p in above])
+    path = up_to_the_appellation([places.nodes[p] for p in above])
     grapes = _grapes(label, path)
     price = label.get("shelf_price_usd")
+    colour = _colour(label, path, remarks) or _only_colour(path, grapes)
     return Bottle(
         label=label,
         line=_line(label, vintage),
@@ -135,7 +203,8 @@ def _identified(label: Mapping[str, Any], places: Places) -> Bottle:
         places=above,
         path=path,
         grapes=grapes,
-        colour=_colour(label, path, remarks) or _only_colour(path, grapes),
+        colour=colour,
+        is_colour_stated=colour is not None,
         sparkling=_is_sparkling(label),
         vintage=vintage,
         tags=[] if price is None else [float(price)],
@@ -170,46 +239,12 @@ def _grapes(label: Mapping[str, Any], path: Sequence[Mapping[str, Any]]) -> list
     return named or (list(own) if len(own) == 1 else [])
 
 
-def same_grapes(one: set[str], other: set[str]) -> bool | None:
-    """Whether two wines are of the same grapes. None where that isn't known: one of them states none, or only a part of the
-    other's, as a label that names the main grape alone, or the name of a blend, which doesn't say of what."""
-    if one == other:
-        return True
-    is_of_a_part = one <= other or other <= one
-    return (
-        None
-        if is_of_a_part or any(ontology.entry("grape", g).get("is_blend") for g in one | other)
-        else False
-    )
-
-
-def left_by_the_place(bottle: Bottle, colour: str | None) -> set[str]:
-    """The one grape that goes without saying: nobody writes Chardonnay on a white Burgundy. Only where the place makes one, or
-    has rules about its grapes and one of them is usual for the colour."""
-    node = next((n for n in bottle.path if n["grapes"]), None)
-    if node is None:
-        return set()
-    usual = set(node["grapes"])
-    if node["prescribed_grapes"] and colour in ("red", "white") and not bottle.is_sparkling:
-        usual = {g for g in usual if ontology.entry("grape", g).get("colour") == colour}
-    return usual if len(usual) == 1 else set()
-
-
 def _colour(label: Mapping[str, Any], path: Sequence[Mapping[str, Any]], remarks: list[str]) -> str | None:
     if said := label.get("colour") or _said_colour(label, path):
         return str(said)
     if on_tag := label.get("tag_colour"):
         remarks.append("Its colour is from the tag or the sign over the shelf.")
     return on_tag
-
-
-def _up_to_the_appellation(nodes: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    path = []
-    for node in nodes:
-        path.append(node)
-        if node["level"] not in ("climat", "cru_tier"):
-            break
-    return path
 
 
 def made_in(path: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -421,16 +456,6 @@ def _is_named_alike(
         for w in (*ontology.normalise(text or "").split(), *plain_words(text or ""))
     }
     return same_words(compared.rest(wanted, taken), compared.rest(name, taken))
-
-
-def same_words(a: set[str], b: set[str]) -> bool:
-    """One word more or less ("Gran Reserva", "Reserva") makes another wine; a slip of spelling doesn't."""
-    if len(a) != len(b) or a == b:
-        return a == b
-    likeness = config()["matching"]["word"]
-    return all(
-        any(fuzz.ratio(x, y) >= likeness for y in others) for some, others in ((a, b), (b, a)) for x in some
-    )
 
 
 # --- how it tastes --------------------------------------------------------------------------------------------------
