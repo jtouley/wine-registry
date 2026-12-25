@@ -28,6 +28,7 @@ from .lake import Lake
 
 FILES = (
     "name_normalisation",
+    "names_in_questions",
     "regions_hierarchy",
     "soils_and_climate",
     "grapes",
@@ -664,6 +665,13 @@ def grape_id(name: str | None) -> str | None:
     return graph.grape_names.get(wanted) or graph.cut_grape_names.get(wanted)
 
 
+def grape_key(name: str) -> str:
+    """What two spellings of one grape have in common: its id, else the normalised name. A name that was cut off has one
+    of its own."""
+    wanted = normalise(name)
+    return _current().grape_names.get(wanted, wanted)
+
+
 def settled_grape(name: str) -> str | None:
     """The grape that ingest has compared this name by since the first wines were recorded; None for a newer name."""
     return _current().settled_names.get(normalise(name))
@@ -682,10 +690,15 @@ def _stands_for(grape: Mapping[str, Any]) -> set[str]:
     return {grape["id"], *grape.get("styles", {}).values()}
 
 
+def entry(kind: str, key: str) -> Mapping[str, Any]:
+    """What is known of a grape or a place, by its id; nothing for an id that is not one."""
+    graph = _current()
+    return (graph.grapes if kind == "grape" else graph.nodes).get(key, {})
+
+
 def name(kind: str, key: str) -> str:
     """What a grape or a place is called, by its id."""
-    graph = _current()
-    return str((graph.grapes if kind == "grape" else graph.nodes)[key]["name"])
+    return str(entry(kind, key)["name"])
 
 
 def all_names(kind: str) -> dict[str, str]:
@@ -698,6 +711,29 @@ def all_names(kind: str) -> dict[str, str]:
 def path(place: str) -> tuple[str, ...]:
     """The ids from the country of a place down to itself."""
     return _current().paths[place]
+
+
+def place_meant(text: str) -> str | None:
+    """The place somebody asks for. A country or a region goes before the appellation of its name, which is what the same
+    words are on a label (`resolve`): whoever asks for Burgundy means all of it."""
+    wanted, places = normalise(text), _places_in_questions()
+    return places.get(wanted) or _current().names.get(wanted)
+
+
+@cache
+def _places_in_questions() -> dict[str, str]:
+    nodes = settings.ontology("regions_hierarchy")["nodes"]
+    also = settings.ontology("names_in_questions")["also_called"]
+    return {normalise(name): node for node, name in _names_in_questions(nodes, also) if normalise(name)}
+
+
+def _names_in_questions(
+    nodes: Iterable[Mapping[str, Any]], also: Mapping[str, Iterable[str]]
+) -> list[tuple[str, str]]:
+    """What the countries and the regions are called, each name with its node."""
+    wide = [n for n in nodes if n["level"] in ("country", "region")]
+    own = [(n["id"], name) for n in wide for name in (n["name"], *n.get("aliases", []))]
+    return [*own, *((node, name) for node, names in also.items() for name in names)]
 
 
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
@@ -971,6 +1007,7 @@ def _problems(folder: Path) -> tuple[str, ...]:
         *_name_problems(graph, regions["nodes"], folder),
         *_style_problems(regions, graph),
         *_reference_problems(files, graph),
+        *_question_problems(files, folder),
         *_taxonomy_problems(files["tasting_taxonomy"]),
         *_serving_problems(files["serving"]["after_peak"]),
     )
@@ -1136,6 +1173,7 @@ def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str
         "soils_and_climate.yaml": [*places["node_soils"], *places["node_climates"]],
         "vintage_charts.yaml": [c["node"] for c in charts],
         "grapes.yaml": [b["appellation"] for b in files["grapes"]["legal_blends"]],
+        "names_in_questions.yaml": [*files["names_in_questions"]["also_called"]],
     }
     for file, nodes in named.items():
         yield from (f"{file} names the node {n}, which does not exist" for n in nodes if n not in graph.nodes)
@@ -1146,6 +1184,17 @@ def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str
     yield from (f"vintage chart of {node}: unknown colour {c}" for node, c, _ in entries if c not in colours)
     yield from (
         f"vintage chart of {node}: {c} {vintage} is there twice" for node, c, vintage in _repeated(entries)
+    )
+
+
+def _question_problems(files: Mapping[str, Any], folder: Path) -> Iterator[str]:
+    also, claims = files["names_in_questions"]["also_called"], dict[str, set[str]]()
+    for node, name in _names_in_questions(files["regions_hierarchy"]["nodes"], also):
+        claims.setdefault(normalise(name, folder), set()).add(node)
+    yield from (
+        f"names_in_questions.yaml: {name!r} could be {' or '.join(sorted(nodes))}"
+        for name, nodes in claims.items()
+        if len(nodes) > 1
     )
 
 

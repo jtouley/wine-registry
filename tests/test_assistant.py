@@ -511,6 +511,12 @@ def test_a_dry_run_says_what_would_be_written_and_writes_nothing(lake, looked_up
     group = read(HILL | {"vintage": None, "barcode": CODE}, {"producer": "Mosterei", "not_wine": "cider"})
     group["labels"].append({"legibility": "poor", "cuvee": "Reserva"})
     before = on_disk(lake)
+    facts = {
+        "producer": "Weingut Beispiel",
+        "cuvee": "Steiler Hang",
+        "colour": "white",
+        "barcode": CODE,
+    }
     told = ingest(lake, source, "haul_group", reading=group, dry_run=True)
     assert not told["recorded"] and on_disk(lake) == before and looked_up == []
     assert results(told) == ["new_bottle", "not_wine", "no_producer"]
@@ -522,6 +528,7 @@ def test_a_dry_run_says_what_would_be_written_and_writes_nothing(lake, looked_up
         "on_record_before": False,
         "bottle_id": None,
         "wine": "Weingut Beispiel Steiler Hang",
+        "fills_in": facts,
     }
     assert told["bottle_ids"] == [] and told["wines"][0]["wine_id"] is None
     said = " ".join(told["messages"])
@@ -531,6 +538,11 @@ def test_a_dry_run_says_what_would_be_written_and_writes_nothing(lake, looked_up
     done = ingest(lake, source, "haul_group", reading=group)
     assert done["recorded"] and results(done) == results(told) and looked_up == [CODE]
     assert len(set(done["bottle_ids"]) - {here}) == 1
+    looked_at = facts | {
+        "abv": 12.5
+    }  # Open Food Facts adds this: the dry run only says that it will be asked
+    written = wines.on_record(lake)[done["labels"][0]["wine_id"]]
+    assert done["labels"][0]["fills_in"] == looked_at == {fact: written[fact] for fact in looked_at}
 
 
 @pytest.mark.parametrize("dry_run", [True, False])
