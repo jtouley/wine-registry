@@ -60,14 +60,17 @@ def limits(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
         (sql_guard.guard_sql, {"sql", "allowed_tables", "declared_joins", "max_rows"}),
         (sql_guard.GuardedQuery, {"tables"}),
         (sql_guard.SqlRefused, {"code", "message"}),
+        (sql_guard.run_guarded, {"con", "q", "timeout_s"}),
+        (sql_guard.GuardedResult, {"columns", "rows"}),
         (isolation.Isolation, {"memory_mb", "method"}),
         (isolation.Isolation.run, {"job", "timeout_s"}),
         (isolation.Isolation.context, {"self"}),
         (isolation.Isolation._start, {"job"}),
+        (isolation.Isolation._why, {"code", "killed", "forced"}),
         (isolation.IsolationRefused, {"code", "message"}),
         (isolation.Job, {"sources", "sql", "limit", "guarded", "timeout_s", "memory_limit"}),
         (isolation.Source, {"kind", "dataset_id", "path"}),
-        (isolation.execute, {"job"}),
+        (isolation.build_connection, {"sources", "memory_limit"}),
         (isolation.encode, {"reply"}),
         (isolation.limit_child, {"memory_bytes"}),
         (isolation.limit_arenas, set()),
@@ -182,7 +185,7 @@ def test_nothing_that_was_typed_is_checked_or_run_in_this_process(files, monkeyp
     def fail(*args: Any, **more: Any) -> None:
         raise AssertionError("not in the server")
 
-    for owner, name in ((upstream, "guard_sql"), (isolation, "execute"), (sql_guard, "run_guarded")):
+    for owner, name in ((upstream, "guard_sql"), (isolation, "build_connection"), (upstream, "run_guarded")):
         monkeypatch.setattr(owner, name, fail)
     assert upstream.select("SELECT count(*) FROM bottles", files)[1] == [[2]]
 
@@ -221,9 +224,14 @@ def test_a_query_that_is_slow_to_check_or_to_run_is_stopped_and_costs_the_server
     ("rows", "changed"),
     [
         (500, {"memory_mb": 64}),  # more than the database may hold, and far less than the process
-        pytest.param(1200, {"memory_mb": 16_000, "process_mb": 1200}, marks=LINUX),  # the other way round
+        # The other way round. How much is taken before the query runs differs between computers, so the memory ends
+        # in the check, in opening the database, at the start of a thread, or in the query.
+        *(
+            pytest.param(1200, {"memory_mb": 16_000, "process_mb": mb}, marks=LINUX)
+            for mb in (600, 700, 800, 900, 1000, 1200)
+        ),
     ],
-    ids=["database", "process"],
+    ids=["database", *(f"process-{mb}" for mb in (600, 700, 800, 900, 1000, 1200))],
 )
 def test_a_query_that_needs_too_much_memory_is_stopped(files, limits, rows, changed):
     limits(**{"seconds": 60, **changed})
@@ -232,6 +240,40 @@ def test_a_query_that_needs_too_much_memory_is_stopped(files, limits, rows, chan
             f"SELECT count(DISTINCT a.word || b.word) FROM numbers a, numbers b WHERE b.n < {rows}", files
         )
     assert refused.value.code == "too_much_memory"
+
+
+@pytest.mark.parametrize(
+    ("error", "behind", "code"),
+    [
+        (MemoryError(), None, "too_much_memory"),
+        (duckdb.OutOfMemoryException("could not allocate"), None, "too_much_memory"),
+        (RuntimeError("can't start new thread"), None, "too_much_memory"),
+        # The check takes whatever goes wrong in it for a query it can't read.
+        (
+            sql_guard.SqlRefused("parse_error", "not SQL"),
+            duckdb.OutOfMemoryException("full"),
+            "too_much_memory",
+        ),
+        (sql_guard.SqlRefused("parse_error", "not SQL"), duckdb.ParserException("near x"), "parse_error"),
+        (RuntimeError("another reason"), None, "query_failed"),
+    ],
+)
+def test_a_lack_of_memory_is_told_as_that_wherever_it_shows(error, behind, code):
+    error.__cause__ = behind
+    assert upstream._why_not(error)[0] == code
+
+
+def test_a_process_that_ended_without_a_word_is_told_as_what_ended_it():
+    """glibc ends a program with 127 when a new thread can't have its memory. A crash can have the same cause or another."""
+    why = upstream._Processes._why
+    assert [why(code, killed=False)[0] for code in (127, -6, -11, 1)] == [
+        "too_much_memory",
+        "too_much_memory",
+        "engine_failed",
+        "engine_failed",
+    ]
+    assert why(127, killed=True)[0] == "too_slow"
+    assert "memory" in upstream._WORDS["engine_failed"]
 
 
 def test_an_answer_that_is_too_large_is_refused_and_not_cut(files, limits):

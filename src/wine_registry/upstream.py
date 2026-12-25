@@ -21,11 +21,18 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 from health_data_registry import isolation
-from health_data_registry.isolation import FAILED_NEXT, Isolation, IsolationRefused, Job, Source
-from health_data_registry.sql_guard import _DUCKDB_FUNCTIONS, DEFAULT_THREADS, SqlRefused, guard_sql
+from health_data_registry.isolation import Isolation, IsolationRefused, Job, Source
+from health_data_registry.sql_guard import (
+    _DUCKDB_FUNCTIONS,
+    DEFAULT_THREADS,
+    SqlRefused,
+    guard_sql,
+    run_guarded,
+)
 
 from . import settings
 
@@ -35,7 +42,7 @@ _WORDS = {
     "too_slow": "The query took too long and was stopped. Narrow it with WHERE, group it, or ask for fewer rows.",
     "too_much_memory": "The query needed more memory than it may use and was stopped. Ask for fewer columns or rows.",
     "too_large": "The answer is too large to give back. Narrow it down: fewer columns, fewer rows, or a count by group.",
-    "engine_failed": "The query stopped before it had an answer. Try again, with a simpler query if it stops again.",
+    "engine_failed": "The query stopped before it had an answer. It may have needed too much memory: if it stops again, ask for less.",
 }
 _COULD_NOT_RUN = "The query could not run on these tables. Check what it computes; if a simple query fails too, rebuild the tables."
 _INSIDE_A_LIST = (
@@ -47,6 +54,9 @@ _OF_LISTS = re.compile(
     r"\b(any|all)\s*\((?!\s*(?:select|with)\b)|\b(unnest|flatten|(?:list|array)_\w+)\s*\(|(&&)", re.IGNORECASE
 )
 _starting = threading.RLock()
+# How a lack of memory shows when it is a thread that can't have any: Python's words, and the exit code of glibc.
+_NO_THREAD = "can't start new thread"
+_NO_MEMORY_FOR_A_THREAD = 127
 
 
 class QueryRefused(ValueError):
@@ -102,8 +112,6 @@ def _columns(name: str, path: Path) -> frozenset[str]:
 
 def _in_our_words(refused: IsolationRefused, sql: str, joins: Collection[frozenset[str]]) -> str:
     """The package names a function as it rewrote it, and speaks of contracts and a server that are its own."""
-    if refused.message.endswith(FAILED_NEXT):
-        return _COULD_NOT_RUN
     if refused.code == "forbidden_function":
         for found in _OF_LISTS.finditer(sql):
             typed = found[1] or found[2] or found[3]
@@ -164,6 +172,12 @@ class _Processes(Isolation):
             writer.close()  # only the process writes: once it is gone, the reader sees the end
         return reader, writer, process
 
+    @staticmethod
+    def _why(code: int | None, killed: bool, forced: bool = False) -> tuple[str, str]:
+        if code == _NO_MEMORY_FOR_A_THREAD and not killed:
+            return "too_much_memory", ""
+        return Isolation._why(code, killed, forced)
+
 
 def _start_without_keys() -> None:
     """Start the process that starts the others, unless it runs, in an environment that never held a key.
@@ -194,19 +208,33 @@ def _answer(job: _Typed, reply: Connection, memory_bytes: int) -> None:
     resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
     try:
         answer = isolation.encode(_checked_and_run(job))
-    except MemoryError:
-        answer = isolation.encode(("refused", "too_much_memory", ""))
+    except Exception as e:
+        answer = isolation.encode(("refused", *_why_not(e)))
     if len(answer) > job.most_bytes:
         answer = isolation.encode(("refused", "too_large", ""))
     reply.send_bytes(answer)
 
 
 def _checked_and_run(job: _Typed) -> tuple[str, Any, Any]:
-    try:
-        guarded = guard_sql(job.sql, allowed_tables=job.columns, declared_joins=job.joins, max_rows=job.limit)
-    except SqlRefused as e:
-        return "refused", e.code, e.message
-    read = tuple(source for source in job.sources if source.dataset_id.casefold() in guarded.tables)
-    return isolation.execute(
-        Job(read, guarded=guarded, timeout_s=job.timeout_s, memory_limit=job.memory_limit)
-    )
+    guarded = guard_sql(job.sql, allowed_tables=job.columns, declared_joins=job.joins, max_rows=job.limit)
+    read = [source for source in job.sources if source.dataset_id.casefold() in guarded.tables]
+    # The package's `execute` does the same, and gives every error it does not know one code and no name.
+    with contextlib.closing(isolation.build_connection(read, job.memory_limit)) as con:
+        answer = run_guarded(con, guarded, timeout_s=job.timeout_s)
+    return "ok", answer.columns, [list(row) for row in answer.rows]
+
+
+def _why_not(error: Exception) -> tuple[str, str]:
+    """A code and words for what stopped a query. Never the database's own text, which can quote a value.
+
+    A process that is out of memory fails wherever it happens to ask for more: in the check, which takes that for a
+    query it can't read, or at the start of a thread. So what lies behind an error is looked at first.
+    """
+    behind: BaseException | None = error
+    while behind:
+        if isinstance(behind, MemoryError | duckdb.OutOfMemoryException) or str(behind) == _NO_THREAD:
+            return "too_much_memory", ""
+        behind = behind.__cause__ or behind.__context__
+    if isinstance(error, SqlRefused):
+        return error.code, error.message
+    return "query_failed", _COULD_NOT_RUN
