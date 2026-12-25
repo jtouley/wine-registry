@@ -188,6 +188,8 @@ class Renewal:
 
 # --- what the tables lack -------------------------------------------------------------------------------------------
 
+type Lines = Mapping[str, Sequence[dict[str, Any]]]  # by table
+
 _MOST_NAMED = 10
 _DID = {
     "ordered": "ordered",
@@ -206,17 +208,26 @@ _DID = {
 }
 
 
-def in_no_table(lake: Lake, manifest: Mapping[str, Any]) -> list[str]:
-    """What was recorded on this computer and is not in these tables yet, in words: also by another program, or before
-    this one was started. An answer without it reads as if the person did not have the wine."""
-    lines = _new_lines(lake, manifest)
+def new_lines(lake: Lake, manifest: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """What was recorded on this computer and is not in these tables yet, by table: also by another program, or before
+    this one was started."""
+    made_of, lines = {*manifest.get("raw_files", lake.sources())}, {}
+    for table in contracts.names("raw"):
+        new = [p for p in lake.files(table) if p.relative_to(lake.root).as_posix() not in made_of]
+        if of := [json.loads(line) for path in new for line in path.read_text("utf-8").splitlines()]:
+            lines[table] = of
+    return lines
+
+
+def in_no_table(lake: Lake, lines: Lines) -> list[str]:
+    """The same, for the person. An answer without it reads as if they did not have the wine."""
     if not lines:
         return []
     known = wines.named(lake)
     bottled = {e["bottle_id"]: e["wine_id"] for e in lake.rows("raw_bottle_events") if e["wine_id"]}
 
     def called(line: Mapping[str, Any]) -> str:
-        wine_id = line["wine_id"] or bottled.get(line.get("bottle_id"))
+        wine_id = line.get("wine_id") or bottled.get(line.get("bottle_id"))
         return wines.name(known.get(wine_id or "", {})) or line.get("wine_name") or "a wine without a name"
 
     said = Counter(f"{called(line)} ({did})" for line, did in _what_they_did(lines, bottled))
@@ -227,26 +238,18 @@ def in_no_table(lake: Lake, manifest: Mapping[str, Any]) -> list[str]:
     ]
 
 
-def has_newer_lines(lake: Lake, manifest: Mapping[str, Any]) -> bool:
-    """Whether a newer version wrote what this one does not know, and these tables lack it. `in_no_table` passes it over."""
-    return any(contracts.unknown_values(table, lines) for table, lines in _new_lines(lake, manifest).items())
+def by_a_newer_version(lines: Lines) -> bool:
+    """Whether some of it is of a kind that this version does not know."""
+    return any(contracts.by_a_newer_version(table, of) for table, of in lines.items())
 
 
-def _new_lines(lake: Lake, manifest: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    """The lines, by table, of the files that these tables were not made of."""
-    made_of, lines = {*manifest.get("raw_files", lake.sources())}, {}
-    for table in contracts.names("raw"):
-        new = [p for p in lake.files(table) if p.relative_to(lake.root).as_posix() not in made_of]
-        if of := [json.loads(line) for path in new for line in path.read_text("utf-8").splitlines()]:
-            lines[table] = of
-    return lines
-
-
-def _what_they_did(
-    lines: Mapping[str, Sequence[dict[str, Any]]], bottled: Mapping[str, str]
-) -> Iterator[tuple[dict[str, Any], str]]:
-    """Each line with what it did. A wine is named by itself only when nothing happened to a bottle of it."""
-    known = {table: [*contracts.understood(table, of)] for table, of in lines.items()}
+def _what_they_did(lines: Lines, bottled: Mapping[str, str]) -> Iterator[tuple[dict[str, Any], str]]:
+    """Each line with what it did. A wine is named by itself only when nothing happened to a bottle of it. What only a
+    newer version knows is passed over, but for its bottle, which comes first: it may be the one suggested for tonight."""
+    newer = [line for table, of in lines.items() for line in contracts.by_a_newer_version(table, of)]
+    marked = {line["bottle_id"]: line for line in newer if line.get("bottle_id")}
+    yield from ((line, "something this version does not know") for line in marked.values())
+    known = {table: contracts.understood(table, of) for table, of in lines.items()}
     events = known.get("raw_bottle_events", [])
     yield from ((event, _DID[event["event_type"]]) for event in events)
     named = {event["wine_id"] or bottled.get(event["bottle_id"]) for event in events}
