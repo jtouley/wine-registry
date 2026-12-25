@@ -13,6 +13,8 @@ select 'noted_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspe
 union all
 select 'words_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE words IS NULL) as broken_rows
 union all
+select 'said_before_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE said_before IS NULL) as broken_rows
+union all
 select 'said_by_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE said_by NOT IN ('another_assistant', 'another_person')) as broken_rows
 union all
 select 'is_own_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE is_own IS NULL) as broken_rows

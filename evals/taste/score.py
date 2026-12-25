@@ -16,10 +16,11 @@ from typing import Any
 
 from rapidfuzz import fuzz, process
 
-from wine_registry import settings
+from wine_registry import ontology, settings
 from wine_registry.taste import names, vocabulary
 
 HERE = Path(__file__).parent
+_THINGS = ("style", "word", "axis", "grape", "place", "other")
 _LOOSE = ("occasion", "dish", "other")  # in their own words: compared by the words they rest on
 
 
@@ -288,6 +289,54 @@ def reading_tables() -> Iterator[str]:
     yield from _table("Entries", ("large reader", "small reader"), rows)
 
 
+# --- a kind of wine -----------------------------------------------------------------------------------------------------
+
+
+def _held(remark: Mapping[str, Any], aspects: Sequence[Mapping[str, Any]], *, checked: bool) -> str:
+    """Whether the things in a reading hold together: `one` entry names them all, or at least one of them stands `alone`."""
+    if checked:
+        try:
+            aspects = vocabulary.checked(aspects, remark["words"], ["it"])
+        except ValueError:
+            return "sent back"
+    things = [aspect for aspect in aspects if aspect["aspect_kind"] in _THINGS]
+    if not things:
+        return "nothing"
+    parts = [part["term"] for liking in remark["likings"] for part in liking["parts"]]
+    return "one" if len(things) == 1 and all(_names(things[0], part) for part in parts) else "alone"
+
+
+def _names(aspect: Mapping[str, Any], part: str) -> bool:
+    """Whether an entry in their words has a thing in it: "Etna reds" has red, "with some age on it" has aged."""
+    if aspect["aspect_kind"] != "other":
+        return False
+    said = {word[:3] for word in ontology.normalise(aspect["term"]).split()}
+    return any(word[:3] in said for word in ontology.normalise(part).split())
+
+
+def kind_tables() -> Iterator[str]:
+    remarks = [remark for remark in _load("kinds") if remark["held_out"]]
+    columns = [(when, size) for size in ("large", "small") for when in ("before", "now")]
+    lines = {
+        "one liking of several things: read as one": (True, False, "one"),
+        "one of the things read as liked by itself": (True, False, "alone"),
+        "kept as one": (True, True, "one"),
+        "kept, with one of them liked by itself": (True, True, "alone"),
+        "sent back to the reader": (True, True, "sent back"),
+        "two likings in one breath: read as one": (False, False, "one"),
+        "kept as one, wrongly": (False, True, "one"),
+    }
+    rows = []
+    for name, (is_one, checked, verdict) in lines.items():
+        of = [remark for remark in remarks if remark["is_one"] == is_one]
+        counts = (
+            sum(_held(r, r["readings"][when][size], checked=checked) == verdict for r in of)
+            for when, size in columns
+        )
+        rows.append((name, *(_share(count, len(of)) for count in counts)))
+    yield from _table("A kind of wine", [f"{size} reader, {when}" for when, size in columns], rows)
+
+
 # --- the names ----------------------------------------------------------------------------------------------------------
 
 
@@ -341,7 +390,7 @@ def name_tables() -> Iterator[str]:
 
 
 def tables() -> str:
-    return "\n".join([*reading_tables(), "", *name_tables()]).strip()
+    return "\n".join([*reading_tables(), "", *kind_tables(), "", *name_tables()]).strip()
 
 
 if __name__ == "__main__":

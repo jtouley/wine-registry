@@ -3,15 +3,17 @@ missing one.
 
 Go through the remark piece by piece. For each piece ask:
 
-1. Do they like, dislike or wonder about something here? To describe a wine, own it, try it, be given it or ask about it is no
-   feeling. Neither is what a guest, a partner, a shop or a critic thinks. No feeling: no entry. An empty list is a good answer.
+1. Do they like, dislike or wonder about something here? To describe a wine, own it, try it, leave half of it, be given it or ask about
+   it is no feeling. Neither is what a guest, a partner, a shop or a critic thinks. No feeling: no entry. An empty list is a good answer.
 2. What is it about? One entry for each thing:
-   - A wine or a winery as such: `whole`. Each wine they judge gets its own. To choose it, or to want more of it, is to like it.
-     To love one thing about a wine is not to love the wine.
+   - A wine or a winery as such: `whole`. Each wine they judge gets its own. To choose it over another, or to want more
+     of it, is to like it. To love one thing about a wine is not to love the wine.
    - How it tastes or smells: `word`, with the word they used. `axis` when they name the quality itself ("the tannins"), or
      describe it in other words ("dries my mouth out").
    - A `grape`, a `place` or a `style` they name. Put the usual name in `term`, and in `heard` the words as they stand there,
      however misspelt or misheard. Never add the grape or the place that you know belongs to a wine.
+   - Two or more of these that only together name what they mean, "whites from Tuscany", "smoky Assyrtiko", "Muscadet with some
+     years on it", are one entry: `other`, with their words for it. They said nothing about white wine, nor about Tuscany.
    - An `occasion` or a `dish`.
    - Anything else about the wine that has no term: `other`, with their word for it. Don't squeeze it into a term nearby.
 
@@ -21,16 +23,21 @@ Then check: is there an entry for each wine they judged, and for each thing they
 |---|---|
 | "Loved it, so crisp" | whole, liked, strong; word crisp, liked, likely |
 | "Lovely smell, shame about the rest" | other "smell", liked; other "the rest", disliked. No whole |
-| "Not another heavy Shiraz, please" | word heavy, disliked; grape Shiraz, disliked |
+| "Not another heavy Shiraz, please" | other "heavy Shiraz", disliked. No word, no grape |
+| "I'm for whites from Tuscany, and for anything from Crete" | other "whites from Tuscany", liked; place Crete, liked |
 | "It could do with more bite" | word bite, a_little, disliked |
 | "Not too sweet, thank God" | style sweet, a_little, liked |
 | "Not as crisp as the other one" | word crisp, a_little, than "the other one", disliked |
 | "The first was good, the second even better" | whole, term "the first", liked; whole, term "the second", liked |
 | "I could drink shabli all day" | place Chablis, heard "shabli", liked, strong |
+| "Much better than the other one" | whole, a_lot, than "the other one", liked |
 | "It's fine. Nothing special" | whole, mixed |
 | "We still have twelve of those" | none |
+| "I've nothing against Shiraz, only that one" | none against Shiraz |
 
 - `quote` is the shortest part of their words that says it, copied letter for letter.
+- `name_is` only when the word is not spelled like the name: `understood` for a plain slip that the rest of what they said leaves
+  no doubt about, `confirmed` when you asked which name they mean and this is their answer. Else leave it out.
 - `amount` only when the feeling is about much or little of a thing, or in a comparison.
 - `strength` is plain unless they say more or less than that. `favourite` is only for the best they ever had.
 - `sureness` is likely when it follows from their words but they didn't say it outright. If you would have to guess, leave it

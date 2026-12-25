@@ -93,6 +93,11 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
         )
 
 
+def last(lake: Lake) -> str | None:
+    """When the last change to the cellar was written, as `recorded_at` says it."""
+    return max((line["recorded_at"] for _, line in _lines(lake)), default=None)
+
+
 def _lines(lake: Lake) -> list[tuple[str, dict[str, Any]]]:
     return [(table, line) for table in TABLES for line in lake.rows(table)]
 

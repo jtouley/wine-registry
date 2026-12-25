@@ -85,8 +85,10 @@ Then send a photo of a bottle and say "add this one", or ask in your own words: 
 going by the date alone?", "where is that Chablis, and what do you know about it?", "we drank it yesterday", "no wait, that was
 the other one", "I ordered twelve of these", "they came, one was broken".
 
-Tools that change something show you every field first and wait for your yes: in a question of their own where your app can show
-one, else in the chat. A change counts as recorded once it is in your dataset, or on this computer if you set none. The tables
+Tools that change your cellar show you every field first and wait for your yes: in a question of their own where your app can show
+one, else in the chat. When you say what you think of a wine, the assistant asks in passing whether to remember it. If you'd rather not
+be asked, put `taste: {note_without_asking: true}` into `lake/profile.yaml`: it is then noted at once, and you are told what was
+noted. A change counts as recorded once it is in your dataset, or on this computer if you set none. The tables
 follow within a minute or so, and an answer given before that names what it lacks. Whatever was saved can be taken back in one
 sentence.
 
@@ -109,10 +111,12 @@ sentence.
 | `log_tasting_event` | Opened, drunk, given away or faulty |
 | `add_order` | Notes an order, from what you say or from a picture of it; no order number, address or payment |
 | `update_order` | All or some of it came, or came broken; it was cancelled; it comes later than they said |
+| `note_taste` | Notes what you think of a wine or like in general, in your words, when you say so in passing; no scores |
+| `what_they_said` | What you said about wines so far, with the day and the wine, and what you had said before you changed your mind |
 | `save_web_pages` | Keeps what the assistant read about a wine on the web, with the page and its words |
-| `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
+| `take_back` | Undoes a change as a whole, or takes back something you said: the last one, or an earlier one of the same chat |
 
-What you think of a wine, food pairings, similar wines and a judgement of a shop shelf come with the next changes.
+Suggestions that go by what you said, food pairings, similar wines and a judgement of a shop shelf come with the next changes.
 
 ## How far to trust it
 

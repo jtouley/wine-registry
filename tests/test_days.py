@@ -13,6 +13,7 @@ from wine_registry import connections, finished, pages, provenance, settings
 from wine_registry.ingest import cellar, drinking, mistakes, web
 from wine_registry.recs import cellar as at_home
 from wine_registry.recs import shelf
+from wine_registry.taste import telling
 
 WINE = {"producer": "Domaine Imaginaire", "vintage": 2015}
 LABEL = {"labels": [WINE | {"legibility": "clear"}], "unread_bottles": 0}
@@ -121,6 +122,16 @@ def test_how_long_a_bottle_is_open_is_counted_in_their_days(tables, today, days)
     )
     [bottle] = at_home.bottles(con)
     assert bottle["days_open"] == days and "opened_at" not in bottle
+
+
+def test_what_they_thought_and_when_they_drank_it_is_told_with_their_day(lake, tables, today):
+    bottle_id = cellar.add_bottle(lake, **WINE)["bottle_id"]
+    cellar.log_tasting(lake, bottle_id, "consumed", occurred_at=today)
+    assert telling.may_be(lake, "the Imaginaire")[0]["bottles"] == f"drunk {today}"
+    at = settings.utcnow()
+    note = {"note_id": "n", "wine_id": "w", "display_name": "2015 Mas Essai", "note_text": "Chalk."}
+    con = tables(fct_tasting_notes=[note | {"opened_at": at}])
+    assert telling.what_they_said(con)["noted_at_a_tasting"][0]["said_on"] == str(today)
 
 
 def taken(moment):

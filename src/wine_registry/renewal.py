@@ -20,6 +20,8 @@ from . import finished, settings, warehouse
 from .enrichment import outside
 from .ingest import wines
 from .lake import HubError, Lake, Sync
+from .taste import remarks
+from .taste.vocabulary import READINGS, REMARKS
 
 SETTLES_AFTER = 2.0  # seconds without another change until a build begins, so that several lead to one
 TRY_AGAIN_AFTER = 300.0  # seconds after one that did not work
@@ -189,6 +191,7 @@ class Renewal:
 # --- what the tables lack -------------------------------------------------------------------------------------------
 
 _MOST_NAMED = 10
+_WORDS_SHOWN = 80  # characters of a remark
 _DID = {
     "ordered": "ordered",
     "acquired": "added",
@@ -219,11 +222,33 @@ def in_no_table(lake: Lake, manifest: Mapping[str, Any]) -> list[str]:
         return wines.name(known.get(wine_id or "", {})) or line.get("wine_name") or "a wine without a name"
 
     said = Counter(f"{called(line)} ({did})" for line, did in _new_lines(lake, new, bottled))
+    said.update(_new_remarks(lake, new))
     lines = [f"{count} x {what}" if count > 1 else what for what, count in said.items()]
     return [
         *lines[:_MOST_NAMED],
         *([f"and {len(lines) - _MOST_NAMED} more"] if len(lines) > _MOST_NAMED else []),
     ]
+
+
+def _new_remarks(lake: Lake, files: Sequence[str]) -> Iterator[str]:
+    """What was said, taken back or read anew, each remark once. What was put otherwise since no longer stands."""
+    new = {
+        line["remark_id"]
+        for name in files
+        if name.startswith((lake.folder(REMARKS), lake.folder(READINGS)))
+        for line in map(json.loads, (lake.root / name).read_text(encoding="utf-8").splitlines())
+    }
+    stands = remarks.standing(lake) if new else {}
+    for remark_id, line in wines.latest(lake, REMARKS).items() if new else ():
+        if remark_id in new:
+            became = "taken back" if line["taken_back"] else "replaced since"
+            yield f"“{_in_short(line['words'])}” ({'what they said' if remark_id in stands else became})"
+
+
+def _in_short(words: str) -> str:
+    """The start of what they said, on one line: it stands among the server's own notes."""
+    line = " ".join(words.split())
+    return line if len(line) <= _WORDS_SHOWN else f"{line[:_WORDS_SHOWN].rstrip()} …"
 
 
 def _new_lines(

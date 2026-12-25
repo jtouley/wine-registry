@@ -30,6 +30,16 @@ The two keys have the same thing in 76 of 91, 84% (75% to 90%).
 | the person is asked about the name | 4, of these 4 right | 4, of these 4 right |
 | sent back to the reader | 6, of these 4 right | 4, of these 3 right |
 
+| A kind of wine | large reader, before | large reader, now | small reader, before | small reader, now |
+|---|---|---|---|---|
+| one liking of several things: read as one | 1 of 22, 5% (1% to 22%) | 22 of 22, 100% (85% to 100%) | 0 of 22, 0% (0% to 15%) | 21 of 22, 95% (78% to 99%) |
+| one of the things read as liked by itself | 21 of 22, 95% (78% to 99%) | 0 of 22, 0% (0% to 15%) | 21 of 22, 95% (78% to 99%) | 1 of 22, 5% (1% to 22%) |
+| kept as one | 1 of 22, 5% (1% to 22%) | 22 of 22, 100% (85% to 100%) | 0 of 22, 0% (0% to 15%) | 21 of 22, 95% (78% to 99%) |
+| kept, with one of them liked by itself | 19 of 22, 86% (67% to 95%) | 0 of 22, 0% (0% to 15%) | 20 of 22, 91% (72% to 97%) | 1 of 22, 5% (1% to 22%) |
+| sent back to the reader | 2 of 22, 9% (3% to 28%) | 0 of 22, 0% (0% to 15%) | 1 of 22, 5% (1% to 22%) | 0 of 22, 0% (0% to 15%) |
+| two likings in one breath: read as one | 0 of 8, 0% (0% to 32%) | 0 of 8, 0% (0% to 32%) | 0 of 8, 0% (0% to 32%) | 0 of 8, 0% (0% to 32%) |
+| kept as one, wrongly | 0 of 8, 0% (0% to 32%) | 0 of 8, 0% (0% to 32%) | 0 of 8, 0% (0% to 32%) | 0 of 8, 0% (0% to 32%) |
+
 | Misheard names, under the right name | half it was set on | held out |
 |---|---|---|
 | counts | 0 of 143, 0% (0% to 3%) | 0 of 130, 0% (0% to 3%) |
@@ -56,6 +66,9 @@ The two keys have the same thing in 76 of 91, 84% (75% to 90%).
   the check as it is now, which was set on other remarks.
 - That nothing counts by its sound alone is so by design. What the name tables measure is how often the person gets a question: a useful one
   for 58 % of the misheard names, and for 11 % of ordinary words a needless one, if a reader took such a word for the name nearest to it.
+- "Whites from Tuscany" is one liking and says nothing about white wine or Tuscany. Without a line on that in the instructions the parts
+  nearly always came apart. "Before" is the instructions of then, "now" those of today, both with the check of today. There are 43 such
+  remarks: 13 were for working on the instructions, and the table is about the other 30. An earlier wording had been tried on the same 30.
 - The voices are synthetic and speak clearly, and most names are heard by two recognisers, so the misheard names are not all independent.
 
 ## The files
@@ -67,8 +80,11 @@ The two keys have the same thing in 76 of 91, 84% (75% to 90%).
 - `second_key.json`: the labels of a second labeller, who worked from the same description and didn't see the first ones. Feelings are
   counted on the 76 things that both labelled in the same way.
 - `readings_large.json`, `readings_small.json`: what two assistants made of the remarks, a large and a small one. They saw the instructions
-  and the fields, and none of the labels. The instructions have three lines more since then, on text that the person only passes on and
-  on two wines in one breath; the readers weren't measured again with them.
+  and the fields, and none of the labels. The instructions have a few lines more since then: on text that the person only passes on, on
+  two wines in one breath, on a wine liked better than another, on "nothing against it", on who settles a name, and on kinds of wine. The
+  readers weren't measured again with them.
+- `kinds.json`: the 43 remarks about kinds of wine. A writer who hadn't seen the instructions made 39 of them, with the key; the other
+  four come from those who built it. With what a large and a small reader made of each, by the instructions before and now.
 - `names.json`: 180 grapes and places drawn at random from the ontology, spoken in a sentence by one or two of three synthetic voices and
   written down by two open speech recognisers. `heard` is what was written where the name should stand. A hash of the name puts it in
   one half; three names seen too early were moved to the half the limits were set on.
