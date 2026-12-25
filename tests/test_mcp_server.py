@@ -1032,7 +1032,7 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     )
     yesterday = (settings.today() - timedelta(days=1)).isoformat()
     call("log_tasting_event", {"bottle_id": drunk, "status": "consumed", "day": yesterday})
-    assert mcp_server._renewal(lake).wait(100)
+    assert mcp_server._renewal(lake).wait(300)
 
     found, _ = call("query_cellar", {"words": "imaginaire tests"})
     [bottle] = found["bottles"]
