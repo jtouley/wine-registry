@@ -21,7 +21,7 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -79,6 +79,26 @@ class Held:
     commit: str
     private: bool
     files: Mapping[str, Any]
+
+    def sources(self) -> dict[str, int]:
+        """The files a build reads, with their sizes: Lake.sources of a computer that has them all."""
+        return _sources({name: entry.size for name, entry in self.files.items()})
+
+
+def _sources(files: Mapping[str, int]) -> dict[str, int]:
+    """The files a build reads, among these: table by table, then the snapshots."""
+    folders = [(f"{Lake.folder(table)}/dt=", ".jsonl") for table in contracts.names("raw")]
+    folders.append((f"{SNAPSHOTS}/", ".parquet"))
+    return {
+        name: files[name]
+        for start, end in folders
+        for name in sorted(files)
+        if name.startswith(start) and name.endswith(end)
+    }
+
+
+def fingerprint_of(sources: Mapping[str, int]) -> str:
+    return hashlib.sha256("\n".join(f"{name}:{size}" for name, size in sources.items()).encode()).hexdigest()
 
 
 def _encode(value: Any) -> Any:
@@ -178,12 +198,15 @@ class Lake:
             count = con.execute(f"SELECT count(*) FROM {table}").fetchone()
             return count[0] if count else 0
 
+    def sources(self) -> dict[str, int]:
+        """The files a build reads, with their sizes."""
+        read = [p for table in contracts.names("raw") for p in self.files(table)]
+        read += (self.root / SNAPSHOTS).glob("*.parquet")
+        return _sources({p.relative_to(self.root).as_posix(): p.stat().st_size for p in read})
+
     def fingerprint(self) -> str:
         """Changes whenever a file that a build reads is added: names are unique and files never change."""
-        read = [p for table in contracts.names("raw") for p in self.files(table)]
-        read += sorted((self.root / SNAPSHOTS).glob("*.parquet"))
-        names = (f"{p.relative_to(self.root).as_posix()}:{p.stat().st_size}" for p in read)
-        return hashlib.sha256("\n".join(names).encode()).hexdigest()
+        return fingerprint_of(self.sources())
 
     # --- the private dataset ---
 
@@ -308,19 +331,20 @@ class Lake:
         replaced = [name for name in held if _is_regular(self.root / name)]
         return added, replaced, [name for name in (*found, *held) if name not in {*added, *replaced}]
 
-    def look(self) -> Held:
-        """What the dataset holds now. Raises when none is set, and HubError when it cannot be reached."""
+    def look(self, known: Held | None = None) -> Held:
+        """What the dataset holds now. Raises when none is set, and HubError when it cannot be reached.
+
+        `known` is what was seen before: while the commit is the same its files are not listed again.
+        """
         dataset = self.remote
         if not dataset:
             raise LakeError(f"no dataset is set: wine-registry init --remote {UNSET_REMOTE}")
         with _hub(dataset):
             api = _api()
             info = api.repo_info(dataset, repo_type="dataset")
-            return Held(dataset, info.sha, info.private, _listed(api, dataset, info.sha))
-
-    def apart(self, there: Collection[str]) -> tuple[list[str], list[str]]:
-        """What this computer has that is not among these files of the dataset, and what is there but not here."""
-        return sorted({*self._to_send()[0]} - {*there}), self._missing(there)
+            same = known and (known.dataset, known.commit) == (dataset, info.sha)
+            files = known.files if known and same else _listed(api, dataset, info.sha)
+            return Held(dataset, info.sha, info.private, files)
 
     def fetch(self, name: str, held: Held, folder: Path) -> Path:
         """One file of the dataset at that commit, downloaded into the folder. The lake itself is not touched."""

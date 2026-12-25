@@ -5,19 +5,23 @@ A table is fetched when a statement first names it, checked against that, and ke
 costs only the tables that changed:
 
     <lake>/.build/finished/state.json                    the commit last looked at, and its manifest
-    <lake>/.build/finished/<table>-<sha256>.parquet      a table of it
+    <lake>/.build/finished/<table>-<sha256>.parquet      a table of it, or of the last build here
 
-Lines that this computer holds and the dataset does not come first: then its own tables are read, rebuilt if they are
-older than the lines.
+Two sets of tables can be read: the dataset's, and the one built on this computer. A manifest names the lines its tables
+were made of, and that decides. This computer's own are read when they hold a line that the others lack; whichever is
+read, the answer says what is missing from it.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager, suppress
+from concurrent.futures import Future
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass, replace
 from functools import cache, partial
 from pathlib import Path
@@ -26,15 +30,20 @@ from typing import Any, cast
 import duckdb
 
 from . import contracts, settings, warehouse
-from .lake import PROFILE, Held, HubError, Lake
+from .lake import PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
 from .warehouse import WarehouseError
 
 LOOK_AGAIN_AFTER = 300.0  # seconds until what another computer sent is looked for again
+WAITS_FOR_AN_ANSWER = 6.0  # seconds, when the tables seen last can be read instead
+WAITS_THE_FIRST_TIME = 30.0
+UNUSED_FOR = 3600.0  # seconds until a table of an older commit goes; no question takes that long
+LOCK_SECONDS = 60.0
 MANIFEST = "manifest.json"
 _ANOTHER_VERSION = (
     "the tables in the dataset were made by another version of wine-registry. Update the older one; if it is the"
     " tables that are older, run `wine-registry sync --pull` and `wine-registry sync` here"
 )
+_WORK_OUT = "`wine-registry sync --pull`, `wine-registry build` and `wine-registry sync`"
 
 
 @dataclass(frozen=True)
@@ -49,72 +58,118 @@ class Reading:
 
 @dataclass(frozen=True)
 class _State:
+    """The dataset as it was last seen."""
+
     held: Held
     manifest: Mapping[str, Any]
     looked_at: str
     note: str | None = None
 
+    @property
+    def outdated(self) -> bool:
+        """Lines were sent that no table there holds."""
+        return bool(self.manifest["raw_sha256"] != fingerprint_of(self.held.sources()))
 
-_looked: dict[Path, tuple[float, _State]] = {}
-_one_at_a_time = threading.RLock()
+    @property
+    def made_of(self) -> set[str]:
+        """The files its tables were made of. Manifests used not to name them: then all are taken to be in."""
+        return {*self.manifest.get("raw_files", self.held.sources())}
 
 
 @contextmanager
 def tables(lake: Lake) -> Iterator[Reading]:
-    """The finished tables: those of the dataset, or this computer's own when it has lines the dataset lacks."""
-    if not lake.remote:
-        reading = _own(lake, [])
+    """The finished tables of the dataset, or this computer's own when they hold lines that the others lack."""
+    state, notes = _seen(lake)
+    if state is None or _would_be_better(lake, {*lake.sources()}, state):
+        try:
+            warehouse.ensure_fresh(lake)
+        except WarehouseError as e:
+            if state is None:
+                raise
+            notes = [*notes, f"the tables could not be worked out here: {e}"]
+    mine = _mine(lake)
+    if state is None and mine is None:
+        raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
+    if mine is not None and (state is None or _is_better(lake, mine, state)):
+        held, manifest, more = None, mine, _notes_on_this_computer(lake, mine, state)
     else:
-        state = _now(lake)
-        reading = _unsent(lake, state) or _of_the_dataset(lake, state)
-    with reading.con:
-        yield reading
+        assert state is not None
+        held, manifest, more = state.held, state.manifest, _notes_on_the_dataset(lake, state)
+    _drop_the_unused(lake, [manifest for manifest in (mine, state and state.manifest) if manifest])
+    waiting = {name: partial(_table, lake, manifest, name, held) for name in contracts.names("mart")}
+    with _Connection(waiting) as con:
+        # The rest of the program knows it as a connection; it asks for nothing but `execute` and `sql`.
+        asked = cast(duckdb.DuckDBPyConnection, con)
+        yield Reading(asked, held.commit if held else None, manifest, [*notes, *more])
 
 
-def look_again(lake: Lake) -> None:
-    """Ask the dataset anew at the next question, as after a sync."""
-    _looked.pop(lake.root, None)
+# --- whose tables ---------------------------------------------------------------------------------------------------
 
 
-def _own(lake: Lake, notes: Sequence[str]) -> Reading:
-    warehouse.ensure_fresh(lake)
-    manifest = json.loads((lake.root / MANIFEST).read_text(encoding="utf-8"))
-    return Reading(warehouse.connect(lake), None, manifest, notes)
+def _would_be_better(lake: Lake, sources: set[str], state: _State) -> bool:
+    """Whether tables made now of these files would hold something that those of the dataset lack.
+
+    Another ontology or other settings are no reason to build: `wine-registry build` is there for that.
+    """
+    lost = state.made_of - sources
+    if not lost:
+        return sources > state.made_of or _of_another_year(state.manifest)
+    if not sources & state.made_of or any(name.startswith(f"{SNAPSHOTS}/") for name in lost):
+        return False  # a line more, and the rest of the cellar or all the outside data less
+    return bool(sources - state.made_of)
 
 
-def _unsent(lake: Lake, state: _State) -> Reading | None:
-    """This computer's own tables, when it recorded something that is not in the dataset yet."""
-    unsent, missing = lake.apart(state.held.files)
-    if not unsent:
-        return None
-    notes = [f"{len(unsent)} files recorded here are not in the dataset yet: `wine-registry sync` sends them"]
-    if missing:
-        notes.append(
-            f"{len(missing)} files of the dataset are not in this answer: `wine-registry sync --pull` first"
-        )
-    return _own(lake, [*notes, *([state.note] if state.note else [])])
+def _is_better(lake: Lake, mine: Mapping[str, Any], state: _State) -> bool:
+    sources = {*mine.get("raw_files", [])}
+    if not _of_another_year(mine) and _would_be_better(lake, sources, state):
+        return True
+    here = warehouse.definitions(lake)
+    applied = mine["definitions_sha256"] == here != state.manifest["definitions_sha256"]
+    return applied and sources >= state.made_of
 
 
-def _of_the_dataset(lake: Lake, state: _State) -> Reading:
-    waiting = {name: partial(_table, lake, state, name) for name in contracts.names("mart")}
-    # The rest of the program knows it as a connection; it asks for nothing but `execute` and `sql`.
-    con = cast(duckdb.DuckDBPyConnection, _Connection(waiting))
-    return Reading(con, state.held.commit, state.manifest, list(_notes(lake, state)))
+def _of_another_year(manifest: Mapping[str, Any]) -> bool:
+    """What to drink now is worked out for a year."""
+    return str(manifest["as_of"])[:4] != str(settings.today().year)
 
 
-def _notes(lake: Lake, state: _State) -> Iterator[str]:
-    if state.note:
-        yield state.note
+def _notes_on_this_computer(lake: Lake, mine: Mapping[str, Any], state: _State | None) -> Iterator[str]:
+    here, in_it = {*lake.sources()}, {*mine.get("raw_files", lake.sources())}
+    if state:
+        if unsent := here - {*state.held.files}:
+            yield f"{len(unsent)} files recorded here are not in the dataset yet: `wine-registry sync` sends them"
+        if missing := {*state.held.sources()} - in_it:
+            yield f"{len(missing)} files of the dataset are not in this answer: `wine-registry sync --pull` first"
+    if here - in_it:
+        yield f"this is the state of {_day(mine)}, and newer entries exist here: `wine-registry build` adds them"
+
+
+def _notes_on_the_dataset(lake: Lake, state: _State) -> Iterator[str]:
     if not state.held.private:
         yield f"{state.held.dataset} is public, and it holds what the owner drinks and paid: make it private"
+    if state.outdated:
+        yield f"this is the state of {_day(state.manifest)}, and newer entries exist: {_WORK_OUT} add them"
+    if unsent := {*lake.sources()} - {*state.held.files}:
+        yield (
+            f"{len(unsent)} files recorded here are neither in the dataset nor in this answer: `wine-registry sync"
+            " --pull`, then `wine-registry sync`"
+        )
     if PROFILE in state.held.files and not (lake.root / PROFILE).exists():
         yield f"the owner's settings ({PROFILE}) are not on this computer: `wine-registry sync --pull` fetches them"
-    worked_out_in = str(state.manifest["as_of"])[:4]
-    if worked_out_in != str(settings.today().year):
+    elif state.manifest["definitions_sha256"] != warehouse.definitions(lake):
         yield (
-            f"what to drink now was worked out in {worked_out_in}: `wine-registry sync --pull`, then"
-            " `wine-registry sync`, works it out for this year"
+            "these tables were made with other settings, or with another version of wine-registry, than there are on"
+            f" this computer: {_WORK_OUT} apply those here"
         )
+    if _of_another_year(state.manifest):
+        yield f"what to drink now was worked out on {state.manifest['as_of']}: {_WORK_OUT} do so for this year"
+
+
+def _day(manifest: Mapping[str, Any]) -> str:
+    return f"{str(manifest['built_at'])[:16].replace('T', ' ')} UTC"
+
+
+# --- a connection that fetches --------------------------------------------------------------------------------------
 
 
 class _Connection:
@@ -150,93 +205,253 @@ class _Connection:
 # --- what the dataset holds -----------------------------------------------------------------------------------------
 
 
-def _now(lake: Lake) -> _State:
-    """The state of the dataset, looked at again when it is older than LOOK_AGAIN_AFTER. Without a connection, the one
-    seen last, and it says so."""
-    with _one_at_a_time:
-        at, state = _looked.get(lake.root, (0.0, None))
-        if state and time.monotonic() - at < LOOK_AGAIN_AFTER:
-            return state
-        last = _last(lake)
+class _Watch:
+    """The last state of one dataset. It is looked at anew by a thread of its own, so that a site which takes the call
+    and says nothing holds up one question for a few seconds, and no other one."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._state: _State | None = None
+        self._looked = self._asked = float("-inf")
+        self._answer: Future[_State] | None = None
+
+    def look_again(self) -> None:
+        with self._lock:
+            self._looked = float("-inf")
+
+    def now(self, lake: Lake) -> _State:
+        """The state of the dataset, or the one seen last with a note that says why. Raises when there is neither."""
+        with self._lock:
+            last = self._state or _last(lake)
+            if self._state and time.monotonic() - self._looked < LOOK_AGAIN_AFTER:
+                return self._state
+            waits = WAITS_FOR_AN_ANSWER if last else WAITS_THE_FIRST_TIME
+            if self._answer is None or time.monotonic() - self._asked > LOOK_AGAIN_AFTER:
+                self._answer, self._asked = _ask(lake, last), time.monotonic()
+            answer = self._answer
+            patience = self._asked + waits - time.monotonic()
         try:
-            state = _look(lake, last)
-        except HubError as e:
-            if not last:
+            state = answer.result(max(patience, 0))
+        except TimeoutError:
+            if last is None:
+                raise HubError(f"{lake.remote} did not answer within {waits:.0f} seconds") from None
+            return _older(last, f"it did not answer within {waits:.0f} seconds")
+        except (HubError, WarehouseError) as e:
+            if last is None:
                 raise
-            state = replace(
-                last, note=f"as it was on {last.looked_at[:16]} UTC, since the dataset did not answer: {e}"
-            )
-        _looked[lake.root] = (time.monotonic(), state)
+            state = _older(last, str(e))
+        finally:
+            if answer.done():
+                with self._lock:
+                    self._answer = None if self._answer is answer else self._answer
+        with self._lock:
+            self._state, self._looked = state, time.monotonic()
         return state
 
 
+def _older(last: _State, why: str) -> _State:
+    when = last.looked_at[:16].replace("T", " ")
+    return replace(
+        last, note=f"the dataset as it was on {when} UTC, since it could not be looked at now: {why}"
+    )
+
+
+def _ask(lake: Lake, last: _State | None) -> Future[_State]:
+    answer: Future[_State] = Future()
+
+    def look() -> None:
+        try:
+            answer.set_result(_look(lake, last))
+        except BaseException as e:
+            answer.set_exception(e)
+
+    threading.Thread(target=look, name="dataset", daemon=True).start()
+    return answer
+
+
+_watches: dict[tuple[Path, str | None], _Watch] = {}
+
+
+def _watch(lake: Lake) -> _Watch:
+    return _watches.setdefault((lake.root, lake.remote), _Watch())
+
+
+def _seen(lake: Lake) -> tuple[_State | None, list[str]]:
+    """The dataset, and what there is to say about how it was reached. None when there is none, or when it does not
+    answer, was never seen, and this computer has a cellar of its own."""
+    if not lake.remote:
+        return None, []
+    try:
+        state = _watch(lake).now(lake)
+    except (HubError, WarehouseError) as e:
+        if not (lake.sources() or (lake.root / MANIFEST).exists()):
+            raise
+        return None, [f"from this computer's own lines alone, since the dataset could not be read: {e}"]
+    return state, [state.note] if state.note else []
+
+
+def look_again(lake: Lake) -> None:
+    """Ask the dataset anew at the next question, as after a sync."""
+    _watch(lake).look_again()
+
+
 def _look(lake: Lake, last: _State | None) -> _State:
-    held = lake.look()
-    if last and (last.held.dataset, last.held.commit) == (held.dataset, held.commit):
+    held = lake.look(last.held if last else None)
+    if last and last.held.commit == held.commit:
         manifest = last.manifest
     else:
         manifest = _manifest(lake, held)
+        # What was read so far comes along before the commit is taken over. So when the connection goes, there is
+        # always one whole state here.
+        for name in last.manifest["tables"] if last else []:
+            if last and name in manifest["tables"] and _kept(lake, last.manifest, name).exists():
+                _fetched(lake, manifest, name, held)
     state = _State(held, manifest, settings.utcnow().isoformat())
+    files = {name: entry.size for name, entry in held.files.items()}
     kept = {
-        "dataset": held.dataset, "commit": held.commit, "private": held.private, "files": sorted(held.files),
+        "dataset": held.dataset, "commit": held.commit, "private": held.private, "files": files,
         "manifest": manifest, "looked_at": state.looked_at,
     }  # fmt: skip
-    partial_file = _folder(lake) / "state.partial"
-    partial_file.write_text(json.dumps(kept), encoding="utf-8")
-    partial_file.replace(_folder(lake) / "state.json")
+    with _alone(lake):
+        partial_file = _folder(lake) / "state.partial"
+        partial_file.write_text(json.dumps(kept), encoding="utf-8")
+        partial_file.replace(_folder(lake) / "state.json")
     return state
+
+
+@dataclass(frozen=True)
+class _File:
+    size: int
 
 
 def _last(lake: Lake) -> _State | None:
     try:
         kept = json.loads((_folder(lake) / "state.json").read_text(encoding="utf-8"))
-        held = Held(kept["dataset"], kept["commit"], kept["private"], dict.fromkeys(kept["files"]))
-        found = _State(held, kept["manifest"], kept["looked_at"])
-    except (OSError, ValueError, KeyError, TypeError):
+        files = {name: _File(size) for name, size in kept["files"].items()}
+        held = Held(kept["dataset"], kept["commit"], kept["private"], files)
+        found = _State(held, _checked(kept["manifest"]), kept["looked_at"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-    return found if held.dataset == lake.remote else None
+    return found if found.held.dataset == lake.remote else None
 
 
 def _manifest(lake: Lake, held: Held) -> Mapping[str, Any]:
-    file = lake.fetch(MANIFEST, held, _folder(lake) / "arriving")
-    try:
-        manifest = json.loads(file.read_text(encoding="utf-8"))
-        manifest = {
-            **manifest,
-            "as_of": str(manifest["as_of"]),
-            "tables": {
-                name: {**table, "sha256": str(table["sha256"])} for name, table in manifest["tables"].items()
-            },
-        }
-    except (ValueError, KeyError, TypeError, AttributeError) as e:
+    with _alone(lake):
+        try:
+            manifest = _read(lake.fetch(MANIFEST, held, _folder(lake) / "arriving"))
+        except HubError as e:
+            if type(e.__cause__).__name__ != "RemoteEntryNotFoundError":
+                raise
+            manifest = None
+    if manifest is None:
         raise WarehouseError(
             f"{held.dataset} holds no finished tables that can be read: run `wine-registry sync` where the lake is"
-        ) from e
+        )
     return manifest
 
 
-def _table(lake: Lake, state: _State, name: str) -> Path:
-    """The file of a table: the one here that has the checksum in the manifest, or else the dataset's, checked."""
-    if name not in state.manifest["tables"]:
+def _read(path: Path) -> Mapping[str, Any] | None:
+    try:
+        return _checked(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def _checked(manifest: dict[str, Any]) -> Mapping[str, Any]:
+    """A manifest that names its day, what it was made of, and each table's checksum. Raises when it does not."""
+    said = {name: str(manifest[name]) for name in ("as_of", "built_at", "raw_sha256", "definitions_sha256")}
+    named = {name: {**table, "sha256": str(table["sha256"])} for name, table in manifest["tables"].items()}
+    return {**manifest, **said, "tables": named}
+
+
+# --- files ----------------------------------------------------------------------------------------------------------
+
+
+def _mine(lake: Lake) -> Mapping[str, Any] | None:
+    """The manifest of the tables last built here, which are held on to: a build puts others in their place."""
+    built = lake.root / "warehouse"
+    for _ in range(20):
+        manifest = _read(lake.root / MANIFEST)
+        if manifest and all((built / f"{name}.parquet").is_file() for name in manifest["tables"]):
+            for name in manifest["tables"]:
+                if not (kept := _kept(lake, manifest, name)).exists():
+                    _link(built / f"{name}.parquet", kept)
+            if _read(lake.root / MANIFEST) == manifest:  # else a build began to replace them on the way
+                return manifest
+        elif not built.is_dir():
+            return None
+        time.sleep(0.05)
+    return None
+
+
+def _table(lake: Lake, manifest: Mapping[str, Any], name: str, held: Held | None) -> Path:
+    """The file of a table under its checksum: here already, or fetched from the dataset, and checked either way."""
+    if name not in manifest["tables"]:
         raise WarehouseError(_ANOTHER_VERSION)
-    sha256 = state.manifest["tables"][name]["sha256"]
-    kept = _folder(lake) / f"{name}-{sha256[:16]}.parquet"
-    with _one_at_a_time:
-        for path in (kept, lake.root / "warehouse" / f"{name}.parquet"):
-            if path.is_file() and _checksum(path, path.stat().st_mtime_ns) == sha256:
-                return path
-        file = lake.fetch(f"warehouse/{name}.parquet", state.held, _folder(lake) / "arriving")
-        if warehouse.file_sha256(file) != sha256:
+    if here := _file_here(lake, manifest, name):
+        return here
+    if held is None:
+        raise WarehouseError(f"{name} is damaged on this computer: run `wine-registry build`")
+    try:
+        return _fetched(lake, manifest, name, held)
+    except HubError as e:
+        look_again(lake)
+        raise HubError(f"this question needs {name}, which is not on this computer yet, and {e}") from e
+
+
+def _fetched(lake: Lake, manifest: Mapping[str, Any], name: str, held: Held) -> Path:
+    with _alone(lake):
+        if here := _file_here(lake, manifest, name):  # another program was faster
+            return here
+        file = lake.fetch(f"warehouse/{name}.parquet", held, _folder(lake) / "arriving")
+        if warehouse.file_sha256(file) != manifest["tables"][name]["sha256"]:
             file.unlink(missing_ok=True)
-            raise HubError(
-                f"{name} did not arrive as the dataset's {MANIFEST} describes it, so it was not used: ask again"
-            )
-        file.replace(kept)
-        for older in _folder(lake).glob(f"{name}-*.parquet"):
-            if older != kept:
-                with suppress(OSError):  # in use by another program
-                    older.unlink()
-        return kept
+            raise HubError(f"it did not arrive as the dataset's {MANIFEST} describes it: ask again")
+        return file.replace(_kept(lake, manifest, name))
+
+
+def _file_here(lake: Lake, manifest: Mapping[str, Any], name: str) -> Path | None:
+    kept, built = _kept(lake, manifest, name), lake.root / "warehouse" / f"{name}.parquet"
+    for path in (kept, built):
+        with suppress(OSError):  # gone since: another program tidied up, or a build replaced it
+            if (
+                path.is_file()
+                and _checksum(path, path.stat().st_mtime_ns) == manifest["tables"][name]["sha256"]
+            ):
+                if path == built:
+                    _link(built, kept)
+                os.utime(kept, ns=(time.time_ns(), kept.stat().st_mtime_ns))
+                return kept
+    return None
+
+
+def _link(built: Path, kept: Path) -> None:
+    """Give a table a second name. It takes no room, and the file stays when a build replaces the first."""
+    aside = kept.with_name(f"{kept.name}.{os.getpid()}-{threading.get_ident()}")
+    try:
+        os.link(built, aside)
+    except OSError:
+        shutil.copyfile(built, aside)
+    aside.replace(kept)
+    aside.unlink(missing_ok=True)  # when both were the same file already, nothing was moved
+
+
+def _kept(lake: Lake, manifest: Mapping[str, Any], name: str) -> Path:
+    return _folder(lake) / f"{name}-{manifest['tables'][name]['sha256'][:16]}.parquet"
+
+
+def _drop_the_unused(lake: Lake, manifests: Sequence[Mapping[str, Any]]) -> None:
+    """Remove the tables of older commits, but none that a question may still be reading."""
+    named = {_kept(lake, manifest, name) for manifest in manifests for name in manifest["tables"]}
+    for path in {*_folder(lake).glob("*.parquet")} - named:
+        with suppress(OSError):
+            if time.time() - path.stat().st_atime > UNUSED_FOR:
+                path.unlink()
+
+
+def _alone(lake: Lake) -> AbstractContextManager[int]:
+    """One program at a time fetches or changes the state here."""
+    return warehouse.locked(_folder(lake) / "lock", LOCK_SECONDS, "another program has been fetching tables")
 
 
 @cache
@@ -246,6 +461,8 @@ def _checksum(path: Path, _changed: int) -> str:
 
 
 def _folder(lake: Lake) -> Path:
+    """The tables are the cellar, so nobody else on this computer reads them."""
     folder = lake.root / ".build" / "finished"
     folder.mkdir(parents=True, exist_ok=True)
+    folder.chmod(0o700)
     return folder

@@ -21,7 +21,7 @@ import sys
 import time
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import partial
@@ -32,7 +32,7 @@ import duckdb
 
 from . import contracts, ontology, settings
 from .enrichment import SnapshotWarning, corpora, embeddings, stored_snapshot, vivino
-from .lake import Lake
+from .lake import Lake, fingerprint_of
 
 LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
@@ -141,11 +141,11 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
 
     Without the text model the tables of the cellar can still be built, so that only warns.
     """
-    definitions = _definitions(lake)
+    defined = definitions(lake)
 
     def unless_same(out: str, read: list[Path], stage: Callable[[Lake, Path], None]) -> None:
         """Run a slow step, unless its file was made from the same files by the same code."""
-        key, note = _key(definitions, read), staged / f"{out}.from"
+        key, note = _key(defined, read), staged / f"{out}.from"
         if (staged / f"{out}.parquet").exists() and note.exists() and note.read_text() == key:
             return
         note.unlink(missing_ok=True)
@@ -176,7 +176,8 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     started = time.monotonic()
     folder = _folder(lake)
     # Taken first: a line that arrives during the build makes the result stale, not silently incomplete.
-    inputs = {"raw_sha256": lake.fingerprint(), "definitions_sha256": _definitions(lake)}
+    read = lake.sources()
+    inputs = {"raw_sha256": fingerprint_of(read), "definitions_sha256": definitions(lake)}
     staged, database, memory = folder / "staged", folder / "registry.duckdb", folder / "kept.json"
     staged.mkdir(exist_ok=True)
     try:
@@ -208,6 +209,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "as_of": as_of.isoformat(),
         "built_at": built_at.isoformat(timespec="seconds"),
         **inputs,
+        "raw_files": [*read],
         "sha256": combined,
         "sources": sources,
         "warnings": left_out,
@@ -391,7 +393,7 @@ def _export(
 # --- what a build rests on ------------------------------------------------------------------------------------------
 
 
-def _definitions(lake: Lake) -> str:
+def definitions(lake: Lake) -> str:
     """One hash of everything besides the raw files that shapes the tables, this package's code included."""
     files = [lake.root / "profile.yaml"]
     folders = (settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT, Path(__file__).parent)
@@ -412,28 +414,31 @@ def _is_fresh(lake: Lake, as_of: date) -> bool:
     wanted = {
         "as_of": as_of.isoformat(),
         "raw_sha256": lake.fingerprint(),
-        "definitions_sha256": _definitions(lake),
+        "definitions_sha256": definitions(lake),
     }
     return all(manifest.get(k) == v for k, v in wanted.items()) and all(
         _exported(lake, name).exists() for name in contracts.names("mart")
     )
 
 
+def _lock(lake: Lake) -> AbstractContextManager[int]:
+    """One build at a time per lake, across processes."""
+    return locked(_folder(lake) / "lock", LOCK_SECONDS, "another build has been running")
+
+
 @contextmanager
-def _lock(lake: Lake) -> Iterator[int]:
-    """One build at a time per lake, across processes. The system lets go of the lock when every process that holds
-    this file has ended."""
-    with (_folder(lake) / "lock").open("w") as handle:
-        deadline = time.monotonic() + LOCK_SECONDS
+def locked(path: Path, seconds: float, busy: str) -> Iterator[int]:
+    """Hold this file for one process, and one thread of it. The system lets go of it when every process that has it
+    open has ended."""
+    with path.open("w") as handle:
+        deadline = time.monotonic() + seconds
         while True:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() > deadline:
-                    raise WarehouseError(
-                        f"another build has been running for more than {LOCK_SECONDS:.0f} seconds"
-                    ) from None
+                    raise WarehouseError(f"{busy} for more than {seconds:.0f} seconds") from None
                 time.sleep(0.1)
         yield handle.fileno()
 
