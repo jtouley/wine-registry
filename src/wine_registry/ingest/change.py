@@ -101,7 +101,8 @@ def bottle_among(known: Mapping[str, dict[str, Any]], bottle_id: str) -> dict[st
 def ended(bottle: Mapping[str, Any]) -> str:
     """How a bottle left the cellar, and when, in words."""
     how = bottle["status"].replace("_", " ")
-    return f"{how} on {bottle['status_since'][:10]}" if bottle["status_since"] else f"{how}, nobody said when"
+    since = bottle["status_since"]
+    return f"{how} on {settings.day_of(since)}" if since else f"{how}, nobody said when"
 
 
 def refuse_unless_it_arrived(bottle: Mapping[str, Any]) -> None:
@@ -112,7 +113,7 @@ def refuse_unless_it_arrived(bottle: Mapping[str, Any]) -> None:
         day = f"since {bottle['purchase_date']}" if bottle["purchase_date"] else ""
     else:
         since = bottle["status_since"]
-        day = f"on {settings.day_of(datetime.fromisoformat(since))}" if since else ""
+        day = f"on {settings.day_of(since)}" if since else ""
     then = "Record its arrival first, with record_arrival." if bottle["status"] == "on_order" else ""
     raise ValueError(
         f"The bottle {bottle['bottle_id']} is not here: {bottle['status'].replace('_', ' ')}, {day or 'nobody said when'}."

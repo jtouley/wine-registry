@@ -394,7 +394,7 @@ def _told_before(
     if to_come := {bottle["order_id"] for bottle in waiting}:
         today = settings.day_of(settings.utcnow())
         each = {
-            i: [e for e in events if of[i] in to_come or settings.day_of(_recorded(e)) == today]
+            i: [e for e in events if of[i] in to_come or settings.day_of(e["recorded_at"]) == today]
             for i, events in each.items()
         }
     found = [next((e for e in events if _may_be_of(e, day)), None) for events in each.values()]
@@ -411,14 +411,10 @@ def _may_be_of(event: Mapping[str, Any], day: date | None) -> bool:
     if day is None:
         return True
     if event["occurred_at"] is None:
-        return day <= settings.day_of(_recorded(event))
+        return day <= settings.day_of(event["recorded_at"])
     # On a computer that goes by another zone the day began at another time, within half a day of when it does in UTC.
     at, midnight = datetime.fromisoformat(event["occurred_at"]), datetime.combine(day, time())
     return at == _begin(day) or abs(at - midnight) <= timedelta(hours=12)
-
-
-def _recorded(event: Mapping[str, Any]) -> datetime:
-    return datetime.fromisoformat(event["recorded_at"])
 
 
 def _of_the_same_orders(change: Change, bottles: Iterable[Mapping[str, Any]], kinds: Collection[str]) -> int:
@@ -486,7 +482,7 @@ def _already(
 
 def _days_of(events: Iterable[Mapping[str, Any]]) -> str:
     said = {
-        f"on {settings.day_of(datetime.fromisoformat(at))}" if at else "without a day"
+        f"on {settings.day_of(at)}" if at else "without a day"
         for at in (event["occurred_at"] for event in events)
     }
     return " and ".join(sorted(said))
@@ -821,8 +817,7 @@ def _day(said: date | str | None, name: str) -> date | None:
         return None
     if type(said) is not date:
         raise ValueError(f"{name} is a day: YYYY-MM-DD.")
-    # When nobody said where the owner is, their day may already be the next one.
-    if said > settings.day_of(settings.utcnow()) + timedelta(days=0 if settings.time_zone() else 1):
+    if said > settings.latest_day():
         raise ValueError(f"{name} is in the future")
     return said
 

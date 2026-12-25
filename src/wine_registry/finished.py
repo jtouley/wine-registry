@@ -228,14 +228,14 @@ def _notes_on_this_computer(lake: Lake, mine: Mapping[str, Any], state: _State |
         if missing := {*state.held.sources()} - in_it:
             yield f"{len(missing)} files of the dataset are not in this answer: `wine-registry sync --pull` first"
     if here - in_it:
-        yield f"this is the state of {_day(mine)}, and {BEHIND} here: `wine-registry build` adds them"
+        yield f"this is the state of {settings.minute_of(mine['built_at'])}, and {BEHIND} here: `wine-registry build` adds them"
 
 
 def _notes_on_the_dataset(lake: Lake, state: _State) -> Iterator[str]:
     if not state.held.private:
         yield f"{state.held.dataset} is public, and it holds what the owner drinks and paid: make it private"
     if state.outdated:
-        yield f"this is the state of {_day(state.manifest)}, and {BEHIND}: {_WORK_OUT} add them"
+        yield f"this is the state of {settings.minute_of(state.manifest['built_at'])}, and {BEHIND}: {_WORK_OUT} add them"
     if unsent := {*lake.sources()} - {*state.held.files}:
         yield (
             f"{len(unsent)} files recorded here are neither in the dataset nor in this answer: `wine-registry sync"
@@ -249,10 +249,6 @@ def _notes_on_the_dataset(lake: Lake, state: _State) -> Iterator[str]:
         )
     if _of_another_year(state.manifest):
         yield f"what to drink now was worked out on {state.manifest['as_of']}: {_WORK_OUT} do so for this year"
-
-
-def _day(manifest: Mapping[str, Any]) -> str:
-    return f"{str(manifest['built_at'])[:16].replace('T', ' ')} UTC"
 
 
 # --- a connection that fetches --------------------------------------------------------------------------------------
@@ -337,10 +333,8 @@ class _Watch:
 
 
 def _older(last: _State, why: str) -> _State:
-    when = last.looked_at[:16].replace("T", " ")
-    return replace(
-        last, note=f"the dataset as it was on {when} UTC, since it could not be looked at now: {why}"
-    )
+    when = settings.minute_of(last.looked_at)
+    return replace(last, note=f"the dataset as it was on {when}, since it could not be looked at now: {why}")
 
 
 _watches: dict[tuple[Path, str | None], _Watch] = {}

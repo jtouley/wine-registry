@@ -2505,6 +2505,20 @@ def test_it_is_only_rebuilt_when_something_changed(
     assert len(built) == 3
 
 
+def test_tables_of_another_zone_are_not_fresh(
+    built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """They say since which day a bottle is open, by the zone they were made in."""
+    lake, built = Lake(tmp_path / "lake"), []
+    shutil.copytree(built_cellar.copy.root, lake.root)
+    monkeypatch.setattr(warehouse, "_build", lambda *_: built.append(settings.time_zone()))
+    monkeypatch.setenv("WINE_REGISTRY_AS_OF", LATER.isoformat())
+    warehouse.ensure_fresh(lake)
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "Asia/Tokyo")
+    warehouse.ensure_fresh(lake)
+    assert [str(zone) for zone in built] == ["Asia/Tokyo"]
+
+
 @dbt
 def test_without_the_text_model_the_cellar_is_built_and_a_later_build_adds_the_vectors(
     lake: Lake, patched: pytest.MonkeyPatch, monkeypatch: pytest.MonkeyPatch

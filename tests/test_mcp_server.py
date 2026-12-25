@@ -557,7 +557,7 @@ def test_the_day_they_said_is_on_record_also_for_a_bottle_recorded_today(lake, t
         said = "today"
     answer, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": said})
     assert answer["recorded"] and f"- day: {day}" in question
-    assert cellar.bottles(lake)[theirs]["status_since"][:10] == day
+    assert str(settings.day_of(cellar.bottles(lake)[theirs]["status_since"])) == day
     again, asked = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": said})
     assert again["already_recorded"] == f"drunk since {day}" and asked == []
 
@@ -576,6 +576,20 @@ def test_today_is_the_day_where_the_person_is(lake, theirs, monkeypatch):
     monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "the moon")
     with pytest.raises(ToolError, match="not a name such as Europe/Paris"):
         call("log_tasting_event", opened)
+
+
+@pytest.mark.parametrize(
+    ("zone", "day"), [("America/New_York", "2050-01-15"), ("UTC", "2050-01-16"), ("Asia/Tokyo", "2050-01-16")]
+)
+def test_a_bottle_drunk_in_the_evening_is_drunk_since_that_day(lake, theirs, monkeypatch, zone, day):
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+    monkeypatch.setattr(
+        settings, "utcnow", lambda: datetime(2050, 1, 16, 2)
+    )  # nine in the evening in New York
+    drunk = {"bottle_id": theirs, "status": "consumed", "day": "today"}
+    answer, [question] = call("log_tasting_event", drunk)
+    assert answer["recorded"] and f"- day: {day}" in question
+    assert call("log_tasting_event", drunk)[0]["already_recorded"] == f"drunk since {day}"
 
 
 def test_a_bottle_on_order_is_told_as_one(lake, rebuilds):
@@ -766,7 +780,7 @@ def test_the_place_is_asked_for_with_the_yes_and_none_for_what_came_broken(lake,
     assert call("update_order", came | yes, answer=None)[0]["recorded"]
     here = [b for b in cellar.bottles(lake).values() if b["status"] == "in_cellar"]
     assert [b["storage_unit"] for b in here] == ["walk_in_cellar"] * 2
-    assert {settings.day_of(datetime.fromisoformat(b["status_since"])) for b in here} == {settings.today()}
+    assert {settings.day_of(b["status_since"]) for b in here} == {settings.today()}
     broken = {"what": "arrived", "bottles": 1, "broken": 1, "besides": 2}
     first, _ = call("update_order", broken, answer=None)
     assert "place" not in first["nothing_saved_yet"] and "where it goes" not in first["next"]
