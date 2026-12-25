@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
-from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Container, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache, lru_cache
 from itertools import pairwise
@@ -38,6 +38,7 @@ FILES = (
 # The ends of an ageing curve, in the order of a `window`.
 _CURVE = ("drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years")
 _SERVE = ("serve_temp_min_c", "serve_temp_max_c")
+_GRAPE_FIELDS = {"id", "name", "colour", "colour_in_reviews", "is_blend", "aliases", "styles"}
 _STYLE_FIELDS = {"structure", "window", "serve_c", "decant_minutes", "glass", "sparkling", "style_text"}
 _LEVELS_WITHIN = ("cru_tier", "climat")  # parts of one appellation: what it is made of, they are made of
 _LOW, _MIDDLE, _HIGH = 0.0, 2.5, 5.0  # every axis runs from 0 to 5
@@ -87,8 +88,9 @@ class _Graph:
     nodes: dict[str, dict[str, Any]]  # id to its dim_appellations row
     paths: dict[str, tuple[str, ...]]  # id to the ids from its country down to itself
     names: dict[str, str]  # normalised name to id
-    grapes: dict[str, dict[str, Any]]  # id to its entry in grapes.yaml
+    grapes: dict[str, dict[str, Any]]  # id to its entry in grapes.yaml, or its name in the register
     grape_names: dict[str, str]
+    settled_names: dict[str, str]  # as ingest compares them (settled_grape)
     cut_grape_names: dict[str, str]  # what a photo can leave of one, to id
     styles: dict[tuple[str, str, str], dict[str, Any]]  # (scope, id, colour) to its row
     implied: dict[tuple[str, str], str]  # (node, colour) to the grape that may stand in for one nobody stated
@@ -110,7 +112,8 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
     own = {i: _own_names(i, nodes, paths, folder) for i in nodes}
 
     skip = {normalise(n, folder) for n in grape_file["not_in_register"]}
-    register = _register(snapshot, grapes, {n: g for n, g in grape_names.items() if n not in skip}, folder)
+    in_register = {n: g for n, g in grape_names.items() if n not in skip}
+    register = _register(snapshot, grapes, in_register, folder)
     added, register_names = _place(register, nodes, paths, own, folder)
     rows = _rows(nodes, paths, added, settings.read_yaml(folder / "soils_and_climate.yaml"))
     for file in register:
@@ -118,9 +121,16 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
             country = file.country.lower()
             paths[new] = (country, new)
             rows[new] = _register_row(file, new, rows[country], added[new])
-    prescribed = _prescribed(register, grapes, grape_names, folder)
-    for row in rows.values():
-        row["prescribed_grapes"] = prescribed.get(row["pdo_id"], [])
+    later = {normalise(n, folder) for n in grape_file["compared_by_words"]}
+    settled_names = {n: _usual_grape(grapes[g]) for n, g in grape_names.items() if n not in later}
+    more_grapes, more_names = _register_grapes(register, grapes, grape_names, folder)
+    grapes, grape_names = grapes | more_grapes, grape_names | more_names
+    prescribed = _prescribed(register, grapes, in_register | more_names, folder)
+    closed = regions["rules_name_every_grape"].keys()
+    for i, row in rows.items():
+        allowed, unknown = prescribed.get(row["pdo_id"], ([], []))
+        row["prescribed_grapes"], row["prescribed_unknown"] = allowed, unknown
+        row["prescribed_is_complete"] = bool(allowed) and not unknown and not closed.isdisjoint(paths[i])
     names = _names(own, register_names, rows, paths, folder)
     styles = (
         _appellation_styles(regions["styles"], rows, paths)
@@ -129,9 +139,10 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
     )
     rose = set(regions["rose_of_black_grapes"])
     rose_places = frozenset(i for i, path in paths.items() if rose & set(path))
-    cut = _cut_grape_names(grapes, grape_names, grape_file["cut_name_letters"])
+    whole = {normalise(n, folder) for n in grape_file["never_cut_off"]}
+    cut = _cut_grape_names(grapes, grape_names, grape_file["cut_name_letters"], whole)
     implied = _implied(rows, styles, grape_file)
-    return _Graph(rows, paths, names, grapes, grape_names, cut, styles, implied, rose_places)
+    return _Graph(rows, paths, names, grapes, grape_names, settled_names, cut, styles, implied, rose_places)
 
 
 def _paths(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, ...]]:
@@ -263,7 +274,9 @@ def _register(
 
 
 def _varieties(lists: Iterable[str] | None) -> list[str]:
-    return [variety.strip() for text in lists or [] for variety in text.split(";")]
+    return [
+        v for text in lists or [] for variety in re.split(";|--+", text) if (v := " ".join(variety.split()))
+    ]
 
 
 def _variety(text: str) -> tuple[str, str]:
@@ -272,26 +285,38 @@ def _variety(text: str) -> tuple[str, str]:
     return (name, code) if re.fullmatch("[A-Z][a-z]?", code) else (text, "")
 
 
+def _register_grapes(
+    register: Sequence[_File], grapes: Mapping[str, Any], names: Mapping[str, str], folder: Path
+) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """The varieties of the register that grapes.yaml doesn't name, as grapes known by name only, and their names."""
+    more: dict[str, dict[str, Any]] = {}
+    called: dict[str, str] = {}
+    for text in sorted(frozenset().union(*(file.varieties for file in register))):
+        name, code = _variety(text)
+        norm = normalise(name, folder)
+        grape = norm.replace(" ", "_")
+        if not norm or norm in names or grape in grapes:
+            continue
+        colour = {"N": "red", "B": "white"}.get(code)  # what wine a grey or pink berry gives is not said
+        if more.setdefault(grape, {"id": grape, "name": name, "colour": colour})["colour"] != colour:
+            more[grape]["colour"] = None
+        called[norm] = grape
+    return more, called
+
+
 def _prescribed(
     register: Sequence[_File], grapes: Mapping[str, Mapping[str, Any]], names: Mapping[str, str], folder: Path
-) -> dict[str, list[str]]:
-    """The grapes the rules of each file allow: every one a label may mean by a variety of the register.
-
-    A label often gives the family alone. Moscato may be the register's Moscato Giallo, and Bonarda is short for the
-    Croatina of the Oltrepò Pavese, "Bonarda dell'Oltrepò Pavese". So a grape counts when its name is how one of the
-    variety's names begins, whatever the berry's colour.
-    """
-    single = {name: grape for name, grape in names.items() if not grapes[grape].get("is_blend")}
-    called: dict[str, list[str]] = {}
-    for name, grape in single.items():
-        called.setdefault(grape, []).append(name)
-    meant: dict[str, set[str]] = {}
-    for variety in frozenset().union(*(file.varieties for file in register)):
-        name = normalise(_variety(variety)[0], folder)
-        words = (n.split() for n in (name, *called.get(single.get(name, ""), [])))
-        begin = {" ".join(w[:end]) for w in words for end in range(1, len(w) + 1)}
-        meant[variety] = {single[n] for n in begin & single.keys()}
-    return {file.pdo_id: sorted(set().union(*(meant[v] for v in file.varieties))) for file in register}
+) -> dict[str, tuple[list[str], list[str]]]:
+    """The grapes the register names for each file, and the varieties among them that nobody here knows."""
+    varieties = frozenset().union(*(file.varieties for file in register))
+    known = {v: _register_grape(v, grapes, names, folder) for v in varieties}
+    return {
+        file.pdo_id: (
+            sorted({grape for v in file.varieties if (grape := known[v])}),
+            sorted(v for v in file.varieties if not known[v]),
+        )
+        for file in register
+    }
 
 
 def _register_grape(
@@ -300,7 +325,8 @@ def _register_grape(
     """'Pinot Noir N' to pinot_noir. The code tells Malvasia N, a red grape, from the white ones of the same name."""
     name, code = _variety(text)
     grape = names.get(normalise(name, folder))
-    if grape and code and (code == "N") != (grapes[grape]["colour"] == "red"):
+    colour = grapes[grape].get("colour") if grape else None
+    if colour and code and (code == "N") != (colour == "red"):
         return None
     return grape
 
@@ -447,11 +473,13 @@ def _grape_names(grapes: Mapping[str, Mapping[str, Any]], folder: Path) -> dict[
     return {normalise(n, folder): i for i, g in grapes.items() for n in (g["name"], *g.get("aliases", []))}
 
 
-# --- styles ---------------------------------------------------------------------------------------------------------
+def _usual_grape(grape: Mapping[str, Any]) -> str:
+    """Itself; of a name for blends of several colours, the blend it was taken for before it had an entry."""
+    return grape["styles"][grape["colour_in_reviews"]] if "colour_in_reviews" in grape else grape["id"]
 
 
 def _cut_grape_names(
-    grapes: Mapping[str, Mapping[str, Any]], names: Mapping[str, str], letters: int
+    grapes: Mapping[str, Mapping[str, Any]], names: Mapping[str, str], letters: int, whole: Container[str]
 ) -> dict[str, str]:
     """Every beginning of a grape's name that ends inside a word and can be of no other grape. Blends do not count:
     "Sauvignon Bl" is a Sauvignon Blanc, though "Sauvignon Blanc-Semillon" begins so too."""
@@ -466,8 +494,23 @@ def _cut_grape_names(
     return {
         cut: next(iter(begin[cut]))
         for cut in sorted(inside - names.keys())
-        if len(begin[cut]) == 1 and len(cut.replace(" ", "")) >= letters
+        if len(begin[cut]) == 1 and len(cut.replace(" ", "")) >= letters and cut not in whole
     }
+
+
+def _short_names(graph: _Graph) -> list[tuple[str, str]]:
+    """(grape, another grape that a label may mean by its name). A label often gives the family alone: Moscato for
+    Moscato Giallo, Cabernet for Cabernet Franc."""
+    single = {n: g for n, g in graph.grape_names.items() if not graph.grapes[g].get("is_blend")}
+    found = set()
+    for name, grape in single.items():
+        words = name.split()
+        shorter = (single.get(" ".join(words[:end])) for end in range(1, len(words)))
+        found |= {(short, grape) for short in shorter if short and short != grape}
+    return sorted(found)
+
+
+# --- styles ---------------------------------------------------------------------------------------------------------
 
 
 @cache
@@ -619,6 +662,24 @@ def implied_grape(appellation_id: str | None, colour: str | None) -> str | None:
     return _current().implied.get((appellation_id or "", colour or ""))
 
 
+def settled_grape(name: str) -> str | None:
+    """The grape that ingest has compared this name by since the first wines were recorded; None for a newer name."""
+    return _current().settled_names.get(normalise(name))
+
+
+def may_be_one_grape(a: str, b: str) -> bool:
+    """Whether two names, cut off or not, are of one grape, or of a blend and another name for it."""
+    one, other = grape_id(a), grape_id(b)
+    if one is None or other is None:
+        return False
+    grapes = _current().grapes
+    return one in _stands_for(grapes[other]) or other in _stands_for(grapes[one])
+
+
+def _stands_for(grape: Mapping[str, Any]) -> set[str]:
+    return {grape["id"], *grape.get("styles", {}).values()}
+
+
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
     """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
@@ -706,12 +767,15 @@ def _staged_columns() -> dict[str, dict[str, str]]:
         | columns("INTEGER", "decant_minutes")
         | columns("VARCHAR", "glass", "style_text", "text_sha")
         | columns("BOOLEAN", "is_sparkling", "unlike_grape"),
-        "ontology_grapes": columns("VARCHAR", "grape_id", "name", "colour") | columns("BOOLEAN", "is_blend"),
+        # The colour of an outside source's wine when neither it nor the grape says one (grapes.yaml).
+        "ontology_grapes": columns("VARCHAR", "grape_id", "name", "colour", "colour_in_reviews")
+        | columns("BOOLEAN", "is_blend"),
         "ontology_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
         # Only for names read from a label, and only when ontology_grape_names does not have them.
         "ontology_cut_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
         "ontology_implied_grapes": columns("VARCHAR", "appellation_id", "colour", "grape_id"),
         "ontology_serving": columns("VARCHAR", "colour") | columns("DOUBLE", *_SERVE),
+        "ontology_short_names": columns("VARCHAR", "grape_id", "may_mean"),
         "vintage_shifts": columns("VARCHAR", "appellation_id", "colour")
         | columns("INTEGER", "vintage", "shift_years")
         | columns("VARCHAR", "note"),
@@ -749,6 +813,7 @@ def stage(lake: Lake, staged: Path) -> None:
                 "grape_id": i,
                 "name": g["name"],
                 "colour": g.get("colour"),
+                "colour_in_reviews": g.get("colour_in_reviews"),
                 "is_blend": g.get("is_blend", False),
             }
             for i, g in graph.grapes.items()
@@ -764,6 +829,7 @@ def stage(lake: Lake, staged: Path) -> None:
             {"colour": colour} | dict(zip(_SERVE, span, strict=True))
             for colour, span in settings.ontology("grapes")["serve_c_by_colour"].items()
         ],
+        "ontology_short_names": [{"grape_id": g, "may_mean": other} for g, other in _short_names(graph)],
         "vintage_shifts": _shifts(graph),
         "taxonomy_terms": [{"term": t, "axis": a, "effect": e} for t, (a, e) in _terms().items()],
         "taxonomy_negation": [
@@ -975,11 +1041,14 @@ def _grape_problems(file: Mapping[str, Any], folder: Path) -> Iterator[str]:
         where = f"grape {grape['id']}"
         known = contracts.enum("dim_wines", "colour")
         colours = grape.get("styles") or [grape.get("colour")]
+        colours = [*colours, *filter(None, [grape.get("colour_in_reviews")])]
         yield from (f"{where}: unknown colour {colour}" for colour in colours if colour not in known)
-        yield from _value_problems(where, grape, {"id", "name", "colour", "is_blend", "aliases", "styles"})
+        yield from _value_problems(where, grape, _GRAPE_FIELDS)
         for name in {normalise(n, folder) for n in (grape["name"], *grape.get("aliases", []))}:
             if held.setdefault(name, grape["id"]) != grape["id"]:
                 yield f"the name {name!r} could be grape {held[name]} or {grape['id']}"
+    newer = (n for n in file["compared_by_words"] if normalise(n, folder) not in held)
+    yield from (f"compared_by_words: {name} is not the name of a grape" for name in newer)
     ids = {g["id"] for g in entries}
     named = [rule["style"] for rule in file["made_as"].values()] + [b["grape"] for b in file["legal_blends"]]
     named += [other for grape in entries for other in grape.get("styles", {}).values()]
@@ -1004,6 +1073,7 @@ def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str
         if set(places[kind]) != set(ids):
             yield f"soils_and_climate.yaml: its {kind} are not those of the contract of {table}"
     named = {
+        "regions_hierarchy.yaml": [*files["regions_hierarchy"]["rules_name_every_grape"]],
         "soils_and_climate.yaml": [*places["node_soils"], *places["node_climates"]],
         "vintage_charts.yaml": [c["node"] for c in charts],
         "grapes.yaml": [b["appellation"] for b in files["grapes"]["legal_blends"]],

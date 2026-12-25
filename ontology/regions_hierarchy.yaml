@@ -16,20 +16,26 @@
 # Outside Italy a place that stands on its own (Rioja, Santorini, Bierzo) is a region too. Only a wine made in several
 # regions (Vin de France, Cava) hangs directly under its country.
 
-# Which grapes the law of a place prescribes is not written here. It comes from the EU register, which we hold for France
-# and Italy (dim_appellations.prescribed_grapes). Everywhere else that list is empty, and no grape is against a rule:
+# Which grapes the law of a place prescribes is not written here. It comes from the EU register, which we hold for the
+# protected designations of origin of France and Italy (dim_appellations.prescribed_grapes). Their wines with a protected
+# geographical indication have a list too (Regulation (EU) 1308/2013, article 94(2)(f)), which isn't in the register's
+# snapshot. Everywhere else the list is empty as well, and nothing is said against a grape:
 #   United States  A viticultural area names no grape, only where the grapes grow (85%) and the wine is finished:
 #                  27 CFR 4.25(e)(3), https://www.law.cornell.edu/cfr/text/27/4.25
 #   Australia      Nor does a geographical indication: Wine Australia Regulations 2018, sections 25 and 26,
 #                  https://www.legislation.gov.au/F2018L00286
 #   New Zealand    Nor there: Geographical Indications (Wine and Spirits) Registration Act 2006, section 21,
 #                  https://www.wipo.int/wipolex/en/text/497133
-#   Chile          One list for the whole country, no other for a valley: Decreto 464 of 1994, article 3(b),
-#                  https://www.wipo.int/wipolex/es/text/489551
+#   Chile          One list for the whole country, none for a valley: Decreto 464 of 1994, article 3(b),
+#                  https://www.wipo.int/wipolex/es/text/489551. "Secano Interior" alone names two grapes, País and
+#                  Cinsault, in article 3 bis as amended on 14 July 2026,
+#                  https://www.diariooficial.interior.gob.cl/publicaciones/2026/07/14/44499/01/2835807.pdf
 #   South Africa   One list for the whole country: Wine of Origin Scheme, table 1,
 #                  https://www.gov.za/sites/default/files/gcis_document/202503/52342rg11813gn6003df.pdf
-#   Argentina      A geographical indication names none; a DOC does, of which we hold no list: Ley 25.163, articles 4, 6
-#                  and 15, https://www.argentina.gob.ar/normativa/nacional/norma-60510/texto
+#   Argentina      One list for every wine with a geographical indication: Resolución 21/2021 of the wine institute,
+#                  article 1, https://www.argentina.gob.ar/normativa/nacional/norma-354005/texto. A DOC has its own, of
+#                  which we hold none: Ley 25.163, article 15,
+#                  https://www.argentina.gob.ar/normativa/nacional/norma-60510/texto
 #   Austria, Germany, Greece, Hungary, Portugal, Spain
 #                  Every protected name has a list, as EU law asks, but we hold none of them: Regulation (EU)
 #                  1308/2013, article 94(2), https://www.legislation.gov.uk/eur/2013/1308/article/94
@@ -935,6 +941,21 @@ unlike_their_grape:
 # Places, with all that lies in them, where black grapes do not tell the colour, because so much of the wine is rosé. Without a
 # word on its colour such a wine is asked about. Elsewhere black grapes mean red wine.
 rose_of_black_grapes: [fr-provence]
+
+# Places, with everything below them, whose rules name every grape a wine may be made from. Only there is a grape that is
+# not in the list against a rule, and only when we know every name in it (dim_appellations.prescribed_is_complete). Most
+# Italian rules leave room for others: 30% of any red grape suitable for Tuscany in Bolgheri, 10% of white ones in
+# Chianti. An Italian place is here when its rules have been read and say so.
+rules_name_every_grape:
+  # A variety may only be tried outside the appellation until its rules name it: the ministry's answer of 9 December 2014.
+  fr: https://www.assemblee-nationale.fr/dyn/14/questions/QANR5L14QE60174
+  # Article 2: "exclusively" the one grape, or that grape alone.
+  it-piedmont-langhe-barolo: https://aisitalia.it/Disciplinari/Piemonte/DOCG/Barolo.pdf
+  it-piedmont-langhe-barbaresco: https://aisitalia.it/Disciplinari/Piemonte/DOCG/Barbaresco.pdf
+  it-piedmont-langhe-dolcetto-d-alba: https://aisitalia.it/Disciplinari/Piemonte/DOC/Dolcetto%20d'Alba.pdf
+  it-tuscany-brunello-di-montalcino: https://aisitalia.it/Disciplinari/Toscana/DOCG/Brunello%20di%20Montalcino.pdf
+  it-tuscany-rosso-di-montalcino: https://www.consorziobrunellodimontalcino.it/files/Disciplinari/disciplinare-rdm-20.pdf
+  it-umbria-montefalco-sagrantino: https://aisitalia.it/Disciplinari/Umbria/DOCG/Montefalco%20Sagrantino.pdf
 
 styles:
   # Burgundy

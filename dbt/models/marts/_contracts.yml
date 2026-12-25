@@ -42,9 +42,19 @@ models:
       wine of another grape is not wrong. May be empty.'
   - name: prescribed_grapes
     data_type: VARCHAR[]
-    description: 'Grape ids that the place''s rules allow, main and secondary, over all colours, as the EU register
-      has them. A variety of the register that a label may give a shorter name counts for that name too. Empty when
-      no rule is known here: the place prescribes none, or no list of it is held (everywhere but France and Italy).'
+    description: 'Grape ids of the varieties the EU register names for the place, main and secondary, over all colours.
+      May have gaps: only where prescribed_is_complete is a grape that is not here against a rule. Empty where the
+      place prescribes none, or where no list is held: everywhere but France and Italy, and there for wines with
+      a protected geographical indication.'
+  - name: prescribed_unknown
+    data_type: VARCHAR[]
+    description: Varieties of that list whose names the ontology does not know, or knows for another grape, as the
+      register writes them.
+  - name: prescribed_is_complete
+    data_type: BOOLEAN
+    description: 'Whether prescribed_grapes is every grape the place allows: all names of the list are known, and
+      the rules leave no room for others (rules_name_every_grape in ontology/regions_hierarchy.yaml). False means
+      not checked, never that a grape is wrong; false too where the list is empty.'
   - name: soils
     data_type: VARCHAR[]
     description: Characteristic soils. May be empty.

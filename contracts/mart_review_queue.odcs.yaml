@@ -35,7 +35,7 @@ schema:
           - {value: contradictory_peak, description: "The peak years stated in several lines lie before the vintage or cross. The stronger one stands, the other was left out."}
           - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, or never acquired. What cannot have happened was left out of its history."}
           - {value: note_without_bottle, description: "A tasting note about a bottle that is not on record. It was left out of fct_tasting_notes."}
-          - {value: grape_not_authorised, description: "A stated grape is not among those the appellation's rules allow (dim_appellations.prescribed_grapes): a misread label, or a gap in the ontology. Says nothing about a place without such rules."}
+          - {value: grape_not_authorised, description: "A stated grape is not in the EU register's list for the appellation: a misread label, or a gap in the ontology. The list is only compared where it is every grape the rules allow (dim_appellations.prescribed_is_complete)."}
           - {value: unplaced_bottle, description: "No storage unit recorded."}
           - {value: storage_name_taken, description: "Two storage units were given one name, each on another computer. The one that got it last has it; the other has none until it gets another."}
           - {value: missing_price}

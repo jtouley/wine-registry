@@ -6,7 +6,8 @@ with owned as (
     select distinct
         {{ normalise("w.producer") }} as producer_norm,
         w.colour,
-        w.grapes
+        w.grapes,
+        len(w.grapes) > 1 or w.grapes[1] in (select grape_id from {{ staged('ontology_grapes') }} where is_blend) as is_blend
     from {{ ref('int_wine_enriched') }} as w
     where w.producer is not null and w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
 ),
@@ -57,8 +58,9 @@ producers as (
     from (select distinct producer from scored where producer is not null)
 ),
 
--- Known already: the producer with the same grape, or with a blend of the colour of a blend of theirs, bought once. Of a
--- wine whose grape is not known, every wine of the producer in its colour.
+-- Known already: the producer with the same grape, or with a blend of the colour of a blend of theirs, bought once. A blend
+-- is told by its grapes or by its name, and one blend can have several: Meritage, Bordeaux-style Red Blend. Of a wine
+-- whose grape is not known, every wine of the producer in its colour.
 owned_already as (
     select s.reference_id
     from scored as s
@@ -67,7 +69,7 @@ owned_already as (
     left join {{ staged('ontology_grapes') }} as g on g.grape_id = s.grape_id
     where
         list_contains(o.grapes, s.grape_id)
-        or (o.colour = s.colour and (o.grapes = [] or (g.is_blend and len(o.grapes) > 1)))
+        or (o.colour = s.colour and (o.grapes = [] or (g.is_blend and o.is_blend)))
 ),
 
 best_of_producer as (

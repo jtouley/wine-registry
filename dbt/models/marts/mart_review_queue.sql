@@ -31,8 +31,8 @@ gaps as (
     left join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
 ),
 
--- Stated grapes that the rules of the place do not allow, where they name any. A grape that is only unusual somewhere
--- breaks no rule: an American viticultural area prescribes none.
+-- Stated grapes that are not in the list of the place, where that is whole. A list with gaps says nothing of a grape that
+-- isn't in it, and an American viticultural area has none.
 odd_grapes as (
     select w.wine_id, o.name as grape, n.name as place_name
     from wines as w
@@ -40,8 +40,13 @@ odd_grapes as (
     cross join unnest(w.grapes) as s (grape_id)
     inner join {{ staged('ontology_grapes') }} as o on o.grape_id = s.grape_id
     where
-        w.grapes_basis = 'stated' and n.prescribed_grapes <> [] and not o.is_blend
+        w.grapes_basis = 'stated' and n.prescribed_is_complete and not o.is_blend
         and not list_contains(n.prescribed_grapes, s.grape_id)
+        and not exists (
+            select *
+            from {{ staged('ontology_short_names') }} as m
+            where m.grape_id = s.grape_id and list_contains(n.prescribed_grapes, m.may_mean)
+        )
 ),
 
 -- The bottle a photo belongs to, when it is only one.
@@ -249,7 +254,7 @@ items as (
         'check' as severity,
         wine_id,
         any_value(w.display_name) || ': ' || string_agg(g.grape, ', ' order by g.grape)
-        || ' is not among the grapes the rules of ' || any_value(g.place_name) || ' allow.' as detail
+        || ' is not in the EU register''s list of grapes for ' || any_value(g.place_name) || '.' as detail
     from odd_grapes as g
     inner join wines as w using (wine_id)
     group by wine_id
