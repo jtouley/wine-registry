@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-import threading
+import tempfile
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
-from functools import partial, reduce
+from functools import partial
+from pathlib import Path
 from typing import Any
 
 import duckdb
 
 from . import asked as asked_for
-from . import contracts, settings
+from . import contracts, settings, upstream
 from .asked import likely_grapes as likely_grapes
 
-FILTER_SECONDS = 5.0
+_CELLAR = "mart_cellar_current"
 MOST = 10_000  # bottles in one answer
 WINDOW = ("drink_from", "peak_start", "peak_end", "drink_by")
 # What a list of bottles needs; the rest is there on request.
@@ -44,31 +45,10 @@ _QUEUED = (
     ),
     *("serve_temp_basis", "glass", "serving_warning", "no_year_on_record"),
 )
-_OUTSIDE = (
-    *("title", "producer", "vintage", "variety", "colour", "country", "region", "appellation_label"),
-    *("price_usd", "rating", "abv", "note_text", "corpus"),
-)
-# What asked.folded does to a name, near enough: all of its steps on every outside wine would take seconds.
-_SPELLED = {
-    "-": " ",
-    ".": " ",
-    "/": " ",
-    ",": " ",
-    "''": "",
-    "’": "",
-    "saint": "st",
-    "premier cru": "1er cru",
-}
-_OUTSIDE_NAMES = reduce(
-    lambda sql, step: f"replace({sql}, '{step[0]}', '{step[1]}')",
-    _SPELLED.items(),
-    "strip_accents(lower(concat_ws(' ', '', title, producer, variety, country, region, appellation_label, '')))",
-)
 # A wine that has no vintage says so in its name, and dim_wines, which would say it too, lacks wines of unknown places.
 _NO_YEAR = "(vintage IS NULL AND NOT starts_with(display_name, 'NV '))"
 ONE_BY_ONE = 10  # bottles an answer shows one by one; more come as a short list
 _MOST_LINES = 200  # of a short list: chat apps cut a long answer off, or refuse it
-_NOTE_SHOWN = 300  # characters of an outside review
 
 
 class FilterError(ValueError):
@@ -106,7 +86,7 @@ def query_cellar(
     words: str | None = None,
     sql_filter: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Bottles in the cellar or open that meet every filter given. `words` are those of a wine, as in look_up."""
+    """Bottles in the cellar or open that meet every filter given. `words` are those of a wine: its name, place or grape."""
     _known("mart_cellar_current", "drink_status", drink_status)
     _known("fct_cellar_inventory", "storage_unit", storage_unit)
     tests = _tests(
@@ -209,78 +189,25 @@ def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
     return lines
 
 
-def look_up(
-    con: duckdb.DuckDBPyConnection,
-    words: str,
-    *,
-    vintage: int | None = None,
-    colour: str | None = None,
-    limit: int = 10,
-) -> dict[str, Any]:
-    """Wines whose name, place or grape has every one of these words: the owner's bottles, and wines of outside data.
-
-    Their spelling does not count (asked.py), and a word may be a part of one. An outside wine of the year asked for comes first,
-    then the one whose name says the least beside the words.
-    """
-    _known("dim_wines", "colour", colour)
-    mine = [b for b in query_cellar(con, words=words) if colour in (None, b["colour"])]
-    asked = [f" {word} " if len(word) < 3 else word for word in asked_for.words_of(words)]
-    where = [*("contains(names, ?)" for _ in asked), *(["colour = ?"] if colour else [])]
-    params = [*asked, *([colour] if colour else [])]
-    found = rows(
-        con,
-        f"WITH wines AS (SELECT *, {_OUTSIDE_NAMES} AS names FROM dim_reference_wines)"
-        f" SELECT {', '.join(_OUTSIDE)}, count(*) OVER () AS of FROM wines WHERE {' AND '.join(where)}"
-        " ORDER BY coalesce(vintage = ?, false) DESC, length(title), title, vintage DESC LIMIT ?",
-        [*params, vintage, limit],
-    )
-    outside = [{k: v for k, v in wine.items() if k != "of" and v is not None} for wine in found]
-    for wine in outside:
-        if "rating" in wine:
-            wine["rating"] = _of_scale(wine["corpus"], wine["rating"])
-        if "note_text" in wine:
-            wine["note_text"] = wine["note_text"][:_NOTE_SHOWN]
-    lacks = {} if mine else {"nothing_in_the_cellar": nothing_found(con, words=words, colour=colour)}
-    return {
-        "in_the_cellar": [for_people(b) for b in mine] if len(mine) <= ONE_BY_ONE else listed(mine),
-        **lacks,
-        "outside_wines": outside,
-        "outside_wines_found": found[0]["of"] if found else 0,
-    }
-
-
 def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str]:
-    """Bottle ids for which a caller's own SQL condition holds.
+    """Bottle ids for which a caller's own SQL condition holds. A condition can add rows of its own, so not each of
+    them has to be a bottle that exists.
 
-    The condition runs in a database of its own that holds one copy of the cellar table and nothing else, and cannot
-    reach files, the network or extensions. It is told to stop after a few seconds, which one long step does not heed.
+    upstream.select checks and runs it, over a file. A connection does not say from which one its table comes, so this
+    makes a copy, in a folder that nobody else on this computer can read.
     """
-    cellar = con.sql("SELECT * FROM mart_cellar_current").to_arrow_table()
-    sandbox = duckdb.connect(config={"memory_limit": "512MB", "threads": "2"})
-    try:
-        sandbox.register("incoming", cellar)
-        sandbox.execute("CREATE TABLE mart_cellar_current AS SELECT * FROM incoming")
-        sandbox.unregister("incoming")
-        sandbox.execute("SET enable_external_access = false")
-        sandbox.execute("SET lock_configuration = true")
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / f"{_CELLAR}.parquet"
+        con.sql(f"SELECT * FROM {_CELLAR}").write_parquet(str(copy))
         # The newline keeps a trailing comment from swallowing the bracket.
-        sql = f"SELECT bottle_id FROM mart_cellar_current WHERE ({condition}\n)"
-        statements = sandbox.extract_statements(sql)
-        if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
-            raise FilterError("sql_filter must be one condition, as after WHERE, not a statement")
-        timer = threading.Timer(FILTER_SECONDS, sandbox.interrupt)
-        timer.start()
+        sql = f"SELECT bottle_id FROM {_CELLAR} WHERE ({condition}\n)"
         try:
-            return {r[0] for r in sandbox.execute(sql).fetchall()}
-        finally:
-            timer.cancel()
-    except duckdb.InterruptException as e:
-        raise FilterError(f"sql_filter took longer than {FILTER_SECONDS:.0f} seconds") from e
-    except duckdb.Error as e:
-        columns = ", ".join(contracts.load("mart_cellar_current").columns)
-        raise FilterError(f"sql_filter failed: {str(e).splitlines()[0][:300]}. Columns: {columns}") from e
-    finally:
-        sandbox.close()
+            _, found = upstream.select(sql, {_CELLAR: copy})
+        except upstream.QueryRefused as e:
+            columns = f" Columns: {', '.join(contracts.load(_CELLAR).columns)}."
+            more = columns if e.code == "unknown_column" else ""
+            raise FilterError(f"sql_filter, one condition as after WHERE: {e}{more}") from e
+    return {bottle_id for (bottle_id,) in found if isinstance(bottle_id, str)}
 
 
 def check_limit(limit: int) -> None:

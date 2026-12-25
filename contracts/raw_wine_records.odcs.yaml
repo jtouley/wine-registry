@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_wine_records
 name: Statements about wines
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -57,7 +57,8 @@ schema:
         description: "Sweetness."
         enum: [{value: dry}, {value: off_dry}, {value: sweet}]
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for a sparkling wine."}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes as stated, main one first.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes as stated, main one first. The names alone: a share is in grape_shares.", items: {logicalType: string}}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each of the grapes as stated, in percent and in the same order. A null inside says that this one's share is not stated; the whole is null when none is.", items: {logicalType: number, required: false}}
       - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent.", logicalTypeOptions: {minimum: 0, maximum: 25}}
       - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}
       - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits.", logicalTypeOptions: {pattern: "^[0-9]{8,14}$"}}
@@ -104,6 +105,27 @@ schema:
         type: sql
         description: "No peak year is before the vintage."
         query: "SELECT COUNT(*) FROM {object} WHERE LEAST(peak_start, peak_end) < vintage"
+        mustBe: 0
+      - id: one_share_for_each_grape
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "grape_shares has as many entries as grapes, and at least one that is stated."
+        query: "SELECT COUNT(*) FROM {object} WHERE grape_shares IS NOT NULL AND (len(grape_shares) IS DISTINCT FROM len(grapes) OR list_count(grape_shares) = 0)"
+        mustBe: 0
+      - id: shares_are_percent
+        dimension: accuracy
+        severity: error
+        type: sql
+        description: "Each share is above 0 and at most 100, and together they are at most 100, but for half a percent of rounding on each."
+        query: "SELECT COUNT(*) FROM {object} WHERE list_min(grape_shares) <= 0 OR list_max(grape_shares) > 100 OR list_sum(grape_shares) > 100 + len(grape_shares) / 2"
+        mustBe: 0
+      - id: no_share_in_a_grape
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "No grape's name holds a share, such as 38 % Merlot."
+        query: "SELECT COUNT(*) FROM {object} WHERE len(list_filter(grapes, lambda g: regexp_matches(g, '%|(^|[ (])([0-9]{1,2}([.,][0-9]+)?|100)([ ).,;:]|$)'))) > 0"
         mustBe: 0
       - id: vintage_not_in_the_future
         dimension: accuracy
