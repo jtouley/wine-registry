@@ -10,7 +10,7 @@ A new pin is stored as a new file beside the old one. Until it is fetched, the s
 | [Wine Reviews](https://huggingface.co/datasets/spawn99/wine-reviews), Hugging Face copy | 169,760 reviews: text, price, points, up to vintage 2017 | CC BY-NC-SA 4.0, as stated on the copy and on [Kaggle](https://www.kaggle.com/datasets/zynicide/wine-reviews) | Similar wines, usual prices. Private only |
 | [X-Wines](https://github.com/rogerioxavier/X-Wines), full version | 89,686 still wines: grapes, region, alcohol, average of at least 5 ratings | CC0 1.0 (`LICENSE` in the repository) | Similar wines. Private snapshot |
 | [Vivino through Firecrawl](https://alexandria.firecrawl.dev/providers/vivino-com) | Ratings, community taste, US prices, drinking windows | Vivino's terms; no open licence | Fills gaps. Private only |
-| [Open Food Facts](https://world.openfoodfacts.org) | Colour, country, alcohol by barcode | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | One barcode at a time, when asked |
+| [Open Food Facts](https://world.openfoodfacts.org) | Colour, country, alcohol by barcode | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | The barcode of a label, when one was read |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) | A text model, run locally | MIT | Vectors of tasting text |
 
 ## Attribution

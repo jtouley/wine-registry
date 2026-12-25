@@ -25,6 +25,7 @@ repos:
           (?ix)
           (^|/)(notes|tmp|\.context|lake|data|mutants|sitemaps)/
           |(^|/)[^/]*notes?\.(md|txt)$
+          |^seeds/(?!example\.yaml$)
           |\.(jpe?g|jfif|png|webp|hei[cf]|avif|gif|tiff?|dng|bmp|parquet|jsonl|duckdb|xml\.gz)$
 
   - repo: https://github.com/astral-sh/uv-pre-commit

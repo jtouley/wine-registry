@@ -114,6 +114,20 @@ schema:
         description: "drink_from <= peak_start <= peak_end <= drink_by for every wine that has a window."
         query: "SELECT COUNT(*) FROM {object} WHERE window_source <> 'none' AND NOT COALESCE(drink_from <= peak_start AND peak_start <= peak_end AND peak_end <= drink_by, FALSE)"
         mustBe: 0
+      - id: peak_not_before_the_vintage
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "No wine has its peak before its vintage."
+        query: "SELECT COUNT(*) FROM {object} WHERE peak_start < vintage"
+        mustBe: 0
+      - id: serving_range_in_order
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "The lowest serving temperature is not above the highest."
+        query: "SELECT COUNT(*) FROM {object} WHERE serve_temp_min_c > serve_temp_max_c"
+        mustBe: 0
       - id: no_window_without_a_vintage
         dimension: consistency
         severity: error

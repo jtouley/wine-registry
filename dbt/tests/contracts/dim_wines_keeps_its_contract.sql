@@ -67,6 +67,10 @@ select 'glass_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines')
 union all
 select 'window_monotonicity' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE window_source <> 'none' AND NOT COALESCE(drink_from <= peak_start AND peak_start <= peak_end AND peak_end <= drink_by, FALSE)) AS q(n)) as broken_rows
 union all
+select 'peak_not_before_the_vintage' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE peak_start < vintage) AS q(n)) as broken_rows
+union all
+select 'serving_range_in_order' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE serve_temp_min_c > serve_temp_max_c) AS q(n)) as broken_rows
+union all
 select 'no_window_without_a_vintage' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE vintage_status <> 'stated' AND window_source NOT IN ('none', 'owner_override')) AS q(n)) as broken_rows
 union all
 select 'vintage_bounds' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE vintage > EXTRACT(YEAR FROM CURRENT_DATE) OR (vintage IS NULL) = (vintage_status = 'stated') OR is_nv <> (vintage_status = 'non_vintage')) AS q(n)) as broken_rows

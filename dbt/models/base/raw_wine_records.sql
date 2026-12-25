@@ -11,6 +11,7 @@ select
     cast(vintage as INTEGER) as vintage,
     cast(is_nv as BOOLEAN) as is_nv,
     cast(appellation_label as VARCHAR) as appellation_label,
+    cast(classification as VARCHAR) as classification,
     cast(region_label as VARCHAR) as region_label,
     cast(country_label as VARCHAR) as country_label,
     cast(colour as VARCHAR) as colour,
