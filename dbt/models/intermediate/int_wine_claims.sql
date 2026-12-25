@@ -1,7 +1,7 @@
 -- What is stated about each wine. For each field the strongest source that states it wins, then its latest line.
 -- A wine that only the event log knows is here too, with nothing stated.
 {% set text_fields = [
-    "producer", "cuvee", "appellation_label", "region_label", "country_label", "importer", "barcode",
+    "producer", "cuvee", "appellation_label", "classification", "region_label", "country_label", "importer", "barcode",
     "window_override_reason",
 ] %}
 {% set fields = [

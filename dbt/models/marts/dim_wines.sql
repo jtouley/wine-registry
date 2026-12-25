@@ -12,6 +12,7 @@ select
     w.is_sparkling,
     w.appellation_id,
     w.appellation_label,
+    w.classification,
     w.country,
     w.region,
     w.grapes,

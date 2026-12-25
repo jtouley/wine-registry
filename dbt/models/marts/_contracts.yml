@@ -225,10 +225,10 @@ models:
   columns:
   - name: wine_id
     data_type: VARCHAR
-    description: Slug of producer, cuvée, appellation and vintage.
+    description: Slug of producer, cuvée, appellation, classification and vintage.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation and cuvée, for people.
+    description: Vintage, producer, appellation, classification and cuvée, for people.
   - name: producer
     data_type: VARCHAR
     description: Producer.
@@ -259,6 +259,9 @@ models:
   - name: appellation_label
     data_type: VARCHAR
     description: Appellation as stated.
+  - name: classification
+    data_type: VARCHAR
+    description: Classification stated apart from the appellation, for example Riserva.
   - name: country
     data_type: VARCHAR
     description: Country.

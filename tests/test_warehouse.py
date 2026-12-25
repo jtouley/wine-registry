@@ -344,6 +344,9 @@ CLAIMS = [
         grapes=["Testtwo"],
     ),
     says("misread", "extraction", producer="Misread", appellation_label="Hil of Tset"),
+    hill("ranked", vintage=2021, classification="Riserva"),
+    hill("ranked-twice", vintage=2021, cuvee="Riserva Foo", classification="Riserva"),
+    hill("estate", vintage=2021, classification="Grand Cru Classé"),
     says("gone-unnamed", producer="Gone"),
     says(
         "gone", producer="Gone", appellation_label="Planet of Test", grapes=["Mystery Grape"], peak_start=2024
@@ -412,7 +415,8 @@ def reading(unread: int, *producers: str) -> Row:
     }
 
 
-CIDER = {"labels": [{"producer": "Cidrerie", "not_wine": "cider"}], "pour_hue": None, "unread_bottles": 0}
+CIDER = reading(0, "Cidrerie")
+CIDER["labels"][0]["not_wine"] = "cider"
 PHOTOS = [
     photo("label", "front_label", "read", reading(0, "Château Test")),
     photo("again", "front_label", "read", reading(0, "Château Test"), near_duplicate_of=SHA["label"]),
@@ -423,9 +427,6 @@ PHOTOS = [
     photo("gone-again", "front_label", "illegible", near_duplicate_of=SHA["gone"]),
     photo("undated", "front_label", "illegible"),
     photo("double", "front_label", "read", reading(0, "Gone"), near_duplicate_of=SHA["undated"]),
-]
-# Read by a version that says so when a drink is not wine.
-CIDERS = [
     photo("cider", "front_label", "read", CIDER),
     photo("cider-again", "front_label", "read", CIDER, near_duplicate_of=SHA["cider"]),
 ]
@@ -508,8 +509,6 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     (lake.root / "profile.yaml").write_text("hard_filters: {max_abv: 14.0}\ndiversity: {per_grape: 3}\n")
     # The photos first: the lake refuses a line that names one it does not have.
     lake.append("raw_bottle_photos", PHOTOS)
-    for line in CIDERS:
-        write_unchecked(lake, "raw_bottle_photos", line)
     lake.append("raw_wine_records", CLAIMS)
     lake.append("raw_bottle_events", EVENTS)
     lake.append("raw_tasting_notes", [note("meh", "drunk", 6.9, note_text="dask")])
@@ -755,6 +754,15 @@ def test_the_strongest_then_the_latest_statement_wins_for_each_field(built_cella
     assert wine["structure_basis"] == "stated"
     assert (wine["serve_temp_min_c"], wine["serve_temp_max_c"]) == (9, 9)
     assert built_cellar.first.one("dim_wines", wine_id="nv-by-owner")["vintage_status"] == "non_vintage"
+
+
+@dbt
+def test_a_classification_tells_two_wines_apart_and_is_not_said_twice(built_cellar: BuiltCellar):
+    names = {r["wine_id"]: r["display_name"] for r in built_cellar.first.tables["dim_wines"]}
+    assert names["peak"] == names["estate"] == "2021 Château Test Hill of Test"
+    assert names["ranked"] == "2021 Château Test Hill of Test Riserva"
+    assert names["ranked-twice"] == "2021 Château Test Hill of Test Riserva Foo"
+    assert built_cellar.first.one("dim_wines", wine_id="estate")["classification"] == "Grand Cru Classé"
 
 
 @dbt
@@ -1025,7 +1033,7 @@ def test_without_the_text_model_the_cellar_is_built_and_a_later_build_adds_the_v
     lake.append("raw_bottle_events", [event("mine", "acquired", -9, "peak", **FULL)])
     warehouse.ensure_fresh(lake)
     [vivino_said, model_said] = json.loads((lake.root / "manifest.json").read_text())["warnings"]
-    assert "left out of the recommendations" in model_said and "`uv run hf download" in model_said
+    assert "recommendations are missing or incomplete" in model_said and "`uv run hf download" in model_said
     with warehouse.connect(lake) as con:
         counts = {name: con.table(name).count("*").fetchall()[0][0] for name in contracts.names("mart")}
     assert (counts["mart_cellar_current"], counts["mart_drink_now"], counts["mart_palate"]) == (1, 1, 1)

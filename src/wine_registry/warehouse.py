@@ -154,7 +154,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
         unless_same("embeddings", texts, partial(embeddings.stage, download=download))
     except embeddings.ModelMissing as e:  # raised before the note is written, so the next build tries again
         warnings.warn(
-            f"tasting texts without a vector are left out of the recommendations: {e}",
+            f"new tasting texts have no vector, so recommendations are missing or incomplete: {e}",
             embeddings.NoVectorWarning,
             stacklevel=2,
         )

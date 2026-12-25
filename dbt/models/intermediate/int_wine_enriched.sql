@@ -8,6 +8,14 @@ select
                 ' ',
                 c.producer,
                 coalesce(c.appellation_label, n.name),
+                -- As in the wine's id: not when the names say it already, nor a classification of estates, which
+                -- normalise leaves out.
+                case
+                    when not list_has_all(
+                        string_split({{ normalise("concat_ws(' ', c.producer, c.cuvee, c.appellation_label, '')") }}, ' '),
+                        string_split({{ normalise("c.classification") }}, ' ')
+                    ) and {{ normalise("c.classification") }} <> '' then c.classification
+                end,
                 -- A label may print the climat with the appellation.
                 case
                     when contains({{ normalise("coalesce(c.appellation_label, '')") }}, {{ normalise("c.cuvee") }}) then null
@@ -28,6 +36,7 @@ select
     t.is_sparkling,
     t.appellation_id,
     c.appellation_label,
+    c.classification,
     n.name as appellation_name,
     n.hierarchy,
     coalesce(n.country, c.country_label) as country,
