@@ -277,8 +277,8 @@ models:
     description: 'For a grape or a place: the words that name it, letter for letter, however misspelt or misheard.'
   - name: name_is
     data_type: VARCHAR
-    description: 'For a grape or a place: how it is known that they mean this one. Worked out by the program, not
-      by the reader. Only `said` and `confirmed` count for the profile.'
+    description: 'For a grape or a place: how it is known that they mean this one. Worked out by the program; only
+      for a plain slip does the assistant say it. `to_confirm` and `not_meant` count for nothing.'
   - name: amount
     data_type: VARCHAR
     description: How much of it the feeling is about; in a comparison, whether the wine has more or less of it than
@@ -300,8 +300,9 @@ models:
     data_type: VARCHAR
     description: The part of their words it rests on, letter for letter.
 - name: raw_taste_remarks
-  description: What the owner said about wine, in their own words. The reading of the words is kept apart, in raw_taste_readings,
-    so that a better one can be made later.
+  description: What the owner said about wine, in their own words, and what somebody else said of their taste, when
+    they passed it on. The reading of the words is kept apart, in raw_taste_readings, so that a better one can be
+    made later.
   config:
     contract:
       enforced: true
@@ -312,6 +313,10 @@ models:
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
+  - name: noted_at
+    data_type: TIMESTAMP
+    description: 'When the remark was first written, UTC. Its later lines keep it. Null in lines from before it
+      was kept: then the first recorded_at.'
   - name: said_on
     data_type: DATE
     description: Day it was said, by the owner's calendar. Null when nobody knows.
@@ -320,7 +325,8 @@ models:
     description: What sort of remark it is. An opinion says the most about their taste.
   - name: words
     data_type: VARCHAR
-    description: Their words as they said them, slips and all. Null only in the line that takes the remark back.
+    description: Their words as they said them, slips and all. Null only in an older line that takes the remark
+      back.
   - name: about_kind
     data_type: VARCHAR
     description: What the entries of `about` are. Null when the talk was of no wine in particular, or of one that
@@ -342,12 +348,30 @@ models:
   - name: meant_for
     data_type: VARCHAR
     description: Whose taste it speaks of. Only `themselves` counts for the profile.
+  - name: said_by
+    data_type: VARCHAR
+    description: 'Who put it in these words, when it wasn''t the owner: `another assistant`, say, whose text they
+      passed on. Never the name of a person. It counts for less than their own words, and never against them. Null:
+      the owner.'
+  - name: confirmed_on
+    data_type: DATE
+    description: Day they said that it is so. From then on it counts as their own.
+  - name: corrects
+    data_type: VARCHAR[]
+    description: remark_ids of earlier remarks on the same wine that gave another reason. They stand, but for this
+      wine the reason given here counts.
   - name: replaces
     data_type: VARCHAR
     description: remark_id of an earlier remark that this one takes the place of.
   - name: taken_back
     data_type: BOOLEAN
     description: 'True in the line that takes the remark back: it no longer counts.'
+  - name: taken_back_on
+    data_type: DATE
+    description: Day they took it back. Null in lines from before it was kept.
+  - name: taken_back_words
+    data_type: VARCHAR
+    description: What they said when they took it back. Null when it was not kept.
 - name: raw_tasting_notes
   description: 'What the owner drank and thought of it, as logged: from the cellar, or elsewhere.'
   config:

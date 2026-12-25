@@ -1,7 +1,7 @@
 """A reading said back in plain words: no scale, no score, and their own words where they used one.
 
 The line is how a wrong reading comes to light, so it says all that counts later: which wine, whose taste, whether it was a
-wish or an opinion, how strongly, and against what it was compared.
+wish or an opinion, how strongly, against what it was compared, and who put it so when it wasn't them.
 """
 
 from __future__ import annotations
@@ -42,6 +42,9 @@ _WHOLE = {
     ("disliked", "plain"): "you didn't like {it}",
     ("disliked", "strong"): "you want no more of {it}",
     ("mixed", "plain"): "{it} was all right, no more than that",
+    ("let_down", "slight"): "{it} let you down a little",
+    ("let_down", "plain"): "{it} let you down",
+    ("let_down", "strong"): "{it} let you down badly",
     ("unsure", "plain"): "you're not sure about {it}",
 }
 # The same where they have not drunk it yet.
@@ -70,6 +73,7 @@ _THING = {
     ("disliked", "a_little"): "you'd like {by}more {it}",
     ("mixed", None): "you're in two minds about {it}",
     ("unsure", None): "you're not sure about {it}",
+    ("let_down", None): "you had hoped for more from {it}",
 }
 _WISHED = {
     ("liked", None): "you {want} {it}",
@@ -106,6 +110,7 @@ def noted(
     kind: str = "opinion",
     meant_for: str = "themselves",
     about: str | None = None,
+    said_by: str | None = None,
 ) -> str:
     """One short line about a reading, for the person to agree with or take back, and at most one short question: about a
     name that only sounds like what they said."""
@@ -114,14 +119,15 @@ def noted(
     ]
     asked = next((row for row in rows if row["name_is"] == names.TO_CONFIRM), None)
     about = f"on {about}" if about else None
-    how = ", ".join(filter(None, (about, _KIND.get(kind), _WHOSE.get(meant_for))))
+    from_whom = f"as {said_by} put it, not yet from you" if said_by else None
+    how = ", ".join(filter(None, (about, _KIND.get(kind), _WHOSE.get(meant_for), from_whom)))
     line = f"Noted{how and f' {how}'}: {'; '.join(said)}." if said else ""
     question = f"Did you mean {ontology.name(asked['aspect_kind'], asked['term'])}?" if asked else ""
     return " ".join(filter(None, (line, question))) or "Noted, in your words."
 
 
 def _is_known(row: Mapping[str, Any]) -> bool:
-    return row["name_is"] in (None, names.SAID, names.CONFIRMED)
+    return row["name_is"] is None or row["name_is"] in names.COUNT
 
 
 def phrase(row: Mapping[str, Any], kind: str = "opinion", meant_for: str = "themselves") -> str:
@@ -135,7 +141,7 @@ def _in_words(
     """`subject` is the wine or the winery, where that isn't clear from what went before."""
     said, it = _whole(row, kind, subject) if row["aspect_kind"] == "whole" else _thing(row, kind)
     if meant_for == "someone_else":
-        for you, they in ((r"\bfor you\b", "for them"), (r"\byour\b", "their"), (r"\byou\b", "they")):
+        for you, they in ((r"\b(for|let) you\b", r"\1 them"), (r"\byour\b", "their"), (r"\byou\b", "they")):
             said = re.sub(you, they, said)
     more, other = ("more", "less") if row["amount"] == "a_lot" else ("less", "more")
     degree = _DEGREES.get(row["strength"], _DEGREES["plain"])
@@ -156,7 +162,8 @@ def _thing(row: Mapping[str, Any], kind: str) -> tuple[str, str]:
     how = it.removesuffix(" wine")
     if row["than"]:
         return _COMPARED[row["feeling"]], how
-    if row["aspect_kind"] in ("word", "style") and key in _BEING:
+    is_thing = row["term"] in settings.ontology("taste_words")["nouns"]
+    if row["aspect_kind"] in ("word", "style") and key in _BEING and not is_thing:
         return (_WISHED_BEING if wished else _BEING)[key], how
     if row["strength"] == "favourite" and row["feeling"] == "liked":
         return "{it} is your favourite", it

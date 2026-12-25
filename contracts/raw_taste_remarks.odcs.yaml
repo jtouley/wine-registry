@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_taste_remarks
 name: What was said about wine
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
-  purpose: "What the owner said about wine, in their own words. The reading of the words is kept apart, in raw_taste_readings, so that a better one can be made later."
-  usage: "Append one line per remark. A remark is taken back by a line with the same remark_id that says so; one that takes the place of an earlier one names it in `replaces`. Lines of two computers can say the same (words, day, kind, what and whom it is about), or replace the same remark: of those only the latest counts."
+  purpose: "What the owner said about wine, in their own words, and what somebody else said of their taste, when they passed it on. The reading of the words is kept apart, in raw_taste_readings, so that a better one can be made later."
+  usage: "Append one line per remark. A remark is taken back by a line with the same remark_id that says so; one that takes the place of an earlier one names it in `replaces`. One that only corrects what was wrong with a wine, or good about it, names the earlier one in `corrects`, and both stand. Lines of two computers can say the same (words, day, kind, what and whom it is about), or replace the same remark: of those only the latest counts."
   limitations: "Private. Only words about wine belong here: nothing about health, other people or whatever else came up beside it. Having, trying or being sent a wine is no remark, and a remark changes nothing in the cellar."
 schema:
   - name: raw_taste_remarks
@@ -23,6 +23,7 @@ schema:
     properties:
       - {name: remark_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the remark.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the remark was first written, UTC. Its later lines keep it. Null in lines from before it was kept: then the first recorded_at."}
       - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said, by the owner's calendar. Null when nobody knows."}
       - name: kind
         logicalType: string
@@ -34,7 +35,7 @@ schema:
           - {value: request, description: "What they asked for: a wish, not yet an opinion."}
           - {value: choice, description: "They took a wine that was suggested, or picked it out themselves."}
           - {value: refusal, description: "They turned a suggested wine down."}
-      - {name: words, logicalType: string, physicalType: VARCHAR, description: "Their words as they said them, slips and all. Null only in the line that takes the remark back."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "Their words as they said them, slips and all. Null only in an older line that takes the remark back."}
       - name: about_kind
         logicalType: string
         physicalType: VARCHAR
@@ -56,8 +57,13 @@ schema:
           - {value: themselves, description: "Their own taste."}
           - {value: someone_else, description: "A guest, a gift: somebody else's taste."}
           - {value: dish, description: "What a dish or an occasion calls for, whatever they like otherwise."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who put it in these words, when it wasn't the owner: `another assistant`, say, whose text they passed on. Never the name of a person. It counts for less than their own words, and never against them. Null: the owner."}
+      - {name: confirmed_on, logicalType: date, physicalType: DATE, description: "Day they said that it is so. From then on it counts as their own."}
+      - {name: corrects, logicalType: array, physicalType: "VARCHAR[]", description: "remark_ids of earlier remarks on the same wine that gave another reason. They stand, but for this wine the reason given here counts.", items: {logicalType: string}}
       - {name: replaces, logicalType: string, physicalType: VARCHAR, description: "remark_id of an earlier remark that this one takes the place of.", relationships: [{to: raw_taste_remarks.remark_id}]}
       - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True in the line that takes the remark back: it no longer counts."}
+      - {name: taken_back_on, logicalType: date, physicalType: DATE, description: "Day they took it back. Null in lines from before it was kept."}
+      - {name: taken_back_words, logicalType: string, physicalType: VARCHAR, description: "What they said when they took it back. Null when it was not kept."}
     quality:
       - id: words_unless_taken_back
         dimension: completeness
@@ -80,6 +86,20 @@ schema:
         description: "A bottle or a wine that the words are about is on record, and a winery has a name."
         query: "SELECT COUNT(*) FROM (SELECT remark_id, about_kind, unnest(about) AS one FROM {object}) AS a WHERE (about_kind = 'bottle' AND one NOT IN (SELECT bottle_id FROM raw_bottle_events)) OR (about_kind = 'wine' AND one NOT IN (SELECT wine_id FROM raw_wine_records)) OR trim(coalesce(one, '')) = ''"
         mustBe: 0
+      - id: said_by_somebody
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Somebody else is called something, only what they said can be confirmed, and it corrects nothing the owner said."
+        query: "SELECT COUNT(*) FROM {object} WHERE trim(said_by) = '' OR (confirmed_on IS NOT NULL AND said_by IS NULL) OR (said_by IS NOT NULL AND len(coalesce(corrects, [])) > 0)"
+        mustBe: 0
+      - id: taken_back_on_a_day
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Only what was taken back has a day and words for it."
+        query: "SELECT COUNT(*) FROM {object} WHERE (NOT taken_back AND coalesce(taken_back_on::VARCHAR, taken_back_words) IS NOT NULL) OR trim(taken_back_words) = ''"
+        mustBe: 0
       - id: any_vintage_of_a_wine
         dimension: consistency
         severity: error
@@ -91,6 +111,6 @@ schema:
         dimension: consistency
         severity: error
         type: sql
-        description: "A remark does not take its own place."
-        query: "SELECT COUNT(*) FROM {object} WHERE replaces = remark_id"
+        description: "A remark neither takes its own place nor corrects itself."
+        query: "SELECT COUNT(*) FROM {object} WHERE replaces = remark_id OR list_contains(corrects, remark_id)"
         mustBe: 0

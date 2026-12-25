@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from wine_registry import contracts, ontology, settings
-from wine_registry.ingest import cellar, wines
+from wine_registry import contracts, ontology, queries, settings, warehouse
+from wine_registry.ingest import cellar, change, wines
 from wine_registry.lake import Lake
 from wine_registry.taste import names, origins, phrases, remarks, vocabulary
 
@@ -236,7 +236,7 @@ def test_a_remark_is_taken_back_by_a_line_and_not_twice(lake: Lake):
     remark_id = remarks.remember(lake, SAID, [CRISP])["remark_id"]
     assert SAID in remarks.take_back(lake, remark_id)["noted"]
     assert remarks.standing(lake) == {}
-    assert [line["words"] for line in lake.rows("raw_taste_remarks")] == [SAID, None]
+    assert [line["words"] for line in lake.rows("raw_taste_remarks")] == [SAID, SAID]
     with pytest.raises(ValueError, match="taken back"):
         remarks.take_back(lake, remark_id)
     assert remarks.remember(lake, SAID, [CRISP])["remark_id"] != remark_id  # said again, it counts again
@@ -257,6 +257,76 @@ def test_taking_back_says_what_counts_again(lake: Lake):
     [message] = remarks.take_back(lake, new)["messages"]
     assert SAID in message and old in message
     assert remarks.take_back(lake, old)["messages"] == []
+
+
+def test_the_last_line_tells_what_was_said_and_when_it_was_taken_back(lake: Lake, bottle_id: str):
+    today = settings.today()
+    days = [today - timedelta(days=9), today - timedelta(days=2)]
+    remark_id = remarks.remember(lake, SAID, [CRISP], bottle_ids=[bottle_id], said_on=days[0])["remark_id"]
+    [first] = lake.rows(remarks.REMARKS)
+    with pytest.raises(ValueError, match="still to come"):
+        remarks.take_back(lake, remark_id, said_on=today + timedelta(days=1))
+    remarks.take_back(lake, remark_id, words=" no, forget that ", said_on=days[1])
+    *_, last = lake.rows(remarks.REMARKS)
+    assert first["noted_at"] == first["recorded_at"] < last["recorded_at"]
+    changed = {
+        "taken_back": True,
+        "taken_back_on": days[1].isoformat(),
+        "taken_back_words": "no, forget that",
+    }
+    assert last == first | changed | {"recorded_at": last["recorded_at"]}
+
+
+def test_what_somebody_else_wrote_is_theirs_only_after_a_yes(lake: Lake):
+    """Statement by statement: what isn't so is taken back, and none of it takes the place of their own words."""
+    crisp, oaky = aspect("word", "crisp", "crisp"), aspect("word", "oaky", "oaky", feeling="disliked")
+    own = remarks.remember(lake, "I like them crisp", [crisp])["remark_id"]
+    passed_on = {"said_by": "another assistant"}
+    said = remarks.remember(lake, "You avoid oaky wine", [oaky], **passed_on)
+    assert said["noted"].startswith("Noted as another assistant put it, not yet from you: ")
+    with pytest.raises(ValueError, match="theirs, and only they replace it"):
+        remarks.remember(lake, "You avoid oaky wine", [oaky], replaces=own, **passed_on)
+    with pytest.raises(ValueError, match="only their own words correct"):
+        remarks.remember(lake, "You avoid oaky wine", [oaky], corrects=[own], **passed_on)
+    with pytest.raises(ValueError, match="in their own words already"):
+        remarks.vouch(lake, [said["remark_id"], own])
+    assert remarks.standing(lake)[said["remark_id"]]["confirmed_on"] is None
+    for _ in range(2):
+        assert remarks.vouch(lake, [said["remark_id"]])["noted"] == "Yours now: “You avoid oaky wine”."
+    assert len(list(lake.rows(remarks.REMARKS))) == 3, "a second yes writes nothing"
+    now = remarks.standing(lake)[said["remark_id"]]
+    assert now["confirmed_on"] == settings.today().isoformat() and now["words"] == "You avoid oaky wine"
+    assert "another assistant" not in remarks.read_again(lake, said["remark_id"], [oaky])["noted"]
+    with pytest.raises(ValueError, match="theirs, and only they replace it"):
+        remarks.remember(lake, "You love oaky wine", [oaky], replaces=said["remark_id"], **passed_on)
+    remarks.take_back(lake, said["remark_id"])
+    first, *_, last = (line for line in lake.rows(remarks.REMARKS) if line["remark_id"] == said["remark_id"])
+    assert (last["noted_at"], last["confirmed_on"]) == (first["noted_at"], now["confirmed_on"])
+
+
+def test_a_later_reason_for_one_wine_leaves_the_earlier_words_standing(lake: Lake, bottle_id: str):
+    first = {"bottle_ids": [bottle_id], "said_on": settings.today()}
+    old = remarks.remember(lake, "I found it too oaky", [aspect("word", "oaky", "oaky")], **first)[
+        "remark_id"
+    ]
+    general = remarks.remember(lake, SAID, [CRISP])["remark_id"]
+    by_name = remarks.remember(lake, SAID, [CRISP], about_name="the Essai")["remark_id"]
+    other = cellar.add_bottle(lake, producer="Mas Autre", appellation_label="Chablis")["bottle_id"]
+    dull = [aspect("other", "dull", "dull", feeling="disliked")]
+    for wrong in (
+        {"corrects": [general], "bottle_ids": [bottle_id]},
+        {"corrects": [old], "bottle_ids": [other]},
+    ):
+        with pytest.raises(ValueError, match="is not about this wine"):
+            remarks.remember(lake, "It was dull", dull, **wrong)
+    with pytest.raises(ValueError, match="no remark 'nothing'"):
+        remarks.remember(lake, "It was dull", dull, bottle_ids=[bottle_id], corrects=["nothing"])
+    new = remarks.remember(lake, "It was dull", dull, bottle_ids=[bottle_id], corrects=[old, by_name])
+    assert (
+        new["messages"][0]
+        == "“I found it too oaky” stays, but for this wine the reason they give now counts."
+    )
+    assert set(remarks.standing(lake)) == {old, general, by_name, new["remark_id"]}
 
 
 def test_a_correction_counts_though_the_clock_is_behind(lake: Lake, monkeypatch: pytest.MonkeyPatch):
@@ -298,6 +368,91 @@ def test_of_two_corrections_of_one_remark_the_later_counts(lake: Lake, tmp_path:
     assert set(remarks.standing(lake)) == {later["remark_id"]}
 
 
+@pytest.mark.dbt
+@pytest.mark.usefixtures("no_text_model")
+def test_a_new_conversation_finds_what_was_said(lake: Lake, tmp_path: Path):
+    """The table has the aspects of the remarks that stand, each with the words, what it is about and whose words they are."""
+    essai = {"producer": "Mas Essai", "appellation_label": "Chablis"}
+    held = [cellar.add_bottle(lake, **essai, vintage=year)["bottle_id"] for year in (2020, 2021)]
+    unplaced = cellar.add_bottle(lake, producer="Bodega Prueba", appellation_label="Nowhere")["bottle_id"]
+    wine_of = {key: bottle["wine_id"] for key, bottle in change.bottles(lake).items()}
+    bottle, wine = {"bottle_ids": [held[0]]}, {"wine_ids": [wine_of[held[0]]]}
+    whole, crisp, oaky = (
+        aspect("whole", "Loved"),
+        aspect("word", "crisp", "crisp"),
+        aspect("word", "oaky", "oaky"),
+    )
+
+    def said(words: str, *aspects: dict[str, Any], **about: Any) -> str:
+        return remarks.remember(lake, words, aspects, **about)["remark_id"]
+
+    old = said("Loved it, only a bit oaky", whole, oaky | {"feeling": "mixed"}, **bottle)
+    said(
+        "Not oaky, it was dull", aspect("other", "dull", "dull", feeling="disliked"), corrects=[old], **bottle
+    )
+    said("Loved it whatever the year", whole, any_vintage=True, **wine)
+    said(
+        "Loved all they make, more than the Quillo",
+        whole | {"amount": "a_lot", "than": "the Quillo"},
+        winery="mas essai",
+    )
+    said("Loved the Quillo", whole, about_name="the Quillo")
+    said("It let me down", aspect("whole", "let me down", feeling="let_down"), about_name="the Prueba")
+    said("Loved this one, and crisp", whole, crisp, bottle_ids=[unplaced])
+    said(
+        SAID,
+        CRISP,
+        aspect("whole", "Better with fish than the Quillo", "the Quillo", feeling="mixed"),
+        **bottle,
+    )
+    said(BAROLO, *MISHEARD)
+    waits = said("You like crisp wine", crisp, said_by="another assistant")
+    remarks.vouch(
+        lake, [said("You avoid oaky wine", oaky | {"feeling": "disliked"}, said_by="another assistant")]
+    )
+    remarks.take_back(lake, said("I like it oaky", oaky))
+    replaced = said("Crisp is what I like", crisp)
+    other = elsewhere(lake, tmp_path)
+    for one, words in ((lake, "Crisp, in summer"), (other, "Crisp, all year")):
+        remarks.remember(one, words, [crisp | {"quote": "Crisp"}], replaces=replaced)
+        remarks.remember(one, "Said on both, crisp", [crisp])
+    brought_together(lake, other)
+    remarks.read_again(lake, waits, [crisp | {"strength": "strong"}])
+
+    warehouse.build(lake)
+    with warehouse.connect(lake) as con:
+        rows = queries.rows(con, "SELECT * FROM fct_taste_aspects ORDER BY words, aspect_kind DESC, term")
+    read = remarks.latest_readings(lake)
+    expected = {
+        row["aspect_id"]
+        for remark_id in remarks.standing(lake)
+        for row in read[remark_id]
+        if row["name_is"] in (None, names.SAID, names.CONFIRMED)
+    }
+    assert {row["aspect_id"] for row in rows} == expected and len(rows) == len(expected) == 15
+    by_words = {(row["words"], row["aspect_kind"]): row for row in rows}
+
+    def about(words: str, kind: str = "whole") -> tuple[Any, ...]:
+        row = by_words[words, kind]
+        return row["subject"], row["wineries"], sorted(row["wine_ids"])
+
+    ids = [wine_of[bottle_id] for bottle_id in held]
+    assert about("Loved it whatever the year")[1:] == (["mas essai"], sorted(ids))
+    assert about("Loved all they make, more than the Quillo") == ("Mas Essai", ["mas essai"], [])
+    assert about("Loved the Quillo") == ("the Quillo", [], [])
+    assert about(SAID) == ("the Quillo", [], []), "judged in passing, and not the wine they spoke of"
+    assert about(SAID, "word")[1:] == (["mas essai"], [ids[0]])
+    assert about("Loved this one, and crisp")[1:] == (["bodega prueba"], [wine_of[unplaced]])
+    assert by_words["Loved all they make, more than the Quillo", "whole"]["than"] == "the Quillo"
+    assert by_words["It let me down", "whole"]["feeling"] == "let_down"
+    corrected = {row["quote"] for row in rows if row["corrected_by"]}
+    assert corrected == {"oaky"}, "the reason is corrected; that they loved it is not"
+    theirs = {row["words"]: row["is_own"] for row in rows if row["said_by"]}
+    assert theirs == {"You like crisp wine": False, "You avoid oaky wine": True}
+    assert by_words["You like crisp wine", "word"]["strength"] == "strong"
+    assert not {"I like it oaky", "Crisp is what I like", "Crisp, in summer"} & {row["words"] for row in rows}
+
+
 BAROLO = "that barrel oh was a treat, and the shabli too"
 MISHEARD = [
     aspect("place", "a treat", "Barolo", heard="barrel oh"),
@@ -320,6 +475,35 @@ def test_a_misheard_name_counts_only_after_a_yes(lake: Lake):
         remarks.confirm(lake, remark_id, "Barolo", "Barolo")
     again = remarks.read_again(lake, remark_id, MISHEARD)  # they are not asked twice
     assert again["noted"] == "Noted on “that”: you like Barolo (from “barrel oh”)."
+
+
+def test_a_plain_slip_is_settled_without_asking(lake: Lake):
+    """It counts, and doesn't pass for a yes they never gave. They can still say that it's wrong."""
+    answer = remarks.remember(lake, BAROLO, MISHEARD, about_name="that")
+    remark_id, (barolo, chablis) = answer["remark_id"], answer["messages"]
+    assert (
+        "“barrel oh” is a plain slip for Barolo" in barolo
+        and "“shabli” is a plain slip for Chablis" in chablis
+    )
+    with pytest.raises(ValueError, match="no plain slip for 'Beaune'"):
+        remarks.confirm(lake, remark_id, "Chablis", "Beaune", was_asked=False)
+    settled = remarks.confirm(lake, remark_id, "Chablis", "Chablis", was_asked=False)
+    assert settled["noted"] == "Noted on “that”: you like Chablis (from “shabli”). Did you mean Barolo?"
+    remarks.read_again(lake, remark_id, MISHEARD)
+    known = {r["term"]: r["name_is"] for r in remarks.latest_readings(lake)[remark_id]}
+    assert set(known.values()) == {"to_confirm", "understood"}
+    remarks.confirm(lake, remark_id, "Chablis", None)
+    assert {r["name_is"] for r in remarks.latest_readings(lake)[remark_id]} == {"to_confirm", "not_meant"}
+
+
+@pytest.mark.parametrize(
+    "kind, heard, name", [("place", "cassis", "Cassis"), ("grape", "pinot", "Pinot Noir")]
+)
+def test_what_can_mean_something_else_is_theirs_to_say(lake: Lake, kind: str, heard: str, name: str):
+    answer = remarks.remember(lake, f"I like {heard}", [aspect(kind, heard, name, heard=heard)])
+    assert (answer["noted"], answer["messages"]) == (f"Did you mean {name}?", [])
+    with pytest.raises(ValueError, match="Ask them what they meant"):
+        remarks.confirm(lake, answer["remark_id"], name, name, was_asked=False)
 
 
 def test_another_name_can_be_the_answer(lake: Lake):
@@ -631,6 +815,11 @@ def toward(row: dict[str, Any]) -> dict[str, float]:
         ),
         ("really harsh", "word", "harsh", None, ("tannin", -1), "“harsh” is not for you"),
         ("just boring", "word", "boring", None, None, "“boring” is not for you"),
+        ("quite dull", "word", "dull", None, ("acidity", 1), "“dull” is not for you"),
+        ("not tart", "word", "tart", "a_little", ("acidity", 1), "not “tart” enough for you"),
+        ("no zip", "word", "zip", "a_little", ("acidity", 1), "you'd like more “zip”"),
+        ("a bit ashy", "word", "ashy", None, ("tannin", -1), "“ashy” is not for you"),
+        ("one-dimensional", "word", "one dimensional", None, None, "“one dimensional” is not for you"),
     ],
 )
 def test_what_people_say_every_day_can_be_noted(
@@ -645,6 +834,95 @@ def test_what_people_say_every_day_can_be_noted(
     assert (most and (most, 1 if wanted[most] > 0 else -1)) == axis
 
 
+# --- a wine that let them down ------------------------------------------------------------------------------------------
+
+LET_DOWN = "I adore Rioja, but the Essai was a letdown. I'd counted on more from a gran reserva. Watery, as cheap Rioja can be"
+
+
+def test_a_wine_that_let_them_down_says_nothing_against_its_place(lake: Lake):
+    """Four things in one breath. All are kept as said, and none takes the place of another."""
+    answer = remarks.remember(
+        lake,
+        LET_DOWN,
+        [
+            aspect("place", "I adore Rioja", "Rioja", strength="strong"),
+            aspect("whole", "the Essai was a letdown", feeling="let_down"),
+            aspect("other", "counted on more from a gran reserva", "gran reserva", feeling="let_down"),
+            aspect("word", "Watery", "watery", feeling="disliked"),
+        ],
+        about_name="the Essai",
+    )
+    assert answer["noted"] == (
+        "Noted on “the Essai”: you love Rioja; it let you down; you had hoped for more from “gran reserva”; “watery” is not"
+        " for you."
+    )
+    assert [(r["aspect_kind"], r["feeling"]) for r in readings(lake)] == [
+        ("place", "liked"),
+        ("whole", "let_down"),
+        ("other", "let_down"),
+        ("word", "disliked"),
+    ]
+    assert list(lake.rows("raw_bottle_events")) == [], (
+        "no bottle is made up for a wine that was drunk elsewhere"
+    )
+
+
+def test_what_a_wine_lacked_and_what_they_like_besides_are_kept_together(lake: Lake, bottle_id: str):
+    words = "Limp, no zing in it at all. And I do enjoy Vouvray and a pink Bandol"
+    given = [
+        aspect("word", "Limp", "limp", feeling="disliked"),
+        aspect("word", "no zing in it", "zing", amount="a_little", feeling="disliked"),
+        aspect("place", "I do enjoy Vouvray", "Vouvray"),
+        aspect("place", "a pink Bandol", "Bandol"),
+        aspect("style", "a pink Bandol", "rose"),
+    ]
+    remarks.remember(lake, words, given, bottle_ids=[bottle_id])
+    limp, zing, *_ = readings(lake)
+    assert toward(limp)["acidity"] > 0 and toward(zing)["acidity"] > 0, "they missed it: they want more of it"
+    assert len(readings(lake)) == 5
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        aspect("place", "Rioja", "Rioja", feeling="let_down"),
+        aspect("word", "Watery", "watery", feeling="let_down"),
+        aspect("whole", "a letdown", feeling="let_down", strength="favourite"),
+        aspect("whole", "a letdown", feeling="let_down", amount="a_little", than="the Essai"),
+        aspect("other", "gran reserva", "gran reserva", feeling="let_down", amount="a_lot"),
+    ],
+)
+def test_only_a_wine_or_its_promise_lets_them_down(wrong: dict[str, Any]):
+    with pytest.raises(ValueError, match="let_down is for|a favourite is not"):
+        vocabulary.checked([wrong], LET_DOWN, ["Mas Essai"])
+
+
+@pytest.mark.parametrize(
+    "words, subject, is_sparkling, is_asked",
+    [
+        ("Rather flat, sadly", "Mas Essai Crémant de Loire", False, True),
+        ("Rather flat, sadly", "Mas Essai", True, True),
+        ("The Champagne was flat", "", False, True),
+        ("Rather flat, sadly", "Mas Essai Chablis", False, False),
+    ],
+)
+def test_flat_can_mean_that_the_bubbles_were_gone(
+    words: str, subject: str, is_sparkling: bool, is_asked: bool
+):
+    flat = [aspect("word", "flat", "flat", feeling="disliked")]
+    if is_asked:
+        with pytest.raises(ValueError, match="bubbles were gone.*ask them"):
+            vocabulary.checked(flat, words, [subject], is_sparkling=is_sparkling)
+    assert vocabulary.checked(flat, words, [subject], is_sparkling=is_sparkling, fault_ruled_out=is_asked)
+
+
+def test_a_sparkling_wine_is_known_by_its_record(lake: Lake):
+    kept = cellar.add_bottle(lake, producer="Mas Essai", appellation_label="Vouvray", is_sparkling=True)
+    flat = [aspect("word", "flat", "flat", feeling="disliked")]
+    with pytest.raises(ValueError, match="bubbles were gone"):
+        remarks.remember(lake, "a bit flat", flat, bottle_ids=[kept["bottle_id"]])
+
+
 # --- the vocabulary -----------------------------------------------------------------------------------------------------
 
 
@@ -655,6 +933,12 @@ def test_the_words_for_taste_fit_the_ontology():
     assert all(ontology.name("place", key) for key in own["places"])
     for word, shares in own["several"].items():
         assert set(shares) <= set(ontology.axes()) and all(-1 <= s <= 1 for s in shares.values()), word
+
+
+def test_a_quality_without_an_axis_has_words_for_both_ends():
+    for name, ends in settings.ontology("taste_words")["qualities"].items():
+        assert set(ends) == {"a_lot", "a_little"} and not set(ends["a_lot"]) & set(ends["a_little"]), name
+        assert all(vocabulary.term_id("word", word) == word for end in ends.values() for word in end), name
 
 
 def test_an_everyday_word_means_several_things_and_an_aroma_what_its_family_does():
@@ -686,6 +970,8 @@ def test_the_reader_gets_every_field_and_no_scale():
         (aspect("whole", "q", strength="strong"), "you loved it"),
         (aspect("whole", "q", feeling="mixed", strength="slight"), "it was all right, no more than that"),
         (aspect("whole", "q", feeling="unsure"), "you're not sure about it"),
+        (aspect("whole", "q", feeling="let_down", strength="strong"), "it let you down badly"),
+        (aspect("other", "q", "cru", feeling="let_down"), "you had hoped for more from “cru”"),
         (
             aspect("whole", "q", amount="a_little", than="the Quillo"),
             "you liked it, though less than the Quillo",
@@ -749,6 +1035,11 @@ def spoken(row: dict[str, Any]) -> dict[str, Any]:
             {"meant_for": "someone_else"},
             aspect("word", "q", "oaky", amount="a_lot", feeling="disliked"),
             "Noted as someone else's taste, not yours: too “oaky” for them.",
+        ),
+        (
+            {"meant_for": "someone_else"},
+            aspect("whole", "q", feeling="let_down"),
+            "Noted as someone else's taste, not yours: it let them down.",
         ),
         (
             {"kind": "request"},
@@ -857,6 +1148,12 @@ ORIGIN = {
         ({"about_kind": "bottle", "about": ["nowhere"]}, "about_what_is_on_record"),
         ({"about_kind": "winery", "about": [" "]}, "about_what_is_on_record"),
         ({"any_vintage": True}, "any_vintage_of_a_wine"),
+        ({"said_by": " "}, "said_by_somebody"),
+        ({"confirmed_on": date(2026, 1, 1)}, "said_by_somebody"),
+        ({"said_by": "another assistant", "corrects": ["r0"]}, "said_by_somebody"),
+        ({"corrects": ["r"]}, "replaces_another"),
+        ({"taken_back_on": date(2026, 1, 1)}, "taken_back_on_a_day"),
+        ({"taken_back": True, "taken_back_words": " "}, "taken_back_on_a_day"),
         ({"words": " "}, "words_unless_taken_back"),
     ],
 )
@@ -885,6 +1182,7 @@ def test_a_remark_that_makes_no_sense_is_not_let_in(lake: Lake, wrong: dict[str,
         ({"name_is": "said"}, "a_name_says_how_it_is_known"),
         ({"heard": "crisp"}, "only_a_name_is_heard"),
         ({"feeling": "disliked", "strength": "favourite"}, "no_feeling_against_itself"),
+        ({"feeling": "let_down"}, "let_down_by_a_wine"),
         ({"instructions": "rubbish"}, "instructions must match"),
         ({"remark_id": "nowhere"}, "remark_id_exists_in"),
     ],
