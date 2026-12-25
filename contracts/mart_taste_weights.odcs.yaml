@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_taste_weights
+name: "What counts for their taste, and how much"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Which of the things the person said count for the profile of their taste, which way, and how much."
+  usage: "Look up here why something counts, or that it doesn't: what has no row counts for nothing. That is what somebody else said and they have not confirmed, what was meant for a guest or a dish, and what they are not sure about."
+  limitations: "The weights are estimates (taste.profile in config/recommendations.yaml). They compare remarks with each other and are never shown to the person."
+schema:
+  - name: mart_taste_weights
+    physicalName: mart_taste_weights
+    physicalType: table
+    logicalType: object
+    description: "One row per thing that counts."
+    dataGranularityDescription: "One row per evidence_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: evidence_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "An aspect_id of fct_taste_aspects; or `origin:` and a wine_id; or `habit:` and a habit_id."}
+      - name: source
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where it comes from."
+        enum:
+          - {value: aspect, description: "They said what they like or dislike (fct_taste_aspects)."}
+          - {value: origin, description: "They said that they chose the wine, or bought it again (fct_bottle_origins). Weak."}
+          - {value: habit, description: "They said that such wine is drunk and bought again (fct_buying_habits). Weak. That wine is left lying counts for nothing."}
+      - {name: direction, logicalType: integer, physicalType: INTEGER, required: true, logicalTypeOptions: {minimum: -1, maximum: 1}, description: "1 speaks for the thing, -1 against it, 0 for neither."}
+      - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0}, description: "How much it counts beside the others."}
+      - {name: is_earlier_favourite, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "They called it their favourite, and later another one of that kind. It counts as loved."}
+      - {name: wine_kinds, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "red, white or other: the kinds of wine they had in front of them or named with it. Empty when that isn't known."}

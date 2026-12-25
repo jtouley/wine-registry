@@ -38,16 +38,16 @@ select
     term,
     wine_kind,
     round(
-        sum(weight * push order by aspect_id) / (
-            sum(weight order by aspect_id) + case about when 'axis' then {{ weights["doubt"]["axis"] }} else {{ weights["doubt"]["other"] }} end
+        sum(weight * push order by evidence_id) / (
+            sum(weight order by evidence_id) + case about when 'axis' then {{ weights["doubt"]["axis"] }} else {{ weights["doubt"]["other"] }} end
         ), 4
     ) as lean,
-    round(coalesce(sum(weight order by aspect_id) filter (where is_said and push > 0), 0), 3) as said_for,
-    round(coalesce(sum(weight order by aspect_id) filter (where is_said and push < 0), 0), 3) as said_against,
-    round(coalesce(sum(weight order by aspect_id) filter (where not is_said and push > 0), 0), 3) as inferred_for,
-    round(coalesce(sum(weight order by aspect_id) filter (where not is_said and push < 0), 0), 3) as inferred_against,
-    round(sum(weight order by aspect_id), 3) as weight,
-    coalesce(list(aspect_id order by weight * push desc, aspect_id) filter (where push > 0), []) as speaks_for,
-    coalesce(list(aspect_id order by weight * push, aspect_id) filter (where push < 0), []) as speaks_against
+    round(coalesce(sum(weight order by evidence_id) filter (where is_said and push > 0), 0), 3) as said_for,
+    round(coalesce(sum(weight order by evidence_id) filter (where is_said and push < 0), 0), 3) as said_against,
+    round(coalesce(sum(weight order by evidence_id) filter (where not is_said and push > 0), 0), 3) as inferred_for,
+    round(coalesce(sum(weight order by evidence_id) filter (where not is_said and push < 0), 0), 3) as inferred_against,
+    round(sum(weight order by evidence_id), 3) as weight,
+    coalesce(list(evidence_id order by weight * push desc, evidence_id) filter (where push > 0), []) as speaks_for,
+    coalesce(list(evidence_id order by weight * push, evidence_id) filter (where push < 0), []) as speaks_against
 from evidence
 group by about, term, wine_kind

@@ -402,6 +402,90 @@ models:
     data_type: VARCHAR
     description: Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style
       is that of its still wine.
+- name: fct_bottle_origins
+  description: How each bottle came to the person, as they said it.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: bottle_id
+    data_type: VARCHAR
+    description: UUID of the bottle.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine in it.
+  - name: display_name
+    data_type: VARCHAR
+    description: Its name.
+  - name: came_by
+    data_type: VARCHAR
+    description: How it came.
+  - name: said_of
+    data_type: VARCHAR
+    description: What they said it of. What was said of a bottle goes before its wine, and that before its winery.
+  - name: words
+    data_type: VARCHAR
+    description: Their words.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When it was noted, UTC.
+- name: fct_buying_habits
+  description: 'The rules and habits that hold: neither taken back nor replaced.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: habit_id
+    data_type: VARCHAR
+    description: UUID of the row.
+  - name: statement_id
+    data_type: VARCHAR
+    description: UUID of the statement.
+  - name: said_on
+    data_type: DATE
+    description: Day it was said.
+  - name: words
+    data_type: VARCHAR
+    description: The words, as they were said.
+  - name: said_by
+    data_type: VARCHAR
+    description: Who said it, when it wasn't the owner.
+  - name: until
+    data_type: DATE
+    description: Last day it holds; null when it was not said for a time.
+  - name: part
+    data_type: INTEGER
+    description: Number of the limit within the statement.
+  - name: position
+    data_type: INTEGER
+    description: Place of this kind of wine in the statement, as it was said.
+  - name: habit
+    data_type: VARCHAR
+    description: What this kind of wine is to them, or in the rule.
+  - name: place
+    data_type: VARCHAR
+    description: 'Where it comes from: an appellation_id.'
+  - name: place_name
+    data_type: VARCHAR
+    description: The name of that place.
+  - name: grape
+    data_type: VARCHAR
+    description: 'Its grape: a grape_id.'
+  - name: colour
+    data_type: VARCHAR
+    description: Its colour.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for sparkling wine, false for still wine, null when they said neither.
+  - name: not_known
+    data_type: VARCHAR
+    description: What they called a place or a grape that the ontology lacks.
+  - name: confirmed_on
+    data_type: DATE
+    description: Day they said yes to what they were asked.
+  - name: to_confirm
+    data_type: VARCHAR
+    description: The question that the statement waits on; null when it counts.
 - name: fct_cellar_inventory
   description: 'The life of every bottle: one row per event with the bottle''s full state after it.'
   config:
@@ -933,48 +1017,34 @@ models:
     data_type: DATE
     description: The day the tables were built for.
 - name: mart_palate
-  description: What the owner likes, as a structure vector and the centre of the notes on the wines they liked.
+  description: What the person likes on the seven axes, for red, white and other wine apart.
   config:
     contract:
       enforced: true
   columns:
-  - name: palate_id
+  - name: wine_kind
     data_type: VARCHAR
-    description: Always 'owner'.
-  - name: basis
-    data_type: VARCHAR
-    description: What the profile is worked out from.
-  - name: wines_used
+    description: The kind of wine.
+  - name: aspects_used
     data_type: BIGINT
-    description: How many wines it rests on.
-  - name: acidity
+    description: How many things said, or wines chosen on purpose, it rests on.
+  - name: known
     data_type: DOUBLE
-    description: 0 to 5.
-  - name: minerality
-    data_type: DOUBLE
-    description: 0 to 5.
-  - name: body
-    data_type: DOUBLE
-    description: 0 to 5.
-  - name: tannin
-    data_type: DOUBLE
-    description: 0 to 5.
-  - name: oak_level
-    data_type: DOUBLE
-    description: 0 to 5.
-  - name: fruit_ripeness
-    data_type: DOUBLE
-    description: 0 to 5.
-  - name: aromatic_spice
-    data_type: DOUBLE
-    description: 0 to 5.
-  - name: structure_vector
+    description: '0 to 1: how much there is to go by.'
+  - name: lean_vector
     data_type: FLOAT[7]
-    description: The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice,
-      each less 2.5 so that the cosine compares shape around the middle of the scale.
+    description: Their leaning on the axes acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice,
+      in standard deviations from the average wine of the kind.
+  - name: average_vector
+    data_type: FLOAT[7]
+    description: The average wine of the kind on those axes, 0 to 5, over the styles of the ontology.
+  - name: spread_vector
+    data_type: FLOAT[7]
+    description: 'How much wines of the kind differ on each axis: the standard deviation.'
   - name: note_vector
     data_type: FLOAT[256]
-    description: Weighted mean of the embeddings of those tastings' notes and of the wines' style descriptions.
+    description: Weighted mean of the embeddings of the style descriptions of the wines, grapes and places they
+      liked; null when there is none.
   - name: as_of
     data_type: DATE
     description: Day it was computed for.
@@ -1048,6 +1118,76 @@ models:
   - name: detail
     data_type: VARCHAR
     description: What to look at, in words.
+- name: mart_taste_leanings
+  description: What the person leans to and away from, with how much was said for and against it.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: leaning_id
+    data_type: VARCHAR
+    description: about, term and wine_kind, joined.
+  - name: about
+    data_type: VARCHAR
+    description: What sort of thing it is.
+  - name: term
+    data_type: VARCHAR
+    description: The thing itself.
+  - name: wine_kind
+    data_type: VARCHAR
+    description: The kind of wine it holds for. Null for a tasting word, a quality or a style, which hold for all,
+      and for a wine without a colour.
+  - name: lean
+    data_type: DOUBLE
+    description: Below 0 away from it, above 0 to it, near 0 when the two sides are even or little is known. For
+      an axis in standard deviations from the average wine of the kind, for the rest from -1 to 1.
+  - name: said_for
+    data_type: DOUBLE
+    description: Weight of what they said for it.
+  - name: said_against
+    data_type: DOUBLE
+    description: Weight of what they said against it.
+  - name: inferred_for
+    data_type: DOUBLE
+    description: 'Weight of what follows from it: from the wines, grapes and places they liked, and from what they
+      missed in a wine.'
+  - name: inferred_against
+    data_type: DOUBLE
+    description: The same against it.
+  - name: weight
+    data_type: DOUBLE
+    description: All of it together, with what speaks for neither side.
+  - name: speaks_for
+    data_type: VARCHAR[]
+    description: 'What speaks for it, the strongest first: by its evidence_id (mart_taste_weights). May be empty.'
+  - name: speaks_against
+    data_type: VARCHAR[]
+    description: What speaks against it, likewise. May be empty.
+- name: mart_taste_weights
+  description: Which of the things the person said count for the profile of their taste, which way, and how much.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: evidence_id
+    data_type: VARCHAR
+    description: An aspect_id of fct_taste_aspects; or `origin:` and a wine_id; or `habit:` and a habit_id.
+  - name: source
+    data_type: VARCHAR
+    description: Where it comes from.
+  - name: direction
+    data_type: INTEGER
+    description: 1 speaks for the thing, -1 against it, 0 for neither.
+  - name: weight
+    data_type: DOUBLE
+    description: How much it counts beside the others.
+  - name: is_earlier_favourite
+    data_type: BOOLEAN
+    description: They called it their favourite, and later another one of that kind. It counts as loved.
+  - name: wine_kinds
+    data_type: VARCHAR[]
+    description: 'red, white or other: the kinds of wine they had in front of them or named with it. Empty when
+      that isn''t known.'
 - name: mart_wine_embeddings
   description: 'One vector per distinct text: reviews of the outside wines, the owner''s own notes and the style
     descriptions of the cellar''s wines.'

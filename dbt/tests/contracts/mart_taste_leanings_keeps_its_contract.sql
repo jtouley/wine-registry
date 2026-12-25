@@ -7,7 +7,7 @@ select 'leaning_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_taste_l
 union all
 select 'about_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_taste_leanings') }} WHERE about IS NULL) as broken_rows
 union all
-select 'about_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_taste_leanings') }} WHERE about NOT IN ('axis', 'word', 'grape', 'place', 'style', 'winery', 'wine')) as broken_rows
+select 'about_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_taste_leanings') }} WHERE about NOT IN ('axis', 'word', 'quality', 'grape', 'place', 'style', 'winery', 'wine')) as broken_rows
 union all
 select 'term_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_taste_leanings') }} WHERE term IS NULL) as broken_rows
 union all
@@ -41,7 +41,7 @@ select 'speaks_for_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_taste_l
 union all
 select 'speaks_against_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_taste_leanings') }} WHERE speaks_against IS NULL) as broken_rows
 union all
-select 'is_for_a_kind_of_wine' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('mart_taste_leanings') }} WHERE CASE WHEN about IN ('word', 'style') THEN wine_kind IS NOT NULL ELSE about <> 'wine' AND wine_kind IS NULL END) AS q(n)) as broken_rows
+select 'is_for_a_kind_of_wine' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('mart_taste_leanings') }} WHERE CASE WHEN about IN ('word', 'quality', 'style') THEN wine_kind IS NOT NULL ELSE about <> 'wine' AND wine_kind IS NULL END) AS q(n)) as broken_rows
 union all
 select 'lean_within_bounds' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('mart_taste_leanings') }} WHERE about <> 'axis' AND abs(lean) > 1) AS q(n)) as broken_rows
 )

@@ -20,7 +20,7 @@ inner join {{ ref('raw_bottle_origins') }} as o
         when 'wine' then o.about = b.wine_id
         else {{ normalise("o.about") }} = w.producer
     end
-where b.is_current
+where b.is_current and not o.taken_back
 qualify row_number() over (
     partition by b.bottle_id
     order by list_position(['bottle', 'wine', 'winery'], o.about_kind), o.recorded_at desc, o.origin_id

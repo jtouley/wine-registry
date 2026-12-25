@@ -39,8 +39,10 @@ taste:
     strength: {slight: 0.5, plain: 1.0, strong: 1.5, favourite: 3.0} # the latest favourite; an earlier one counts as strong
     kind: {opinion: 1.0, request: 0.3, choice: 0.3, refusal: 0.3} # what they ask for may be for the dish or the day
     sureness: {clear: 1.0, likely: 0.6}
+    corrected: 0.5 # a reason that no longer counts for the wine it was given for, but was said in general as well
     bought_on_purpose: 0.3 # they said that they chose the wine, or bought it again
-    typical_wine: 0.5 # a grape, a place or a winery, taken for its typical wine
+    comes_and_goes: 0.3 # they said that such wine is drunk and bought again; less than any plain sentence about taste
+    typical_wine: 0.5 # a grape or a place, taken for its typical wine
     doubt: {axis: 3.0, other: 1.0}
     place_step: 0.5 # what one step in the hierarchy of places leaves of a liking for a place
     smallest_spread: 0.5 # of 5, the least that wines of one kind are taken to differ on an axis

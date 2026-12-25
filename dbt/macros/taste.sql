@@ -7,6 +7,11 @@
     end
 {%- endmacro %}
 
+{#- A style that is a colour, or sparkling, and not a sweetness. -#}
+{% macro is_colour(style) -%}
+    {{ style }} in ('red', 'white', 'rose', 'orange', 'sparkling')
+{%- endmacro %}
+
 {#- The axes of a row as distances from the average wine of its kind, in standard deviations (int_taste_typical); null
     unless all are known. -#}
 {% macro distance(wine, typical) -%}

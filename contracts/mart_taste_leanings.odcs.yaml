@@ -27,6 +27,7 @@ schema:
         enum:
           - {value: axis, description: "One of the seven axes, for one kind of wine."}
           - {value: word, description: "A tasting word."}
+          - {value: quality, description: "Something that no wine on record has a number for, such as depth: known from the words for much and for little of it. Nothing is ranked by it."}
           - {value: grape}
           - {value: place, description: "A node of dim_appellations. What is known of a place is shared with the places around it."}
           - {value: style, description: "A colour, sparkling, or a sweetness."}
@@ -36,7 +37,7 @@ schema:
       - name: wine_kind
         logicalType: string
         physicalType: VARCHAR
-        description: "The kind of wine it holds for. Null for a tasting word or a style, which hold for all, and for a wine without a colour."
+        description: "The kind of wine it holds for. Null for a tasting word, a quality or a style, which hold for all, and for a wine without a colour."
         enum:
           - {value: red, description: "Still red wine."}
           - {value: white, description: "Still white wine."}
@@ -44,18 +45,18 @@ schema:
       - {name: lean, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: -10, maximum: 10}, description: "Below 0 away from it, above 0 to it, near 0 when the two sides are even or little is known. For an axis in standard deviations from the average wine of the kind, for the rest from -1 to 1."}
       - {name: said_for, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0}, description: "Weight of what they said for it."}
       - {name: said_against, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0}, description: "Weight of what they said against it."}
-      - {name: inferred_for, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0}, description: "Weight of what follows from the wines, grapes and places they liked."}
-      - {name: inferred_against, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0}, description: "The same for those they did not like."}
+      - {name: inferred_for, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0}, description: "Weight of what follows from it: from the wines, grapes and places they liked, and from what they missed in a wine."}
+      - {name: inferred_against, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0}, description: "The same against it."}
       - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0}, description: "All of it together, with what speaks for neither side."}
-      - {name: speaks_for, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "What speaks for it, the strongest first: an aspect_id of fct_taste_aspects, or origin: and a wine_id for a wine they chose on purpose. May be empty."}
+      - {name: speaks_for, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "What speaks for it, the strongest first: by its evidence_id (mart_taste_weights). May be empty."}
       - {name: speaks_against, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "What speaks against it, likewise. May be empty."}
     quality:
       - id: is_for_a_kind_of_wine
         dimension: consistency
         severity: error
         type: sql
-        description: "Only a tasting word, a style or a wine without a colour is for no kind of wine in particular."
-        query: "SELECT COUNT(*) FROM {object} WHERE CASE WHEN about IN ('word', 'style') THEN wine_kind IS NOT NULL ELSE about <> 'wine' AND wine_kind IS NULL END"
+        description: "Only a tasting word, a quality, a style or a wine without a colour is for no kind of wine in particular."
+        query: "SELECT COUNT(*) FROM {object} WHERE CASE WHEN about IN ('word', 'quality', 'style') THEN wine_kind IS NOT NULL ELSE about <> 'wine' AND wine_kind IS NULL END"
         mustBe: 0
       - id: lean_within_bounds
         dimension: conformity

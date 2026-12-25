@@ -126,12 +126,19 @@ def term_id(kind: str, said: str) -> str | None:
 
 
 def stage(_: Lake, staged: Path) -> None:
-    """Write what each axis and tasting word says about the axes, as the Parquet file dbt reads."""
-    terms = [("axis", axis) for axis in ontology.axes()] + [("word", word) for word in sorted(_words())]
+    """Write what each axis and tasting word says about the axes, and about the qualities no wine has a number for, as the
+    Parquet file dbt reads."""
+    words = [("axis", axis) for axis in ontology.axes()] + [("word", word) for word in sorted(_words())]
     rows = [
-        {"term": term, "is_axis": kind == "axis", "axis": axis, "share": share}
-        for kind, term in terms
-        for axis, share in effects(kind, term).items()
+        {"word": word, "is_axis": kind == "axis", "about": "axis", "term": axis, "share": share}
+        for kind, word in words
+        for axis, share in effects(kind, word).items()
+    ]
+    rows += [
+        {"word": word, "is_axis": False, "about": "quality", "term": quality, "share": share}
+        for quality, said in settings.ontology("taste_words")["qualities"].items()
+        for amount, share in (("a_lot", 1.0), ("a_little", -1.0))
+        for word in said[amount]
     ]
     pq.write_table(pa.Table.from_pylist(rows), staged / "taste_words.parquet")
 
@@ -238,7 +245,7 @@ def _wrong_term(row: dict[str, Any], words: str) -> Iterator[str]:
     if known is None:
         yield f"the ontology has no {kind} {_short(term)}"
     elif kind in _NAMED:
-        yield from _wrong_name(row, words)
+        yield from name_problems(row, words)
     elif kind in ("word", "style") and not is_in_quote(row):
         row["sureness"] = "likely"
 
@@ -297,7 +304,7 @@ def _wrong_wine(row: dict[str, Any], field: str, words: str, subject: Sequence[s
         yield f"they did not speak of {_short(given)}: in `{field}` give what they called the wine"
 
 
-def _wrong_name(row: dict[str, Any], words: str) -> Iterator[str]:
+def name_problems(row: dict[str, Any], words: str) -> Iterator[str]:
     """A name counts when it stands in the words. When it only sounds like them they are asked."""
     kind, key, heard = row["aspect_kind"], row["term"], row["heard"]
     if heard is None:

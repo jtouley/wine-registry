@@ -14,21 +14,21 @@ with leans as (
 ),
 
 evidence as (
-    select wine_kind, aspect_id, max(weight) as weight
+    select wine_kind, evidence_id, max(weight) as weight
     from {{ ref('int_taste_evidence') }}
     where about = 'axis'
-    group by wine_kind, aspect_id
+    group by wine_kind, evidence_id
 ),
 
 counted as (
-    select wine_kind, count(*) as aspects_used, sum(weight order by aspect_id) as weight from evidence group by wine_kind
+    select wine_kind, count(*) as aspects_used, sum(weight order by evidence_id) as weight from evidence group by wine_kind
 ),
 
 -- The styles, in words, of the wines, grapes and places they liked.
 numbers as (
     select
         e.wine_kind,
-        e.aspect_id,
+        e.evidence_id,
         e.term,
         e.weight,
         unnest(v.embedding::float[]) as value,
@@ -42,7 +42,7 @@ centre as (
     select
         wine_kind,
         dimension,
-        sum(value * weight order by aspect_id, term) / sum(weight order by aspect_id, term) as value
+        sum(value * weight order by evidence_id, term) / sum(weight order by evidence_id, term) as value
     from numbers
     group by wine_kind, dimension
 ),

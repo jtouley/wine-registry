@@ -36,6 +36,7 @@ flowchart TD
 | `raw/taste_remarks/` | What the person said about wine, word for word, and what others wrote of their taste, when they passed it on |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
+| `raw/buying_habits/` | What the person said of how they buy: rules and habits |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
 | `raw/outside_files/` | Where each came from, when, and under which licence |
@@ -300,6 +301,20 @@ and whose words they are. A new conversation starts from it. It weighs nothing.
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
+
+**How they buy** (`taste/habits.py`) is neither liking nor disliking, and is kept apart from both. A rule limits what is
+suggested for buying, and never what is suggested from the cellar. It says where it applies ("of German wine only Riesling"
+leaves all other wine alone), can have exceptions ("nothing from Spain except Priorat") and an end ("no reds this summer"). A
+habit ("a red Chile gathers dust") limits nothing, and what is left lying isn't disliked. What the cellar's events say about
+habits is not worked out, because the day a bottle was recorded is not the day it was bought.
+
+A statement doesn't count while a name in it only sounds like their words, while the ontology lacks a place in it, while it
+shuts out what another rule names, or while it is somebody else's: a rule that another assistant proposes is one when the person
+says so. Every answer names the rules that hold afterwards and what they leave out together.
+
+Whether a wine passes (`taste/buying.py`) is yes, no or can't tell, with the reason: a wine is often on record without its
+grapes, or as a blend. Whoever asks has to say so and not take it for a yes or a no. That a grape is usual in the place is said
+beside it.
 
 ## The taste profile
 
