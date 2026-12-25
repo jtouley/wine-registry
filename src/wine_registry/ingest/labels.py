@@ -14,7 +14,7 @@ from .change import EVENTS, HERE, LEAVES, MISTAKE, NOTES, Change, as_kept, ended
 
 ANOTHER = "new"  # the answer that a label is of a bottle or a tasting that is not on record yet
 INSTEAD = "instead"  # the answer that what is on record for a label was wrong
-_NOW = {
+NOW = {
     "cellar": "to be in the cellar",
     "drinking": "to be the one they are drinking",
     "elsewhere": "to have been drunk elsewhere",
@@ -112,7 +112,7 @@ class OnRecord:
         here = [b["bottle_id"] for b in self.bottles if b["status"] in HERE and now in ("drinking", "past")]
         this = "".join(f"{bottle_id!r} if it is this very bottle, " for bottle_id in here)
         return (
-            f"it is on record as {self.in_words()}, and now it is said {_NOW[str(now)]}. Nothing was changed. Ask which is"
+            f"it is on record as {self.in_words()}, and now it is said {NOW[str(now)]}. Nothing was changed. Ask which is"
             f" right, then send the photo again with the same purpose and with answers, for label {number}: {this}"
             f"{ANOTHER!r} if both are true, or {INSTEAD!r} if what is on record was a mistake, which takes it back."
         )

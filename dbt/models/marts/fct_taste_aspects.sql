@@ -1,0 +1,67 @@
+-- What the remarks that stand say, aspect by aspect, by their latest reading.
+with latest as (
+    select remark_id, arg_max(reading_id, recorded_at) as reading_id
+    from {{ ref('raw_taste_readings') }}
+    group by remark_id
+),
+
+aspects as (
+    select
+        a.*,
+        r.* exclude (remark_id, recorded_at, wine_ids),
+        -- What they said of another wine in the same breath is about none of these.
+        a.aspect_kind = 'whole' and a.term is not null as is_of_another,
+        case when a.aspect_kind = 'whole' and a.term is not null then [] else r.wine_ids end as wine_ids
+    from {{ ref('raw_taste_readings') }} as a
+    inner join latest as l on l.reading_id = a.reading_id
+    inner join {{ ref('int_taste_remarks') }} as r on r.remark_id = a.remark_id
+    -- A name that was only misheard for this one says nothing until they confirm it.
+    where a.aspect_kind <> 'nothing' and coalesce(a.name_is, 'said') in ('said', 'confirmed')
+),
+
+makers as (
+    select a.aspect_id, list(distinct {{ normalise("w.producer") }} order by {{ normalise("w.producer") }}) as wineries
+    from aspects as a, unnest(a.wine_ids) as i (wine_id)
+    inner join {{ ref('int_wine_enriched') }} as w on w.wine_id = i.wine_id
+    where w.producer is not null
+    group by a.aspect_id
+)
+
+select
+    a.aspect_id,
+    a.remark_id,
+    a.said_on,
+    a.noted_at,
+    a.words,
+    a.said_by,
+    a.is_own,
+    a.kind,
+    a.meant_for,
+    a.occasion,
+    a.about_kind,
+    case
+        when a.is_of_another then a.term
+        when a.about_kind = 'winery' then a.about[1]
+        when a.about_kind is null then a.about_name
+        when a.any_vintage and len(a.about) = 1 then coalesce(w.full_name, a.about[1])
+        when len(a.wine_ids) = 1 then coalesce(w.display_name, a.wine_ids[1])
+    end as subject,
+    case
+        when a.about_kind = 'winery' and not a.is_of_another then [{{ normalise("a.about[1]") }}]
+        else coalesce(m.wineries, [])
+    end as wineries,
+    a.wine_ids,
+    a.aspect_kind,
+    case when not a.is_of_another then a.term end as term,
+    a.amount,
+    coalesce(other.display_name, a.than) as than,
+    other.wine_id as than_wine_id,
+    a.feeling,
+    a.strength,
+    a.sureness,
+    a.quote,
+    case when a.aspect_kind in ('axis', 'word', 'style', 'other') then a.corrected_by end as corrected_by
+from aspects as a
+left join makers as m on m.aspect_id = a.aspect_id
+left join {{ ref('int_wine_enriched') }} as w on w.wine_id = case when a.any_vintage then a.about[1] else a.wine_ids[1] end
+left join {{ ref('int_wine_enriched') }} as other on other.wine_id = a.than

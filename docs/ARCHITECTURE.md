@@ -33,7 +33,7 @@ flowchart TD
 | `raw/tasting_notes/` | Scores and notes |
 | `raw/label_purposes/` | What the person said the wine on each label of a photo is to them |
 | `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
-| `raw/taste_remarks/` | What the person said about wine, word for word |
+| `raw/taste_remarks/` | What the person said about wine, word for word, and what others wrote of their taste, when they passed it on |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
 | `raw/buying_habits/` | What the person said of how they buy: rules and habits |
@@ -52,6 +52,25 @@ what else it found. Tables and settings can replace better ones, so they go alon
 and photo of the dataset, with tables as new as those files. Of two different `profile.yaml` neither is replaced until the owner
 says which one holds. When two computers sync at once, the second is refused and has to try again. A pull stops, with nothing
 changed, when a raw file here and the one of that name in the dataset differ.
+
+What two computers, or two versions, wrote may not go together. Whatever is refused stays here as it was:
+
+- **A line that no build can read,** or that breaks a rule of its table, is not sent, nor is a line that needs it. The answer names
+  the file and the line, and what to do. The other lines go, and the tables stay until it is put right. The same holds while a file
+  here is not the one the dataset has under that name.
+- **Two lines that say something different under one id** are named by the pull that brings one of them, with the columns and the
+  files. Both stay, and the later counts until the owner states it again. A correction made on another computer looks the same, so
+  it is named too, but as what it may be. Where a line under the same id is what the table expects, as when a remark is taken back
+  or a photo is read again, its contract says so (`sameIdAgain`), and it is named only when neither computer knew of the other's. Not covered: two computers
+  that correct one bottle or wine by lines of their own ids. Then the later line counts, and nobody is told.
+- **An older version** sends its lines, but neither tables nor settings, while the dataset holds a raw file of a kind, or a column,
+  that it does not know. It says to update.
+- **Tables of an older version, or made with less** than those in the dataset stay here: without the text model or some outside data, or
+  without a table or column. `manifest.json` names what they were made with and the date of the code (`code_date`), which tells the
+  older version, and what a newer one left out on purpose. A copy of the code without git brings the date in a file, `CODE_DATE`;
+  where there is none, `sync --replace-tables` sends tables that lack something on purpose. The option also
+  replaces those of a newer version, though never with tables that lack lines. The online server does so by itself when
+  `WINE_REGISTRY_OWNS_TABLES` is `yes`, which is the way back to an older version of it.
 
 ### Who only asks builds nothing
 
@@ -131,9 +150,9 @@ out, and `mart_review_queue` names it and says how to correct it.
 
 ## How a bottle is found
 
-`query_cellar`, `get_drink_now_queue` and `look_up_wine` read what was asked in one way (`asked.py`). Case, accents, hyphens and
-apostrophes are no difference, and small words between names are passed over. A colour is understood as one, and a place by any
-of its names, with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
+`query_cellar` and `get_drink_now_queue` read what was asked in one way (`asked.py`). Case, accents, hyphens and apostrophes are
+no difference, and small words between names are passed over. A colour is understood as one, and a place by any of its names,
+with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
 `ontology/regions_hierarchy.yaml`. A wine of which only the region is on record is in that region's country.
 
 When nothing is found, the answer says what was searched and how many bottles there are, which part of the question found nothing,
@@ -232,6 +251,23 @@ ones stay.
 With `instead`, the wrong entry is taken back and the right one recorded. A bottle that was here before its photo came only loses
 the photo. A bottle is never opened or finished because a photo came again.
 
+### When more is said of a wine they drank
+
+What is said now goes to the time on record (`ingest/occasions.py`). The label decides which wine that is, not the picture: an app
+that sends a photo on makes another file of it. It holds for a photo, for `add_past_wines` and for `log_drunk_elsewhere`.
+
+| On record for the wine | Said now | What follows |
+|---|---|---|
+| one time | nothing new | Nothing is noted, and the answer says what is on record |
+| one time | a word, a score or a day that was not known | It is added there. Words come after those that are there |
+| one time | another score | Asked: it is written there with the answer, or is of another time (`new`) |
+| any | that they had it again (`again`), another day, another place, or one they are drinking now | Another time is noted |
+| several that can be meant | anything new | Asked, with the latest first (`tastings` in `open_labels`), before anything is written |
+| one time, and a bottle is here | anything | Asked, with both: the time with its day, the bottle with its place |
+
+The answer to such a question is a `note_id`, a `bottle_id` or `new`. A bottle that is still here stays as it is unless it is the
+answer. One that was given away was not drunk by them, so words about the wine are of another bottle.
+
 ## Wine on order
 
 What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `ordered` event, and the bottles of one order share an
@@ -325,11 +361,21 @@ line that says all that was noted: about which wine, whose taste, a wish or an o
 readings and names come out right is measured in `evals/taste`.
 
 A remark and its reading are checked together and then written, and a call that is sent again adds what is missing. A correction is a
-new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. When two computers noted
-the same remark, or replaced the same one, the later line counts, once.
+new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. What
+they said last counts, whichever computer noted it: of all that goes back to the same first words one remark counts, the latest, and
+taken back is also what another computer had noted in the same words before. Somebody else's words never count instead of the
+person's own.
 
 A tasting word keeps its own term. What it says about the seven axes is this project's estimate (`ontology/taste_words.yaml` and
 the taxonomy), so "crisp" is not kept as "high acidity".
+
+A later remark can give another reason for the same wine without taking the earlier one back (`corrects`): both stand, and for that
+wine the later reason counts, also when one of the two is put in other words afterwards. When the person passes on what somebody else wrote of their taste, another assistant say, each
+statement is a remark with `said_by`. It is theirs only after their yes (`vouch`), and it never replaces or corrects their own words.
+Every line repeats the whole remark, with the days it was said, confirmed and taken back, so that a history can be told from it.
+
+`fct_taste_aspects` has the aspects of all remarks that stand, one row each, with the words, the wines and wineries they are about,
+and whose words they are. A new conversation starts from it. It weighs nothing.
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
@@ -366,6 +412,11 @@ beside it.
      that colour age alike (`implied_within_years` in `ontology/grapes.yaml`). It is marked as the place's (`appellation`) and gives
      way to Vivino's. Elsewhere the first usual grape is too often the wrong one: no window, no structure. How often each is right
      is measured in `evals/windows`.
+   - **Of several stated grapes** the largest gives the years and the structure. A share counts when it is more than any grape
+     without one can have; else the grapes stay in the order of the statement that counts, also when a label adds shares to what
+     the owner said. `window_note` says whose years they are where that isn't plain: the grape is less than half of the wine
+     (`main_grape_from` in `ontology/grapes.yaml`), wasn't named first, or has its equal, or the main grape isn't known or has
+     no years on file.
    - **A stated grape the ontology does not know** is never replaced by those of the place.
    - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
      the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
@@ -403,12 +454,28 @@ is not what they like, so the cellar itself is never read as a taste.
   "dry" that is made sweet as well and doesn't say which. A place or a grape in the words is where the search starts, and the region of that place is where it looks.
   Kinds of wine that the ontology describes alike come beside it; they are no bottles. Only a taste put in words needs the text model;
   without it, the words are looked for as they are, and the answer says so.
+- **Search** (`search.py`) finds a wine by the words a person types or a label shows, among the outside wines and all that were
+  ever in the cellar. `mart_wine_names` holds each outside wine once, with the years and sources of all its rows, and
+  `mart_wine_words` says which wines have a word. A word is worth more the fewer houses use it. A wine is given as found only when
+  no word that names something is left over and neither the colour nor the grape contradicts it. Each says how sure it is: the
+  same wine and year, the same wine in other years, or only alike, with what to ask the person first. "Bin 7" is not "Bin 9",
+  "Grenache" no "Grenache Blanc", and the house alone names no wine: such answers are only alike. The nearest other wines are
+  named as what they are, with the reason, and without their facts. It reads the finished tables through the connection it is
+  given, and nothing else; on a computer that has built none, the first search fetches about 46 MB from the dataset. The tool is
+  `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
   before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
   place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
   wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
+- **Shops near a place** (`recs/shops.py`) finds a town with its state, or a ZIP code, among the addresses of the shops in
+  `dim_wine_shops`; one that is unknown or could be two is asked about. It knows shops, not their stock, which is always `unknown`. The
+  assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of
+  colours, places and grapes. A year, a price or anything else the person said stays out of them, and so does a maker, but for the place in
+  a maker's name. Whether they bought there before goes by the shop's name in their records: only the same name that no other shop in the
+  country can have is a yes, one that is like it is asked about (`evals/shops`), and names that fit no shop near there are given back. While
+  no listing is stored there are no shops in the answer, but the search words are.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Online
@@ -451,9 +518,8 @@ the owner clicks.
   again gets the same answer and saves nothing more. The key and the used values are in memory alone, so after a restart the same
   question is asked again. The server cannot check that the assistant asked in between.
 - A tool's description and its answers carry the rules that matter, since some apps do not pass the server's instructions on.
-- `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
-  and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
-  that a single value takes is not limited.
+- SQL that someone typed never runs in the server. `query_cellar`'s condition goes the way of a typed SELECT
+  (`upstream.select`, above), over a copy of the cellar table and nothing else.
 - A photo is kept byte for byte, and so with the place where it was taken, if the camera wrote that into it. A sync sends it like
   that to the owner's private dataset, and nowhere else.
 - The copy given to whoever reads a photo is made anew from the pixels: smaller, and without location or any other metadata. It

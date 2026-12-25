@@ -969,6 +969,15 @@ def test_a_space_without_a_bucket_does_not_start(settings, hub, monkeypatch):
         online.start(replace(settings, in_space=True))
 
 
+def test_whether_the_tables_are_the_servers_own_is_said_as_yes_or_no(env, monkeypatch):
+    for said, own in (("yes", True), ("no", False), ("", False)):
+        monkeypatch.setenv("WINE_REGISTRY_OWNS_TABLES", said)
+        assert online.Online.read(env) and online.settings.owns_tables() is own
+    monkeypatch.setenv("WINE_REGISTRY_OWNS_TABLES", "true")
+    with pytest.raises(online.SettingMissing, match="WINE_REGISTRY_OWNS_TABLES is yes or no"):
+        online.Online.read(env)
+
+
 def test_a_space_knows_its_own_address(env):
     del env["WINE_REGISTRY_URL"]
     env["SPACE_HOST"] = (
@@ -1261,10 +1270,14 @@ def a_cellar(folder):
     return lake
 
 
-def test_what_is_not_saved_is_called_that_in_the_next_answers_too(online_server, hub, rebuilds, tmp_path):
-    a_cellar(tmp_path / "before").push("The start")
+def start_with_a_cellar(online_server, folder):
+    a_cellar(folder).push("The start")
     online.start(online_server)
     until_ready()
+
+
+def test_what_is_not_saved_is_called_that_in_the_next_answers_too(online_server, hub, rebuilds, tmp_path):
+    start_with_a_cellar(online_server, tmp_path / "before")
     ask_it = partial(ask, online_server, App(online_server).connect()["access_token"], answer=YES)
     rebuilds.wait.clear()
     ask_it("add_bottle", BOTTLE | {"vintage": 2020})
@@ -1294,6 +1307,16 @@ def test_after_an_update_the_server_says_that_it_is_at_work_and_then_answers(
     rebuilds.wait.set()
     until_ready()
     assert ask_it()["count"] == 1
+
+
+def test_an_app_that_may_only_read_can_look_up_the_labels_of_a_photo(online_server, hub, rebuilds, tmp_path):
+    start_with_a_cellar(online_server, tmp_path / "before")
+    ask_it = partial(ask, online_server, App(online_server).connect("Only read")["access_token"])
+    looked_up = ask_it("look_up_wine", {"labels": ["Weingut Erfunden Testlage 2020", "2019"]})
+    first, second = (answer["said"] for answer in looked_up["labels"])
+    assert "Search the web yourself next" in first and "name no wine" in second
+    with pytest.raises(ToolError, match="labels: .* at most 40"):
+        ask_it("look_up_wine", {"labels": ["Weingut Erfunden"] * 41})
 
 
 @pytest.mark.parametrize("left", ["lines in no table", "tables of an older version"])

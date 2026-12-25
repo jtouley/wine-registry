@@ -129,7 +129,12 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
     for name in ("add_bottle", "ingest_bottle_photo"):
         assert "ask" in says[name] and "theirs" in says[name] and "never guess" in says[name], name
         assert "is not kept" in says[name], name
-    assert "Look here before you search the web" in says["look_up_wine"]
+    for rule in (
+        "Look here before you search the web",
+        "never from an outside wine of that name, and neither does a drinking window",
+        "When nothing fits, or only wines that are alike, search the web yourself",
+    ):
+        assert rule in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
     for name in ("update_bottle", "log_tasting_event"):
         assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
@@ -743,7 +748,7 @@ def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, s
         for tool, arguments in {
             "query_cellar": {"words": "imaginaire"},
             "get_drink_now_queue": {},
-            "look_up_wine": {"words": "imaginaire"},
+            "look_up_wine": {"labels": ["Domaine Imaginaire"]},
             "explain_bottle": {"bottle_id": added["bottle_id"]},
         }.items():
             early, _ = call(tool, arguments, answer=None)
@@ -830,11 +835,9 @@ def test_none_found_says_what_was_searched_and_what_comes_closest(lake, rebuilds
     for tool, asked in {
         "query_cellar": {"words": "weingut erfundn"},
         "get_drink_now_queue": {"style_filter": "red"},
-        "look_up_wine": {"words": "weingut erfundn"},
     }.items():
         answer, _ = call(tool, asked)
-        about = answer.get("nothing_in_the_cellar", answer)
-        assert about["searched"]["bottles"] == 1, tool
+        assert answer["searched"]["bottles"] == 1, tool
 
 
 def test_the_strongest_word_holds_and_the_others_are_shown_beside_it(lake, rebuilds):
@@ -910,6 +913,46 @@ def test_a_label_of_a_bottle_they_may_have_is_asked_about_before_anything_is_wri
     assert "No bottle is added" in question and linked["bottle_ids"] == [first["bottle_id"]]
     assert "is a bottle you have" in question and not AN_ID.search(question)
     assert len(cellar.bottles(lake)) == 1
+
+
+def test_a_label_of_a_wine_they_drank_and_have_can_be_the_tasting(lake, photo, rebuilds):
+    cellar.add_past_wines(lake, [WINE | {"vintage": 2021}])
+    [note_id] = wines.latest(lake, "raw_tasting_notes")
+    here = cellar.add_bottle(lake, **WINE, vintage=2021)["bottle_id"]
+    label = {
+        "image_path": str(photo),
+        "photo_role": "front_label",
+        "purpose": "past",
+        "reading": reading(LABEL),
+    }
+    asked, _ = call("ingest_bottle_photo", label)
+    [open_label] = asked["open_labels"]
+    assert [t["note_id"] for t in open_label["tastings"]] == [note_id] and "tastings" in asked["next"]
+    done, [question] = call("ingest_bottle_photo", label | {"answers": {"1": note_id}})
+    assert done["recorded"] and "No bottle is added" in question and not AN_ID.search(question)
+    assert "is on record as drunk already" in question and "`again`" not in question
+    assert cellar.bottles(lake)[here]["status"] == "in_cellar"
+
+
+def test_the_answer_for_a_photo_names_the_wine_so_that_a_remark_can_go_to_it(lake, photo, rebuilds):
+    label = {"image_path": str(photo), "photo_role": "front_label", "reading": reading(LABEL)}
+    done, _ = call("ingest_bottle_photo", label | {"purpose": "past"})
+    [wine_id] = {note["wine_id"] for note in wines.latest(lake, "raw_tasting_notes").values()}
+    assert [entry["wine_id"] for entry in done["labels"]] == [wine_id]
+    again, _ = call("ingest_bottle_photo", label | {"purpose": "past"})
+    assert [entry["wine_id"] for entry in again["labels"]] == [wine_id], again
+    owned, _ = call(
+        "ingest_bottle_photo",
+        label
+        | {
+            "reading": reading(LABEL | {"vintage": 2016}),
+            "photo_sha256": None,
+            "image_path": None,
+            "purpose": "cellar",
+        },
+    )
+    [entry] = owned["labels"]
+    assert entry["wine_id"] == cellar.bottles(lake)[entry["bottle_id"]]["wine_id"]
 
 
 def test_a_photo_in_the_chat_is_recorded_by_what_was_read_on_it(lake, rebuilds):
@@ -1053,8 +1096,12 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     ]
     assert first["bottle_id"] == theirs and first["drink_by_is_estimate"] is True
 
-    known, _ = call("look_up_wine", {"words": "chablis"})
-    assert [b["bottle_id"] for b in known["in_the_cellar"]] == [theirs]
+    known, _ = call(
+        "look_up_wine", {"labels": ["Domaine Imaginaire Les Tests 2021", "Weingut Niemals Gehört"]}
+    )
+    [mine], nothing = (answer["in_the_cellar"] for answer in known["labels"])
+    assert (mine["how_sure"], mine["bottles_here"]) == ("same wine and year", 1) and nothing == []
+    assert "Search the web yourself next" in known["labels"][1]["said"]
 
     facts, _ = call("explain_bottle", {"bottle_id": theirs})
     assert facts["stated"]["producer"]["value"] == "Domaine Imaginaire"

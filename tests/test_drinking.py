@@ -18,9 +18,7 @@ EVENTS, NOTES = "raw_bottle_events", "raw_tasting_notes"
 BOTTLE = "0b0e7c1c-0000-4000-8000-000000000001"
 
 
-@pytest.fixture(autouse=True)
-def no_lookups(monkeypatch):
-    monkeypatch.setattr(openfoodfacts, "lookup", lambda code: None)
+pytestmark = pytest.mark.usefixtures("no_lookups")
 
 
 def tell(lake, *labels, role=None, unread=0, source=None, **said):
@@ -228,9 +226,15 @@ def test_without_a_word_on_it_a_wine_is_still_on_record_as_drunk(lake, tmp_path)
     assert note["wine_id"] and not any(note[c] for c in ("personal_score_10", "note_text", "would_rebuy"))
     again = tell(lake, SHORE, purpose="elsewhere")
     assert "by the same call" in again["messages"][0] and len(rows(lake, NOTES)) == 1
-    told = tell(lake, SHORE, purpose="elsewhere", source=photo(tmp_path), dry_run=True)
+    told = tell(lake, SHORE, purpose="elsewhere", source=photo(tmp_path))
     assert results(told) == ["drunk"] and told["note_ids"] == []
-    assert "on a day nobody named already" in " ".join(told["messages"]) and len(rows(lake, NOTES)) == 1
+    assert "nobody said when" in " ".join(told["messages"]) and len(rows(lake, NOTES)) == 1
+    tell(lake, SHORE, purpose="drinking")
+    tell(lake, SHORE, purpose="elsewhere", tasting={"venue": "Osteria"})
+    third = tell(lake, SHORE, purpose="elsewhere", tasting={"venue": "Bar"}, dry_run=True)
+    assert "take_back_tasting takes one of the two back" in " ".join(third["messages"]), (
+        "on a day unknown too"
+    )
 
 
 def test_a_glass_without_a_label_says_that_the_wine_is_missing(lake, tmp_path):
@@ -306,7 +310,7 @@ def test_one_answer_holds_for_several_photos_of_past_wines(lake, tmp_path):
     first, refused, third = answer["photos"]
     assert "missing.jpg" in refused["refused"] and answer["messages"] == ["Refused: photo 2."]
     assert results(first) == ["drunk"] and results(third) == ["drunk", "drunk"]
-    assert "on record as drunk already, in note" in " ".join(third["messages"])
+    assert "on record as drunk already, a bottle they had once" in " ".join(third["messages"])
     assert len(rows(lake, NOTES)) == 2, "the same wine in two photos was had once, as far as anybody said"
     before = count(lake)
     cellar.ingest_photos(lake, sent, purpose="past")
@@ -410,7 +414,7 @@ def test_the_front_and_the_back_with_the_same_day_are_one_tasting(lake, tmp_path
     said = {"purpose": purpose, "tasting": {"occurred_at": "2025-05-03"}}
     tell(lake, FRONT, source=photo(tmp_path), **said)
     again = tell(lake, FRONT | {"importer": "Test"}, source=photo(tmp_path, "navy"), **said)
-    assert "on the same day" in " ".join(again["messages"]) and len(rows(lake, NOTES)) == 1
+    assert "no second tasting" in " ".join(again["messages"]) and len(rows(lake, NOTES)) == 1
     tell(lake, FRONT, source=photo(tmp_path, "red"), **said | {"tasting": {"occurred_at": "2025-05-04"}})
     assert len(rows(lake, NOTES)) == 2, "another day is another tasting"
 
@@ -507,7 +511,7 @@ def test_past_wines_without_a_photo_are_noted_in_one_call(lake):
     done = cellar.add_past_wines(lake, [RIDGE, SHORE | {"would_rebuy": True}, RIDGE])
     ridge, shore, again = done["wines"]
     assert ridge["note_id"] and shore["note_id"] and again["note_id"] is None
-    assert again["wine"]["wine_id"] == ridge["wine"]["wine_id"] and "in note" in again["messages"][0]
+    assert again["wine"]["wine_id"] == ridge["wine"]["wine_id"] and "on record" in again["messages"][0]
     notes = rows(lake, NOTES)
     assert [(n["opened_at"], n["own_bottle"], n["would_rebuy"]) for n in notes] == [
         (None, True, None),
@@ -608,14 +612,14 @@ def test_a_day_remembered_later_is_added_to_the_bottle_and_its_tasting(lake, eve
         cellar.log_tasting(lake, bottle_id, event, occurred_at="2025-07-01")
 
 
-def test_what_they_think_of_a_bottle_that_is_gone_is_noted_once(lake, tmp_path):
+def test_what_they_think_of_a_bottle_that_is_gone_is_not_replaced_unasked(lake, tmp_path):
     first = tell(lake, RIDGE, source=photo(tmp_path), purpose="cellar")
     [bottle_id] = first["bottle_ids"]
     cellar.log_tasting(lake, bottle_id, "consumed")
     said = {"source": photo(tmp_path), "purpose": "past"}
     [note_id] = tell(lake, RIDGE, **said, tasting={"score": 9})["note_ids"]
     again = tell(lake, RIDGE, **said, tasting={"score": 7})
-    assert again["note_ids"] == [] and f"adds it to one on record: {note_id}" in " ".join(again["messages"])
+    assert again["note_ids"] == [] and again["open_labels"][0]["tastings"][0]["note_id"] == note_id
     with pytest.raises(ValueError, match=f"{bottle_id} is already gone.* add_to_tasting with {note_id}"):
         cellar.log_tasting(lake, bottle_id, "consumed", score=7)
     with pytest.raises(ValueError, match="already gone"):
@@ -641,7 +645,8 @@ def test_the_same_call_twice_is_one_drink(lake, finished):
     tell(lake, {"producer": "Altri"}, **away)
     before = count(lake)
     assert results(tell(lake, {"producer": "Altri"}, **away)) == ["drunk"] and count(lake) == before
-    assert results(tell(lake, {"producer": "Altri"}, **away | {"tasting": {"score": 5}})) == ["drunk"]
+    another = away | {"tasting": {"score": 5, "again": True}}
+    assert results(tell(lake, {"producer": "Altri"}, **another)) == ["drunk"]
     assert count(lake) != before, "something else was said"
 
 
@@ -674,8 +679,9 @@ def test_past_wines_sent_twice_are_noted_once(lake):
     cellar.add_past_wines(lake, past)
     again = cellar.add_past_wines(lake, past)
     assert [w["note_id"] for w in again["wines"]] == [None] * 3 and len(rows(lake, NOTES)) == 3
-    cellar.add_past_wines(lake, [RIDGE | {"score": 8}, RIDGE | {"score": 9, "occurred_at": "2025-05-04"}])
-    assert len(rows(lake, NOTES)) == 5, "another word on it, or another day, is another time"
+    other_day = SHORE | {"notes": "Good.", "occurred_at": "2025-05-04"}
+    cellar.add_past_wines(lake, [RIDGE | {"score": 8, "again": True}, other_day])
+    assert len(rows(lake, NOTES)) == 5, "that they say so, or another day, is another time"
 
 
 @pytest.mark.parametrize(
