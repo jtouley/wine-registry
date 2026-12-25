@@ -38,7 +38,13 @@ DBT_SECONDS = 600.0
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
 # The marts that are kept, with the models that make them and the staged files those read.
 _OUTSIDE_WINES = (
-    ("int_reference_words", "dim_reference_wines", "mart_wine_names", "mart_wine_words"),
+    (
+        "int_reference_words",
+        "int_review_colours",
+        "dim_reference_wines",
+        "mart_wine_names",
+        "mart_wine_words",
+    ),
     (
         "corpus",
         "ontology_appellations",
@@ -297,6 +303,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
+        "review_colours": settings.ontology("colour_words")["reviews"],
         "same_wine_without": settings.config("search")["same_wine_without"],
         "after_peak": settings.ontology("serving")["after_peak"],
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],

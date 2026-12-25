@@ -1,6 +1,7 @@
 -- Outside wines with a structure: the style of the grape in the wine's colour, moved by the words of the review. An
 -- axis the source gives stands as given. A grape the ontology does not know leaves the axes null.
--- The colour is the source's, else the one the title plainly states, else the grape's: a rosé of Pinot Noir is no red.
+-- The colour is the source's, else the one the title plainly states, else the one the review does, else the grape's: a rosé
+-- of Pinot Noir is no red.
 with varieties as (
     select v.variety, g.grape_id, coalesce(o.colour, o.colour_in_reviews) as colour
     from (select distinct variety from {{ ref('stg_reference_corpus') }} where variety is not null) as v
@@ -23,9 +24,12 @@ wines as (
         c.* exclude (colour, title_words, variety_words),
         v.grape_id,
         v.colour as grape_colour,
-        coalesce(c.colour, {{ colour_in_title("c.title_words", "c.variety_words") }}, v.colour) as colour
+        coalesce(
+            c.colour, {{ colour_in_title("c.title_words", "c.variety_words") }}, r.colour, v.colour
+        ) as colour
     from titles as c
     left join varieties as v on v.variety = c.variety
+    left join {{ ref('int_review_colours') }} as r on r.reference_id = c.reference_id
 ),
 
 structured as (
