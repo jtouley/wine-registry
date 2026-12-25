@@ -30,9 +30,10 @@ flowchart TD
 | `raw/wine_records/` | Statements about wines, and who made them |
 | `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty |
 | `raw/tasting_notes/` | Scores and notes |
+| `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/external_snapshots/` | Pinned open datasets |
-| `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
+| `warehouse/`, `manifest.json` | The tables, rebuilt from the above, and their checksums |
 
 Two processes can write at once, because each write is a new file. Changes to the cellar and paid Vivino calls take turns all the
 same, since what they write follows from what they found: on one computer, with a lock file in `.build/`.
@@ -42,6 +43,25 @@ what else it found. Tables and settings can replace better ones, so they go alon
 and photo of the dataset, with tables as new as those files. Of two different `profile.yaml` neither is replaced until the owner
 says which one holds. When two computers sync at once, the second is refused and has to try again. A pull stops, with nothing
 changed, when a raw file here and the one of that name in the dataset differ.
+
+### Who only asks builds nothing
+
+`finished.tables` answers from one commit of the dataset. `manifest.json` there names each table with its SHA-256. A table is
+fetched when a question first names it, is not used unless it has that checksum, and is kept under it in `.build/finished/`,
+which only the owner's account can read. So a new computer needs the address of the dataset and the owner's key: no raw file, no
+build, no text model. A question keeps its files until it ends, whatever is built or fetched meanwhile; a table that no commit in
+use names any more goes an hour after it was last read.
+
+What other computers sent is looked for again after five minutes. A new commit is taken over with the tables read so far, or not
+at all, so there is always one whole state here. When the dataset does not answer within six seconds, the last state is read, and
+the answer says so.
+
+The manifest also names the lines its tables were made of, and that decides whose tables are read. A computer that holds a line
+the dataset's tables lack reads its own, worked out again when they are older than its lines, also after a sync has sent that
+line. Where the newer lines are not, the answer says of what day the tables are and that newer entries exist. Tables made with
+other settings, another ontology or another version than those here are read and named; `wine-registry build` applies the ones
+here. Tables that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
+for a year, when the tables are built; read in a later year, the answer says that too.
 
 ## Contracts
 
@@ -59,6 +79,21 @@ and the first rows that break it.
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
 out, and `mart_review_queue` names it and says how to correct it.
+
+## Where the bottles are
+
+The storage units are a list in the contracts, with ids that never change. What the owner calls them is in the lake only, as lines
+like any other: a newer one changes the name or the temperature it states (`ingest/naming.py`).
+
+- **A name means one unit.** One that another unit has, as its name or its id, is refused. When two computers gave one name to two
+  units, the unit that got it last has it, and the queue asks for another name for the other.
+- **A typed name** is found without regard to case, accents and signs, and an id as well. A near miss is not guessed at: the answer
+  lists the units in use with their names, and apart from them those that are possible as well.
+- **How cold a bottle is kept** is what was said of the bottle while it stood in that unit, else of the unit, else an assumed
+  11 °C. `storage_temp_basis` says which. The drinking window does not depend on it.
+- **A temperature** can be said in °C or °F. A number without its unit is taken for °C only where that is likely for a place wine
+  is kept in (`config/storage.yaml`); else the owner is asked.
+- **A bottle without a place** stays without one, and the queue lists it.
 
 ## Who reads a label
 
@@ -104,7 +139,7 @@ command line and only with `--read-with-api`.
 3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
    grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
    but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
-4. **Traits are filled in** where nobody stated them: soil and authorised grapes from the appellation; structure, serving and ageing
+4. **Traits are filled in** where nobody stated them: soil and usual grapes from the appellation; structure, serving and ageing
    curve from the appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is
    for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
 5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed

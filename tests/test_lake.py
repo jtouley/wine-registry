@@ -1,77 +1,26 @@
 import hashlib
 import json
+import logging
 import os
+import traceback
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from types import SimpleNamespace
 from typing import ClassVar
 from urllib.parse import unquote
 
 import duckdb
 import pytest
-from huggingface_hub import HfApi
+from conftest import export, git_sha
+from huggingface_hub import HfApi, constants
 
-from wine_registry import lake as lake_module
-from wine_registry import settings
+from wine_registry import finished, settings
 from wine_registry.lake import HubError, Lake, LakeError, Pull
 
 
 class NetworkDown(Exception):
     """Like the errors of the Hub client's HTTP library: neither an OSError nor a ValueError."""
-
-
-class FakeHub:
-    """Stands in for HfApi: holds the files of a dataset, and remembers what each commit sent."""
-
-    def __init__(self):
-        self.private, self.files, self.fails = True, {}, None
-        self.commits, self.created, self.down = [], [], None
-
-    @property
-    def sha(self):
-        return f"{len(self.commits):040}"
-
-    def repo_info(self, dataset, repo_type):
-        if self.down:
-            raise self.down
-        return SimpleNamespace(private=self.private, sha=self.sha)
-
-    def create_repo(self, dataset, repo_type, private, exist_ok):
-        self.created.append((dataset, private))
-
-    def list_repo_tree(self, dataset, recursive, revision, repo_type):
-        assert recursive and revision == self.sha
-        return [
-            SimpleNamespace(path=name, size=len(data), blob_id=git_sha(data), lfs=None)
-            for name, data in self.files.items()
-        ]
-
-    def snapshot_download(self, dataset, repo_type, revision, local_dir, allow_patterns):
-        for name in allow_patterns:
-            (local_dir / name).parent.mkdir(parents=True, exist_ok=True)
-            (local_dir / name).write_bytes(self.files[name])
-
-    def create_commit(self, dataset, operations, commit_message, repo_type, parent_commit):
-        if self.fails:
-            raise self.fails
-        if parent_commit != self.sha:
-            raise ValueError("412: the dataset has changed since")
-        self.commits.append([o.path_in_repo for o in operations])
-        self.files |= {o.path_in_repo: Path(o.path_or_fileobj).read_bytes() for o in operations}
-        return SimpleNamespace(commit_url=f"https://hub.test/{dataset}/commit/{len(self.commits)}")
-
-
-def git_sha(data: bytes) -> str:
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-
-
-@pytest.fixture
-def hub(monkeypatch):
-    hub = FakeHub()
-    monkeypatch.setattr(lake_module, "_api", lambda: hub)
-    return hub
 
 
 def note(lake: Lake, text: str) -> str:
@@ -273,6 +222,24 @@ class Dataset(BaseHTTPRequestHandler):
     def do_GET(self):
         self.wfile.write(self.do_HEAD())
 
+    def do_POST(self):
+        """What a sync asks: a new dataset, how to send each file, and to take them all."""
+        self.keys.add(self.headers["Authorization"])
+        asked = self.rfile.read(int(self.headers["Content-Length"]))
+        answer = {
+            "url": "https://huggingface.co/datasets/someone/cellar",
+            "commitUrl": "https://huggingface.co/datasets/someone/cellar/commit/1",
+            "commitOid": "1" * 40,
+        }
+        if "/preupload/" in self.path:
+            files = json.loads(asked)["files"]
+            answer = {"files": [f | {"uploadMode": "regular", "shouldIgnore": False} for f in files]}
+        body = json.dumps(answer).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     @staticmethod
     def entry(name, data):
         found = {"type": "file", "path": name, "size": len(data), "oid": git_sha(data)}
@@ -288,14 +255,13 @@ def at(monkeypatch, port: int) -> None:
 
 
 @pytest.fixture
-def dataset(lake: Lake, monkeypatch):
+def dataset(lake: Lake, signed_in, monkeypatch):
     """A dataset with one note, one photo, one snapshot and the owner's settings, set as the lake's remote."""
     files = {LINE: b"{}\n", BLOB: b"image", SNAPSHOT: b"1", "profile.yaml": b"{}", "manifest.json": b"{}"}
     handler = type("Handler", (Dataset,), {"files": files | {".gitattributes": b""}, "keys": set()})
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     Thread(target=server.serve_forever, daemon=True).start()
     at(monkeypatch, server.server_port)
-    monkeypatch.setenv("HF_TOKEN", "hf_invented\n")
     (lake.root / ".remote.json").write_text('{"dataset": "someone/cellar"}')
     yield handler
     server.shutdown()
@@ -307,15 +273,41 @@ def held(lake: Lake) -> set[str]:
     return {p.as_posix() for p in found if not p.parts[0].startswith(".")}
 
 
-def test_a_pull_brings_photos_raw_files_and_settings_once(lake: Lake, dataset):
+def test_a_pull_brings_photos_raw_files_and_settings_once(lake: Lake, dataset, signed_in):
     dataset.files |= {"raw/stray.docx": b"1", "blobs/images/no.txt": b"1"}
     assert lake.pull() == Pull(2, [])
     assert held(lake) == {LINE, BLOB, SNAPSHOT, "profile.yaml"}
     assert (lake.root / BLOB).read_bytes() == b"image"
-    assert dataset.keys == {"Bearer hf_invented"}, "the line end of the key is not sent"
+    assert dataset.keys == {f"Bearer {signed_in}"}, "the line end of the key is not sent"
     (lake.root / "profile.yaml").write_text("liking_threshold: 8")
     assert lake.pull().new_raw_files == 0
     assert (lake.root / "profile.yaml").read_text() == "liking_threshold: 8", "the owner's file is kept"
+
+
+def test_a_new_dataset_and_a_sync_carry_the_key(lake: Lake, dataset, signed_in):
+    lake.connect_remote("someone/cellar", create=True)
+    note(lake, "one")
+    assert lake.push("One").commit_url.endswith("/cellar/commit/1")
+    assert dataset.keys == {f"Bearer {signed_in}"}
+
+
+def test_one_file_is_fetched_without_touching_the_lake(lake: Lake, dataset, signed_in, tmp_path):
+    before, state = held(lake), lake.look()
+    assert (state.commit, state.private, set(state.files)) == (
+        "1" * 40,
+        True,
+        {LINE, BLOB, SNAPSHOT, "profile.yaml"},
+    )
+    assert lake.fetch("manifest.json", state, tmp_path / "aside").read_bytes() == b"{}"
+    assert held(lake) == before
+    assert dataset.keys == {f"Bearer {signed_in}"}
+
+
+def test_the_dataset_tells_what_a_build_from_it_would_read(lake: Lake, dataset):
+    state = lake.look()
+    assert state.sources() == {LINE: 3, SNAPSHOT: 1}
+    lake.pull()
+    assert lake.sources() == state.sources()
 
 
 def test_a_pull_says_that_the_dataset_became_public(lake: Lake, dataset):
@@ -375,6 +367,59 @@ def test_the_key_is_never_in_an_answer(lake: Lake, dataset, hub, monkeypatch, ke
     assert "Illegal header" in str(error.value) and "invented" not in str(error.value)
     assert error.value.__cause__ is None, "a traceback would show it"
     assert "invented" not in lake.push("Sync").detail
+
+
+def test_without_a_key_nothing_is_asked_and_the_way_to_sign_in_is_named(lake: Lake, dataset, monkeypatch):
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    Path(constants.HF_TOKEN_PATH).unlink(missing_ok=True)
+    with pytest.raises(HubError, match="hf auth login"):
+        lake.connect_remote("someone/cellar")
+    assert dataset.keys == set()
+
+
+def test_a_damaged_saved_login_is_never_in_an_answer(lake: Lake, dataset, monkeypatch):
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    Path(constants.HF_TOKEN_PATH).write_text("hf_inv\0ented")
+    with pytest.raises(HubError, match="Illegal header value b'Bearer <the key>$") as error:
+        lake.connect_remote("someone/cellar")
+    assert error.value.__cause__ is None, "a traceback would show it"
+
+
+@pytest.mark.parametrize("why", ["expired", "of somebody else", "of somebody who may not", "missing"])
+def test_a_reader_is_told_what_is_wrong_with_the_key_and_the_key_is_nowhere(
+    lake: Lake, dataset, signed_in, tables, tmp_path, monkeypatch, caplog, why
+):
+    """The site answers as the real one does: it does not say that a private dataset is there."""
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(finished, "LOOK_AGAIN_AFTER", -1.0)
+    elsewhere = Lake(tmp_path / "elsewhere")
+    elsewhere.root.mkdir()
+    export(elsewhere, tables)
+    for path in (elsewhere.root / "manifest.json", *elsewhere.root.glob("warehouse/*")):
+        dataset.files[path.relative_to(elsewhere.root).as_posix()] = path.read_bytes()
+
+    def ask() -> str:
+        with finished.tables(lake) as reading:
+            assert reading.con.execute("SELECT count(*) FROM dim_wines").fetchall() == [(0,)]
+            return " ".join(reading.notes)
+
+    if why == "missing":
+        monkeypatch.delenv("HF_TOKEN", raising=False)
+        Path(constants.HF_TOKEN_PATH).unlink(missing_ok=True)
+    dataset.status = {"expired": 401, "of somebody else": 404, "of somebody who may not": 403}.get(why, 200)
+    with pytest.raises(HubError) as error:
+        ask()
+    monkeypatch.setenv("HF_TOKEN", signed_in)
+    dataset.status = 200
+    ask()
+    dataset.status = 401
+    note = ask()
+    assert "could not be looked at now: someone/cellar: " in note
+    told = [str(error.value), note, caplog.text, "".join(traceback.format_exception(error.value))]
+    if why in ("of somebody else", "missing"):
+        assert "hf auth login" in told[0]
+    here = b"".join(p.read_bytes() for p in lake.root.rglob("*") if p.is_file())
+    assert not any(signed_in in text for text in told) and signed_in.encode() not in here
 
 
 # --- files ---------------------------------------------------------------------------------------------------------

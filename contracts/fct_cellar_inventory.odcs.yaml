@@ -34,9 +34,18 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Where it is kept; null until it has been placed."
-        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}]
-      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C (11.0 unless stated for this unit)."}
-      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after a move to another until it is stated."}
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C. What the owner last said of the unit holds for earlier events too."}
+      - name: storage_temp_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Who says so."
+        enum:
+          - {value: bottle, description: "The owner, of this bottle, while it stood where it is."}
+          - {value: storage_unit, description: "The owner, of the unit it is kept in."}
+          - {value: assumed, description: "Nobody: it is the default of raw_bottle_events."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after the bottle was put into a unit, until it is stated."}
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
       - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought."}

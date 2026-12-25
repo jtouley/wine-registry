@@ -21,7 +21,7 @@ import pyarrow as pa
 
 from .. import contracts
 from ..lake import Lake
-from . import EnrichmentError
+from . import LIMITED, EnrichmentError
 
 TABLE = "mart_wine_embeddings"
 BATCH = 20_000
@@ -51,7 +51,7 @@ def model_name() -> str:
 
 
 def _snapshot(offline: bool) -> str:
-    """The folder of the model: from the cache of this computer, or downloaded anew."""
+    """The folder of the model: from the cache of this computer, or downloaded anew, without the owner's key."""
     from huggingface_hub import snapshot_download
 
     return snapshot_download(
@@ -60,6 +60,7 @@ def _snapshot(offline: bool) -> str:
         allow_patterns=["*.json", "model.safetensors"],
         local_files_only=offline,
         force_download=not offline,
+        token=False,
     )
 
 
@@ -69,7 +70,8 @@ def _model() -> Any:
     from model2vec import StaticModel
 
     try:
-        return StaticModel.from_pretrained(_snapshot(offline=True))
+        # It hands `token` on to the client of the Hub, which takes False as well.
+        return StaticModel.from_pretrained(_snapshot(offline=True), token=False)  # type: ignore[arg-type]
     except (
         Exception
     ) as e:  # the libraries that read a damaged file raise their own errors, some a bare Exception
@@ -84,6 +86,12 @@ def fetch() -> str:
         try:
             _snapshot(offline=False)
         except Exception as e:  # its client also lets the errors of its HTTP library through
+            answer = getattr(e.__cause__ or e, "response", None)  # it wraps what the site answered
+            if getattr(answer, "status_code", None) == 429:
+                raise ModelMissing(
+                    f"the text model {model_name()} could not be downloaded. Hugging Face {LIMITED}"
+                    " The commands are `wine-registry fetch model`, then `wine-registry build`."
+                ) from e
             raise _missing("could not be downloaded", e) from e
         _model()
     return model_name()

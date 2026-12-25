@@ -14,7 +14,7 @@ server, so you talk to it through Claude or any other MCP client.
 
 ## Start
 
-Needs [uv](https://docs.astral.sh/uv/) and Python 3.12.
+Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it is missing.
 
 ```sh
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
@@ -53,15 +53,21 @@ uv run wine-registry sync
 
 After `fetch` the first sync is about 240 MB, since the open datasets go along; without them it is under 1 MB.
 
-On another computer, or in a cloud session that starts empty, get what is there **before you add anything**:
+Another computer, or a cloud session that starts empty, can ask at once: it fetches the finished tables it needs, and builds
+nothing. Get the rest too **before you add anything** there:
 
 ```sh
 uv run wine-registry init --remote <you>/wine-registry-data
-uv run wine-registry sync --pull
+uv run wine-registry drink-now     # enough for a question
+uv run wine-registry sync --pull   # before you add anything
 ```
 
 A computer that lacks files of the dataset can still send its own. It replaces neither the tables nor the settings there, and
 says so.
+
+To update, run `git pull && make setup`, on every computer that shares the lake before any of them uses something new. An older
+version cannot build a lake with, say, a bottle in a kind of storage unit it does not know. Its tables then stay as they were, and
+nothing is lost.
 
 ### Connect it to Claude
 

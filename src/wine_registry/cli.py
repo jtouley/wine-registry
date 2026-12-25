@@ -221,21 +221,25 @@ def _validate(args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
-def _tables() -> duckdb.DuckDBPyConnection:
-    """The tables of the lake, up to date; what they were built without goes to stderr."""
-    from . import queries, warehouse
+def _asked[Answer](ask: Callable[[duckdb.DuckDBPyConnection], Answer]) -> Answer:
+    """What the finished tables answer, so also on a computer that has only the address of the dataset. What to know about
+    them goes to stderr."""
+    from . import finished
 
-    lake = Lake()
-    warehouse.ensure_fresh(lake)
-    for warning in queries.build_warnings(lake):
-        print(f"left out: {warning}", file=sys.stderr)
-    return warehouse.connect(lake)
+    with finished.tables(Lake()) as reading:
+        found = ask(reading.con)
+    for said in [
+        *reading.notes,
+        *(f"left out: {warning}" for warning in reading.manifest.get("warnings", [])),
+    ]:
+        print(said, file=sys.stderr)
+    return found
 
 
 def _drink_now(args: argparse.Namespace) -> int:
     from .recs import reminders
 
-    found = reminders.with_queue(_tables(), limit=args.limit, style=args.style)
+    found = _asked(lambda con: reminders.with_queue(con, limit=args.limit, style=args.style))
     _print(found)
     if not any(found[group] for group in ("queue", "past_their_window", "without_a_window")):
         print(
@@ -247,7 +251,7 @@ def _drink_now(args: argparse.Namespace) -> int:
 def _reminders(args: argparse.Namespace) -> int:
     from .recs import reminders
 
-    _print(reminders.missing_vintages(_tables()))
+    _print(_asked(reminders.missing_vintages))
     return 0
 
 

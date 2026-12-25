@@ -119,7 +119,11 @@ def test_a_zip_is_unpacked(lake: Lake, serve: Serve, pin: Pin) -> None:
         (httpx.Response(200, content=b"<html>quota exceeded</html>"), {}, "checksum"),
         (httpx.Response(200, content=CSV), {"snapshot": "SELECT vintage FROM wines"}, "not in the shape"),
         (httpx.Response(404), {}, "answered 404"),
-        (httpx.Response(429), {}, "HF_TOKEN"),
+        (
+            httpx.Response(429),
+            {},
+            "answered 429. The site .* wait a few minutes and try again; .* another connection",
+        ),
     ],
 )
 def test_a_failed_download_says_why_and_stores_nothing(
@@ -131,17 +135,6 @@ def test_a_failed_download_says_why_and_stores_nothing(
         enrichment.fetch_snapshot(lake, "invented")
     assert not list((lake.root / "raw").rglob("*.*"))
     assert not list((lake.root / ".build").iterdir()), "the half-done download is cleaned up"
-
-
-def test_the_token_goes_to_hugging_face_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HF_TOKEN", "hf_invented")
-    assert "hf_invented" in str(enrichment._headers("https://huggingface.co/datasets/a/b"))
-    assert "hf_invented" not in str(enrichment._headers("https://huggingface.co.example.org/a"))
-
-
-def test_hugging_face_is_not_told_which_assistant_asks(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("huggingface_hub.utils._headers.detect_agent", lambda: "some-assistant")
-    assert "some-assistant" not in str(enrichment._headers("https://huggingface.co/datasets/a/b"))
 
 
 def test_an_unknown_corpus_is_named(lake: Lake) -> None:
