@@ -706,7 +706,8 @@ def _told_apart(fit: Fit) -> dict[str, Any]:
 # --- the cellar's own wines -----------------------------------------------------------------------------------------
 
 
-# dim_wines has every wine ever recorded whose place is known; mart_cellar_current also those still here whose place is not.
+# dim_wines has every wine ever recorded whose place is known; the other two also those whose place is not, as long as
+# they are here or on order.
 _ON_RECORD = """
 WITH wines AS (
     SELECT wine_id, nullif(producer, 'Unknown producer') AS producer, concat_ws(' ', cuvee, classification) AS name,
@@ -717,13 +718,20 @@ WITH wines AS (
     SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, usual_grapes, country, region,
         hierarchy
     FROM mart_cellar_current WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines)
+    UNION
+    SELECT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, [], country, region, NULL
+    FROM mart_on_order
+    WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines UNION ALL SELECT wine_id FROM mart_cellar_current)
 ),
 bottles AS (
-    SELECT wine_id, count(*) FILTER (status = 'in_cellar') AS bottles_here, count(*) AS bottles_ever
+    SELECT wine_id, count(*) FILTER (status = 'in_cellar') AS bottles_here,
+        count(*) FILTER (status NOT IN ('on_order', 'cancelled', 'arrived_broken')) AS bottles_ever,
+        count(*) FILTER (status = 'on_order') AS bottles_on_order
     FROM fct_cellar_inventory WHERE is_current GROUP BY wine_id
 )
 SELECT wines.* REPLACE (nullif(name, '') AS name),
-    coalesce(bottles_here, 0) AS bottles_here, coalesce(bottles_ever, 0) AS bottles_ever
+    coalesce(bottles_here, 0) AS bottles_here, coalesce(bottles_ever, 0) AS bottles_ever,
+    coalesce(bottles_on_order, 0) AS bottles_on_order
 FROM wines LEFT JOIN bottles USING (wine_id) ORDER BY wine_id
 """
 
@@ -753,4 +761,5 @@ def _every(wine: Wine) -> Iterable[str]:
 
 def _described_own(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]:
     shown = ("wine_id", "producer", "name", "place", "vintage", "colour", "bottles_here", "bottles_ever")
-    return {k: fit.wine[k] for k in shown} | _how_well(fit, found, asked)
+    waiting = {k: fit.wine[k] for k in ("bottles_on_order",) if fit.wine[k]}
+    return {k: fit.wine[k] for k in shown} | waiting | _how_well(fit, found, asked)

@@ -159,7 +159,8 @@ class _SmallForms(RequestBodyLimitMiddleware):
         with anyio.move_on_after(settings.config("online")["form_seconds"]) as limit:
             await super().__call__(scope, receive, send)
         if limit.cancelled_caught:
-            await PlainTextResponse("That took too long.", 408)(scope, receive, send)
+            hang_up = {"Connection": "close"}
+            await PlainTextResponse("That took too long.", 408, hang_up)(scope, receive, send)
 
 
 def app(online: Online) -> Any:

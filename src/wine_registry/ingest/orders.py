@@ -13,7 +13,7 @@ import uuid
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -29,7 +29,8 @@ _OF_A_WINE = ("bottles", "price", "price_for_all")
 _OF_AN_ORDER = ("merchant", "ordered_on", "shipping", "duties", "expected_arrival")
 _NOT_KEPT = "An order number, an address and payment details are not kept, and there is no field for them."
 _ARRIVED = "acquired"
-_ENDS = (_ARRIVED, "arrived_broken", "cancelled")  # what can become of an order
+_CAME = (_ARRIVED, "arrived_broken")
+_ENDS = (*_CAME, "cancelled")  # what can become of an order
 _WHERE = "Where were the bottles put? Give place_bottles their bottle_ids and the storage unit."
 _OTHERWISE = "came_otherwise"  # the step by which another wine came than was ordered
 # What is asked before a step is taken back, and what it is called.
@@ -97,6 +98,7 @@ def add_order(
     return {
         "question": None,
         "recorded": not dry_run,
+        "is_new": True,
         "order_id": order_id,
         "wines": added,
         "messages": change.messages,
@@ -105,7 +107,7 @@ def add_order(
 
 def _one_wine(number: int, fields: Mapping[str, Any]) -> tuple[Facts, int, list[float]]:
     """What an order says of one wine: the wine, how many bottles, and the price of each, or none."""
-    stated = _known(fields, (*_OF_A_WINE, *wines.FIELDS), f"Wine {number}: ")
+    stated = known_fields(fields, (*_OF_A_WINE, *wines.FIELDS), f"Wine {number}: ")
     count, price, for_all = (stated.pop(k, None) for k in _OF_A_WINE)
     if type(count) is not int or count < 1:
         raise ValueError(f"Wine {number}: bottles must say how many were ordered.")
@@ -113,7 +115,7 @@ def _one_wine(number: int, fields: Mapping[str, Any]) -> tuple[Facts, int, list[
         raise ValueError(f"Wine {number}: give price for one bottle, or price_for_all, not both.")
     try:
         facts, _ = split(stated | {"price": price})
-        prices = [price] * count if price is not None else _shares("price_for_all", for_all, count)
+        prices = _shares("price", price, 1) * count or _shares("price_for_all", for_all, count)
     except ValueError as e:
         raise ValueError(f"Wine {number}: {e}") from e
     if not facts.get("producer"):
@@ -124,14 +126,14 @@ def _one_wine(number: int, fields: Mapping[str, Any]) -> tuple[Facts, int, list[
 def _about(fields: Mapping[str, Any], since: date | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """What was said of a whole order: what holds for each of its bottles, and what is shared out among them. `since` is
     the day of the order that is on record."""
-    stated = _known(fields, _OF_AN_ORDER)
+    stated = known_fields(fields, _OF_AN_ORDER)
     ordered_on = _day(stated.get("ordered_on"), "ordered_on")
     _, common = split({"merchant": stated.get("merchant"), "purchase_date": ordered_on})
     common |= _expected(stated.get("expected_arrival"), common.get("purchase_date") or since)
     return common, {f"{name}_usd": stated[name] for name in ("shipping", "duties") if name in stated}
 
 
-def _known(fields: Mapping[str, Any], names: Collection[str], where: str = "") -> dict[str, Any]:
+def known_fields(fields: Mapping[str, Any], names: Collection[str], where: str = "") -> dict[str, Any]:
     """The fields that say something, when each is one that an order has here. A value that is not kept is not repeated."""
     stated = given(fields)
     if unknown := [str(k)[:40] for k in stated if k not in names]:
@@ -203,6 +205,7 @@ def _ask_whether_it_is_another(same: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "question": f"An order of this wine is on record already ({which}). Is this the same one, or another?",
         "recorded": False,
+        "is_new": False,
         "order_id": None,
         "orders": same,
         "on_record": len(same),
@@ -249,13 +252,16 @@ def _wine(change: Change, facts: Facts, line: str) -> tuple[str, bool]:
 
 @dataclass(frozen=True)
 class _Meant:
-    """Which bottles are meant, as a person says it: of an order or a wine, so many or all that is still on order.
-    `besides` says that they are more than those on record for the same day: how many these are."""
+    """Which bottles are meant, as a person says it: of an order or a wine, so many or all that is still on order, and
+    the day, if any was named. `besides` says that they are more than those that may be the same: how many these are.
+    `shown` are the bottles that the person said yes to, when they were asked: no others will do."""
 
     order_id: str | None
     wine_id: str | None
     bottles: int | None
+    day: date | None
     besides: int | None
+    shown: Collection[str] | None
 
     def fits(self, bottle: Mapping[str, Any], ends: Iterable[Mapping[str, Any]]) -> bool:
         """Also by the wine that was ordered, when another one came."""
@@ -276,6 +282,7 @@ def record_arrival(
     rack_slot: str | None = None,
     storage_temp_c: float | str | None = None,
     besides: int | None = None,
+    shown: Collection[str] | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Record that wine on order arrived. What did not come stays on order.
@@ -285,10 +292,10 @@ def record_arrival(
     broken and never are in the cellar. `arrived_on` is the day the person named, if any. `instead` says what came in
     place of what was ordered, such as {"vintage": 2021}; where only some differ, record those by themselves.
 
-    When as many are on record for that day already, or without a day when none is named, this may be the same arrival told
+    When as many are on record already, for that day or where one of the two has no day, this may be the same arrival told
     again: it adds nothing and is asked about. `besides` says that these are more, as in add_order. The answer asks where
     the bottles were put, when nobody said: place_bottles takes that. A `dry_run` returns the same answer with nothing
-    written.
+    written; with its bottles as `shown`, no others are recorded in their place.
     """
     _, place = split({"storage_unit": storage_unit, "rack_slot": rack_slot, "storage_temp_c": storage_temp_c})
     facts, details = split(instead or {})
@@ -297,12 +304,13 @@ def record_arrival(
     day = _day(arrived_on, "arrived_on")
     with changing(lake, dry_run) as change:
         at = _begin(day)
-        meant = _Meant(order_id, wine_id, bottles, besides)
-        came, answer = _those(change, meant, at, (_ARRIVED, "arrived_broken"))
+        meant = _Meant(order_id, wine_id, bottles, day, besides, shown)
+        came, answer = _those(change, meant, _CAME)
         if answer:
             return _say_what_differs(change, answer, broken, place, facts)
+        before = _of_the_same_orders(change, came, _CAME)
         whole = _those_that_came_whole(came, broken, place, facts)
-        _refuse_a_day(change, came, day, "arrived_on")
+        _refuse_before_the_order(came, day, "arrived_on")
         for bottle in whole:
             about = {k: bottle[k] for k in ("wine_id", "order_id")}
             _event(change, bottle["bottle_id"], _ARRIVED, at, **about, **place)
@@ -316,7 +324,8 @@ def record_arrival(
         _say_what_is_still_to_come(change, {bottle["order_id"] for bottle in came})
         change.write()
     question = f"{_WHERE} {naming.listed(lake)}" if whole and "storage_unit" not in place else None
-    return _now(change, [bottle["bottle_id"] for bottle in came]) | {"question": question}
+    answer = _now(change, [bottle["bottle_id"] for bottle in came])
+    return answer | {"question": question, "came_before": before}
 
 
 def _those_that_came_whole(
@@ -336,32 +345,83 @@ def _those_that_came_whole(
 
 
 def _those(
-    change: Change, meant: _Meant, at: datetime | None, kinds: Collection[str]
+    change: Change, meant: _Meant, kinds: Collection[str]
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """The bottles on order that are meant, or else what to answer: that this is on record already, or which it is."""
     if meant.bottles is not None and (type(meant.bottles) is not int or meant.bottles < 1):
         raise ValueError("bottles must say how many.")
-    ends: dict[str, list[dict[str, Any]]] = {bottle_id: [] for bottle_id in change.bottles}
-    for event in change.events.values():
-        if event["event_type"] in _ENDS and event["bottle_id"] in ends:
-            ends[event["bottle_id"]].append(event)
+    ends = _ends(change)
     known = [bottle for i, bottle in change.bottles.items() if meant.fits(bottle, ends[i])]
     if not known:
         raise ValueError("Nothing is on record as ordered under that order_id or wine_id.")
     waiting = [bottle for bottle in known if _is_on_order(bottle)]
-    that_day = {
-        i
-        for i, events in ends.items()
-        for e in events
-        if e["event_type"] in kinds and e["occurred_at"] == as_kept(at)
-    }
-    same = [bottle for bottle in known if bottle["bottle_id"] in that_day]
+    ended = {b["bottle_id"]: [e for e in ends[b["bottle_id"]] if e["event_type"] in kinds] for b in known}
+    same = _told_before(change, ended, waiting, meant.day)
     if same and len(same) >= (meant.bottles or 1) and not _are_known(meant.besides, same):
-        return [], _already(change, same, "for that day" if at else "without a day", bool(waiting))
+        return [], _already(change, same, meant.day, len(waiting))
     if not waiting:
         said = ", ".join(sorted({bottle["status"].replace("_", " ") for bottle in known}))
-        raise ValueError(f"None of it is on order any more ({said}). If that is wrong, use take_back.")
-    return _pick(change, waiting, meant.bottles, last="cancelled" in kinds)
+        then = "If there is more, it was not on that order." if same else "If that is wrong, use take_back."
+        raise ValueError(f"None of it is on order any more ({said}). {then}")
+    picked, answer = _pick(change, waiting, meant.bottles, len(same), last="cancelled" in kinds)
+    if meant.shown is not None and {bottle["bottle_id"] for bottle in picked} != {*meant.shown}:
+        raise ValueError(
+            "Nothing was written: something else was recorded meanwhile, so these are not the bottles that were shown."
+        )
+    return picked, answer
+
+
+def _ends(change: Change) -> dict[str, list[dict[str, Any]]]:
+    """What became of each bottle that was ordered: that it came, came broken or was cancelled."""
+    ends: dict[str, list[dict[str, Any]]] = {bottle_id: [] for bottle_id in change.bottles}
+    for event in change.events.values():
+        if event["event_type"] in _ENDS and event["bottle_id"] in ends:
+            ends[event["bottle_id"]].append(event)
+    return ends
+
+
+def _told_before(
+    change: Change,
+    ended: Mapping[str, Sequence[dict[str, Any]]],
+    waiting: Iterable[Mapping[str, Any]],
+    day: date | None,
+) -> list[dict[str, Any]]:
+    """The events on record, one for each bottle, that this may be told again of. While something is still to come, an
+    order that is done with is one of them only on the day on which that was recorded: later "it came" is said of what
+    is still to come. When nothing is, it is said of the last order there was."""
+    each = {i: events for i, events in ended.items() if events}
+    of = {i: change.bottles[i]["order_id"] for i in each}
+    if to_come := {bottle["order_id"] for bottle in waiting}:
+        today = settings.day_of(settings.utcnow())
+        each = {
+            i: [e for e in events if of[i] in to_come or settings.day_of(e["recorded_at"]) == today]
+            for i, events in each.items()
+        }
+    found = [next((e for e in events if _may_be_of(e, day)), None) for events in each.values()]
+    same = [event for event in found if event]
+    if to_come or not each or (day and same):
+        return same
+    last = max((e for events in each.values() for e in events), key=lambda e: str(e["recorded_at"]))
+    return [events[0] for i, events in each.items() if of[i] == of[last["bottle_id"]]]
+
+
+def _may_be_of(event: Mapping[str, Any], day: date | None) -> bool:
+    """Whether an event may be what happened on that day, or on one that nobody named. What was on record before the day
+    is something else."""
+    if day is None:
+        return True
+    if event["occurred_at"] is None:
+        return day <= settings.day_of(event["recorded_at"])
+    # On a computer that goes by another zone the day began at another time, within half a day of when it does in UTC.
+    at, midnight = datetime.fromisoformat(event["occurred_at"]), datetime.combine(day, time())
+    return at == _begin(day) or abs(at - midnight) <= timedelta(hours=12)
+
+
+def _of_the_same_orders(change: Change, bottles: Iterable[Mapping[str, Any]], kinds: Collection[str]) -> int:
+    """How many bottles of these orders had that happen to them before."""
+    order_ids = {bottle["order_id"] for bottle in bottles}
+    its = {i for i, bottle in change.bottles.items() if bottle["order_id"] in order_ids}
+    return len({event["bottle_id"] for kind in kinds for event in _events(change, its, kind)})
 
 
 def _are_known(besides: int | None, same: Collection[Any]) -> bool:
@@ -370,7 +430,7 @@ def _are_known(besides: int | None, same: Collection[Any]) -> bool:
 
 
 def _pick(
-    change: Change, waiting: Sequence[dict[str, Any]], number: int | None, last: bool
+    change: Change, waiting: Sequence[dict[str, Any]], number: int | None, before: int, last: bool
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """So many of the bottles on order, or the question which order or wine it is.
 
@@ -378,9 +438,10 @@ def _pick(
     one end and what is cancelled from the other, so that two computers that record one each do not name the same."""
     left = Counter(bottle["order_id"] for bottle in waiting)
     if number and number > max(left.values()):
+        there = f" {before} are on record already: say how many it is besides those." if before else ""
         raise ValueError(
-            f"It is said of {number} bottles, and no order has more than {max(left.values())} to come. Record each order by"
-            " itself."
+            f"It is said of {number} bottles, and no order has more than {max(left.values())} to come.{there} Record each"
+            " order by itself."
         )
     enough = [bottle for bottle in waiting if left[bottle["order_id"]] >= (number or 1)]
     if len({bottle["order_id"] for bottle in enough}) > 1:
@@ -397,32 +458,55 @@ def _which(change: Change, fitting: Iterable[Mapping[str, Any]], name: str, ques
 
 
 def _already(
-    change: Change, same: Sequence[Mapping[str, Any]], when: str, more_to_come: bool
+    change: Change, same: Sequence[Mapping[str, Any]], day: date | None, to_come: int
 ) -> dict[str, Any]:
     """The same said twice adds nothing. It is asked about while there are bottles that it could be said of anew."""
-    count = len(same)
-    known = f"{'1 bottle is' if count == 1 else f'{count} bottles are'} already on record {when}"
+    count, was = len(same), "cancelled" if same[0]["event_type"] == "cancelled" else "arrived"
+    known = f"{'1 bottle is' if count == 1 else f'{count} bottles are'} already on record as {was}, {_days_of(same)}"
     change.say(f"{known}, so nothing was added.")
-    answer = _now(change, [bottle["bottle_id"] for bottle in same]) | {"on_record": count}
-    if more_to_come:
+    answer = _now(change, [event["bottle_id"] for event in same]) | {"on_record": count, "not_recorded": []}
+    if day and not any(_may_be_of(event, day) for event in same if event["occurred_at"]):
+        answer["not_recorded"] = [
+            f"The day {day} was not recorded for them: one can't be added or changed yet."
+        ]
+    if to_come:
         change.say(f"If the person says that it is about more, send it again with besides={count}.")
-        answer["question"] = f"{known}. Is this about {'that one' if count == 1 else 'those'}, or about more?"
+        more = "were more cancelled" if was == "cancelled" else "did more come"
+        answer["question"] = (
+            f"{known}, and {to_come} {'is' if to_come == 1 else 'are'} still on order. Is this about"
+            f" {'that one' if count == 1 else f'those {count}'}, or {more}?"
+        )
+    change.messages += answer["not_recorded"]
     return answer
+
+
+def _days_of(events: Iterable[Mapping[str, Any]]) -> str:
+    said = {
+        f"on {settings.day_of(at)}" if at else "without a day"
+        for at in (event["occurred_at"] for event in events)
+    }
+    return " and ".join(sorted(said))
 
 
 def _say_what_differs(
     change: Change, answer: dict[str, Any], broken: int, place: Mapping[str, Any], facts: Facts
 ) -> dict[str, Any]:
     """What was said with an arrival that is on record already, and is not on record: nothing is dropped in silence."""
+    if "on_record" not in answer:
+        return answer
     here = [change.bottles[i] for i, status in answer["bottles"].items() if status in HERE]
     of = [change.wines.get(bottle["wine_id"], {}) for bottle in here]
+    differs = []
     if broken > list(answer["bottles"].values()).count("arrived_broken"):
-        change.say(f"That {broken} came broken was not recorded: take the arrival back, and record it again.")
+        differs.append(
+            f"That {broken} came broken was not recorded: take the arrival back, and record it again."
+        )
     if any(bottle[k] != v for bottle in here for k, v in place.items()):
-        change.say("The place was not recorded for them: place_bottles does that.")
+        differs.append("The place was not recorded for them: place_bottles does that, with their bottle_ids.")
     if any(wine.get(f) in (None, []) or wines.unlike(f, facts, wine) for wine in of for f in facts):
-        change.say("Another wine was not recorded for them: take the arrival back, and record it again.")
-    return answer
+        differs.append("Another wine was not recorded for them: take the arrival back, and record it again.")
+    change.messages += differs
+    return answer | {"not_recorded": answer["not_recorded"] + differs}
 
 
 def _record_what_came(change: Change, came: Sequence[Mapping[str, Any]], facts: Facts) -> None:
@@ -480,6 +564,7 @@ def cancel_order(
     order_id: str | None = None,
     wine_id: str | None = None,
     bottles: int | None = None,
+    shown: Collection[str] | None = None,
     cancelled_on: date | str | None = None,
     besides: int | None = None,
     dry_run: bool = False,
@@ -489,10 +574,11 @@ def cancel_order(
     day = _day(cancelled_on, "cancelled_on")
     with changing(lake, dry_run) as change:
         at = _begin(day)
-        named, answer = _those(change, _Meant(order_id, wine_id, bottles, besides), at, ("cancelled",))
+        meant = _Meant(order_id, wine_id, bottles, day, besides, shown)
+        named, answer = _those(change, meant, ("cancelled",))
         if answer:
             return answer
-        _refuse_a_day(change, named, day, "cancelled_on")
+        _refuse_before_the_order(named, day, "cancelled_on")
         for bottle in named:
             _event(change, bottle["bottle_id"], "cancelled", at, order_id=bottle["order_id"])
         if at is None:
@@ -522,7 +608,7 @@ def correct_order(lake: Lake, order_id: str, *, dry_run: bool = False, **about: 
             raise ValueError("Say what to correct.")
         for column, total in costs.items():
             change.say(
-                f"{column.removesuffix('_usd')} of {total} US dollars is shared by {len(paid)} bottles."
+                f"{total} US dollars of {column.removesuffix('_usd')} are shared by {len(paid)} bottles."
             )
         for bottle in order:
             own = {column: shares.get(bottle["bottle_id"], 0.0) for column, shares in shared.items()}
@@ -653,6 +739,17 @@ def on_order(lake: Lake) -> dict[str, Any]:
     return {"orders": orders, "messages": said or ["Nothing is on order."]}
 
 
+def that_may_be_meant(lake: Lake, about: Collection[str]) -> list[dict[str, Any]]:
+    """The orders that a change of these details can be about when nobody said which, the newest first. When it is to come
+    is said of what is still to come; anything else also of an order that came, such as duties that were billed later."""
+    change = Change(lake, dry_run=True)
+    every = [bottle for bottle in change.bottles.values() if bottle["order_id"]]
+    waiting = [bottle for bottle in every if _is_on_order(bottle)]
+    if not every:
+        raise ValueError("Nothing is on record as ordered.")
+    return _orders(change, waiting if waiting and {*about} == {"expected_arrival"} else every)[::-1]
+
+
 def _orders(change: Change, found: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     orders: dict[str, dict[str, Any]] = {}
     for bottle in sorted(
@@ -703,40 +800,42 @@ def _of(change: Change, order_id: str) -> list[dict[str, Any]]:
     return found
 
 
-def _refuse_a_day(change: Change, found: Iterable[Mapping[str, Any]], day: date | None, name: str) -> None:
-    """A day that is still to come, or before the order."""
-    # Where the owner is, the day may already be the next one.
-    if day and day > change.now.date() + timedelta(days=1):
-        raise ValueError(f"{name} is in the future")
+def _refuse_before_the_order(found: Iterable[Mapping[str, Any]], day: date | None, name: str) -> None:
     since = min((b["purchase_date"] for b in found if b["purchase_date"]), default=None)
     if day and since and day.isoformat() < since:
         raise ValueError(f"{name} is {day}, before the order of {since}.")
 
 
 def _day(said: date | str | None, name: str) -> date | None:
-    """A day, or the text of one. A time is none: it would have to be of some place."""
+    """A day that has come for the owner, or the text of one. A time is none: it would have to be of some place."""
     if isinstance(said, str):
         try:
             said = date.fromisoformat(said.strip()) if said.strip() else None
         except ValueError:
             raise ValueError(f"{name} is a day: YYYY-MM-DD.") from None
-    if said is not None and type(said) is not date:
+    if said is None:
+        return None
+    if type(said) is not date:
         raise ValueError(f"{name} is a day: YYYY-MM-DD.")
+    if said > settings.latest_day():
+        raise ValueError(f"{name} is in the future")
     return said
 
 
 def _begin(day: date | None) -> datetime | None:
-    """A day as the time of an event: where it begins on this clock, and nobody's guess when there is none."""
-    return settings.start_of(min(day, date.today())) if day else None
+    """A day as the time of an event: where it begins for the owner, and nobody's guess when there is none."""
+    return settings.start_of(min(day, settings.day_of(settings.utcnow()))) if day else None
 
 
 def _now(change: Change, bottle_ids: Sequence[str]) -> dict[str, Any]:
-    """What to answer: how the bottles are on record now, or would be, and of which orders they are."""
+    """What to answer: how the bottles are on record now, or would be, of which orders they are, and whether any of it is
+    new."""
     change.replay()
     found = {i: change.bottles.get(i) for i in bottle_ids}
     return {
         "question": None,
         "recorded": not change.dry_run and any(change.lines.values()),
+        "is_new": any(change.lines.values()),
         "bottles": {i: bottle and bottle["status"] for i, bottle in found.items()},
         "orders": _orders(change, filter(None, found.values())),
         "messages": change.messages,

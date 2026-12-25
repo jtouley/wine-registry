@@ -190,7 +190,7 @@ def any_call(r, so_far):
 def a_random_cellar(lake, monkeypatch):
     """A lake that random calls have written, and how often each of them did what. The clock and the ids are of the
     test too, so that every run writes the same."""
-    r, now, did = random.Random(8), [datetime(2026, 5, 1)], Counter()
+    r, now, did = random.Random(9), [datetime(2026, 5, 1)], Counter()
 
     def ticking():
         now[0] += timedelta(minutes=7)
