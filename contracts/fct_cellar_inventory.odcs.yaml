@@ -83,6 +83,6 @@ schema:
         dimension: consistency
         severity: error
         type: sql
-        description: "The wine a bottle is known to be now is in dim_wines or waits in mart_review_queue."
-        query: "SELECT COUNT(*) FROM {object} AS e WHERE e.is_current AND NOT EXISTS (SELECT 1 FROM dim_wines AS w WHERE w.wine_id = e.wine_id) AND NOT EXISTS (SELECT 1 FROM mart_review_queue AS q WHERE q.wine_id = e.wine_id AND q.kind = 'unmatched_appellation')"
+        description: "The wine of a bottle in the cellar is in dim_wines or waits in mart_review_queue."
+        query: "SELECT COUNT(*) FROM {object} AS e WHERE e.is_current AND e.status IN ('in_cellar', 'opened') AND NOT EXISTS (SELECT 1 FROM dim_wines AS w WHERE w.wine_id = e.wine_id) AND NOT EXISTS (SELECT 1 FROM mart_review_queue AS q WHERE q.wine_id = e.wine_id AND q.kind = 'unmatched_appellation')"
         mustBe: 0

@@ -214,8 +214,25 @@ def stage_vivino(lake: Lake, staged: Path) -> None:
     warnings.warn("3 invented values do not fit", vivino.LeftOutWarning, stacklevel=2)
 
 
-def stage_embeddings(lake: Lake, staged: Path) -> None:
+def counted(text: str) -> np.ndarray:
     """A vector that only counts words, so that texts sharing words are close."""
+    vector = np.zeros(256)
+    for word in re.findall("[a-z]+", text.lower()):
+        vector[int(warehouse._sha256(word.encode())[:8], 16) % 256] += 1
+    return vector / (np.linalg.norm(vector) or 1)
+
+
+class Words:
+    """The text model, made up."""
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        return np.array([counted(text) for text in texts])
+
+
+REAL_STAGE = embeddings.stage
+
+
+def stage_embeddings(lake: Lake, staged: Path, download: bool = False) -> None:
     texts: set[str] = set()
     con = duckdb.connect()
     for name, column in embeddings.TEXTS.items():
@@ -223,19 +240,10 @@ def stage_embeddings(lake: Lake, staged: Path) -> None:
             f"SELECT DISTINCT {column} FROM read_parquet('{staged / name}.parquet')"
         ).fetchall()
         texts |= {t for (t,) in found if t and t.strip()}
-    rows = []
-    for text in sorted(texts, key=lambda t: warehouse._sha256(t.encode())):
-        vector = np.zeros(256)
-        for word in re.findall("[a-z]+", text.lower()):
-            vector[int(warehouse._sha256(word.encode())[:8], 16) % 256] += 1
-        vector /= np.linalg.norm(vector) or 1
-        rows.append(
-            {
-                "text_sha": warehouse._sha256(text.encode()),
-                "embedding": vector.tolist(),
-                "embedding_model": "t@1",
-            }
-        )
+    rows = [
+        {"text_sha": sha, "embedding": counted(text).tolist(), "embedding_model": "t@1"}
+        for sha, text in sorted((warehouse._sha256(t.encode()), t) for t in texts)
+    ]
     create(staged / "embeddings.parquet", contracts.load("mart_wine_embeddings").columns, rows)
 
 
@@ -336,9 +344,15 @@ CLAIMS = [
         grapes=["Testtwo"],
     ),
     says("misread", "extraction", producer="Misread", appellation_label="Hil of Tset"),
+    says("gone-unnamed", producer="Gone"),
+    says(
+        "gone", producer="Gone", appellation_label="Planet of Test", grapes=["Mystery Grape"], peak_start=2024
+    ),
 ]
 FULL = {"storage_unit": "walk_in_cellar", "merchant": "Shop", "purchase_price_usd": 30.0}
-SHA = {n: warehouse._sha256(n.encode()) for n in ("label", "again", "failed", "haul", "glass")}
+SHOTS = ("label", "again", "failed", "haul", "glass", "gone", "gone-again", "undated", "double")
+SHOTS += ("cider", "cider-again")
+SHA = {n: warehouse._sha256(n.encode()) for n in SHOTS}
 EVENTS = [
     *(event(wine, "acquired", -9, wine, photo_sha256=SHA["label"], **FULL) for wine in WINDOWS),
     *(event(w, "acquired", -9, w, **FULL) for w in ("chablis", "voices", "nv-by-owner", "blend", "nowhere")),
@@ -362,6 +376,19 @@ EVENTS = [
     event("warm-past", "acquired", -8, "past", provenance_risk="retail_warm_shelf", **FULL),
     event("cleared", "acquired", -8, "peak", provenance_risk="retail_warm_shelf", **FULL),
     event("cleared", "corrected", -7, provenance_risk="none"),
+    # Drunk to the last bottle, with everything about it left open. Of "undated" another bottle is still there.
+    event("gone", "acquired", -8, "gone", photo_sha256=SHA["gone"]),
+    event("gone", "consumed", -7),
+    event("gone-unnamed", "acquired", -8, "gone-unnamed"),
+    event("gone-unnamed", "gifted", -7),
+    event("gone-copy", "acquired", -8, "gone", photo_sha256=SHA["gone-again"]),
+    event("gone-copy", "consumed", -7),
+    event("gone-double", "acquired", -8, "gone", photo_sha256=SHA["double"]),
+    event("gone-double", "consumed", -7),
+    event("undated-drunk", "acquired", -8, "undated", photo_sha256=SHA["undated"], **FULL),
+    event("undated-drunk", "consumed", -7),
+    event("haul-drunk", "acquired", -8, "gone", photo_sha256=SHA["haul"]),
+    event("haul-drunk", "consumed", -7),
 ]
 
 
@@ -385,12 +412,22 @@ def reading(unread: int, *producers: str) -> Row:
     }
 
 
+CIDER = {"labels": [{"producer": "Cidrerie", "not_wine": "cider"}], "pour_hue": None, "unread_bottles": 0}
 PHOTOS = [
     photo("label", "front_label", "read", reading(0, "Château Test")),
     photo("again", "front_label", "read", reading(0, "Château Test"), near_duplicate_of=SHA["label"]),
     photo("failed", "back_label", "failed"),
     photo("haul", "haul_group", "read", reading(2, "A", "B")),
     photo("glass", "pour_color", "read", reading(0), near_duplicate_of=SHA["label"]),
+    photo("gone", "front_label", "illegible"),
+    photo("gone-again", "front_label", "illegible", near_duplicate_of=SHA["gone"]),
+    photo("undated", "front_label", "illegible"),
+    photo("double", "front_label", "read", reading(0, "Gone"), near_duplicate_of=SHA["undated"]),
+]
+# Read by a version that says so when a drink is not wine.
+CIDERS = [
+    photo("cider", "front_label", "read", CIDER),
+    photo("cider-again", "front_label", "read", CIDER, near_duplicate_of=SHA["cider"]),
 ]
 
 
@@ -471,6 +508,8 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     (lake.root / "profile.yaml").write_text("hard_filters: {max_abv: 14.0}\ndiversity: {per_grape: 3}\n")
     # The photos first: the lake refuses a line that names one it does not have.
     lake.append("raw_bottle_photos", PHOTOS)
+    for line in CIDERS:
+        write_unchecked(lake, "raw_bottle_photos", line)
     lake.append("raw_wine_records", CLAIMS)
     lake.append("raw_bottle_events", EVENTS)
     lake.append("raw_tasting_notes", [note("meh", "drunk", 6.9, note_text="dask")])
@@ -784,6 +823,31 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar):
     assert kinds == set(contracts.enum("mart_review_queue", "kind"))
 
 
+@dbt
+def test_nothing_is_asked_about_a_wine_whose_last_bottle_is_gone(built_cellar: BuiltCellar):
+    asked = {r["item_id"]: r for r in built_cellar.first.tables["mart_review_queue"]}
+    gone = {bottle(b) for b in ("gone", "gone-unnamed", "gone-copy", "gone-double", "haul-drunk")}
+    gone |= {"gone", "gone-unnamed"}
+    # Nobody knows whether the unread bottles of the group are gone too, or whether the other bottle was real.
+    still = {f"unread_photo:{SHA['haul']}", f"near_duplicate_photo:{SHA['double']}"}
+    # The ontology can learn a name without the bottle.
+    still.add("unmatched_appellation:gone")
+    assert {i for i, r in asked.items() if gone & {r["wine_id"], r["bottle_id"]}} == still <= set(asked)
+    assert not {
+        f"{kind}:{SHA[p]}"
+        for kind in ("unread_photo", "near_duplicate_photo")
+        for p in ("gone", "gone-again")
+    } & set(asked)
+    # One bottle of this wine was drunk, and another is there to look at.
+    assert {"unknown_vintage:undated", f"unread_photo:{SHA['undated']}"} <= set(asked)
+
+
+@dbt
+def test_a_drink_that_is_not_wine_is_not_asked_about(built_cellar: BuiltCellar):
+    asked = built_cellar.first.tables["mart_review_queue"]
+    assert [r["item_id"] for r in asked if r["photo_sha256"] in (SHA["cider"], SHA["cider-again"])] == []
+
+
 # --- outside wines, palate, recommendations ---------------------------------------------------------------------------
 
 
@@ -928,6 +992,7 @@ def test_it_is_only_rebuilt_when_something_changed(
     lake = Lake(tmp_path / "lake")
     shutil.copytree(built_cellar.copy.root, lake.root)
     built: list[date] = []
+    # Called without leave to download: a question or a new bottle does not wait for the network.
     monkeypatch.setattr(warehouse, "_build", lambda _, as_of: built.append(as_of))
     monkeypatch.setenv("WINE_REGISTRY_AS_OF", LATER.isoformat())
     warehouse.ensure_fresh(lake)
@@ -942,6 +1007,37 @@ def test_it_is_only_rebuilt_when_something_changed(
     lake.append("raw_bottle_events", [event("another", "acquired", 0, "peak")])
     warehouse.ensure_fresh(lake)
     assert len(built) == 3
+
+
+@dbt
+def test_without_the_text_model_the_cellar_is_built_and_a_later_build_adds_the_vectors(
+    lake: Lake, patched: pytest.MonkeyPatch, monkeypatch: pytest.MonkeyPatch
+):
+    def missing(offline: bool) -> str:
+        assert offline, "a rebuild tried the network"
+        raise FileNotFoundError("no model")
+
+    monkeypatch.setattr(embeddings, "stage", REAL_STAGE)
+    monkeypatch.setattr(embeddings, "_snapshot", missing)
+    embeddings._model.cache_clear()
+    monkeypatch.setenv("WINE_REGISTRY_AS_OF", AS_OF.isoformat())
+    lake.append("raw_wine_records", [WINDOWS["peak"][0]])
+    lake.append("raw_bottle_events", [event("mine", "acquired", -9, "peak", **FULL)])
+    warehouse.ensure_fresh(lake)
+    [vivino_said, model_said] = json.loads((lake.root / "manifest.json").read_text())["warnings"]
+    assert "left out of the recommendations" in model_said and "`uv run hf download" in model_said
+    with warehouse.connect(lake) as con:
+        counts = {name: con.table(name).count("*").fetchall()[0][0] for name in contracts.names("mart")}
+    assert (counts["mart_cellar_current"], counts["mart_drink_now"], counts["mart_palate"]) == (1, 1, 1)
+    # Structure alone is not passed off as the full score.
+    assert (
+        counts["dim_reference_wines"] > 0 == counts["mart_wine_embeddings"] == counts["mart_recommendations"]
+    )
+
+    monkeypatch.setattr(embeddings, "_model", Words)
+    after = build(lake, AS_OF)
+    assert after.result.warnings == [vivino_said]
+    assert any(r["note_similarity"] is not None for r in after.tables["mart_recommendations"])
 
 
 @dbt

@@ -2,11 +2,16 @@ with bottles as (
     select * from {{ ref('mart_cellar_current') }}
 ),
 
--- Wines a bottle is known to be now: one the owner re-identified is not asked about again.
-wines as (
+-- Wines a bottle is known to be now, or was to the last: one the owner re-identified is not asked about again.
+known as (
     select *
     from {{ ref('int_wine_enriched') }}
     where wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+),
+
+-- Those with a bottle left. Nobody can look at the label of the others any more.
+wines as (
+    select * from known where wine_id in (select wine_id from bottles)
 ),
 
 -- What is wrong with the stated grapes: not authorised by the appellation, where it lists any, or not in the ontology.
@@ -32,16 +37,36 @@ photo_bottles as (
     having count(*) = 1
 ),
 
+-- Photos of bottles, now or before, whose wines have no bottle left.
+photos_of_the_gone as (
+    select linked.photo_sha256
+    from (select distinct photo_sha256, bottle_id from {{ ref('int_bottle_states') }}) as linked
+    inner join {{ ref('int_bottle_states') }} as b on b.bottle_id = linked.bottle_id and b.is_current
+    left join (select distinct wine_id from bottles) as here on here.wine_id = b.wine_id
+    where linked.photo_sha256 is not null
+    group by linked.photo_sha256
+    having count(here.wine_id) = 0
+),
+
 photo_labels as (
     select
         photo_sha256,
-        string_agg(concat_ws(' ', vintage, producer, appellation_label, cuvee), '; ' order by label_number) as labels
+        string_agg(concat_ws(' ', vintage, producer, appellation_label, cuvee), '; ' order by label_number)
+            filter (where not_wine is null) as labels,
+        bool_and(not_wine is not null) as shows_no_wine
     from {{ ref('stg_extractions') }}
     group by photo_sha256
 ),
 
 photos as (
-    select p.*, b.bottle_id, b.wine_id, nullif(l.labels, '') as labels
+    select
+        p.*,
+        b.bottle_id,
+        b.wine_id,
+        nullif(l.labels, '') as labels,
+        coalesce(l.shows_no_wine, false) as shows_no_wine,
+        p.photo_sha256 in (select photo_sha256 from photos_of_the_gone) as is_of_the_gone,
+        coalesce(p.near_duplicate_of in (select photo_sha256 from photos_of_the_gone), false) as is_like_the_gone
     from {{ ref('stg_photos') }} as p
     left join photo_bottles as b on b.photo_sha256 = p.photo_sha256
     left join photo_labels as l on l.photo_sha256 = p.photo_sha256
@@ -58,8 +83,9 @@ items as (
             when appellation_label is null then display_name || ' has no appellation on record.'
             else '"' || appellation_label || '" (' || display_name || ') is not an appellation the ontology knows.'
         end as detail
-    from wines
-    where appellation_id is null
+    from known
+    -- A name the ontology lacks can be added to it without the bottle, and puts the wine in dim_wines.
+    where appellation_id is null and (appellation_label is not null or wine_id in (select wine_id from wines))
     union all by name
     select
         'unknown_vintage' as kind,
@@ -130,7 +156,8 @@ items as (
     from bottles
     where photo_sha256 is null
     union all by name
-    -- Two photos of a shelf or of a glass look alike without being the same bottle.
+    -- Two photos of a shelf or of a glass look alike without being the same bottle. The question matters while either of
+    -- the two bottles is on record as being here.
     select
         'near_duplicate_photo' as kind,
         'check' as severity,
@@ -140,7 +167,9 @@ items as (
         'The photo of ' || coalesce(labels, 'a bottle nobody could read') || ' looks like an earlier one ('
         || left(near_duplicate_of, 12) || '): the same bottle twice?' as detail
     from photos
-    where near_duplicate_of is not null and photo_role not in ('shelf_scan', 'pour_color')
+    where
+        near_duplicate_of is not null and photo_role not in ('shelf_scan', 'pour_color')
+        and not shows_no_wine and not (is_of_the_gone and is_like_the_gone)
     union all by name
     select
         'unread_photo' as kind,
@@ -156,7 +185,10 @@ items as (
             else 'This ' || photo_role || ' photo was not read.'
         end as detail
     from photos
-    where extraction_status <> 'read' or (photo_role = 'haul_group' and unread_bottles > 0)
+    -- The bottles nobody could read are on no record, so they are asked about even when the others are gone.
+    where
+        (extraction_status <> 'read' and not is_of_the_gone)
+        or (extraction_status = 'read' and photo_role = 'haul_group' and unread_bottles > 0)
 )
 
 select

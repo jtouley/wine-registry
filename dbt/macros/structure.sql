@@ -18,13 +18,11 @@
 {#- The score of a wine against the palate; recs/similar.py uses the same formula: the mean of the two cosines
     weighted by weights.structure and weights.notes. For a wine without a text, `notes` is the average note cosine of
     the candidates: structure cosines run higher than note cosines, so structure alone would put every wine without a
-    review on top. Structure alone is the score only when no candidate has a note cosine. -#}
+    review on top. -#}
 {% macro similarity_score(structure, notes) -%}
     {%- set weights = var("recommendations")["weights"] -%}
-    case when {{ notes }} is null then {{ structure }}
-        else ({{ weights["structure"] }} * {{ structure }} + {{ weights["notes"] }} * {{ notes }})
-            / ({{ weights["structure"] }} + {{ weights["notes"] }})
-    end
+    ({{ weights["structure"] }} * {{ structure }} + {{ weights["notes"] }} * {{ notes }})
+        / ({{ weights["structure"] }} + {{ weights["notes"] }})
 {%- endmacro %}
 
 {#- A baseline axis moved by the words of a text, kept on the 0 to 5 scale. -#}

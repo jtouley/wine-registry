@@ -41,6 +41,6 @@ select 'first_event_is_acquired' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST
 union all
 select 'one_current_row_per_bottle' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM (SELECT bottle_id FROM {{ ref('fct_cellar_inventory') }} GROUP BY bottle_id HAVING COUNT(*) FILTER (is_current) <> 1)) AS q(n)) as broken_rows
 union all
-select 'wine_is_known_or_queued' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} AS e WHERE e.is_current AND NOT EXISTS (SELECT 1 FROM {{ ref('dim_wines') }} AS w WHERE w.wine_id = e.wine_id) AND NOT EXISTS (SELECT 1 FROM {{ ref('mart_review_queue') }} AS q WHERE q.wine_id = e.wine_id AND q.kind = 'unmatched_appellation')) AS q(n)) as broken_rows
+select 'wine_is_known_or_queued' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} AS e WHERE e.is_current AND e.status IN ('in_cellar', 'opened') AND NOT EXISTS (SELECT 1 FROM {{ ref('dim_wines') }} AS w WHERE w.wine_id = e.wine_id) AND NOT EXISTS (SELECT 1 FROM {{ ref('mart_review_queue') }} AS q WHERE q.wine_id = e.wine_id AND q.kind = 'unmatched_appellation')) AS q(n)) as broken_rows
 )
 where broken_rows > 0

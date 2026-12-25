@@ -1,4 +1,5 @@
 -- The outside wines closest to the palate. One producer, then one grape, fills only so much of the list.
+-- Empty while no review has a vector to compare with the palate's: structure alone is not the score this table promises.
 {% set settings = var("recommendations") %}
 {% set limits = settings["hard_filters"] %}
 with owned as (
@@ -48,7 +49,7 @@ scored as (
         {{ similarity_score("c.structure_similarity", "coalesce(c.note_similarity, a.note_similarity)") }} as score
     from candidates as c
     cross join average as a
-    where c.structure_similarity is not null
+    where c.structure_similarity is not null and a.note_similarity is not null
 ),
 
 producers as (
@@ -56,7 +57,7 @@ producers as (
     from (select distinct producer from scored where producer is not null)
 ),
 
--- Already owned: the producer with the same grape, or with a blend of the colour of a blend of theirs in the cellar.
+-- Known already: the producer with the same grape, or with a blend of the colour of a blend of theirs, bought once.
 owned_already as (
     select s.reference_id
     from scored as s

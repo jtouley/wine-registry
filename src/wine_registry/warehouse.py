@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -81,13 +82,19 @@ class BuildResult:
 
 
 def build(lake: Lake, as_of: date | None = None) -> BuildResult:
-    """Rebuild every table for `as_of` (today by default). Raises WarehouseError naming the rules that broke."""
+    """Rebuild every table for `as_of` (today by default), and download the text model when it is needed and missing.
+
+    Raises WarehouseError naming the rules that broke.
+    """
     with _lock(lake):
-        return _build(lake, as_of or settings.today())
+        return _build(lake, as_of or settings.today(), download=True)
 
 
 def ensure_fresh(lake: Lake) -> None:
-    """Rebuild when a raw file, a definition, the owner's profile or the day has changed since the last build."""
+    """Rebuild when a raw file, a definition, the owner's profile or the day has changed since the last build.
+
+    Downloads nothing: whoever asks a question or adds a bottle does not wait for the network.
+    """
     as_of = settings.today()
     if _is_fresh(lake, as_of):
         return
@@ -120,8 +127,11 @@ def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
     return con
 
 
-def stage_all(lake: Lake, staged: Path) -> None:
-    """Write every file dbt reads. The corpora read the staged Vivino wines, and the embeddings read all texts."""
+def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
+    """Write every file dbt reads. The corpora read the staged Vivino wines, and the embeddings read all texts.
+
+    Without the text model the tables of the cellar can still be built, so that only warns.
+    """
     definitions = _definitions(lake)
 
     def unless_same(out: str, read: list[Path], stage: Callable[[Lake, Path], None]) -> None:
@@ -140,13 +150,20 @@ def stage_all(lake: Lake, staged: Path) -> None:
     for table in contracts.names("raw"):
         lake.stage(table, staged / f"{table}.parquet")
     texts = [staged / f"{name}.parquet" for name in embeddings.TEXTS]
-    unless_same("embeddings", texts, embeddings.stage)
+    try:
+        unless_same("embeddings", texts, partial(embeddings.stage, download=download))
+    except embeddings.ModelMissing as e:  # raised before the note is written, so the next build tries again
+        warnings.warn(
+            f"tasting texts without a vector are left out of the recommendations: {e}",
+            embeddings.NoVectorWarning,
+            stacklevel=2,
+        )
 
 
 # --- one build ------------------------------------------------------------------------------------------------------
 
 
-def _build(lake: Lake, as_of: date) -> BuildResult:
+def _build(lake: Lake, as_of: date, download: bool = False) -> BuildResult:
     started = time.monotonic()
     folder = _folder(lake)
     # Taken first: a line that arrives during the build makes the result stale, not silently incomplete.
@@ -156,9 +173,9 @@ def _build(lake: Lake, as_of: date) -> BuildResult:
     try:
         variables = _variables(lake, staged, as_of)
         with warnings.catch_warnings(record=True) as caught:
-            for kind in (SnapshotWarning, vivino.LeftOutWarning):
+            for kind in (SnapshotWarning, vivino.LeftOutWarning, embeddings.NoVectorWarning):
                 warnings.simplefilter("always", kind)
-            stage_all(lake, staged)
+            stage_all(lake, staged, download)
         # Staging a corpus is skipped when nothing changed, so what it would warn about is asked for again.
         said = dict.fromkeys([*(str(w.message) for w in caught), *_left_out(lake)])
         sources, left_out = _sources(staged), list(said)
