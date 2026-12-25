@@ -40,6 +40,7 @@ tools:
   - read_photo
   - add_bottle
   - ingest_bottle_photo
+  - state_producer
   - update_bottle
   - log_tasting_event
   - add_order

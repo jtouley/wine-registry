@@ -7,11 +7,11 @@ cellar.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from .. import contracts, ontology, settings
+from .. import asked, contracts, ontology, settings
 from ..ingest import change, wines
 from ..lake import Lake
 from . import names, phrases, telling, vocabulary
@@ -405,6 +405,20 @@ def standing(lake: Lake) -> dict[str, dict[str, Any]]:
         if key not in replaced
     }
     return {line["remark_id"]: line for line in latest.values()}
+
+
+def by_a_name_like(lake: Lake, wine: str, also: Collection[str] = ()) -> list[dict[str, Any]]:
+    """What they said of a wine that is on no record, by a name that has a word of this one's, or is one of those `also`
+    asked for. Whether it is this wine is for them to say, so a word too many is no harm: only years and short ones, such as
+    "les", do not count."""
+    of_it = {word for word in asked.words_of(wine) if len(word) > 3 and not word.isdecimal()}
+    return [
+        {"remark_id": line["remark_id"], "called": line["about_name"], "words": line["words"]}
+        for line in standing(lake).values()
+        if line["about_name"]
+        and not line["about"]
+        and (line["remark_id"] in also or of_it & {*asked.words_of(line["about_name"])})
+    ]
 
 
 def _first(lines: Mapping[str, Mapping[str, Any]], remark_id: str) -> str:

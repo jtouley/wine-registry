@@ -2,6 +2,7 @@
 
 import io
 import json
+import shutil
 import socket
 import subprocess
 import sys
@@ -14,7 +15,7 @@ from PIL import Image
 
 from wine_registry import contracts, settings
 from wine_registry.enrichment import openfoodfacts
-from wine_registry.ingest import assistant, cellar, extract, photos, wines
+from wine_registry.ingest import assistant, cellar, extract, photos, undo, wines
 from wine_registry.ingest.change import changing
 
 HILL = {"producer": "Weingut Beispiel", "cuvee": "Steiler Hang", "vintage": 2022, "colour": "white"}
@@ -750,6 +751,74 @@ def test_a_producer_that_cannot_be_stated_is_refused(lake, said, problem):
     with pytest.raises(ValueError, match=problem):
         ingest(lake, None, "front_label", reading=read(UNNAMED), **said)
     assert on_disk(lake) == before
+
+
+def test_who_made_it_can_be_said_of_one_label_later_and_happened_when_the_photo_came(lake, clock):
+    """The rest of the photo stays as it is, and the photo itself is not needed: another computer may have it."""
+    clock("2026-05-01T20:00")
+    other = UNNAMED | {"cuvee": "Nordhang"}
+    first = ingest(lake, snapshot(), "haul_group", reading=read(UNNAMED, other, VALE), purpose="drinking")
+    sha = first["photo_sha256"]
+    assert results(first) == ["no_producer", "no_producer", "drunk"]
+    shutil.rmtree(lake.root / "blobs")
+    clock("2026-05-04T20:00")
+    done = cellar.state_producer(lake, f"{sha}/2", "Weingut Beispiel")
+    assert done["messages"] == [], "the other one is of another wine"
+    assert results(done) == ["drunk"] and done["labels"][0]["label"] == 2
+    [note] = [n for n in lake.rows("raw_tasting_notes") if n["wine_id"] == done["labels"][0]["wine_id"]]
+    assert str(settings.day_of(note["opened_at"])) == "2026-05-01"
+    [left] = cellar.without_a_producer(lake)
+    said = {"label_id": f"{sha}/1", "read": "2019 Steiler Hang Riesling"}
+    assert left == said | {"purpose": "drinking", "said_on": "2026-05-01", "bottle_details": {}}
+
+    before = on_disk(lake)
+    for of, producer in ((f"{sha}/2", "Y"), (f"{sha}/3", "Y"), (sha, "Y"), (f"{sha}/1", " ")):
+        with pytest.raises(ValueError, match="no such label on record|no producer for label 1"):
+            cellar.state_producer(lake, of, producer)
+    cellar.state_producer(lake, f"{sha}/1", "Weingut Beispiel", dry_run=True)
+    assert on_disk(lake) == before
+
+
+def test_another_producer_than_the_one_on_record_changes_nothing_by_itself(lake):
+    """The label says neither. That the first was wrong is said by taking it back, and then it is asked again."""
+    sha = ingest(lake, snapshot(), "front_label", reading=read(UNNAMED), purpose="past")["photo_sha256"]
+    cellar.state_producer(lake, f"{sha}/1", "Weingut Beispiel")
+    before = on_disk(lake)
+    again = ingest(lake, sha, "front_label", purpose="past", producer="Bodega Ejemplo")
+    assert "is on record as 2019 Weingut Beispiel Steiler Hang Riesling already" in " ".join(
+        again["messages"]
+    )
+    assert on_disk(lake) == before
+    undo.take_back(lake, confirmed=True)
+    cellar.state_producer(lake, f"{sha}/1", "Bodega Ejemplo")
+    [note] = [n for n in wines.latest(lake, "raw_tasting_notes").values() if not n["taken_back"]]
+    assert wines.on_record(lake)[note["wine_id"]]["producer"] == "Bodega Ejemplo"
+
+
+def test_a_second_label_of_the_same_wine_is_brought_up_once_one_is_named(lake):
+    front, back = (
+        ingest(lake, snapshot(colour=c), "front_label", reading=read(UNNAMED), purpose="past")["photo_sha256"]
+        for c in ("red", "black")
+    )
+    done = cellar.state_producer(lake, f"{front}/1", "Weingut Beispiel")
+    assert f"If they say that it is, state_producer takes it, with label_id {back}/1" in " ".join(
+        done["messages"]
+    )
+    assert results(cellar.state_producer(lake, f"{back}/1", "Weingut Beispiel")) == ["already_drunk"]
+    assert len(wines.latest(lake, "raw_tasting_notes")) == 1 and not cellar.without_a_producer(lake)
+
+
+def test_a_photo_that_names_the_producer_brings_up_the_one_that_did_not(lake):
+    sha = ingest(lake, snapshot(), "front_label", reading=read(UNNAMED), purpose="past")["photo_sha256"]
+    told = {}
+    for colour, label in (("red", VALE), ("black", UNNAMED | {"producer": "Weingut Beispiel"})):
+        told[colour] = " ".join(
+            ingest(lake, snapshot(colour=colour), "back_label", reading=read(label))["messages"]
+        )
+    assert "without a producer" not in told["red"]
+    assert "without a producer: 2019 Steiler Hang Riesling, which may be this wine" in told["black"]
+    assert f"label_id {sha}/1 and producer 'Weingut Beispiel'" in told["black"]
+    assert [one["label_id"] for one in cellar.without_a_producer(lake)] == [f"{sha}/1"]
 
 
 # --- a close-up -----------------------------------------------------------------------------------------------------

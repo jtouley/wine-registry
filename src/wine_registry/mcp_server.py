@@ -118,10 +118,11 @@ mcp: FastMCP = FastMCP(
         " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away, corked or otherwise faulty,"
         " also of a bottle that is gone by now),"
         " add_order (bought and not here yet), update_order (it came, was cancelled or changed),"
+        " state_producer (who made a wine whose label on record doesn't say so),"
         " take_back (undo any of these)."
         " Something is saved only when an answer has `recorded`.\n"
-        "Ask, don't conclude: whether a bottle is theirs, one they are drinking or one in a shop; which year it is, when"
-        " it cannot be seen; where a new bottle goes; what they paid, since a price tag does not say so. Put what you need"
+        "Ask, don't conclude: whether a bottle is theirs, one they are drinking or one in a shop; which year it is, or who"
+        " made it, when that cannot be seen; where a new bottle goes; what they paid, since a price tag does not say so. Put what you need"
         " to know into one message, once; that they don't know is an answer. Days are theirs: pass on the date where"
         " they are.\n"
         f"{TASTE}\n"
@@ -901,9 +902,10 @@ RESULTS = {
     "bottle_here": "is a bottle you have, adds none",
     "question": "stays open, because you may have this bottle already, adds none",
     "waits": "waits for the open labels, adds none",
-    "no_producer": "adds none, because no producer could be read",
+    "no_producer": "the label doesn't say who made it, so it is not saved",
     "not_wine": "adds none, because it is not wine",
 }
+KEPT_UNTIL_THEY_KNOW = "the label doesn't say who made it. If you know, say so first. If not, it is kept, and you are asked again"
 NO_WINE_OF_THEIRS = {"no_producer", "not_wine", "looked_at", "not_said"}
 DRINKS = {"drunk", "opened", "consumed"}
 NOTHING_TO_RECORD = {"question", "waits", *NO_WINE_OF_THEIRS}
@@ -911,6 +913,7 @@ ASK_WHICH = (
     "Nothing was written. For each of open_labels ask the person whether it is one of its candidates, one of its"
     " tastings, or another bottle or another time. Then call this again with the same photo and reading, and with answers."
 )
+ASK_WHOSE = " Of a label with `producer` ask whether it or the person is right about who made it, and give that as producer_by_label."
 ASK_WHAT_WAS_THAT_DAY = (
     "Nothing was written: `day` is the day on which they drank the wine. Ask them. The day they bought it is purchase_date, and a"
     " wine that they drank has the purpose drinking, past or elsewhere. Any other day has no place here: leave it out."
@@ -939,6 +942,13 @@ async def ingest_bottle_photo(
     purchase_date: PurchaseDate = None,
     bottle_id: Annotated[
         str | None, Field(description="The bottle the photo is of, when it is already here.")
+    ] = None,
+    producer_by_label: Annotated[
+        dict[int, str] | None,
+        Field(
+            description="Who made the wine of a label that names no producer, by label number, as the person said it."
+            " Never what you found on the web or concluded."
+        ),
     ] = None,
     answers: Annotated[
         dict[int, str] | None,
@@ -974,6 +984,7 @@ async def ingest_bottle_photo(
         "bottle_id": bottle_id,
     }
     read: dict[str, Any] = {
+        "producer_by_label": producer_by_label,
         "reading": reading,
         "prompt_version": prompt_version,
         "photo_sha256": photo_sha256,
@@ -992,33 +1003,79 @@ async def ingest_bottle_photo(
     if plan["read"] is None:
         raise ToolError("Nothing was written: read the photo first (read_photo), and pass on what you read.")
     if plan.pop("question"):
+        unnamed = _that_name_nobody(plan["read"], producer_by_label or {})
         return {
             "ask": settings.config("extraction")["purpose"]["question"],
-            "next": "Nothing was written. Ask them, then call this again with the same reading and their purpose.",
+            "next": "Nothing was written. Ask them, then call this again with the same reading and their purpose."
+            + _ask_who_made(unnamed, is_kept=bool(source or photo_sha256)),
         }
     plan["about_texts"] = UNTRUSTED
-    if plan["open_labels"] and answers is None:
-        return plan | {"next": ASK_WHICH}
-    if (
-        _results(plan) <= (NOTHING_TO_RECORD if plan["photo_sha256"] is None else NO_WINE_OF_THEIRS)
-        and not bottle_id
-    ):
-        return plan | {
-            "next": "Nothing was written, and there is nothing to save: don't offer to keep the photo."
-        }
-    if not news:
-        return plan | {
-            "next": "Nothing was written: all of this is on record already.",
-            "what_they_said": NOT_THEIR_WORDS,
-        }
+    if first := _first_of_all(plan, news, answers is not None, bottle_id):
+        return plan | first
     question, shown, adds = await anyio.to_thread.run_sync(
-        partial(_what_it_does, plan, details, source is not None, when or _day_unless_said(purpose))
+        partial(
+            _what_it_does, plan, details, plan["photo_sha256"] is not None, when or _day_unless_said(purpose)
+        )
     )
-    sent = json.dumps([reading, plan["photo_sha256"]], sort_keys=True, default=str)
+    sent = json.dumps([reading, plan["photo_sha256"], producer_by_label], sort_keys=True, default=str)
     if ask := await _confirm(ctx, question, shown, confirmation, also=sent, new_bottles=adds):
         return ask
     names = ", ".join(str(label["read"]) for label in plan["labels"][:5]) or photo_role
     return await _write(record, f"Photo: {names}") | {"what_they_said": NOT_THEIR_WORDS}
+
+
+def _first_of_all(
+    plan: Mapping[str, Any], news: bool, is_answered: bool, bottle_id: str | None
+) -> dict[str, str] | None:
+    """What to say in place of the question: that they have to say more first, or that there is nothing to save."""
+    if plan["open_labels"] and not is_answered:
+        disputed = any("producer" in label for label in plan["open_labels"])
+        return {"next": ASK_WHICH + (ASK_WHOSE if disputed else "")}
+    # That a wine on record was not theirs is something to save: nobody asks about it any more.
+    was_not_theirs = news and _results(plan) == {"looked_at"}
+    if not (bottle_id or was_not_theirs) and (nothing := _nothing_to_save(plan)):
+        return {"next": nothing}
+    if not news:
+        return {
+            "next": "Nothing was written: all of this is on record already.",
+            "what_they_said": NOT_THEIR_WORDS,
+        }
+    return None
+
+
+def _that_name_nobody(read: Mapping[str, Any], said: Collection[int]) -> list[int]:
+    return [
+        n
+        for n, label in enumerate(read["labels"], 1)
+        if not (label.get("producer") or label.get("not_wine") or n in said)
+    ]
+
+
+def _nothing_to_save(plan: Mapping[str, Any]) -> str | None:
+    """What to do when the photo leads to no wine of theirs. One whose maker nobody knows yet is kept until they do, if
+    the label says anything by which they can know it again."""
+    is_photo = plan["photo_sha256"] is not None
+    unnamed = {label["label"]: label["read"] for label in plan["labels"] if label["result"] == "no_producer"}
+    is_kept = is_photo and any(unnamed.values())
+    if is_kept or not _results(plan) <= (NO_WINE_OF_THEIRS if is_photo else NOTHING_TO_RECORD):
+        return None
+    return (
+        "Nothing was written, and there is nothing to save: don't offer to keep the photo."
+        + _ask_who_made([*unnamed], is_kept=False)
+    )
+
+
+def _ask_who_made(labels: Sequence[int], *, is_kept: bool) -> str:
+    """And what becomes of it when they don't know: without a picture nothing is on record that could be named later."""
+    if not labels:
+        return ""
+    unknown = (
+        "When they don't know, it is kept with the photo, and state_producer takes the name later."
+        if is_kept
+        else "When they don't know, nothing is kept of it: tell them to say it all again once they do."
+    )
+    which = ", ".join(map(str, labels))
+    return f" Ask them who made the wine of label {which}. When they name somebody, give that as producer_by_label. {unknown}"
 
 
 def _another_day_than_of_a_drink(day: date | None, purpose: str | None) -> dict[str, Any] | None:
@@ -1058,12 +1115,7 @@ def _what_it_does(
         "photo_role": role.rstrip("."),
     }
     for label in plan["labels"]:
-        n, name = label["label"], str(label["read"])
-        of = f", recorded as {label['wine']}" if label["wine"] not in (None, label["read"]) else ""
-        lines[f"label {n}"] = f"{name}: {RESULTS[label['result']]}{of}"
-        lines[f"read on label {n}"] = _read_on(label["fills_in"], f"{name}{of}") or None
-        if label["fills_in"] and label["result"] == "bottle_here":
-            lines[f"with label {n}"] = "the drinking years of this wine are worked out again"
+        lines |= _what_it_adds(label, is_kept)
     if _results(plan) & DRINKS:
         lines["day"] = day
     lake = Lake()
@@ -1076,6 +1128,19 @@ def _what_it_does(
     return question, lines | {f"to know {i}": message for i, message in enumerate(said, 1)}, bool(added)
 
 
+def _what_it_adds(label: Mapping[str, Any], is_kept: bool) -> dict[str, Any]:
+    n, name = label["label"], str(label["read"])
+    of = f", recorded as {label['wine']}" if label["wine"] not in (None, label["read"]) else ""
+    asked_later = is_kept and label["result"] == "no_producer"
+    lines: dict[str, Any] = {
+        f"label {n}": f"{name}: {KEPT_UNTIL_THEY_KNOW if asked_later else RESULTS[label['result']]}{of}",
+        f"read on label {n}": _read_on(label["fills_in"], f"{name}{of}") or None,
+    }
+    if label["fills_in"] and label["result"] == "bottle_here":
+        lines[f"with label {n}"] = "the drinking years of this wine are worked out again"
+    return lines
+
+
 def _read_on(facts: Mapping[str, Any], shown: str) -> str:
     """What a label adds to its wine, beside what its name shows already."""
     return "; ".join(
@@ -1083,6 +1148,150 @@ def _read_on(facts: Mapping[str, Any], shown: str) -> str:
         for k, v in facts.items()
         if not (k in (*wines.NAMES, "vintage") and str(v) in shown) and (k, v) != ("is_nv", False)
     )
+
+
+@mcp.tool(title="Say who made a wine", annotations=WRITE)
+async def state_producer(
+    ctx: Context,
+    producer: Annotated[str, Field(min_length=1, description="Who made it, as they said it.")],
+    label_id: Annotated[
+        str | None, Field(description="Of the label that they mean, from an answer, once there are several.")
+    ] = None,
+    answer: Annotated[
+        str | None,
+        Field(
+            description="Once this asked for it: the bottle_id it is, the note_id of the tasting it is, or `new` for another."
+        ),
+    ] = None,
+    remark_ids: Annotated[
+        list[str] | None,
+        Field(
+            description="Of what they said by a name of their own, what is about this wine; [] when none is."
+        ),
+    ] = None,
+    storage_unit: StorageUnit = None,
+    rack_slot: RackSlot = None,
+    confirmation: Confirmation = None,
+) -> dict[str, Any] | InputRequiredResult:
+    """Use this when they say who made a wine that is on record by a photo whose label names no producer, as in "that
+    Saperavi is from X": the photo is not needed again.
+
+    Only their own word goes here, never a producer that you found on the web or concluded from the label. A name that you
+    proposed is their word only when they are sure of it, not when they say "probably". Give the producer alone first. With
+    several such labels the answer lists them: ask which one they mean, also when one seems to fit. When the wine it shows
+    is not the one they speak of, that one is not waiting for its producer. A new photo goes to ingest_bottle_photo with
+    producer_by_label, and a bottle they have is corrected with update_bottle.
+
+    It shows them the wine and waits for a yes. It is saved only when the answer has `recorded`.
+    """
+    of = await anyio.to_thread.run_sync(partial(_guarded, partial(_the_label, label_id)))
+    if "next" in of:
+        return of
+
+    def record(lake: Lake, dry_run: bool = False) -> dict[str, Any]:
+        return cellar.state_producer(
+            lake,
+            of["label_id"],
+            producer,
+            answer=answer,
+            remark_ids=remark_ids or (),
+            storage_unit=storage_unit,
+            rack_slot=rack_slot,
+            dry_run=dry_run,
+        )
+
+    plan = await anyio.to_thread.run_sync(partial(_guarded, lambda: record(_lake_to_change(), dry_run=True)))
+    if plan["open_labels"] or not plan["labels"]:
+        return await anyio.to_thread.run_sync(partial(_which_bottle, plan))
+    [entry] = plan["labels"]
+    named = partial(remarks.by_a_name_like, Lake(), entry["wine"], remark_ids or ())
+    said_of_it = await anyio.to_thread.run_sync(named)
+    if said_of_it and remark_ids is None:
+        return {"wine": entry["wine"], "said_before": said_of_it, "next": ASK_WHETHER_IT_IS_THIS_ONE}
+    its_words = [one["words"] for one in said_of_it if one["remark_id"] in (remark_ids or ())]
+    shown = {
+        "wine": entry["wine"],
+        "producer, as you said it": producer,
+        "on your photo": f"{of['read'] or UNREADABLE}, sent on {of['said_on']}",
+        "on record": RESULTS[entry["result"]],
+        "day": (of["said_on"] if of["purpose"] == "drinking" else NOT_SAID)
+        if entry["result"] in DRINKS
+        else None,
+        "what you said of it": "; ".join(its_words) or None,
+    }
+    adds = entry["result"] == "new_bottle"
+    details = of["bottle_details"] | _given(storage_unit=storage_unit, rack_slot=rack_slot)
+    shown |= await anyio.to_thread.run_sync(partial(_about_it, plan, details, adds))
+    if ask := await _confirm(
+        ctx,
+        "Save who made this wine?",
+        shown,
+        confirmation,
+        also=[of, answer, remark_ids],
+        new_bottles=adds,
+    ):
+        return ask
+    return await _write(record, f"Who made it: {entry['wine']}")
+
+
+UNREADABLE = "a label on which nothing could be read"
+ASK_WHICH_LABEL = (
+    "Nothing was written. Ask them which of these wines it is, then call this again with its label_id."
+)
+ASK_WHICH_ONE = (
+    "Nothing was written. Ask them whether it is one of the candidates or tastings of open_labels, or another one, then"
+    " call this again with answer."
+)
+ASK_WHICH_BOTTLE = (
+    "Nothing was written: this photo adds no bottle by itself. Ask them which bottle it is of, then call this again with its"
+    " bottle_id as answer. One that is not here yet comes first: add_bottle adds it."
+)
+NONE_LACKS_ONE = "Nothing was written: no such label on record waits for its producer. A new photo goes to ingest_bottle_photo."
+SAID_BEFORE = (
+    " If they say that one of named_before is wrong: of a wine with a bottle_id update_bottle corrects it. Of another,"
+    " take_back with its change_id asks about the label again, and then this takes the right name."
+)
+ASK_WHETHER_IT_IS_THIS_ONE = (
+    "Nothing was written. Ask them whether they said this about this very wine, then call this again with the remark_ids"
+    " of what they did, or with []."
+)
+
+
+def _the_label(label_id: str | None) -> dict[str, Any]:
+    """The label that is meant, or an answer that says what is next: which one it is, or what became of it."""
+    lake = _lake_to_change()
+    found = [one for one in cellar.without_a_producer(lake) if label_id in (None, one["label_id"])]
+    if len(found) == 1:
+        return found[0]
+    if found:  # to know which wine it is they need no price, shop or place
+        of = ("label_id", "purpose", "said_on")
+        which = [{"read": one["read"] or UNREADABLE} | {k: one[k] for k in of} for one in found]
+        return {"which": which, "about_texts": UNTRUSTED, "next": ASK_WHICH_LABEL}
+    before = [one for one in cellar.named_since(lake) if label_id in (None, one["label_id"])]
+    if not before:
+        return {"next": NONE_LACKS_ONE}
+    return {"named_before": before, "about_texts": UNTRUSTED, "next": NONE_LACKS_ONE + SAID_BEFORE}
+
+
+def _which_bottle(plan: Mapping[str, Any]) -> dict[str, Any]:
+    """The answer while it is not known which bottle or tasting it is. What the cellar says of sending the photo again is
+    not for here."""
+    lake = Lake()
+    told = [said for message in plan["messages"] if (said := _for_a_person(lake, message))]
+    about = {k: plan[k] for k in ("open_labels", "candidates") if plan[k]}
+    asks = ASK_WHICH_ONE if plan["open_labels"] else ASK_WHICH_BOTTLE
+    return about | {"messages": told, "about_texts": UNTRUSTED, "next": asks}
+
+
+def _about_it(plan: Mapping[str, Any], details: Mapping[str, Any], adds: bool) -> dict[str, Any]:
+    """What else the question shows: what there is to know, and of a new bottle where it goes and what it cost."""
+    lake = Lake()
+    told = [said for message in plan["messages"] if (said := _for_a_person(lake, message))]
+    lines: dict[str, Any] = {f"to know {i}": said for i, said in enumerate(told, 1)}
+    if adds:
+        lines |= {k: details.get(k) for k in ("purchase_price_usd", "merchant", "purchase_date")}
+        lines |= _where(lake, details)
+    return lines
 
 
 @mcp.tool(title="Place or correct a bottle", annotations=WRITE)
@@ -1661,6 +1870,12 @@ def _what_goes_back(lake: Lake, plan: undo.TakenBack) -> tuple[dict[str, Any], l
         if changed and then and any(then.get(k) for k in wines.NAMES):
             lines[f"wine {len(lines) + 1}"] = f"{wines.name(now or then)}: {changed}"
     lines |= _pages_go_back(plan.pages)
+    for of_a_wine, what in (
+        (False, "no longer said of a wine on record"),
+        (True, "said of a wine on record again"),
+    ):
+        if said := [words for words, again in plan.remarks if again == of_a_wine]:
+            lines[what] = "; ".join(said)
     short = [str(line) for line in lines.values()]
     return lines | _tastings_that_go(plan), short + ["what you said of the taste"] * bool(plan.notes)
 

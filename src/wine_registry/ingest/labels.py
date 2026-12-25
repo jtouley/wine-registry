@@ -29,6 +29,7 @@ class OnRecord:
     """What one label of a photo led to so far."""
 
     said: str | None = None  # what the wine is to them
+    said_at: str | None = field(default=None, compare=False)  # when they said that
     bottles: list[dict[str, Any]] = field(default_factory=list)
     tastings: list[Mapping[str, Any]] = field(default_factory=list)  # of a wine that never was in the cellar
     mistaken: list[str] = field(default_factory=list)  # bottles that were taken back
@@ -160,7 +161,7 @@ def on_record(change: Change, row: Mapping[str, Any], of_one_bottle: bool) -> di
             yield found.setdefault(number, OnRecord()), line
 
     for label, line in of_it(change.purposes.values()):
-        label.said = line["purpose"]
+        label.said, label.said_at = line["purpose"], line["recorded_at"]
     for label, event in of_it(change.events.values()):
         label.add_a_bottle(change, event["bottle_id"])
     for label, tasting in of_it(note for note in change.notes() if note["wine_id"]):

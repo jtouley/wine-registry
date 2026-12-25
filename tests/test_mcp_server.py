@@ -48,7 +48,7 @@ READ_TOOLS = {
     "what_they_said",
 }
 WRITE_TOOLS = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
-WRITE_TOOLS |= {"add_order", "update_order", "save_web_pages"}
+WRITE_TOOLS |= {"add_order", "update_order", "save_web_pages", "state_producer"}
 NOTES = {"note_taste"}  # asks in the chat, or notes at once for who wants it so
 EXAMPLE = settings.ROOT / "seeds" / "example.yaml"  # three invented bottles
 AN_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-")
@@ -103,10 +103,22 @@ def theirs(lake, rebuilds):
 
 @pytest.fixture
 def waiting(lake):
-    """One more, that is on order."""
+    """One more, that is on order, and one whose label does not say who made it."""
+    unnamed(lake, "cellar")
     return orders.add_order(lake, [WINE | {"bottles": 1, "vintage": 2019}], ordered_on="2026-01-02")[
         "order_id"
     ]
+
+
+UNNAMED = {"cuvee": "Steiler Hang", "vintage": 2019, "grapes": ["Riesling"], "legibility": "clear"}
+
+
+def unnamed(lake, purpose="past", colour="beige", bought=None, **label):
+    """The photo of a wine is stored, and its label does not say who made it."""
+    file = io.BytesIO()
+    Image.new("RGB", (30, 40), colour).save(file, "PNG")
+    said = {"purpose": purpose, "reading": reading(UNNAMED | label)} | (bought or {})
+    return cellar.ingest_photo(lake, file.getvalue(), "front_label", **said)["photo_sha256"]
 
 
 def call(tool, arguments=None, answer=mcp_server.WRITE_IT, mode="auto", asked=None):
@@ -236,6 +248,7 @@ def a_change(tool, theirs, photo):
         "add_order": {"ordered": [{"producer": "Château Autre", "bottles": 2}]},
         "update_order": {"what": "arrived"},
         "save_web_pages": {"pages": [WEB_PAGE]},
+        "state_producer": {"producer": "Weingut Imaginaire"},
         "ingest_bottle_photo": {
             "image_path": str(photo),
             "photo_role": "front_label",
@@ -2089,6 +2102,128 @@ def of_a_drink(purpose="past", **more):
     """The photo of a wine they drank, sent in the chat: the answer, and what the person was asked."""
     photo = {"photo_role": "front_label", "purpose": purpose, "reading": reading(LABEL)}
     return call("ingest_bottle_photo", photo | more)
+
+
+def test_who_made_it_is_said_later_and_no_photo_is_sent_again(lake, rebuilds, clock):
+    clock("2026-05-01T20:00")
+    photo_sha256 = unnamed(lake)
+    crisp = {
+        "aspect_kind": "word",
+        "term": "crisp",
+        "quote": "crisp",
+        "feeling": "liked",
+        "strength": "strong",
+    }
+    said = remarks.remember(lake, "So crisp!", [crisp], about_name="the Steiler Hang")["remark_id"]
+    remarks.remember(lake, "So crisp!", [crisp], about_name="the 2019 from the market")
+    had = {str(f): f.read_bytes() for t in contracts.names("raw") for f in lake.files(t)}
+    clock("2026-05-04T20:00")
+    named = {"producer": "Weingut Beispiel"}
+    first, asked = call("state_producer", named)
+    assert (
+        first["said_before"] == [{"remark_id": said, "called": "the Steiler Hang", "words": "So crisp!"}]
+        and "whether they said this about this very wine" in first["next"]
+    )
+    assert asked == []
+    done, [question] = call("state_producer", named | {"remark_ids": [said]})
+    assert question.splitlines() == [
+        "Save who made this wine?",
+        "- wine: 2019 Weingut Beispiel Steiler Hang Riesling",
+        "- producer: Weingut Beispiel",
+        "- on record: is noted as drunk, adds none",
+        "- what you said of it: So crisp!",
+    ]
+    assert done["recorded"] and {f: (lake.root / f).read_bytes() for f in had} == had
+    [note], wine = wines.latest(lake, "raw_tasting_notes").values(), wines.on_record(lake)
+    assert wine[note["wine_id"]]["producer"] == "Weingut Beispiel" and note["photo_sha256"] == photo_sha256
+    [by] = [line for line in lake.rows("raw_wine_records") if line["producer"]]
+    assert (by["source"], by["photo_sha256"]) == ("owner", None)
+    of = {key: (line["about_kind"], line["about"]) for key, line in remarks.standing(lake).items()}
+    assert of.pop(said) == ("wine", [note["wine_id"]]) and [*of.values()] == [(None, [])]
+    with pytest.raises(ToolError, match="No such label on record lacks a producer"):
+        call("state_producer", named)
+
+    _, [question] = call("take_back", {"change_id": done["change_id"]})
+    assert "- no longer said of a wine on record: So crisp!" in question
+    assert not remarks.standing(lake)[said]["about"] and call("state_producer", named)[0]["said_before"]
+
+
+def test_with_several_labels_without_a_producer_it_is_asked_which_one_is_meant(lake, rebuilds):
+    of = [unnamed(lake, colour="beige"), unnamed(lake, colour="black", cuvee="Autre Essai")]
+    named = {"producer": "Weingut Beispiel"}
+    asked, _ = call("state_producer", named)
+    assert "Ask them which of these wines it is" in asked["next"] and not lake.files("raw_wine_records")
+    assert {one["label_id"] for one in asked["which"]} == {f"{sha}/1" for sha in of}
+    assert "2019 Autre Essai Riesling" in {one["read"] for one in asked["which"]}
+    done, [question] = call("state_producer", named | {"label_id": f"{of[1]}/1"})
+    assert "Autre Essai" in question and "recorded" in done
+    [left] = cellar.without_a_producer(lake)
+    assert left["label_id"] == f"{of[0]}/1"
+
+    of = [of[0], unnamed(lake, colour="blue")]
+    first, second = (named | {"label_id": f"{sha}/1"} for sha in of)
+    yes = {"confirmation": call("state_producer", first, answer=None)[0]["confirmation"]}
+    assert "recorded" not in call("state_producer", second | yes, answer=None)[0], "its label says the same"
+    assert "recorded" in call("state_producer", first | yes, answer=None)[0]
+
+
+def test_the_bottle_that_it_may_be_is_asked_about_before_the_yes(lake, rebuilds):
+    here = cellar.add_bottle(lake, producer="Weingut Beispiel", cuvee="Steiler Hang", vintage=2019)[
+        "bottle_id"
+    ]
+    unnamed(lake, "cellar")
+    named, before = {"producer": "Weingut Beispiel"}, lines(lake)
+    asked, _ = call("state_producer", named)
+    assert [one["bottle_id"] for one in asked["open_labels"][0]["candidates"]] == [here]
+    assert "again with answer" in asked["next"] and lines(lake) == before
+    done, _ = call("state_producer", named | {"answer": here})
+    assert "recorded" in done and [*cellar.bottles(lake)] == [here] and not cellar.without_a_producer(lake)
+
+
+def test_a_photo_is_kept_when_they_dont_know_who_made_it_and_named_the_day_after(lake, photo, rebuilds):
+    """ "I'll ask my friend": tomorrow there has to be something that the name can go to."""
+    label = {"photo_role": "front_label", "purpose": "past", "reading": reading(UNNAMED)}
+    chat, asked = call("ingest_bottle_photo", label)
+    assert "nothing is kept of it" in chat["next"] and asked == [] and not lines(lake)
+    with pytest.raises(ToolError, match="did not agree"):
+        call("ingest_bottle_photo", label | {"image_path": str(photo)}, answer=mcp_server.LEAVE_IT)
+    assert not lines(lake)
+    kept, [question] = call("ingest_bottle_photo", label | {"image_path": str(photo)})
+    assert question.startswith("Save what was read on this photo? No bottle is added")
+    assert f"- label 1: 2019 Steiler Hang Riesling: {mcp_server.KEPT_UNTIL_THEY_KNOW}" in question
+    assert "recorded" in kept
+    named, [question] = call("state_producer", {"producer": "Weingut Beispiel"})
+    assert "2019 Weingut Beispiel Steiler Hang Riesling" in question and "recorded" in named
+
+
+@pytest.mark.parametrize("bought", [{}, {"price": 21, "storage_unit": "basement_fridge_1"}])
+def test_a_bottle_that_is_added_then_is_shown_with_what_was_said_of_it_before(lake, rebuilds, bought):
+    unnamed(lake, "cellar", bought=bought)
+    _, [question] = call("state_producer", {"producer": "Weingut Beispiel"})
+    assert "- on record: adds a bottle" in question
+    place = "basement fridge 1" if bought else mcp_server.NOT_SAID
+    assert f"- place: {place}" in question and ("US dollars: 21" in question) == bool(bought)
+    [bottle] = cellar.bottles(lake).values()
+    assert (bottle["storage_unit"], bottle["purchase_price_usd"]) == (
+        bought.get("storage_unit"),
+        bought.get("price"),
+    )
+
+
+def test_who_made_it_can_come_with_a_new_photo(lake, photo, rebuilds):
+    """The label does not say it, so they are asked, and nothing is saved on a guess."""
+    label = {"photo_role": "front_label", "image_path": str(photo), "reading": reading(UNNAMED)}
+    asked, _ = call("ingest_bottle_photo", label)
+    assert "ask" in asked and "who made the wine of label 1" in asked["next"]
+    assert "it is kept with the photo" in asked["next"]
+    assert not lines(lake)
+    label |= {"purpose": "past", "producer_by_label": {"1": "Weingut Beispiel"}}
+    done, [question] = call("ingest_bottle_photo", label)
+    assert "recorded" in done and "recorded as 2019 Weingut Beispiel Steiler Hang Riesling" in question
+    other = label | {"producer_by_label": {"1": "Weingut Muster"}, "reading": reading(LABEL)}
+    del other["image_path"]
+    disputed, _ = call("ingest_bottle_photo", other)
+    assert "whether it or the person is right about who made it" in disputed["next"]
 
 
 @pytest.mark.parametrize(

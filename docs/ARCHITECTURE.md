@@ -345,7 +345,11 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   likeliest is first, by vineyard, then grape, then the rest.
 - **A label without a producer**, or with only his picture, adds nothing until the person names him (`producer`, for all labels
   that lack one, or `producer_by_label`). That is a statement of the owner, and the rest stays what the photo says. A label that
-  names another producer is asked about.
+  names another producer is asked about. When the photo is on record he can be named later without it (`state_producer`; until
+  then `without_a_producer` and `mart_review_queue` list the label). What they said of the photo then happens to the wine, as on
+  the day they said it, and a remark that had only their name for the wine goes with it when they say that it was this one. A
+  later photo that names the producer of what may be the same wine asks whether it is. A producer found on the web is not their
+  word, and is not taken for it.
 - **A photo fills in** what the record lacks. Where the two differ the record stays, and the answer says so. When an earlier photo
   said it, the answer lists both in `read_otherwise`. If the new one is right, `correct_from_photo` records it, still as the word
   of a photo, under which what the owner stated stands. The old name goes on leading to the wine.

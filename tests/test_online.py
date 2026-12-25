@@ -87,7 +87,7 @@ PUBLISHED = {
 }
 ALL = set(online.settings.config("online")["tools"])
 WRITING = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
-WRITING |= {"add_order", "update_order", "note_taste", "save_web_pages"}
+WRITING |= {"add_order", "update_order", "note_taste", "save_web_pages", "state_producer"}
 BOTTLE = {"producer": "Domaine Imaginaire", "vintage": 2021}
 YES = mcp_server.WRITE_IT
 
@@ -1140,6 +1140,29 @@ def test_an_order_is_noted_and_comes_through_an_app_that_shows_no_question(onlin
     assert again["on_record"] == 10 and "did more come?" in again["ask"]
 
 
+def test_who_made_a_wine_is_said_in_a_later_chat_without_its_photo(online_server, sent_to):
+    unnamed = {"cuvee": "Essai Sans Nom", "vintage": 2019, "legibility": "clear"}
+    file = io.BytesIO()
+    Image.new("RGB", (30, 40), "beige").save(file, "PNG")
+    photo = {
+        "photo_role": "haul_group",
+        "purpose": "past",
+        "image_base64": base64.b64encode(file.getvalue()).decode(),
+        "reading": {"labels": [BOTTLE | {"legibility": "clear"}, unnamed], "unread_bottles": 0},
+    }
+    token = App(online_server).connect()["access_token"]
+    assert "commit/" in ask(online_server, token, "ingest_bottle_photo", photo, answer=YES)["recorded"]
+
+    token, before = App(online_server).connect()["access_token"], lines(sent_to.files)
+    said = {"producer": "Mas Essai"}
+    shown = ask(online_server, token, "state_producer", said)
+    assert "2019 Mas Essai Essai Sans Nom" in shown["nothing_saved_yet"] and lines(sent_to.files) == before
+    done = ask(online_server, token, "state_producer", said | {"confirmation": shown["confirmation"]})
+    assert "commit/" in done["recorded"] and lines(sent_to.files) > before
+    with pytest.raises(ToolError, match="No such label on record"):
+        ask(online_server, token, "state_producer", said)
+
+
 # In the older protocol a question of the server needs a session, and none is kept here: then it is asked in the chat.
 @pytest.mark.parametrize(("mode", "answer"), [("auto", None), ("legacy", None), ("legacy", YES)])
 def test_any_other_app_saves_with_what_it_was_shown_and_not_without(online_server, sent_to, mode, answer):
@@ -1242,6 +1265,7 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
         "add_order": {"ordered": [BOTTLE | {"bottles": 2}]},
         "update_order": {"what": "arrived"},
         "save_web_pages": {"pages": [{}]},
+        "state_producer": {"producer": "Domaine Imaginaire"},
     }
     assert set(given) == WRITING
     for tool, arguments in given.items():
