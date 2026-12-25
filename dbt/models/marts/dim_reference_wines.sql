@@ -2,7 +2,7 @@
 -- axis the source gives stands as given. A grape the ontology does not know leaves the axes null.
 -- The colour is the source's, else the one the title plainly states, else the grape's: a rosé of Pinot Noir is no red.
 with varieties as (
-    select v.variety, g.grape_id, o.colour
+    select v.variety, g.grape_id, coalesce(o.colour, o.colour_in_reviews) as colour
     from (select distinct variety from {{ ref('stg_reference_corpus') }} where variety is not null) as v
     inner join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("v.variety") }}
     inner join {{ staged('ontology_grapes') }} as o on o.grape_id = g.grape_id

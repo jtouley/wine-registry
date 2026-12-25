@@ -6,9 +6,9 @@ version: 0.1.0
 status: draft
 domain: wine
 description:
-  purpose: "The regional ontology: every country, region, appellation, cru tier and climat a bottle can resolve to, with its parents, soils and authorised grapes."
+  purpose: "The regional ontology: every country, region, appellation, cru tier and climat a bottle can resolve to, with its parents, soils, usual grapes and, where its rules name them, prescribed grapes."
   usage: "Join dim_wines.appellation_id here. Walk up with parent_id, or read the path in hierarchy."
-  limitations: "Two sources: this repository's ontology (soils, climate, tiers) and the France/Italy PDO dataset (names, authorised grapes). Rows known only from the PDO dataset have no soil, climate or region."
+  limitations: "Two sources: this repository's ontology (soils, climate, tiers) and the France/Italy PDO dataset (names, colours, prescribed grapes). Rows known only from the PDO dataset have no soil, climate or region."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "https://doi.org/10.6084/m9.figshare.25393261.v2", description: "PDO wine data for Italy and France, taken from the European Commission's eAmbrosia register."}
 schema:
@@ -38,7 +38,10 @@ schema:
       - {name: hierarchy, logicalType: string, physicalType: VARCHAR, required: true, description: "Names from the country down to this node, joined by ' → '."}
       - {name: aliases, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Other names a label may print. May be empty.", items: {logicalType: string}}
       - {name: colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Colours the appellation covers, when known. May be empty.", items: {logicalType: string}}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids (ontology/grapes.yaml) of the main authorised varieties over all colours. May be empty.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids (ontology/grapes.yaml) usual here, over all colours, the main ones first. No rule: a wine of another grape is not wrong. May be empty.", items: {logicalType: string}}
+      - {name: prescribed_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids of the varieties the EU register names for the place, main and secondary, over all colours. They are the rules as the register has them now: an older wine may have been made under others. May have gaps: only where prescribed_is_complete is a grape that is not here against a rule. Empty where the place prescribes none, or where no list is held: everywhere but France and Italy, and there for wines with a protected geographical indication.", items: {logicalType: string}}
+      - {name: prescribed_unknown, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Varieties of that list whose names the ontology does not know, or knows for another grape, as the register writes them.", items: {logicalType: string}}
+      - {name: prescribed_is_complete, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether prescribed_grapes is every grape the place allows: all names of the list are known, and the rules leave no room for others (rules_name_every_grape in ontology/regions_hierarchy.yaml). False means not checked, never that a grape is wrong; false too where the list is empty."}
       - name: soils
         logicalType: array
         physicalType: "VARCHAR[]"
@@ -59,3 +62,11 @@ schema:
         required: true
         description: "Where the node comes from."
         enum: [{value: ontology}, {value: pdo_register}]
+    quality:
+      - id: usual_grapes_are_allowed
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Where every grape the rules allow is known, those usual in the place are among them. One that isn't has a name in the register that the ontology doesn't know as its own."
+        query: "SELECT COUNT(*) FROM {object} WHERE prescribed_is_complete AND NOT list_has_all(prescribed_grapes, grapes)"
+        mustBe: 0
