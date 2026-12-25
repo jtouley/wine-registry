@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "A personal wine cellar as a contract-governed lakehouse, with an MCP server for drink-now, pairing and recommendations."
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.12"
+requires-python = "==3.13.*"  # what health-data-registry needs, whose package this repository is to reuse
 dependencies = [
     "anthropic>=1.0",
     "dbt-duckdb>=1.10",
@@ -51,14 +51,14 @@ packages = ["src/wine_registry"]
 
 [tool.ruff]
 line-length = 110
-target-version = "py312"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.13"
 files = ["src"]
 warn_unused_ignores = true
 
