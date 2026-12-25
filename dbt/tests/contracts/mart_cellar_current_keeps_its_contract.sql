@@ -44,5 +44,7 @@ union all
 select 'every_bottle_is_listed' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} AS f WHERE f.is_current AND f.status IN ('in_cellar', 'opened') AND NOT EXISTS (SELECT 1 FROM {{ ref('mart_cellar_current') }} AS c WHERE c.bottle_id = f.bottle_id)) AS q(n)) as broken_rows
 union all
 select 'every_year_says_whether_it_is_an_estimate' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE (drink_from IS NULL) != (drink_from_is_estimate IS NULL) OR (peak_start IS NULL) != (peak_start_is_estimate IS NULL) OR (peak_end IS NULL) != (peak_end_is_estimate IS NULL) OR (drink_by IS NULL) != (drink_by_is_estimate IS NULL)) AS q(n)) as broken_rows
+union all
+select 'needs_review_is_what_the_queue_asks' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} AS c WHERE c.needs_review <> EXISTS (SELECT 1 FROM {{ ref('mart_review_queue') }} AS q WHERE q.wine_id = c.wine_id AND q.severity = 'blocks_enrichment')) AS q(n)) as broken_rows
 )
 where broken_rows > 0

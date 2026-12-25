@@ -47,7 +47,12 @@ and quality rules. They are used three ways, so nothing can drift:
    when a generated file is out of date.
 3. The model that reads labels answers in a schema built from `raw_bottle_photos.extracted_json`.
 
-A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule.
+A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule
+and the first rows that break it.
+
+Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
+after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
+out, and `mart_review_queue` names it and says how to correct it.
 
 ## Which wine, which bottle
 
@@ -67,12 +72,16 @@ A build exports its tables only when every rule holds. When one breaks, the prev
 1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, Open Food Facts), then the latest.
 2. **The appellation is resolved** by exact match on a normalised name, including the vineyard. There is no fuzzy matching: a name
    the ontology does not know goes to `mart_review_queue`, and the bottle stays visible in the cellar.
-3. **Traits are filled in** where nobody stated them: soil and authorised grapes from the appellation; structure, serving and ageing
-   curve from the appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which.
-4. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
+3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
+   main grape where the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
+   but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
+4. **Traits are filled in** where nobody stated them: soil and authorised grapes from the appellation; structure, serving and ageing
+   curve from the appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is
+   for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
+5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
    ones kept beside them.
-5. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
-   DRINK_SOON whatever its window says.
+6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
+   DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other.
 
 The tables are rebuilt when a line was added, a setting changed or the day is new.
 

@@ -2,10 +2,12 @@
 -- Computed from the ageing curve of its appellation, else Vivino's window for the same vintage, else the curve of its
 -- main grape. A curve is moved by the vintage chart, but never to before the vintage. Peak years the owner states
 -- replace the computed ones, and the ends of the window give way just enough to stay in order.
+-- Nothing is computed for a wine whose colour is not known: every curve is that of a colour.
 with known as (
     select
         c.wine_id,
         c.vintage,
+        t.appellation_id is not null and t.colour is not null and c.vintage is not null as is_described,
         c.peak_start as stated_start,
         c.peak_end as stated_end,
         c.window_override_reason,
@@ -14,7 +16,7 @@ with known as (
         m.shift_years,
         m.note as chart_note,
         case
-            when c.vintage is null then 'none'
+            when c.vintage is null or t.colour is null then 'none'
             when s.curve_source = 'appellation' then 'appellation'
             when v.window_start is not null then 'vivino'
             else coalesce(s.curve_source, 'none')
@@ -78,5 +80,7 @@ select
         when stated_end is null then 'last'
         when stated_start is null then 'first'
     end as missing_peak_year,
-    coalesce(stated_start, stated_end) as a_stated_peak_year
+    coalesce(stated_start, stated_end) as a_stated_peak_year,
+    -- Place, colour and vintage are known, and still nothing covers it.
+    is_described and window_source = 'none' and missing_peak_year is null as lacks_a_curve
 from settled

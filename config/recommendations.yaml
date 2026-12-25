@@ -82,9 +82,8 @@ explain:
 
 # The verdict on a bottle in a shop.
 shelf:
-  # Each cosine is mapped from this range onto 0 to 1 before the two are weighed into the fit. Tried on 165,660 reviews
-  # against a palate of mostly fresh whites: note cosines run from 0.31 (1st percentile) to 0.73 (99th), and a fit of
-  # 0.6 splits white grapes and light reds from full reds.
+  # Each cosine is mapped from this range onto 0 to 1 before the two are weighed into the fit. Tried on 165,660
+  # public reviews: note cosines run from 0.31 (1st percentile) to 0.73 (99th).
   similarity_range: {structure: [0.0, 1.0], notes: [0.2, 0.8]}
   fit_good: 0.6 # from here on it fits
   # The tag is too high above this multiple of the usual price: the vaguer the comparison, the more room it leaves.

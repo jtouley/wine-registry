@@ -12,6 +12,16 @@
     '{{ text | replace("'", "''") }}'
 {%- endmacro %}
 
+{#- A time of the lake, which is UTC, on the clock of this computer: the one "today" is read from (settings.today). -#}
+{% macro local(moment) -%}
+    ({{ moment }} at time zone 'UTC' at time zone {{ quoted(var("time_zone")) }})
+{%- endmacro %}
+
+{#- The same, for a sentence. -#}
+{% macro minute(moment) -%}
+    strftime({{ local(moment) }}, '%Y-%m-%d %H:%M')
+{%- endmacro %}
+
 {#- Text from a photo, a page or a person, without control and invisible characters; null when nothing is left. -#}
 {% macro clean(text) -%}
     nullif(trim(regexp_replace({{ text }}, '\p{C}+', ' ', 'g')), '')

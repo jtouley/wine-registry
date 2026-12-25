@@ -72,6 +72,30 @@ photos as (
     left join photo_labels as l on l.photo_sha256 = p.photo_sha256
 ),
 
+-- Events that contradict others of the same bottle, one row per bottle.
+contradictions as (
+    select
+        e.bottle_id,
+        any_value(coalesce(b.wine_id, e.wine_id)) as wine_id,
+        bool_or(e.contradiction = 'never_acquired') as was_never_acquired,
+        bool_and(e.is_possible) as counts,
+        string_agg(
+            replace(e.event_type, '_', ' ') || ' on ' || {{ minute('e.occurred_at') }}
+            || case e.contradiction
+                when 'after_the_end' then ', after it was ' || replace(e.end_type, '_', ' ') || ' on ' || {{ minute('e.end_at') }}
+                when 'acquired_again' then ', though it was acquired before'
+                when 'before_it_was_acquired' then ', before it was acquired on ' || {{ minute('e.acquired_at') }}
+                else ''
+            end
+            || ' (event_id ' || e.event_id || ')',
+            '; ' order by e.place
+        ) as said
+    from {{ ref('int_bottle_events') }} as e
+    left join {{ ref('int_bottle_states') }} as b on b.bottle_id = e.bottle_id and b.is_current
+    where e.contradiction is not null
+    group by e.bottle_id
+),
+
 items as (
     select
         'unmatched_appellation' as kind,
@@ -101,6 +125,39 @@ items as (
     where w.vintage_status = 'unknown'
     union all by name
     select
+        'unknown_colour' as kind,
+        'blocks_enrichment' as severity,
+        w.wine_id,
+        'The colour of ' || w.display_name || ' is not on record, and its label does not tell'
+        || case
+            when len(n.colours) > 1
+                then ': ' || n.name || ' can be '
+                    || replace(array_to_string(n.colours[:-2], ', ') || ' or ' || n.colours[-1], 'rose', 'rosé')
+            else ''
+        end
+        || '. Until it is stated, the wine has no structure'
+        || case
+            when d.window_source = 'none' and w.vintage_status <> 'non_vintage' then ' and no drinking window.'
+            else '.'
+        end as detail
+    from wines as w
+    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
+    left join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
+    where w.colour is null
+    union all by name
+    select
+        'no_ageing_curve' as kind,
+        'blocks_enrichment' as severity,
+        w.wine_id,
+        'No ageing curve covers ' || w.display_name || ' ('
+        || case when w.is_sparkling then 'sparkling ' else '' end || replace(w.colour, 'rose', 'rosé')
+        || '), so it has no drinking window. State the first and the last year of its peak'
+        || case when w.grapes_basis = 'unknown' and not w.is_sparkling then ', or its main grape.' else '.' end as detail
+    from wines as w
+    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
+    where d.lacks_a_curve
+    union all by name
+    select
         'missing_peak_year' as kind,
         'blocks_enrichment' as severity,
         w.wine_id,
@@ -110,6 +167,50 @@ items as (
     from wines as w
     inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
     where d.missing_peak_year is not null
+    union all by name
+    select
+        'contradictory_peak' as kind,
+        'check' as severity,
+        w.wine_id,
+        'The peak years stated for ' || w.display_name || ' contradict '
+        || case when least(c.stated_peak_start, c.stated_peak_end) < c.vintage then 'its vintage' else 'each other' end || ': '
+        || concat_ws(' and ', c.stated_peak_start || ' as the first', c.stated_peak_end || ' as the last') || '. Left out: '
+        || concat_ws(
+            ' and ',
+            case when c.peak_start is null then c.stated_peak_start end,
+            case when c.peak_end is null then c.stated_peak_end end
+        )
+        || '. State both years again.' as detail
+    from wines as w
+    inner join {{ ref('int_wine_claims') }} as c on c.wine_id = w.wine_id
+    where c.peak_start is distinct from c.stated_peak_start or c.peak_end is distinct from c.stated_peak_end
+    union all by name
+    select
+        'contradictory_event' as kind,
+        'check' as severity,
+        c.wine_id,
+        c.bottle_id,
+        coalesce(w.display_name, 'A bottle') || ' (bottle ' || c.bottle_id || ') is recorded as ' || c.said || '. '
+        || case
+            when c.was_never_acquired
+                then 'It was never acquired, so it is left out of the cellar. Add its acquired event, or add these again with the right bottle_id'
+            when c.counts then 'It counts all the same, but one of the dates is wrong. Add that event again with the right one'
+            else 'What cannot have happened is left out. Add the wrong event again as it should have been, or as corrected to take it back'
+        end
+        || ', under the same event_id: of two lines with one id the later counts.' as detail
+    from contradictions as c
+    left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
+    union all by name
+    select
+        'note_without_bottle' as kind,
+        'check' as severity,
+        bottle_id,
+        'Bottle ' || bottle_id || ' is not on record, but has a tasting note, which is left out (note_id '
+        || string_agg(note_id, ', ' order by note_id) || '). Add its acquired event, or add the note again with the right bottle_id,'
+        || ' under the same note_id: of two lines with one id the later counts.' as detail
+    from {{ ref('raw_tasting_notes') }}
+    where bottle_id not in (select bottle_id from {{ ref('int_bottle_states') }})
+    group by bottle_id
     union all by name
     select
         'grape_not_authorised' as kind,

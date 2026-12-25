@@ -36,10 +36,15 @@ def bottles(lake: Lake) -> dict[str, dict[str, Any]]:
 
 
 def _replayed(events: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """dbt's int_bottle_events leaves out the same events, and mart_review_queue names them."""
     found: dict[str, dict[str, Any]] = {}
     for event in sorted(events, key=_event_order):
-        state = found.setdefault(event["bottle_id"], {"bottle_id": event["bottle_id"], "status": None})
-        _apply(state, event)
+        state = found.get(event["bottle_id"])
+        if (event["event_type"] == "acquired") != (state is None):
+            continue  # of a bottle that was never acquired, or acquired a second time
+        if state and state["status"] in LEAVES and event["event_type"] in TASTINGS:
+            continue  # a bottle is opened before it is gone, and goes once
+        _apply(found.setdefault(event["bottle_id"], {"bottle_id": event["bottle_id"], "status": None}), event)
     return found
 
 
@@ -61,9 +66,11 @@ def as_kept(value: Any) -> Any:
 
 
 def _event_order(event: Mapping[str, Any]) -> tuple[Any, ...]:
-    """In time; at the same time a bottle is acquired first and drunk last. dbt's int_bottle_states orders alike."""
-    rank = {"acquired": 0, "moved": 1, "corrected": 1, "opened": 2}.get(event["event_type"], 3)
-    return event["occurred_at"], rank, event["recorded_at"], event["event_id"]
+    """Acquired first, whatever the dates say, then in time, and drunk last of what happened at one time. dbt's
+    int_bottle_events orders alike."""
+    kind = event["event_type"]
+    rank = {"moved": 1, "corrected": 1, "opened": 2}.get(kind, 3)
+    return kind != "acquired", event["occurred_at"], rank, event["recorded_at"], event["event_id"]
 
 
 def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:

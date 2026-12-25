@@ -14,13 +14,13 @@ schema:
     physicalName: fct_cellar_inventory
     physicalType: table
     logicalType: object
-    description: "One row per bottle event, in order, carrying each field forward until a later event changes it. The slot and the temperature are those of the storage unit and do not follow the bottle to another."
+    description: "One row per bottle event that can have happened, in order; mart_review_queue names the others (contradictory_event). Each row carries each field forward until a later event changes it. The slot and the temperature are those of the storage unit and do not follow the bottle to another."
     dataGranularityDescription: "One row per event_id."
     customProperties: [{property: layer, value: mart}]
     properties:
       - {name: event_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
-      - {name: event_seq, logicalType: integer, physicalType: INTEGER, required: true, description: "1 for the bottle's first event.", logicalTypeOptions: {minimum: 1}}
+      - {name: event_seq, logicalType: integer, physicalType: INTEGER, required: true, description: "1 for the bottle's first event, which is acquired even when another one has an earlier date.", logicalTypeOptions: {minimum: 1}}
       - name: event_type
         logicalType: string
         physicalType: VARCHAR

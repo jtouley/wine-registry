@@ -1,22 +1,16 @@
 -- The event log replayed: the state of each bottle after each of its events. A field an event leaves out keeps its
 -- value, except that the slot and the temperature of one storage unit do not follow the bottle to another.
+-- Events that cannot have happened are left out (int_bottle_events).
 with ordered as (
     select
         *,
-        -- Events written together can share a time: a bottle is then acquired first and drunk last.
-        row_number() over (
-            partition by bottle_id
-            order by
-                occurred_at,
-                case event_type when 'acquired' then 0 when 'moved' then 1 when 'corrected' then 1 when 'opened' then 2 else 3 end,
-                recorded_at,
-                event_id
-        )::integer as event_seq,
+        row_number() over (partition by bottle_id order by place)::integer as event_seq,
         case
             when event_type = 'acquired' then 'in_cellar'
             when event_type not in ('moved', 'corrected') then event_type
         end as new_status
-    from {{ ref('raw_bottle_events') }}
+    from {{ ref('int_bottle_events') }}
+    where is_possible
 ),
 
 carried as (

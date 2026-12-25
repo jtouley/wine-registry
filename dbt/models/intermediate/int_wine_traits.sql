@@ -1,11 +1,16 @@
--- Colour, grapes and soils of every wine: what was stated, else what its appellation implies. A wine whose
--- appellation does not resolve is here too, with a null appellation_id.
+-- Colour, sparkling or still, grapes and soils of every wine: what was stated, else what its label says, else what its
+-- appellation implies. The grape comes last, and only for a colour the appellation makes: Champagne is made of black
+-- grapes too. A colour that nothing tells stays null, and mart_review_queue asks for it.
+-- A wine whose appellation does not resolve is here too, with a null appellation_id.
 with placed as (
     select
         c.wine_id,
         n.appellation_id,
         c.colour as stated_colour,
         c.is_sparkling as stated_sparkling,
+        ' ' || coalesce({{ normalise("c.appellation_label") }}, '') || ' ' as label,
+        ' ' || {{ normalise("concat_ws(' ', c.cuvee, c.classification)") }} || ' ' as cuvee,
+        {{ spaced_words("concat_ws(' ', c.appellation_label, c.cuvee, c.classification)") }} as title,
         coalesce(n.colours, []) as node_colours,
         coalesce(n.grapes, []) as node_grapes,
         coalesce(g.grape_ids, []) as stated_grapes,
@@ -16,50 +21,79 @@ with placed as (
     left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
 ),
 
--- One row per wine and authorised grape of its appellation.
-authorised as (
-    select p.wine_id, a.grape_id, a.place, g.colour
-    from placed as p, unnest(p.node_grapes) with ordinality as a (grape_id, place)
-    left join {{ staged('ontology_grapes') }} as g on g.grape_id = a.grape_id
+-- What the words of the label tell. Behind the name of the place a colour word is the colour. In a cuvée it can be part
+-- of a name, so there it counts alone, or when the place makes that colour ("Clos Blanc" of a place for red is red).
+told as (
+    select
+        p.wine_id,
+        list(distinct w.colour) filter (where contains(p.label, w.word) or p.cuvee = w.word) as label_colours,
+        list(distinct w.colour) filter (
+            where contains(p.cuvee, w.word) and (p.node_colours = [] or list_contains(p.node_colours, w.colour))
+        ) as cuvee_colours,
+        bool_or(w.role = 'sparkling') as is_sparkling
+    from placed as p
+    inner join (
+        select role, colour, ' ' || word || ' ' as word
+        from {{ staged('ontology_label_words') }}
+        where role in ('colour', 'sparkling')
+    ) as w on contains(p.label || p.cuvee, w.word)
+    group by p.wine_id
 ),
 
--- The colour its authorised grapes share, when they all have the same one.
-shared_colour as (
-    select wine_id, min(colour) as colour
-    from authorised
-    group by wine_id
-    having count(distinct colour) = 1 and count(colour) = count(*)
+-- An appellation whose every style is that of a sparkling wine makes no other.
+sparkling_places as (
+    select scope_id as appellation_id
+    from {{ staged('ontology_styles') }}
+    where scope = 'appellation'
+    group by scope_id
+    having bool_and(is_sparkling)
 ),
 
-coloured as (
+evidence as (
     select
         p.*,
+        coalesce(t.cuvee_colours, []) as cuvee_colours,
         coalesce(
-            p.stated_colour,
-            case when len(p.node_colours) = 1 then p.node_colours[1] end,
-            main.colour,
-            case when p.stated_grapes = [] then s.colour end
-        ) as colour
+            {{ colour_in_title("p.title", "''") }},
+            case when len(t.label_colours) = 1 then t.label_colours[1] end,
+            -- Without its accent, rosé can be a flower.
+            case when len(t.cuvee_colours) = 1 then nullif(t.cuvee_colours[1], 'rose') end
+        ) as label_colour,
+        case when len(p.node_colours) = 1 then p.node_colours[1] end as only_colour,
+        -- Not against a word in the cuvée that may mean another colour.
+        case
+            when coalesce(t.cuvee_colours, []) = [] and (p.node_colours = [] or list_contains(p.node_colours, g.colour))
+                then g.colour
+        end as grape_colour,
+        coalesce(p.stated_sparkling, case when t.is_sparkling or s.appellation_id is not null then true end)
+            as told_sparkling
     from placed as p
-    left join {{ staged('ontology_grapes') }} as main on main.grape_id = p.stated_grapes[1]
-    left join shared_colour as s on s.wine_id = p.wine_id
+    left join told as t on t.wine_id = p.wine_id
+    left join sparkling_places as s on s.appellation_id = p.appellation_id
+    left join {{ staged('ontology_grapes') }} as g on g.grape_id = p.stated_grapes[1]
 ),
 
--- The tulip is the glass for sparkling wine: an appellation whose style asks for it makes sparkling wine.
 typed as (
-    select c.*, coalesce(c.stated_sparkling, s.glass = 'tulip', false) as is_sparkling
-    from coloured as c
-    left join {{ staged('ontology_styles') }} as s
-        on s.scope = 'appellation' and s.scope_id = c.appellation_id and s.colour = c.colour
+    select
+        *,
+        coalesce(stated_colour, label_colour, only_colour, grape_colour) as colour,
+        case
+            when stated_colour is not null then 'stated'
+            when label_colour is not null then 'label'
+            when only_colour is not null then 'appellation'
+            when grape_colour is not null then 'grape'
+            else 'unknown'
+        end as colour_basis,
+        coalesce(told_sparkling, false) as is_sparkling
+    from evidence
 ),
 
 -- The authorised grapes cover every colour of the appellation: a still white or red keeps those of its own.
 own_colour as (
     select t.wine_id, list(a.grape_id order by a.place) as grape_ids
-    from typed as t
-    inner join authorised as a
-        on a.wine_id = t.wine_id and a.colour = case t.colour when 'orange' then 'white' else t.colour end
-    where not t.is_sparkling and t.colour <> 'rose'
+    from typed as t, unnest(t.node_grapes) with ordinality as a (grape_id, place)
+    inner join {{ staged('ontology_grapes') }} as g on g.grape_id = a.grape_id
+    where not t.is_sparkling and t.colour <> 'rose' and g.colour = case t.colour when 'orange' then 'white' else t.colour end
     group by t.wine_id
 )
 
@@ -67,7 +101,9 @@ select
     t.wine_id,
     t.appellation_id,
     t.colour,
+    t.colour_basis,
     t.is_sparkling,
+    t.told_sparkling,
     case when t.stated_grapes <> [] then t.stated_grapes else coalesce(o.grape_ids, t.node_grapes) end as grapes,
     case when t.stated_grapes <> [] then 'stated' when t.node_grapes <> [] then 'appellation' else 'unknown' end
         as grapes_basis,

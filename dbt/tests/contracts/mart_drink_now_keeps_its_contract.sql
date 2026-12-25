@@ -28,5 +28,7 @@ union all
 select 'reason_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE reason IS NULL) as broken_rows
 union all
 select 'as_of_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE as_of IS NULL) as broken_rows
+union all
+select 'drink_by_says_whether_it_is_an_estimate' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE (drink_by IS NULL) != (drink_by_is_estimate IS NULL)) AS q(n)) as broken_rows
 )
 where broken_rows > 0

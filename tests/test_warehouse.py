@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import subprocess
+import sys
 import uuid
 import warnings
 from collections.abc import Iterator
@@ -21,6 +24,7 @@ import pytest
 
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
+from wine_registry.ingest import change
 from wine_registry.lake import Lake
 
 dbt = pytest.mark.dbt
@@ -66,7 +70,8 @@ WORDS = [("zing", "acidity", 0.5), ("plank", "oak_level", 1.0), ("no plank", "oa
 def style(scope: str, id_: str, colour: str, curve: list[int] | None, axes: list[float], text: str) -> Row:
     years = ("drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years")
     served = {"serve_temp_min_c": 10.0, "serve_temp_max_c": 12.0, "decant_minutes": 15, "glass": "ap_white"}
-    row = {"scope": scope, "scope_id": id_, "colour": colour, "unlike_grape": False} | served
+    row = {"scope": scope, "scope_id": id_, "colour": colour, "unlike_grape": False, "is_sparkling": False}
+    row |= served
     row |= dict(zip(AXES, axes, strict=True))
     row |= dict(zip(years, curve, strict=True)) if curve else {}
     return row | {"style_text": text, "text_sha": warehouse._sha256(text.encode())}
@@ -86,18 +91,18 @@ SHIFTS = [("tl-hill", 2020, 2, "A cold year."), ("tl-hill", 2019, -3, "A hot yea
 def add(path: Path, rows: list[Row]) -> None:
     """Append rows to a staged file, a column left out being null."""
     con = duckdb.connect()
-    con.execute(f"CREATE TABLE t AS SELECT * FROM read_parquet('{path}')")
+    con.execute(f"CREATE TABLE t AS SELECT * FROM read_parquet({contracts.literal(str(path))})")
     for row in rows:
         con.execute(
             f"INSERT INTO t ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values())
         )
-    con.execute(f"COPY t TO '{path}' (FORMAT parquet)")
+    con.execute(f"COPY t TO {contracts.literal(str(path))} (FORMAT parquet)")
 
 
 def create(path: Path, columns: dict[str, str], rows: list[Row]) -> None:
     con = duckdb.connect()
     con.execute(f"CREATE TABLE t ({', '.join(f'{c} {t}' for c, t in columns.items())})")
-    con.execute(f"COPY t TO '{path}' (FORMAT parquet)")
+    con.execute(f"COPY t TO {contracts.literal(str(path))} (FORMAT parquet)")
     add(path, rows)
 
 
@@ -209,6 +214,10 @@ def stage_vivino(lake: Lake, staged: Path) -> None:
         base | {"vivino_key": "1:all", "body": 4.5, "price_usd": 99.0, "rating": 4.1},
         base
         | {"vivino_key": "1:2015", "vintage": 2015, "body": 1.0, "window_start": 2016, "window_end": 2017},
+        # A window for no vintage in particular is no window for this one.
+        base
+        | {"vivino_key": "2:all", "vivino_wine_id": 2, "wine_id": "grape-window"}
+        | {"window_start": 2022, "window_end": 2039},
     ]
     create(staged / "vivino_wines.parquet", columns, rows)
     warnings.warn("3 invented values do not fit", vivino.LeftOutWarning, stacklevel=2)
@@ -237,7 +246,7 @@ def stage_embeddings(lake: Lake, staged: Path, download: bool = False) -> None:
     con = duckdb.connect()
     for name, column in embeddings.TEXTS.items():
         found = con.execute(
-            f"SELECT DISTINCT {column} FROM read_parquet('{staged / name}.parquet')"
+            f"SELECT DISTINCT {column} FROM read_parquet({contracts.literal(f'{staged / name}.parquet')})"
         ).fetchall()
         texts |= {t for (t,) in found if t and t.strip()}
     rows = [
@@ -463,7 +472,7 @@ class BuiltCellar:
     first: Built  # as of AS_OF, no liked tasting yet
     second: Built  # as of LATER, two liked tastings
     copy: Lake  # the lake as the second build left it
-    error: warehouse.WarehouseError  # of a third build, over lines that break two contracts
+    error: warehouse.WarehouseError  # of a third build, over lines that break their contracts
     repaired: Built  # after those lines were superseded, with one more outside wine
 
 
@@ -524,21 +533,345 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     shutil.copytree(lake.root, copy.root)
 
     before = exported(lake)
-    twice = event("drunk", "consumed", 3)
-    write_unchecked(lake, "raw_bottle_events", twice)
-    write_unchecked(lake, "raw_wine_records", says("peak", "owner", 1, peak_start=2040, peak_end=2030))
+    unnamed = event("nameless", "acquired", 3)
+    crossed = says("peak", "owner", 1, peak_start=2040, peak_end=2030)
+    write_unchecked(lake, "raw_bottle_events", unnamed)
+    write_unchecked(lake, "raw_wine_records", crossed)
     with pytest.raises(warehouse.WarehouseError) as failure:
         warehouse.build(lake, LATER)
     assert exported(lake) == before, "a failed build changed the exported tables"
 
-    later = twice["recorded_at"] + timedelta(days=1)
-    lake.append("raw_bottle_events", [twice | {"event_type": "corrected", "recorded_at": later}])
-    lake.append("raw_wine_records", [says("peak", "owner", 2, peak_start=2025, peak_end=2029)])
+    later = {"recorded_at": unnamed["recorded_at"] + timedelta(days=1)}
+    lake.append("raw_bottle_events", [unnamed | later | {"wine_id": "peak"}])
+    lake.append("raw_wine_records", [crossed | later | {"peak_start": 2025, "peak_end": 2029}])
     snapshots = lake.root / "raw/external_snapshots"
     snapshots.mkdir()
     for name in ("later", "xwines-older"):
         shutil.copyfile(lake.root / "warehouse/mart_palate.parquet", snapshots / f"{name}.parquet")
     return BuiltCellar(lake, first, second, copy, failure.value, build(lake, LATER))
+
+
+# --- a second cellar: labels that tell a colour or do not, and lines that contradict each other -----------------------
+
+CONTRADICTORY = "contradictory_event"
+NO_COLOUR, NO_CURVE = {"unknown_colour"}, {"no_ageing_curve"}
+# Wine: what is said of it, then its colour, how that is known, whether it sparkles, its status in 2026, what is asked.
+TOLD: dict[str, tuple[Row, tuple[Any, ...]]] = {
+    "provence-label": (
+        {"appellation_label": "Côtes de Provence Rosé", "grapes": ["Grenache"], "vintage": 2025},
+        ("rose", "label", False, "PEAK", set()),
+    ),
+    "provence-cuvee": (
+        {"appellation_label": "CÔTES DE PROVENCE", "cuvee": "Essai Rosé", "vintage": 2025}
+        | {"grapes": ["Grenache", "Cinsault"]},
+        ("rose", "label", False, "PEAK", set()),
+    ),
+    "provence-alone": (
+        {"appellation_label": "Côtes de Provence", "cuvee": "ROSE", "vintage": 2025},
+        ("rose", "label", False, "PEAK", set()),
+    ),
+    # Without its accent and among other words it may be a name, and it keeps the grape from being believed.
+    "provence-flower": (
+        {"appellation_label": "Côtes de Provence", "cuvee": "La Rose d'Essai", "vintage": 2025}
+        | {"grapes": ["Grenache"]},
+        (None, "unknown", False, None, NO_COLOUR),
+    ),
+    "provence-untold": (
+        {"appellation_label": "Côtes de Provence", "vintage": 2025},
+        (None, "unknown", False, None, NO_COLOUR),
+    ),
+    "champagne-rose": (
+        {"appellation_label": "Champagne Brut Rosé", "vintage": 2012, "grapes": ["Pinot Noir"]},
+        ("rose", "label", True, "PEAK", set()),
+    ),
+    # Made of black grapes, and no red wine: it is white or rosé.
+    "champagne-black-grapes": (
+        {"appellation_label": "Champagne", "vintage": 2012, "grapes": ["Pinot Noir"]},
+        (None, "unknown", True, None, NO_COLOUR),
+    ),
+    "champagne-blanc-de-noirs": (
+        {"appellation_label": "Champagne", "cuvee": "Blanc de Noirs", "vintage": 2012}
+        | {"grapes": ["Pinot Noir"], "is_sparkling": False, "source": "extraction"},
+        ("white", "label", True, "PEAK", set()),
+    ),
+    "burgundy": (
+        {"appellation_label": "Bourgogne Blanc", "vintage": 2022},
+        ("white", "label", False, "PEAK", set()),
+    ),
+    "etna": (
+        {"appellation_label": "Etna Bianco", "vintage": 2022},
+        ("white", "label", False, "PEAK", set()),
+    ),
+    "sancerre": (
+        {"appellation_label": "Sancerre Rouge", "vintage": 2022},
+        ("red", "label", False, "PEAK", set()),
+    ),
+    "rioja-white": (
+        {"appellation_label": "Rioja", "cuvee": "Essai Reserva Blanco", "vintage": 2022},
+        ("white", "label", False, "PEAK", set()),
+    ),
+    "rioja": ({"appellation_label": "Rioja", "vintage": 2022}, (None, "unknown", False, None, NO_COLOUR)),
+    "rioja-of-grapes": (
+        {"appellation_label": "Rioja", "vintage": 2022, "grapes": ["Tempranillo"]},
+        ("red", "grape", False, "PEAK", set()),
+    ),
+    # A vineyard of a place that makes red only. Its name is no colour.
+    "clos-blanc": (
+        {"appellation_label": "Pommard", "cuvee": "Clos Blanc", "vintage": 2020},
+        ("red", "appellation", False, "EARLY_WINDOW", set()),
+    ),
+    "stated": (
+        {"appellation_label": "Bourgogne Blanc", "colour": "red", "vintage": 2022},
+        ("red", "stated", False, "PEAK", set()),
+    ),
+    "no-curve": (
+        {"appellation_label": "Vin de France", "colour": "red", "vintage": 2023},
+        ("red", "stated", False, None, NO_CURVE),
+    ),
+    "vouvray": (
+        {"appellation_label": "Vouvray", "vintage": 2016},
+        ("white", "appellation", False, "PEAK", set()),
+    ),
+    "vouvray-brut": (
+        {"appellation_label": "Vouvray Brut", "vintage": 2016},
+        ("white", "appellation", True, None, NO_CURVE),
+    ),
+    "vouvray-sparkling": (
+        {"appellation_label": "Vouvray", "vintage": 2016, "is_sparkling": True},
+        ("white", "appellation", True, None, NO_CURVE),
+    ),
+    # A non-vintage wine has no window, and nothing is missing.
+    "nv": ({"appellation_label": "Bourgogne Blanc", "is_nv": True}, ("white", "label", False, None, set())),
+    "peak-only": (
+        {"appellation_label": "Rioja", "vintage": 2020, "peak_start": 2025, "peak_end": 2028},
+        (None, "unknown", False, "PEAK", NO_COLOUR),
+    ),
+}
+NO_WINDOW = {
+    "provence-untold": "its colour is not known.",
+    "champagne-black-grapes": "its colour is not known.",
+    "undated-uncoloured": "its vintage and its colour are not known.",
+    "no-curve": "no ageing curve covers this wine.",
+    "vouvray-brut": "no ageing curve covers this sparkling wine.",
+    "nv": "it is a non-vintage wine.",
+    "placeless": "it has no appellation on record.",
+}
+PEAKS: dict[str, tuple[Row, Row, tuple[int, int, int, int]]] = {
+    # Two sound lines that cross: the later and stronger one stands, and the curve gives the other year.
+    "crossed": (
+        {"vintage": 2016, "peak_start": 2030, "peak_end": 2035},
+        {"peak_end": 2028},
+        (2022, 2026, 2028, 2051),
+    ),
+    "before-the-vintage": (
+        {"vintage": 2010, "peak_start": 2018, "peak_end": 2030},
+        {"vintage": 2020},
+        (2026, 2030, 2030, 2055),
+    ),
+}
+# Bottle: what is recorded after it was acquired, in days and in the order it was written, and the status it has.
+HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
+    "drunk-twice": ([("consumed", 3), ("consumed", 4)], "consumed"),
+    "given-then-drunk": ([("gifted", 3), ("opened", 4), ("consumed", 5)], "gifted"),
+    "opened-too-early": ([("opened", -0.1)], "opened"),
+    "acquired-twice": ([("moved", 1), ("acquired", 2)], "in_cellar"),
+}
+LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still the 15th
+
+
+def odd_events() -> list[Row]:
+    wines = [*TOLD, *PEAKS, *NO_WINDOW, "greek", "short"]
+    found = [event(wine, "acquired", -9, wine, **FULL) for wine in dict.fromkeys(wines)]
+    for name, (history, _) in HISTORIES.items():
+        found.append(event(name, "acquired", 0, "burgundy"))
+        found += [event(name, kind, days, "etna" if kind == "acquired" else None) for kind, days in history]
+    # Entered late: what happened first was written last.
+    found += [
+        event("late-entry", "acquired", -9, "burgundy"),
+        event("late-entry", "moved", -3, storage_unit="basement_fridge_2"),
+        event("late-entry", "moved", -5, storage_unit="basement_fridge_1", recorded_at=NOW),
+    ]
+    found.append(event("late-night", "acquired", -9, "burgundy"))
+    found.append(event("late-night", "opened", occurred_at=LATE_AT_NIGHT, recorded_at=LATE_AT_NIGHT))
+    return [*found, event("never-acquired", "opened", 1), event("never-acquired", "consumed", 2)]
+
+
+def odd_claims() -> list[Row]:
+    found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, (said, _) in TOLD.items()]
+    for wine, (said, corrected, _) in PEAKS.items():
+        found.append(says(wine, producer="Mas Essai", appellation_label="Barolo", **said))
+        found.append(says(wine, "owner", 5, **corrected))
+    found.append(says("undated-uncoloured", producer="Mas Essai", appellation_label="Rioja"))
+    found.append(says("placeless", producer="Mas Essai", colour="red", vintage=2020))
+    found.append(
+        says("greek", producer="Mas Essai", appellation_label="Naoussa", cuvee="Δοκιμή", vintage=2018)
+    )
+    found.append(says("short", producer="Mas Essai", appellation_label="Chablis", cuvee="Is", vintage=2022))
+    return found
+
+
+@dataclass
+class OddCellar:
+    lake: Lake
+    built: Built
+    views: list[str]  # the SQL of the views in the database that is kept for the next build
+
+
+@pytest.fixture(scope="module")
+def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> Iterator[OddCellar]:
+    """Built twice, and moved in between to a folder with an apostrophe in its name."""
+    root = tmp_path_factory.mktemp("odd")
+    first = Lake(root / "lake")
+    first.root.mkdir()
+    first.append("raw_wine_records", odd_claims())
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(warehouse, "_time_zone", lambda: "America/New_York")
+        warehouse.build(first, AS_OF)
+        first.append("raw_bottle_events", odd_events())
+        about = {"note_text": "marn"}
+        first.append(
+            "raw_tasting_notes",
+            [note("lost", "nowhere", 8, **about), note("kept", "drunk-twice", 8, **about)],
+        )
+        lake = Lake(first.root.rename(root / "l'autre lake"))
+        built = build(lake, AS_OF)
+    with duckdb.connect(str(lake.root / ".build/registry.duckdb"), read_only=True) as con:
+        views = con.execute("SELECT sql FROM duckdb_views() WHERE NOT internal").fetchall()
+    yield OddCellar(lake, built, [sql for (sql,) in views])
+
+
+@dbt
+@pytest.mark.parametrize("wine", TOLD)
+def test_the_label_and_the_place_tell_a_colour_before_the_grape_and_a_missing_one_is_asked_for(
+    odd_cellar: OddCellar, wine: str
+):
+    colour, basis, sparkling, status, asked = TOLD[wine][1]
+    row = odd_cellar.built.one("dim_wines", wine_id=wine)
+    assert (row["colour"], row["colour_basis"], row["is_sparkling"]) == (colour, basis, sparkling)
+    here = odd_cellar.built.one("mart_cellar_current", wine_id=wine, bottle_id=bottle(wine))
+    assert (here["drink_status"], here["needs_review"]) == (status, bool(asked))
+    items = odd_cellar.built.all("mart_review_queue", wine_id=wine, severity="blocks_enrichment")
+    assert {item["kind"] for item in items} == asked
+
+
+@dbt
+@pytest.mark.parametrize("wine", NO_WINDOW)
+def test_the_reason_for_having_no_window_is_the_true_one(odd_cellar: OddCellar, wine: str):
+    row = odd_cellar.built.one("mart_drink_now", bottle_id=bottle(wine))
+    assert row["reason"] == f"No drinking window: {NO_WINDOW[wine]}"
+    assert (row["drink_by"], row["drink_by_is_estimate"], row["window_source"]) == (None, None, "none")
+
+
+@dbt
+def test_the_queue_says_which_word_is_missing(odd_cellar: OddCellar):
+    def detail(item: str) -> str:
+        return odd_cellar.built.one("mart_review_queue", item_id=item)["detail"]
+
+    assert detail("unknown_colour:rioja") == (
+        "The colour of 2022 Mas Essai Rioja is not on record, and its label does not tell: Rioja can be white, red or"
+        " rosé. Until it is stated, the wine has no structure and no drinking window."
+    )
+    assert "can be white or rosé" in detail("unknown_colour:champagne-black-grapes")
+    assert "drinking window" not in detail("unknown_colour:peak-only")  # it has one, of the owner's years
+    assert detail("no_ageing_curve:vouvray-brut") == (
+        "No ageing curve covers 2016 Mas Essai Vouvray Brut (sparkling white), so it has no drinking window."
+        " State the first and the last year of its peak."
+    )
+    assert detail("no_ageing_curve:no-curve").endswith("or its main grape.")
+
+
+@dbt
+def test_a_sparkling_wine_gets_nothing_of_a_still_one(odd_cellar: OddCellar):
+    still = odd_cellar.built.one("dim_wines", wine_id="vouvray")
+    assert still["glass"] and still["acidity"] is not None
+    for wine in ("vouvray-brut", "vouvray-sparkling"):
+        row = odd_cellar.built.one("dim_wines", wine_id=wine)
+        assert [row[c] for c in ("glass", "serve_temp_min_c", "acidity", "drink_by")] == [None] * 4
+    assert odd_cellar.built.one("dim_wines", wine_id="champagne-rose")["glass"] == "tulip"
+
+
+@dbt
+def test_a_cuvee_is_only_left_out_of_the_name_when_the_place_says_it(odd_cellar: OddCellar):
+    names = [odd_cellar.built.one("dim_wines", wine_id=w)["display_name"] for w in ("greek", "short")]
+    assert names == ["2018 Mas Essai Naoussa Δοκιμή", "2022 Mas Essai Chablis Is"]
+
+
+@dbt
+@pytest.mark.parametrize("wine", PEAKS)
+def test_peak_years_that_contradict_each_other_are_settled_and_asked_about(odd_cellar: OddCellar, wine: str):
+    row = odd_cellar.built.one("dim_wines", wine_id=wine)
+    assert tuple(row[c] for c in ("drink_from", "peak_start", "peak_end", "drink_by")) == PEAKS[wine][2]
+    assert (row["peak_start_is_estimate"], row["peak_end_is_estimate"]) == (True, False)
+    item = odd_cellar.built.one("mart_review_queue", item_id=f"contradictory_peak:{wine}")
+    assert f"Left out: {PEAKS[wine][0]['peak_start']}. State both years again." in item["detail"]
+
+
+def test_a_peak_that_cannot_be_is_refused_when_it_is_written(lake: Lake):
+    for wrong in ({"peak_start": 2030, "peak_end": 2020}, {"vintage": 2015, "peak_end": 2010}):
+        with pytest.raises(contracts.ContractError, match="peak_"):
+            lake.append("raw_wine_records", [says("wine", "owner", **wrong)])
+
+
+@dbt
+@pytest.mark.parametrize("name", HISTORIES)
+def test_an_event_that_cannot_have_happened_is_left_out_and_asked_about(odd_cellar: OddCellar, name: str):
+    events, status = HISTORIES[name]
+    last = odd_cellar.built.one("fct_cellar_inventory", bottle_id=bottle(name), is_current=True)
+    assert (last["status"], last["wine_id"]) == (status, "burgundy")
+    item = odd_cellar.built.one("mart_review_queue", item_id=f"{CONTRADICTORY}:{bottle(name)}")
+    kind, days = events[-1]
+    assert "2022 Mas Essai Bourgogne Blanc" in item["detail"] and bottle(name) in item["detail"]
+    assert bottle(f"{name}{kind}{days}") in item["detail"] and "under the same event_id" in item["detail"]
+
+
+@dbt
+def test_what_belongs_to_no_bottle_is_in_no_table_but_asked_about(odd_cellar: OddCellar):
+    assert odd_cellar.built.all("fct_cellar_inventory", bottle_id=bottle("never-acquired")) == []
+    item = odd_cellar.built.one("mart_review_queue", item_id=f"{CONTRADICTORY}:{bottle('never-acquired')}")
+    assert "It was never acquired" in item["detail"]
+    assert [n["bottle_id"] for n in odd_cellar.built.tables["fct_tasting_notes"]] == [bottle("drunk-twice")]
+    lost = odd_cellar.built.one("mart_review_queue", item_id=f"note_without_bottle:{bottle('nowhere')}")
+    assert bottle("note lost") in lost["detail"]
+
+
+@dbt
+def test_events_count_in_the_order_they_happened_not_in_the_order_they_were_written(odd_cellar: OddCellar):
+    history = odd_cellar.built.all("fct_cellar_inventory", bottle_id=bottle("late-entry"))
+    places = [r["storage_unit"] for r in sorted(history, key=lambda r: r["event_seq"])]
+    assert places == [None, "basement_fridge_1", "basement_fridge_2"]
+
+
+@dbt
+def test_the_event_log_is_replayed_alike_in_python_and_in_sql(
+    odd_cellar: OddCellar, built_cellar: BuiltCellar
+):
+    fields = ("wine_id", "status", "storage_unit", "rack_slot", "purchase_price_usd", "photo_sha256")
+    for lake, built in ((odd_cellar.lake, odd_cellar.built), (built_cellar.copy, built_cellar.second)):
+        now = built.all("fct_cellar_inventory", is_current=True)
+        assert {r["bottle_id"]: [r[f] for f in fields] for r in now} == {
+            id_: [state.get(f) for f in fields] for id_, state in change.bottles(lake).items()
+        }
+
+
+@dbt
+def test_open_since_is_a_day_of_the_clock_that_says_what_today_is(odd_cellar: OddCellar):
+    row = odd_cellar.built.one("mart_drink_now", bottle_id=bottle("late-night"))
+    assert (row["as_of"], row["reason"]) == (AS_OF, "Open since 2026-06-15: finish it first.")
+
+
+def test_the_clock_is_that_of_this_computer():
+    ask = "from wine_registry import warehouse; print(warehouse._time_zone())"
+    there = os.environ | {"TZ": "Asia/Tokyo"}
+    done = subprocess.run([sys.executable, "-c", ask], env=there, capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "Asia/Tokyo"
+
+
+@dbt
+def test_the_database_that_is_kept_names_no_folder_of_this_computer(odd_cellar: OddCellar):
+    assert any("staged/embeddings.parquet" in sql for sql in odd_cellar.views)
+    assert not [
+        sql for sql in odd_cellar.views if re.search(r"'/|autre|" + str(odd_cellar.lake.root.parent), sql)
+    ]
 
 
 # --- windows and statuses ---------------------------------------------------------------------------------------------
@@ -799,7 +1132,7 @@ def test_an_unresolved_wine_waits_in_the_queue_and_its_bottle_stays_listed(built
 
 
 @dbt
-def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar):
+def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cellar: OddCellar):
     items = {r["item_id"]: r for r in built_cellar.first.tables["mart_review_queue"]}
     traveller = bottle("traveller")
     for id_ in (
@@ -827,7 +1160,8 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar):
         assert (item["severity"], item["wine_id"]) == ("blocks_enrichment", wine)
         assert f"The {missing} year of the peak" in item["detail"] and f"only {stated} was" in item["detail"]
     assert not {"missing_peak_year:nv", "missing_peak_year:owner-end"} & set(items)
-    kinds = {r["kind"] for r in items.values()} | {"unplaced_bottle", "missing_price"}
+    queues = [cellar.tables["mart_review_queue"] for cellar in (built_cellar.first, odd_cellar.built)]
+    kinds = {r["kind"] for queue in queues for r in queue}
     assert kinds == set(contracts.enum("mart_review_queue", "kind"))
 
 
@@ -946,8 +1280,11 @@ def test_a_wine_without_a_review_does_not_win_by_having_none(built_cellar: Built
 @dbt
 def test_a_failed_build_names_the_broken_rules(built_cellar: BuiltCellar):
     message = str(built_cellar.error)
-    assert "fct_cellar_inventory.inventory_conservation: 1 rows" in message
-    assert "dim_wines.window_monotonicity: 1 rows" in message
+    assert "raw_bottle_events.acquired_names_its_wine: 1 rows break it" in message
+    assert "raw_wine_records.peak_in_order: 1 rows break it" in message
+    # Which lines they are, and so what to write again.
+    assert f"event_id '{bottle('nameless' + 'acquired' + '3')}', bottle_id '{bottle('nameless')}'" in message
+    assert f"record_id '{bottle('peak' + 'owner' + '1')}', wine_id 'peak'" in message
 
 
 @dbt
@@ -959,6 +1296,70 @@ def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar
     assert "mart_wine_embeddings_keeps_its_contract" in built_cellar.second.ran  # a note was added
     assert reference <= built_cellar.repaired.ran
     assert built_cellar.repaired.one("dim_reference_wines", title="newcomer")
+
+
+class DbtWouldRun(Exception):
+    """Raised in place of running dbt, with the models it would leave out."""
+
+
+@pytest.mark.parametrize(
+    "change_one, kept, staged",
+    [("nothing", True, 0), ("a definition", False, 1), ("the list of what is kept", False, 0)],
+)
+@dbt
+def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
+    built_cellar: BuiltCellar,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change_one: str,
+    kept: bool,
+    staged: int,
+):
+    lake, read = Lake(tmp_path / "lake"), []
+    shutil.copytree(built_cellar.copy.root, lake.root)
+    if change_one == "a definition":
+        monkeypatch.setattr(settings, "DBT", shutil.copytree(settings.DBT, tmp_path / "dbt"))
+        with (settings.DBT / "models/marts/dim_reference_wines.sql").open("a") as model:
+            model.write("-- changed\n")
+    if change_one == "the list of what is kept":  # cut off by a full disk or a loss of power
+        (lake.root / ".build/kept.json").write_text('{"dim_reference_wines": {"key"')
+
+    def run(folder: Path, database: Path, variables: Row, skip: list[str], lock: int) -> None:
+        raise DbtWouldRun(skip)
+
+    def stage(*args: Any) -> None:
+        read.append(args)
+        stage_corpus(*args)
+
+    monkeypatch.setattr(warehouse, "_run_dbt", run)
+    monkeypatch.setattr(corpora, "stage", stage)
+    with pytest.raises(DbtWouldRun) as would:
+        warehouse.build(lake, LATER)
+    assert would.value.args[0] == (
+        [m for models, _ in warehouse.KEPT.values() for m in models] if kept else []
+    )
+    assert len(read) == staged
+
+
+@dbt
+def test_tables_that_were_moved_halfway_are_not_taken_for_a_finished_build(
+    built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    lake, place = Lake(tmp_path / "lake"), warehouse._exported
+    shutil.copytree(built_cellar.copy.root, lake.root)
+    assert warehouse._is_fresh(lake, LATER)
+
+    def full(lake: Lake, name: str) -> Path:
+        if name == "mart_palate":
+            raise OSError("no space left")
+        return place(lake, name)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(warehouse, "_run_dbt", lambda *_: None)
+        patch.setattr(warehouse, "_exported", full)
+        with pytest.raises(OSError, match="no space left"):
+            warehouse.build(lake, LATER)
+    assert not warehouse._is_fresh(lake, LATER)
 
 
 @dbt
@@ -980,7 +1381,7 @@ def test_the_manifest_says_what_was_built(built_cellar: BuiltCellar):
 def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     result = built_cellar.repaired.result
     used = {name: count for name, count in result.sources.items() if count is not None}
-    assert used == {"winemag": len(CORPUS + EXTRA), "vivino": 3}
+    assert used == {"winemag": len(CORPUS + EXTRA), "vivino": 4}
     assert {"xwines", "eambrosia_pdo"} <= set(result.sources) - set(used)
     # What was left out is said in the result, and for as long as it is true: the corpora are not staged every time.
     unfit = "3 invented values do not fit"
@@ -1001,7 +1402,7 @@ def test_it_is_only_rebuilt_when_something_changed(
     shutil.copytree(built_cellar.copy.root, lake.root)
     built: list[date] = []
     # Called without leave to download: a question or a new bottle does not wait for the network.
-    monkeypatch.setattr(warehouse, "_build", lambda _, as_of: built.append(as_of))
+    monkeypatch.setattr(warehouse, "_build", lambda _, as_of, lock: built.append(as_of))
     monkeypatch.setenv("WINE_REGISTRY_AS_OF", LATER.isoformat())
     warehouse.ensure_fresh(lake)
     assert built == []
@@ -1106,6 +1507,37 @@ def test_a_second_build_waits_and_then_gives_up(lake: Lake, monkeypatch: pytest.
         warehouse.build(lake, AS_OF)
 
 
+def test_a_build_waits_for_the_dbt_of_one_that_was_stopped(
+    lake: Lake, patched: pytest.MonkeyPatch, monkeypatch: pytest.MonkeyPatch
+):
+    left: list[subprocess.Popen[str]] = []
+
+    def stopped(command: list[str], pass_fds: tuple[int, ...], **_: Any) -> None:
+        wait = [sys.executable, "-c", "input()"]
+        left.append(subprocess.Popen(wait, stdin=subprocess.PIPE, text=True, pass_fds=pass_fds))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(warehouse, "LOCK_SECONDS", 0.2)
+    monkeypatch.setattr(warehouse.subprocess, "run", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        warehouse.build(lake, AS_OF)
+    with pytest.raises(warehouse.WarehouseError, match="another build"):
+        warehouse.build(lake, AS_OF)
+    left[0].communicate("\n")
+    with pytest.raises(KeyboardInterrupt):  # its turn has come
+        warehouse.build(lake, AS_OF)
+    left[1].communicate("\n")
+
+
+def test_a_dbt_that_ends_without_a_word_is_reported_with_its_log(
+    lake: Lake, patched: pytest.MonkeyPatch, monkeypatch: pytest.MonkeyPatch
+):
+    silent = subprocess.CompletedProcess([], 2, stdout="")
+    monkeypatch.setattr(warehouse.subprocess, "run", lambda *_, **__: silent)
+    with pytest.raises(warehouse.WarehouseError, match="code 2 and gave no reason.*dbt.log"):
+        warehouse.build(lake, AS_OF)
+
+
 def test_a_wrong_profile_is_reported_as_a_build_that_failed(lake: Lake):
     (lake.root / "profile.yaml").write_text("liking_treshold: 8\n")
     with pytest.raises(warehouse.WarehouseError, match="liking_treshold"):
@@ -1201,7 +1633,8 @@ def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(tmp_
     con = duckdb.connect()
     con.execute(
         "CREATE TABLE int_wine_traits AS SELECT unnest(['plain', 'cask']) AS wine_id,"
-        " unnest(['tl-other', 'tl-cask']) AS appellation_id, 'white' AS colour, ['testone'] AS grapes"
+        " unnest(['tl-other', 'tl-cask']) AS appellation_id, 'white' AS colour, ['testone'] AS grapes,"
+        " NULL::BOOLEAN AS told_sparkling"
     )
     con.execute(f"CREATE TABLE ontology_styles AS FROM read_parquet('{tmp_path}/ontology_styles.parquet')")
     sql = rendered(Path(_path("int_wine_styles")).read_text())

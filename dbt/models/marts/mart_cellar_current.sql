@@ -44,7 +44,9 @@ select
     {% for axis in axes() %}
     w.{{ axis }},
     {% endfor %}
-    w.appellation_id is null as needs_review,
+    -- What mart_review_queue asks for as blocks_enrichment.
+    w.appellation_id is null or w.colour is null or w.vintage_status = 'unknown' or d.missing_peak_year is not null or d.lacks_a_curve
+        as needs_review,
     date '{{ var("as_of") }}' as as_of
 from {{ ref('int_bottle_states') }} as b
 left join {{ ref('int_wine_enriched') }} as w on w.wine_id = b.wine_id

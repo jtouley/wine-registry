@@ -19,6 +19,10 @@ select 'vintage_status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('di
 union all
 select 'colour_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour NOT IN ('white', 'red', 'rose', 'orange')) as broken_rows
 union all
+select 'colour_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour_basis IS NULL) as broken_rows
+union all
+select 'colour_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour_basis NOT IN ('stated', 'label', 'appellation', 'grape', 'unknown')) as broken_rows
+union all
 select 'sweetness_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE sweetness NOT IN ('dry', 'off_dry', 'sweet')) as broken_rows
 union all
 select 'is_sparkling_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE is_sparkling IS NULL) as broken_rows
@@ -68,6 +72,12 @@ union all
 select 'window_monotonicity' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE window_source <> 'none' AND NOT COALESCE(drink_from <= peak_start AND peak_start <= peak_end AND peak_end <= drink_by, FALSE)) AS q(n)) as broken_rows
 union all
 select 'peak_not_before_the_vintage' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE peak_start < vintage) AS q(n)) as broken_rows
+union all
+select 'every_year_says_whether_it_is_an_estimate' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE (drink_from IS NULL) != (drink_from_is_estimate IS NULL) OR (peak_start IS NULL) != (peak_start_is_estimate IS NULL) OR (peak_end IS NULL) != (peak_end_is_estimate IS NULL) OR (drink_by IS NULL) != (drink_by_is_estimate IS NULL)) AS q(n)) as broken_rows
+union all
+select 'colour_says_where_it_comes_from' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE (colour IS NULL) != (colour_basis = 'unknown')) AS q(n)) as broken_rows
+union all
+select 'no_computed_window_without_a_colour' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour IS NULL AND window_source NOT IN ('none', 'owner_override')) AS q(n)) as broken_rows
 union all
 select 'serving_range_in_order' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE serve_temp_min_c > serve_temp_max_c) AS q(n)) as broken_rows
 union all

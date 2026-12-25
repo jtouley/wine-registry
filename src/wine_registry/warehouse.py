@@ -86,8 +86,8 @@ def build(lake: Lake, as_of: date | None = None) -> BuildResult:
 
     Raises WarehouseError naming the rules that broke.
     """
-    with _lock(lake):
-        return _build(lake, as_of or settings.today(), download=True)
+    with _lock(lake) as lock:
+        return _build(lake, as_of or settings.today(), lock, download=True)
 
 
 def ensure_fresh(lake: Lake) -> None:
@@ -98,10 +98,10 @@ def ensure_fresh(lake: Lake) -> None:
     as_of = settings.today()
     if _is_fresh(lake, as_of):
         return
-    with _lock(lake):
+    with _lock(lake) as lock:
         # Another process may have built it while this one waited.
         if not _is_fresh(lake, as_of):
-            _build(lake, as_of)
+            _build(lake, as_of, lock)
 
 
 def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
@@ -163,7 +163,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
 # --- one build ------------------------------------------------------------------------------------------------------
 
 
-def _build(lake: Lake, as_of: date, download: bool = False) -> BuildResult:
+def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildResult:
     started = time.monotonic()
     folder = _folder(lake)
     # Taken first: a line that arrives during the build makes the result stale, not silently incomplete.
@@ -171,7 +171,7 @@ def _build(lake: Lake, as_of: date, download: bool = False) -> BuildResult:
     staged, database, memory = folder / "staged", folder / "registry.duckdb", folder / "kept.json"
     staged.mkdir(exist_ok=True)
     try:
-        variables = _variables(lake, staged, as_of)
+        variables = _variables(lake, as_of)
         with warnings.catch_warnings(record=True) as caught:
             for kind in (SnapshotWarning, vivino.LeftOutWarning, embeddings.NoVectorWarning):
                 warnings.simplefilter("always", kind)
@@ -191,7 +191,7 @@ def _build(lake: Lake, as_of: date, download: bool = False) -> BuildResult:
     if not kept:
         for leftover in (database, database.with_suffix(".duckdb.wal")):
             leftover.unlink(missing_ok=True)
-    _run_dbt(folder, database, variables, skip=[model for mart in kept for model in KEPT[mart][0]])
+    _run_dbt(folder, database, variables, [model for mart in kept for model in KEPT[mart][0]], lock)
     tables = _export(lake, database, staged, folder / "export", kept)
     built_at = settings.utcnow()
     combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
@@ -205,7 +205,8 @@ def _build(lake: Lake, as_of: date, download: bool = False) -> BuildResult:
         "tables": tables,
     }
     _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
-    _write_json(memory, {mart: {"key": key, "table": tables[mart]} for mart, key in keys.items()})
+    remembered = {mart: {"key": key, "table": tables[mart]} for mart, key in keys.items()}
+    _write_json(folder / "kept.new", remembered).replace(memory)
     rows = {name: t["rows"] for name, t in tables.items()}
     return BuildResult(as_of, built_at, rows, sources, left_out, combined, time.monotonic() - started)
 
@@ -243,9 +244,10 @@ def _left_out(lake: Lake) -> list[str]:
 
 def _still_good(lake: Lake, memory: Path, keys: Mapping[str, str]) -> dict[str, dict[str, Any]]:
     """The marts of the last good build whose files have not changed since, with their rows and hash."""
-    if not memory.exists():
+    try:
+        last = json.loads(memory.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):  # none yet, or one that was cut off
         return {}
-    last = json.loads(memory.read_text(encoding="utf-8"))
     return {
         mart: last[mart]["table"]
         for mart, key in keys.items()
@@ -253,11 +255,13 @@ def _still_good(lake: Lake, memory: Path, keys: Mapping[str, str]) -> dict[str, 
     }
 
 
-def _variables(lake: Lake, staged: Path, as_of: date) -> dict[str, Any]:
+def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
     """The dbt vars, described in dbt/dbt_project.yml."""
     return {
-        "staged": str(staged),
+        # Seen from the folder dbt runs in. A view keeps the path, and a lake can be moved or copied.
+        "staged": "staged",
         "as_of": as_of.isoformat(),
+        "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
         "recommendations": settings.recommendations(lake.root),
@@ -266,8 +270,20 @@ def _variables(lake: Lake, staged: Path, as_of: date) -> dict[str, Any]:
     }
 
 
-def _run_dbt(folder: Path, database: Path, variables: Mapping[str, Any], skip: Sequence[str]) -> None:
-    """`dbt build` in a process of its own: an MCP server talks over stdout, where dbt would print."""
+def _time_zone() -> str:
+    """The zone of this computer's clock, which settings.today reads. Python knows its offset, DuckDB its name."""
+    with duckdb.connect() as con:
+        [(zone,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
+    return zone
+
+
+def _run_dbt(
+    folder: Path, database: Path, variables: Mapping[str, Any], skip: Sequence[str], lock: int
+) -> None:
+    """`dbt build` in a process of its own: an MCP server talks over stdout, where dbt would print.
+
+    It holds the lock too. When this process is stopped dbt goes on, and the next build has to wait for it.
+    """
     results = folder / "target" / "run_results.json"
     results.unlink(missing_ok=True)
     command = [
@@ -295,11 +311,14 @@ def _run_dbt(folder: Path, database: Path, variables: Mapping[str, Any], skip: S
             capture_output=True,
             text=True,
             timeout=DBT_SECONDS,
+            pass_fds=(lock,),
         )
     except subprocess.TimeoutExpired as e:
         raise WarehouseError(f"dbt did not finish in {DBT_SECONDS:.0f} seconds") from e
     if done.returncode:
-        raise WarehouseError("\n".join(["the build failed:", *_reasons(results, database, done.stdout)]))
+        reasons = _reasons(results, database, done.stdout)
+        unknown = f"dbt ended with code {done.returncode} and gave no reason; its log is .build/logs/dbt.log in the lake"
+        raise WarehouseError("\n".join(["the build failed:", *(reasons or [unknown])]))
 
 
 def _reasons(results: Path, database: Path, output: str) -> list[str]:
@@ -320,6 +339,8 @@ def _reasons(results: Path, database: Path, output: str) -> list[str]:
             reasons.append(f"{name}: {result['message']}")
     if tables:
         with duckdb.connect(str(database), read_only=True) as con:
+            # Where the views find the staged files, as dbt did.
+            con.execute("SET file_search_path = ?", [str(database.parent)])
             reasons += contracts.broken_rules(con, sorted(tables))
     return reasons
 
@@ -390,8 +411,9 @@ def _is_fresh(lake: Lake, as_of: date) -> bool:
 
 
 @contextmanager
-def _lock(lake: Lake) -> Iterator[None]:
-    """One build at a time per lake, across processes. The system lets go of the lock when its holder ends."""
+def _lock(lake: Lake) -> Iterator[int]:
+    """One build at a time per lake, across processes. The system lets go of the lock when every process that holds
+    this file has ended."""
     with (_folder(lake) / "lock").open("w") as handle:
         deadline = time.monotonic() + LOCK_SECONDS
         while True:
@@ -404,7 +426,7 @@ def _lock(lake: Lake) -> Iterator[None]:
                         f"another build has been running for more than {LOCK_SECONDS:.0f} seconds"
                     ) from None
                 time.sleep(0.1)
-        yield
+        yield handle.fileno()
 
 
 def _folder(lake: Lake) -> Path:

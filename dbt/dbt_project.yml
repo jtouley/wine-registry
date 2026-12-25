@@ -1,6 +1,7 @@
 # Run by src/wine_registry/warehouse.py, which stages the lake as Parquet and passes the vars:
-#   staged                 folder of the staged files
+#   staged                 folder of the staged files, seen from the one dbt runs in
 #   as_of                  the day drink_status is worked out for, YYYY-MM-DD
+#   time_zone              the zone of the clock that day is read from; the lake's times are UTC
 #   name_steps             ontology/name_normalisation.yaml, for the normalise macro
 #   title_colours          titles in ontology/colour_words.yaml, for the colour_in_title macro
 #   recommendations        config/recommendations.yaml with the owner's profile laid over it

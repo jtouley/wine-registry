@@ -16,9 +16,14 @@ select
                         string_split({{ normalise("c.classification") }}, ' ')
                     ) and {{ normalise("c.classification") }} <> '' then c.classification
                 end,
-                -- A label may print the climat with the appellation.
+                -- A label may print the climat with the appellation. A name in another alphabet normalises to nothing.
                 case
-                    when contains({{ normalise("coalesce(c.appellation_label, '')") }}, {{ normalise("c.cuvee") }}) then null
+                    when
+                        {{ normalise("c.cuvee") }} <> ''
+                        and contains(
+                            ' ' || {{ normalise("coalesce(c.appellation_label, '')") }} || ' ', ' ' || {{ normalise("c.cuvee") }} || ' '
+                        )
+                        then null
                     else c.cuvee
                 end
             ),
@@ -32,6 +37,7 @@ select
     c.vintage,
     c.vintage_status,
     t.colour,
+    t.colour_basis,
     c.sweetness,
     t.is_sparkling,
     t.appellation_id,

@@ -36,5 +36,5 @@ select
     cast(serve_temp_min_c as DOUBLE) as serve_temp_min_c,
     cast(serve_temp_max_c as DOUBLE) as serve_temp_max_c,
     cast(decant_minutes as INTEGER) as decant_minutes
-from read_parquet('{{ var("staged") }}/raw_wine_records.parquet')
+from {{ staged('raw_wine_records') }}
 qualify row_number() over (partition by record_id order by recorded_at desc) = 1
