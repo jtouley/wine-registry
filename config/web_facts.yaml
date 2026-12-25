@@ -1,4 +1,4 @@
-# Pages that the owner's assistant read (contracts/raw_web_facts).
+# Pages that the owner's assistant read (contracts/raw_web_facts). The number is this project's estimate.
 
 # Parts of an address that only say where a link was clicked, by how their names begin. Two addresses that differ in nothing
 # else are one page.
@@ -9,3 +9,9 @@ ignored_in_addresses: [utm_, gclid, fbclid, msclkid, srsltid, mc_]
 voice:
   most_words: 8
   never: [owner, you, your, yours, assistant, server]
+
+# Sources of raw_wine_records that a page goes before. The owner, the seed file, a label and an order go before every page.
+weaker_than_a_page: [openfoodfacts]
+
+# Percent of alcohol by which two pages, or a page and the label, may differ before they contradict each other.
+abv_may_differ: 0.5

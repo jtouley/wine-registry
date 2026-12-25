@@ -2262,7 +2262,13 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
     assert not {"missing_peak_year:nv", "missing_peak_year:owner-end"} & set(items)
     queues = [cellar.tables["mart_review_queue"] for cellar in (built_cellar.first, odd_cellar.built)]
     kinds = {r["kind"] for queue in queues for r in queue}
-    of_pages = {"published_windows_disagree", "page_of_another_producer"}  # tests/test_web.py has it
+    # tests/test_web.py has them
+    of_pages = {
+        "published_windows_disagree",
+        "page_of_another_producer",
+        "pages_disagree",
+        "page_contradicts",
+    }
     assert kinds == set(contracts.enum("mart_review_queue", "kind")) - of_pages
 
 
@@ -3057,9 +3063,9 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
     pairs += list(zip(names, itertools.cycle(cuvees), strict=False))
     # A climat behind the place it lies in, with its tier.
     pairs += [(a, f"{b} Premier Cru") for n in names for a, _, b in [n.partition(" ")] if b]
-    con.execute("CREATE TABLE int_wine_claims (wine_id INTEGER, appellation_label VARCHAR, cuvee VARCHAR)")
+    con.execute("CREATE TABLE int_wine_facts (wine_id INTEGER, appellation_label VARCHAR, cuvee VARCHAR)")
     con.execute(
-        "INSERT INTO int_wine_claims SELECT unnest(range(len($1))), unnest($1), unnest($2)",
+        "INSERT INTO int_wine_facts SELECT unnest(range(len($1))), unnest($1), unnest($2)",
         [[label for label, _ in pairs], [cuvee for _, cuvee in pairs]],
     )
     got = dict(con.execute(rendered(Path(_path("int_wine_appellations")).read_text())).fetchall())

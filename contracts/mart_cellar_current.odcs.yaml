@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_cellar_current
 name: "The cellar now"
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -35,6 +35,7 @@ schema:
       - {name: usual_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grapes usual in the place, when nobody stated any (dim_wines.usual_grapes). For finding a bottle under a likely grape, never for saying what it is made of.", items: {logicalType: string}}
       - {name: grapes_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "What is known of its grapes: stated, appellation when only the rules of the place name some (usual_grapes), or unknown (dim_wines.grapes_basis)."}
       - {name: unknown_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and this list are both empty.", items: {logicalType: string}}
+      - {name: facts_from_the_web, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Which of these facts are from pages the owner's assistant read, each with the page (dim_wines.facts_from_the_web).", items: {logicalType: string}}
       - name: status
         logicalType: string
         physicalType: VARCHAR

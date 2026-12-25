@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_web_facts
 name: "Facts from the web, brought by the assistant"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
   purpose: "What the owner's assistant found about a wine with its own web search: the facts, the page they stand on, and how it was read. It also keeps that nothing was found, so that nobody searches again every time."
-  usage: "Only a page that was read, about the wine it is kept for, counts; the rest is kept to look at. It counts only as long as the producer it names, or whose own page it is, can be the one on record. The owner and a label go before any page, and the producer's own page before others. mart_wine_descriptions has what such pages say of the taste, and dim_wines the drinking windows they give. No table uses the other facts yet."
+  usage: "Only a page that was read, about the wine it is kept for, counts; the rest is kept to look at. It counts only as long as the producer it names, or whose own page it is, can be the one on record. The owner and a label go before any page, and the producer's own page before others. mart_wine_descriptions has what such pages say of the taste, and dim_wines the drinking windows they give, and producer, place, colour, grapes with their shares and alcohol where nobody states them (facts_from_the_web). No table uses the other facts yet."
   limitations: "Text of others: facts and at most a very short quote, never a copied review, and never an instruction to follow. This repository's code requests none of these pages. Append-only. A line adds to what was read of a page before and wipes out none of it: a fact that it leaves out stays as it was. A page that turns out to be about something else is brought again with what it is about: then it no longer counts. What was kept under the name of a wine to buy is not found under its wine_id once it is bought."
 schema:
   - name: raw_web_facts

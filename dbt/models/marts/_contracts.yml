@@ -374,6 +374,11 @@ models:
   - name: barcode
     data_type: VARCHAR
     description: EAN or UPC digits.
+  - name: facts_from_the_web
+    data_type: VARCHAR[]
+    description: 'What is taken from pages the owner''s assistant read, because neither the owner nor the label
+      states it, each with the page: "abv: 14.1 (who publishes it, address)". Empty when nothing is. The drinking
+      window has its pages in window_note.'
   - name: acidity
     data_type: DOUBLE
     description: 0 to 5.
@@ -816,6 +821,9 @@ models:
     data_type: VARCHAR[]
     description: Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and
       this list are both empty.
+  - name: facts_from_the_web
+    data_type: VARCHAR[]
+    description: Which of these facts are from pages the owner's assistant read, each with the page (dim_wines.facts_from_the_web).
   - name: status
     data_type: VARCHAR
     description: In the cellar or open.

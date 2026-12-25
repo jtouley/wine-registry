@@ -21,7 +21,7 @@ select 'colour_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines'
 union all
 select 'colour_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour_basis IS NULL) as broken_rows
 union all
-select 'colour_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour_basis NOT IN ('stated', 'label', 'appellation', 'grape', 'unknown')) as broken_rows
+select 'colour_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour_basis NOT IN ('stated', 'label', 'appellation', 'page', 'grape', 'unknown')) as broken_rows
 union all
 select 'sweetness_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE sweetness NOT IN ('dry', 'off_dry', 'sweet')) as broken_rows
 union all
@@ -44,6 +44,8 @@ union all
 select 'soils_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE soils IS NULL) as broken_rows
 union all
 select 'oak_regime_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE oak_regime NOT IN ('stainless_steel_only', 'unoaked', 'neutral_oak', 'partial_new_oak', 'new_oak', 'concrete_or_amphora')) as broken_rows
+union all
+select 'facts_from_the_web_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE facts_from_the_web IS NULL) as broken_rows
 union all
 select 'acidity_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE acidity < 0 OR acidity > 5) as broken_rows
 union all

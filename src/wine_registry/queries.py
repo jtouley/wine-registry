@@ -22,7 +22,15 @@ WINDOW = ("drink_from", "peak_start", "peak_end", "drink_by")
 # What a list of bottles needs; the rest is there on request.
 _BRIEF = (
     *("bottle_id", "display_name", "colour", "region", "status", "storage_unit", "storage_name", "rack_slot"),
-    *("grapes", "usual_grapes", "drink_status", *WINDOW, "purchase_price_usd", "no_year_on_record"),
+    *(
+        "grapes",
+        "usual_grapes",
+        "facts_from_the_web",
+        "drink_status",
+        *WINDOW,
+        "purchase_price_usd",
+        "no_year_on_record",
+    ),
 )
 _QUEUED = (
     *(

@@ -1281,7 +1281,8 @@ async def save_web_pages(
 
     A drinking window that a critic, the producer or a shop gives for this wine goes into windows, with whose it is. It counts
     before the years worked out here, and after the person's own. "Now" is the year the page was written: without a day on the page
-    there are no years, so say that instead.
+    there are no years, so say that instead. Producer, place, colour, grapes with their shares and alcohol are used where neither
+    the person nor the label states them.
 
     It shows them what it saves and waits for a yes. It is saved only when the answer has `recorded`. When a page
     turns out to be about something else, save it again with what it is about.
@@ -1725,7 +1726,8 @@ def query_cellar(
     they buy it again. When there is none, the answer says what was searched
     and what comes closest: name that before you say that they have none. What is left out is unknown: say so. Call the years
     under estimated_years estimates. usual_grapes are only what is usual there, since nobody stated any: never say that
-    the wine is made of them. When you show a bottle with no_year_on_record, ask for a photo of its label.
+    the wine is made of them. facts_from_the_web are from the pages it names, not from the label: say whose word it is. When you
+    show a bottle with no_year_on_record, ask for a photo of its label.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:

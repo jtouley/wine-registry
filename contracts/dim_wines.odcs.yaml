@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_wines
 name: Wines, enriched from the ontology
-version: 0.5.0
+version: 0.6.0
 status: draft
 domain: wine
 description:
@@ -44,6 +44,7 @@ schema:
           - {value: stated, description: "Stated as the colour, by the owner or from a photo."}
           - {value: label, description: "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."}
           - {value: appellation, description: "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."}
+          - {value: page, description: "On a page that the owner's assistant read. It counts where neither the owner nor the label tells the colour."}
           - {value: grape, description: "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."}
           - {value: unknown, description: "No colour."}
       - name: sweetness
@@ -65,7 +66,7 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "What is known of its grapes."
-        enum: [{value: stated}, {value: appellation, description: "Nobody stated them. The rules of the place name grapes, and usual_grapes has those usual there."}, {value: unknown, description: "Nobody stated them and the place has no such rules, or what was stated is not in the ontology."}]
+        enum: [{value: stated, description: "By the owner, the label or a page that was read (facts_from_the_web)."}, {value: appellation, description: "Nobody stated them. The rules of the place name grapes, and usual_grapes has those usual there."}, {value: unknown, description: "Nobody stated them and the place has no such rules, or what was stated is not in the ontology."}]
       - {name: soils, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Soil ids: stated for the wine, else those of its appellation. May be empty.", items: {logicalType: string}}
       - name: oak_regime
         logicalType: string
@@ -75,6 +76,7 @@ schema:
       - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
       - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}
       - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits."}
+      - {name: facts_from_the_web, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "What is taken from pages the owner's assistant read, because neither the owner nor the label states it, each with the page: \"abv: 14.1 (who publishes it, address)\". Empty when nothing is. The drinking window has its pages in window_note.", items: {logicalType: string}}
       - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}

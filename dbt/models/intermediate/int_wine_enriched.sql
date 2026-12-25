@@ -19,7 +19,7 @@ claims as (
         -- The whole name is compared in any alphabet; normalise leaves only the Latin one.
         list_has_any(string_split({{ normalise("said") }}, ' '), telling_words)
         or contains({{ name_key("said") }}, {{ name_key("g.only_name") }}) as says_the_grape
-    from {{ ref('int_wine_claims') }} as c
+    from {{ ref('int_wine_facts') }} as c
     cross join fillers as f
     left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
 )
@@ -90,6 +90,9 @@ select
     c.abv,
     c.importer,
     c.barcode,
+    list_filter(
+        coalesce(c.facts_from_the_web, []), lambda fact: t.colour_basis = 'page' or not starts_with(fact, 'colour: ')
+    ) as facts_from_the_web,
     {% for axis in axes() %}
     coalesce(
         c.{{ axis }},
