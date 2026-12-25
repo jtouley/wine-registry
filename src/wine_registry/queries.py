@@ -151,8 +151,19 @@ def to_review(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     )
 
 
+def on_order(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
+    """What was bought and is not here yet, one row for each wine. It is in no count of the cellar."""
+    return rows(
+        con,
+        "SELECT wine_id, any_value(display_name) AS display_name, count(*) AS bottles, min(ordered_on) AS since,"
+        " list_sort(list(DISTINCT expected_arrival) FILTER (expected_arrival IS NOT NULL)) AS expected"
+        " FROM mart_on_order GROUP BY wine_id ORDER BY since, display_name",
+    )
+
+
 def audit(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
-    """The state of the cellar: how much, where, how concentrated, what is late and what is not known."""
+    """The state of the cellar: how much, where, how concentrated, what is late and what is not known. What is on order
+    stands beside it."""
     cellar = "FROM mart_cellar_current"
     total = rows(
         con,
@@ -188,6 +199,7 @@ def audit(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
         "by_region": by_region,
         "by_drink_status": by_status,
         "drink_immediately": alerts,
+        "on_order": on_order(con),
         "to_review": to_review(con),
         "palate": palate[0] if palate else None,
     }
