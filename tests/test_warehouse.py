@@ -790,8 +790,8 @@ SHOWN_AS: dict[str, tuple[Row, str]] = {
     ),
     "implied": ({"appellation_label": "Barolo", "vintage": 2015}, "2015 Mas Essai Barolo"),
     "other-alphabet": (
-        {"appellation_label": "Naoussa", "vintage": 2015, "grapes": [" Ξινό\u202eμαυρο "]},
-        "2015 Mas Essai Naoussa Ξινό μαυρο",
+        {"producer": "Δοκιμή", "vintage": 2015, "grapes": [" Ξινό\u202eμαυρο "]},
+        "2015 Δοκιμή Ξινό μαυρο",
     ),
 }
 LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still the 15th
