@@ -1,8 +1,8 @@
 """The outside wines in one shape, as dim_reference_wines reads them (contracts/int_reference_corpus).
 
-dbt makes them from the raw records of each source: generated staging (types and the source's own rules), then one
-model for each source that says which column goes where. dbt/models/outside has all of it. This module gives dbt the
-records and takes the result.
+dbt makes them from the raw records of each source: generated staging (types and the source's own rules, in
+dbt/models/base/outside), then one model for each source that says which column goes where (dbt/models/outside). This
+module gives dbt the records and takes the result.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from ..lake import Lake
 from . import outside
 
 CORPUS = "int_reference_corpus"
-MODELS = "path:models/outside"
+MODELS = ("path:models/base/outside", "path:models/outside")
 _CHECKS = "outside_checks.json"
 
 
@@ -63,7 +63,7 @@ def failed_checks(staged: Path) -> list[str]:
 
 
 def _transform(work: Path, here: Mapping[str, outside.Records], dbt: Dbt) -> list[str]:
-    """Run the models of dbt/models/outside in a database of their own; returns the checks that failed."""
+    """Run MODELS in a database of their own; returns the checks that failed."""
     for contract, records in here.items():
         upstream.keep_records(
             work, contract, records.path, files=records.files, pin=records.pin, when=records.when
@@ -74,7 +74,7 @@ def _transform(work: Path, here: Mapping[str, outside.Records], dbt: Dbt) -> lis
     skip += [f"{c}_values_are_read" for c in absent]
     results = dbt.build(
         work / "outside.duckdb",
-        *("--select", MODELS),
+        *("--select", *MODELS),
         *(("--exclude", *skip) if skip else ()),
         target="outside",
         env=upstream.build_env(work),

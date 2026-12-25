@@ -3,7 +3,8 @@
     wine-registry codegen --write     after editing a contract
     wine-registry codegen             fails when a generated file is out of date, as `validate` does
 
-Generated: dbt/models/base/<raw table>.sql, dbt/models/{base,marts}/_contracts.yml and dbt/tests/contracts/*.sql.
+Generated: dbt/models/base/, dbt/tests/contracts/ and every dbt/models/*/_contracts.yml. What lies in an `outside` folder
+of the first two is written by health-data-registry's generator, from contracts/outside.
 """
 
 from __future__ import annotations
@@ -82,9 +83,9 @@ def files() -> dict[Path, str]:
 def _on_disk() -> set[Path]:
     written = (
         "models/base/*.sql",
-        "models/outside/generated/*",
+        "models/base/outside/*",
         "tests/contracts/*.sql",
-        "tests/outside/*.sql",
+        "tests/contracts/outside/*.sql",
     )
     return {path for pattern in written for path in DBT.glob(pattern)}
 

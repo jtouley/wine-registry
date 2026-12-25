@@ -1,8 +1,11 @@
-# What one query that someone typed may use. It runs in a process of its own, which is ended at these limits. They are
-# choices made for this repository, meant to be adjusted.
+# What one query that someone typed may use. It is checked and run in a process of its own, which is ended at these
+# limits. They are choices made for this repository, meant to be adjusted.
 
-seconds: 5
+characters: 4000 # plenty for a question about a cellar
+seconds: 5 # for the check and the query together
 memory_mb: 512 # what the database may hold; beyond that it says so itself
 # What the system lets the whole process reserve: 550 to 900 is taken before a query starts, so this also catches
 # a single large value the database does not count. Linux holds to it; macOS does not, and there only memory_mb limits.
 process_mb: 2048
+answer_kb: 1024 # a larger answer is refused, not cut: nobody reads it, and an assistant can't hold it
+at_once: 2 # queries running at a time, each with the limits above; the next waits up to `seconds` for a place

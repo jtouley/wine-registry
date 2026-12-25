@@ -358,6 +358,20 @@ def checks(table: str) -> tuple[Check, ...]:
     return tuple(found)
 
 
+@cache
+def read_by_rules(table: str) -> dict[str, dict[str, str]]:
+    """The tables that the rules of a contract read, itself among them when a rule compares its rows: each with the
+    columns they name and their types."""
+    text = " ".join(check.sql for check in checks(table))
+    others = {name for name in names() if name != table and re.search(rf"\b(FROM|JOIN) {name}\b", text)}
+    if table in load(table).references:
+        others.add(table)
+    return {
+        name: {c: t for c, t in load(name).columns.items() if re.search(rf"\b{c}\b", text)}
+        for name in sorted(others)
+    }
+
+
 def _sql_rule(table: str, rule: Mapping[str, Any], column: str = "") -> Check:
     if rule.get("type") != "sql":
         raise ContractError(

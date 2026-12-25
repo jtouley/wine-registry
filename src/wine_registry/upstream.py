@@ -6,35 +6,62 @@ tests/test_upstream.py names each such part, so a version that moves or changes 
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
-from collections.abc import Iterable, Mapping, Sequence
+import math
+import multiprocessing
+import os
+import re
+import resource
+import threading
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache
+from multiprocessing import forkserver
+from multiprocessing.connection import Connection
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import duckdb
+import pyarrow as pa
 import pyarrow.parquet as pq
-from health_data_registry.isolation import FAILED_NEXT, PRELOAD, Isolation, IsolationRefused, Job, Source
-from health_data_registry.sql_guard import SqlRefused, guard_sql
+from health_data_registry import isolation
+from health_data_registry.isolation import Isolation, IsolationRefused, Job, Source
+from health_data_registry.sql_guard import (
+    _DUCKDB_FUNCTIONS,
+    DEFAULT_THREADS,
+    SqlRefused,
+    guard_sql,
+    run_guarded,
+)
 from health_data_registry.store import Manifest, snapshot_dir
 
 from . import contracts, settings
 
-_TOO_LONG = "The query took too long and was stopped. Narrow it with WHERE, group it, or ask for fewer rows."
 # What the package says of these is about its own server and its own data.
 _WORDS = {
-    "busy": "An earlier query is still being stopped. Try again in a minute.",
-    "timeout": _TOO_LONG,  # the database stopped by itself
-    "too_slow": _TOO_LONG,  # its process was ended
+    "busy": "Other queries are still running. Try again in a moment.",
+    "too_slow": "The query took too long and was stopped. Narrow it with WHERE, group it, or ask for fewer rows.",
     "too_much_memory": "The query needed more memory than it may use and was stopped. Ask for fewer columns or rows.",
-    "engine_failed": "The query stopped before it had an answer. Try again; if that fails too, rebuild the tables.",
+    "too_large": "The answer is too large to give back. Narrow it down: fewer columns, fewer rows, or a count by group.",
+    "engine_failed": "The query stopped before it had an answer. It may have needed too much memory: if it stops again, ask for less.",
 }
-
-
-# --- a query somebody typed -----------------------------------------------------------------------------------------
+_COULD_NOT_RUN = "The query could not run on these tables. Check what it computes; if a simple query fails too, rebuild the tables."
+_INSIDE_A_LIST = (
+    "To look inside a list, write list_contains(grapes, 'Gamay') or 'Gamay' IN grapes, once for each value, "
+    "joined with OR or AND."
+)
+# Ways to ask about a list. ANY and ALL over a subquery are something else, and allowed.
+_OF_LISTS = re.compile(
+    r"\b(any|all)\s*\((?!\s*(?:select|with)\b)|\b(unnest|flatten|(?:list|array)_\w+)\s*\(|(&&)", re.IGNORECASE
+)
+_starting = threading.RLock()
+# How a lack of memory shows when it is a thread that can't have any: Python's words, and the exit code of glibc.
+_NO_THREAD = "can't start new thread"
+_NO_MEMORY_FOR_A_THREAD = 127
 
 
 class QueryRefused(ValueError):
@@ -51,41 +78,171 @@ def select(
     """The columns and rows of one SELECT that someone typed, over these Parquet files and nothing else.
 
     What runs is written anew from the checked query: one SELECT, these tables and their columns, functions from a
-    list, and two tables together only when `joins` names the pair. It runs in a process of its own, which has no keys,
-    opens only the files the query reads, and is ended at the limits of config/sql.yaml. The answer is whole, or
-    QueryRefused; `most` is a LIMIT on its rows.
+    list, and two tables together only when `joins` names the pair. The check and the query share a process of their
+    own, which has no keys, opens only the files the query reads, and is ended at the limits of config/sql.yaml. The
+    answer is whole, or QueryRefused; `most` is a LIMIT on its rows.
     """
-    columns = {name: frozenset(pq.read_schema(path).names) for name, path in tables.items()}
     limits = settings.config("sql")
-    try:
-        guarded = guard_sql(
-            sql, allowed_tables=columns, declared_joins=frozenset(map(frozenset, joins)), max_rows=most
-        )
-    except SqlRefused as e:
-        raise QueryRefused(e.code, e.message) from e
-    read = [
-        Source("parquet", name, str(path.resolve()))
-        for name, path in tables.items()
-        if name in guarded.tables
-    ]
-    job = Job(
-        tuple(read), guarded=guarded, timeout_s=limits["seconds"], memory_limit=f"{limits['memory_mb']}MB"
+    if len(sql) > limits["characters"]:
+        raise QueryRefused("too_long", f"A query may have {limits['characters']:,} characters. Split it up.")
+    pairs = frozenset(map(frozenset, joins))
+    job = _Typed(
+        tuple(Source("parquet", name, str(path.resolve())) for name, path in tables.items()),
+        sql=sql,
+        limit=most,
+        timeout_s=limits["seconds"],
+        memory_limit=f"{limits['memory_mb']}MB",
+        columns={name: _columns(name, path) for name, path in tables.items()},
+        joins=pairs,
+        most_bytes=limits["answer_kb"] * 1024,
     )
+    with _starting:
+        processes, places = _processes(limits["process_mb"], limits["at_once"])
+    if not places.acquire(timeout=limits["seconds"]):
+        raise QueryRefused("busy", _WORDS["busy"])
     try:
-        return _processes().run(job)
+        return processes.run(job, timeout_s=limits["seconds"])
     except IsolationRefused as e:
-        code = "engine_failed" if e.message.endswith(FAILED_NEXT) else e.code
-        raise QueryRefused(code, _WORDS.get(code, e.message)) from e
+        raise QueryRefused(e.code, _in_our_words(e, sql, pairs)) from e
+    finally:
+        places.release()
+
+
+def _columns(name: str, path: Path) -> frozenset[str]:
+    try:
+        return frozenset(pq.read_schema(path).names)
+    except (OSError, pa.ArrowException) as e:
+        raise QueryRefused("unreadable", f"The table {name} can't be read. Rebuild the tables.") from e
+
+
+def _in_our_words(refused: IsolationRefused, sql: str, joins: Collection[frozenset[str]]) -> str:
+    """The package names a function as it rewrote it, and speaks of contracts and a server that are its own."""
+    if refused.code == "forbidden_function":
+        for found in _OF_LISTS.finditer(sql):
+            typed = found[1] or found[2] or found[3]
+            if typed.casefold() not in _DUCKDB_FUNCTIONS:
+                return f"{typed} is not allowed here. {_INSIDE_A_LIST}"
+    if refused.code == "undeclared_join":
+        together = "; ".join(sorted(" with ".join(sorted(pair)) for pair in joins)) or "none"
+        which = refused.message.partition(":")[0]
+        return f"{which} in one query. Ask for each in a query of its own. What may be combined: {together}."
+    return _WORDS.get(refused.code, refused.message)
+
+
+# --- the process of a query -----------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Typed(Job):
+    """A query as it was typed, with what is needed to check it in the process that runs it."""
+
+    columns: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    joins: frozenset[frozenset[str]] = frozenset()
+    most_bytes: int = 0
 
 
 @cache
-def _processes() -> Isolation:
-    """What starts a process for each query. The first start is slow, so it happens before a query's time counts."""
-    isolation = Isolation(memory_mb=settings.config("sql")["process_mb"])
-    # A process imports the main script of this one, and for the server that takes seconds: done once, for all.
-    isolation.context().set_forkserver_preload([*PRELOAD, "__main__"])
-    isolation.measure()
-    return isolation
+def _processes(memory_mb: int, at_once: int) -> tuple[_Processes, threading.BoundedSemaphore]:
+    """What starts a process for each query, and the places for them."""
+    processes = _Processes(memory_mb=memory_mb, method="forkserver")
+    # The first start takes seconds, so it comes before anybody waits for a place.
+    with contextlib.suppress(IsolationRefused):
+        processes.run(_Typed((), sql="SELECT 1", most_bytes=1024))
+    return processes, threading.BoundedSemaphore(at_once)
+
+
+class _Processes(Isolation):
+    """The package's processes, which it ends at their limits. What runs in one is `_answer`: the package itself
+    checks a query before that, in the server, where a query made to be slow to check would hold up everything."""
+
+    def context(self) -> Any:
+        context = multiprocessing.get_context("forkserver")
+        # A process imports the main script of this one, and for the server that takes seconds: done once, for all.
+        context.set_forkserver_preload([__name__, "__main__"])
+        return context
+
+    def _start(self, job: Job) -> tuple[Any, Any, Any]:
+        reader, writer = self.context().Pipe(duplex=False)
+        process = self.context().Process(
+            target=_answer, args=(job, writer, self.memory_mb * isolation.MIB), daemon=True, name="query"
+        )
+        try:
+            with _starting:
+                _start_without_keys()
+            process.start()
+        except Exception as e:
+            reader.close()
+            raise IsolationRefused("engine_failed", "") from e
+        finally:
+            writer.close()  # only the process writes: once it is gone, the reader sees the end
+        return reader, writer, process
+
+    @staticmethod
+    def _why(code: int | None, killed: bool, forced: bool = False) -> tuple[str, str]:
+        if code == _NO_MEMORY_FOR_A_THREAD and not killed:
+            return "too_much_memory", ""
+        return Isolation._why(code, killed, forced)
+
+
+def _start_without_keys() -> None:
+    """Start the process that starts the others, unless it runs, in an environment that never held a key.
+
+    It takes over the environment of this process, so the rest is hidden for that moment. That is done below
+    os.environ: another thread still reads its keys there.
+    """
+    pid = forkserver._forkserver._forkserver_pid  # type: ignore[attr-defined]
+    if pid is not None and not os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT):
+        return
+    hidden = {name: value for name, value in os.environ.items() if name not in isolation.CHILD_ENV}
+    try:
+        for name in hidden:
+            os.unsetenv(name)
+        forkserver.ensure_running()
+    finally:
+        for name, value in hidden.items():
+            os.putenv(name, value)
+
+
+def _answer(job: _Typed, reply: Connection, memory_bytes: int) -> None:
+    """The whole life of a query's process: its limits, the check, the query, one reply."""
+    isolation.quiet_output()
+    isolation.limit_arenas()
+    isolation.limit_child(memory_bytes)
+    # The server ends this process in time. If the server itself is ended first, this does it.
+    cpu = math.ceil(job.timeout_s) * DEFAULT_THREADS + 2
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+    try:
+        answer = isolation.encode(_checked_and_run(job))
+    except Exception as e:
+        answer = isolation.encode(("refused", *_why_not(e)))
+    if len(answer) > job.most_bytes:
+        answer = isolation.encode(("refused", "too_large", ""))
+    reply.send_bytes(answer)
+
+
+def _checked_and_run(job: _Typed) -> tuple[str, Any, Any]:
+    guarded = guard_sql(job.sql, allowed_tables=job.columns, declared_joins=job.joins, max_rows=job.limit)
+    read = [source for source in job.sources if source.dataset_id.casefold() in guarded.tables]
+    # The package's `execute` does the same, and gives every error it does not know one code and no name.
+    with contextlib.closing(isolation.build_connection(read, job.memory_limit)) as con:
+        answer = run_guarded(con, guarded, timeout_s=job.timeout_s)
+    return "ok", answer.columns, [list(row) for row in answer.rows]
+
+
+def _why_not(error: Exception) -> tuple[str, str]:
+    """A code and words for what stopped a query. Never the database's own text, which can quote a value.
+
+    A process that is out of memory fails wherever it happens to ask for more: in the check, which takes that for a
+    query it can't read, or at the start of a thread. So what lies behind an error is looked at first.
+    """
+    behind: BaseException | None = error
+    while behind:
+        if isinstance(behind, MemoryError | duckdb.OutOfMemoryException) or str(behind) == _NO_THREAD:
+            return "too_much_memory", ""
+        behind = behind.__cause__ or behind.__context__
+    if isinstance(error, SqlRefused):
+        return error.code, error.message
+    return "query_failed", _COULD_NOT_RUN
 
 
 # --- the models of the outside sources ------------------------------------------------------------------------------
@@ -100,9 +257,9 @@ def dbt_files(titles: Mapping[str, str]) -> dict[str, str]:
     datasets = {contract: _dataset(registry, contract, title) for contract, title in titles.items()}
     made = transform_gen.generate(registry.Registry(datasets=datasets, root=settings.ROOT))
     folders = {
-        "transform/models/staging": "models/outside/generated",
-        "transform/models/intermediate": "models/outside/generated",
-        "transform/tests": "tests/outside",
+        "transform/models/staging": "models/base/outside",
+        "transform/models/intermediate": "models/base/outside",
+        "transform/tests": "tests/contracts/outside",
     }
     return {
         f"{folders[path.parent.as_posix()]}/{path.name}": text.replace("`make contracts`", "`make codegen`")

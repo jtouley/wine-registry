@@ -9,7 +9,7 @@ wine_registry:
       settings:
         TimeZone: UTC
         autoinstall_known_extensions: false
-    # For models/outside: the raw records of the outside sources, read by the plugin of health-data-registry.
+    # For the models of the outside sources: their raw records, read by the plugin of health-data-registry.
     outside:
       <<: *tables
       plugins:

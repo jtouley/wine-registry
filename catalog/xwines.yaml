@@ -4,7 +4,7 @@ title: "X-Wines, full version 1.0 (January 2023)"
 publisher: "de Azambuja R.X., Morais A.J., Filipe V."
 version: 5e43c7f38ff4abaee1815f84dbdd2b54aa873b1d
 grain: "One row per wine, without vintage."
-licence: {id: cc0-1.0, name: CC0 1.0, terms_url: "https://creativecommons.org/publicdomain/zero/1.0/", redistribution: false}
+licence: {id: cc0-1.0, name: CC0 1.0, terms_url: "https://creativecommons.org/publicdomain/zero/1.0/", redistribution: false, stated_at: "the LICENSE file of the authors' repository"}
 # The authors ask for this citation, licence or not.
 citation: "de Azambuja R.X., Morais A.J., Filipe V. (2023), X-Wines: A Wine Dataset for Recommender Systems and Machine Learning, Big Data Cogn. Comput. 7, 20, https://doi.org/10.3390/bdcc7010020"
 source:

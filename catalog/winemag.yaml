@@ -4,7 +4,7 @@ title: "Wine Reviews (Wine Enthusiast, collected in 2017)"
 publisher: "zackthoutt on Kaggle; Hugging Face copy by spawn99"
 version: e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d
 grain: "One row per review as collected. The set joins two collections, so a review can be there twice."
-licence: {id: cc-by-nc-sa-4.0, name: CC BY-NC-SA 4.0, terms_url: "https://creativecommons.org/licenses/by-nc-sa/4.0/", redistribution: false}
+licence: {id: cc-by-nc-sa-4.0, name: CC BY-NC-SA 4.0, terms_url: "https://creativecommons.org/licenses/by-nc-sa/4.0/", redistribution: false, stated_at: "the dataset card of the Hugging Face copy, and the page on Kaggle"}
 citation: "zackthoutt, Wine Reviews, https://www.kaggle.com/datasets/zynicide/wine-reviews; Hugging Face copy by spawn99"
 source:
   landing_url: https://huggingface.co/datasets/spawn99/wine-reviews
