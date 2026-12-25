@@ -38,8 +38,10 @@ schema:
         description: "In the cellar or open."
         enum: [{value: in_cellar}, {value: opened}]
       - {name: storage_unit, logicalType: string, physicalType: VARCHAR, description: "Where it is kept; null until it has been placed."}
+      - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls that unit. Null until they give it a name."}
       - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit."}
       - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C."}
+      - {name: storage_temp_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis)."}
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop."}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
       - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought."}
@@ -76,6 +78,13 @@ schema:
       - {name: needs_review, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour, the vintage, a peak year or an ageing curve is missing."}
       - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day drink_status is worked out for: today on the clock of the computer that builds the tables, in its own time zone."}
     quality:
+      - id: a_name_means_one_unit
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Two storage units never show the same name."
+        query: "SELECT COUNT(*) FROM (SELECT storage_name FROM {object} WHERE storage_name IS NOT NULL GROUP BY storage_name HAVING COUNT(DISTINCT storage_unit) > 1)"
+        mustBe: 0
       - id: every_bottle_is_listed
         dimension: completeness
         severity: error

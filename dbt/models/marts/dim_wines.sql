@@ -40,6 +40,7 @@ select
     d.computed_peak_end,
     d.vintage_shift_years,
     d.window_note,
+    d.window_override_reason,
     w.serve_temp_min_c,
     w.serve_temp_max_c,
     w.decant_minutes,

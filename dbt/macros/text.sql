@@ -32,6 +32,12 @@
     concat(' ', trim(regexp_replace(nfc_normalize(lower({{ text }})), '[^\p{L}\p{N}]+', ' ', 'g')), ' ')
 {%- endmacro %}
 
+{#- What two names are compared by: letters and digits, without case, accents and signs. A Greek sigma is one letter, also at
+    the end of a word. units.key in Python does the same. -#}
+{% macro name_key(text) -%}
+    {{ spaced_words("replace(strip_accents(" ~ text ~ "), 'ς', 'σ')") }}
+{%- endmacro %}
+
 {#- The colour a title plainly states, by the lists of ontology/colour_words.yaml, the first that matches; else null.
     Takes both as spaced_words, the title without the maker's name. -#}
 {% macro colour_in_title(title, variety) -%}

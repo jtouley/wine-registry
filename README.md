@@ -63,6 +63,10 @@ uv run wine-registry sync --pull
 A computer that lacks files of the dataset can still send its own. It replaces neither the tables nor the settings there, and
 says so.
 
+To update, run `git pull && make setup`, on every computer that shares the lake before any of them uses something new. An older
+version cannot build a lake with, say, a bottle in a kind of storage unit it does not know. Its tables then stay as they were, and
+nothing is lost.
+
 ### Connect it to Claude
 
 *The server and its tools are not in the repository yet: they come with the next changes, and this is how they will be used.*
