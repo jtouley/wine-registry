@@ -623,6 +623,37 @@ def test_the_date_of_the_code_tells_the_older_version(lake: Lake, hub, theirs, m
     assert said in sync.tables_stay if said else sync.tables_stay is None
 
 
+def test_tables_of_a_newer_version_are_replaced_only_on_purpose_and_no_line_is_lost(lake: Lake, hub):
+    lake.connect_remote("someone/cellar")
+    note(lake, "one")
+    built_with(lake, code_date=NEW, definitions_sha256="theirs")
+    lake.push("Newer")
+    newer = "raw/of_a_newer_version/dt=2026-01-01/010203000000-0123abcd.jsonl"
+    for unknown, although in ((None, "newer version of wine-registry, of 2026-02-01"), (newer, newer)):
+        if unknown:
+            hub.files[unknown] = b"{}\n"
+        there = {name: data for name, data in hub.files.items() if name.startswith("raw/")}
+        note(lake, f"more, {unknown}")
+        built_with(lake, code_date=OLD, definitions_sha256="mine")
+        kept = lake.push("As usual")
+        assert although in kept.tables_stay and kept.overruled is None
+        sync = lake.push("On purpose", replace_tables=True)
+        assert sync.complete and although in sync.overruled and "replaced on purpose" in sync.detail
+        assert hub.files["warehouse/dim_wines.parquet"] == b"%d" % len(lake.files("raw_tasting_notes"))
+        assert there.items() <= hub.files.items()
+        built_with(lake, code_date=NEW, definitions_sha256="theirs")
+        lake.push("Newer again", replace_tables=True)
+
+
+def test_tables_that_lack_lines_are_not_sent_even_on_purpose(two_computers, hub):
+    _, second = two_computers
+    second.connect_remote("someone/cellar")
+    note(second, "two")
+    built_with(second)
+    sync = second.push("On purpose", replace_tables=True)
+    assert not sync.complete and hub.files["warehouse/dim_wines.parquet"] == b"1"
+
+
 def test_without_the_manifest_of_the_dataset_the_lines_go_and_the_tables_stay(lake: Lake, hub, monkeypatch):
     lake.connect_remote("someone/cellar")
     note(lake, "one")

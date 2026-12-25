@@ -388,7 +388,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--replace-tables",
         action="store_true",
-        help="send the tables although the dataset's were made with more",
+        help="send the tables although the dataset's were made with more, or by a newer version",
     )
     p = command("fetch", _fetch, "Bring the outside data from your dataset, and the public text model.")
     p.add_argument("what", nargs="?", default="all", choices=("all", "data", "model"))

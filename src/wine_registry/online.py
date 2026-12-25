@@ -95,6 +95,10 @@ class Online:
             state=Path(need("WINE_REGISTRY_STATE", r"/.+", "a folder that outlives a restart")),
             in_space=bool(host),
         )
+        try:
+            settings.owns_tables()
+        except ValueError as e:
+            wrong.append(str(e))
         if wrong:
             raise SettingMissing("Not started. Missing or wrong: " + "; ".join(wrong))
         return found

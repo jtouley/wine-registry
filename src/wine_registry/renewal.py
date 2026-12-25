@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
-from . import finished, warehouse
+from . import finished, settings, warehouse
 from .enrichment import outside
 from .ingest import wines
 from .lake import HubError, Lake, Sync
@@ -135,7 +135,10 @@ class Renewal:
     def _sent(self, unreachable: str | None) -> Sync | None:
         if unreachable or not self._lake.remote:
             return None
-        return self._lake.push("The tables, worked out again")
+        sync = self._lake.push("The tables, worked out again", replace_tables=settings.owns_tables())
+        if sync.overruled:
+            _log.warning("the tables in the dataset were replaced, although %s", sync.overruled)
+        return sync
 
     def _waits_for_somebody(self, sync: Sync | None) -> bool:
         """Whether another push would end the same way until somebody has put something right."""

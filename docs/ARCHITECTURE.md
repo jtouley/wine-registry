@@ -68,7 +68,9 @@ What two computers, or two versions, wrote may not go together. Whatever is refu
 - **Tables of an older version, or made with less** than those in the dataset stay here: without the text model or some outside data, or
   without a table or column. `manifest.json` names what they were made with and the date of the code (`code_date`), which tells the
   older version, and what a newer one left out on purpose. A copy of the code without git brings the date in a file, `CODE_DATE`;
-  where there is none, `sync --replace-tables` sends tables that lack something on purpose.
+  where there is none, `sync --replace-tables` sends tables that lack something on purpose. The option also
+  replaces those of a newer version, though never with tables that lack lines. The online server does so by itself when
+  `WINE_REGISTRY_OWNS_TABLES` is `yes`, which is the way back to an older version of it.
 
 ### Who only asks builds nothing
 

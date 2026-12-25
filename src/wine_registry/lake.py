@@ -69,6 +69,7 @@ class Sync:
     `arrived`: every raw file is, also when another push had sent them already. The tables may be missing.
     `tables_stay` says why the tables stay on this computer when neither another push nor a pull and a build would change
     that, such as when those in the dataset were made with more. It is None when another computer was faster.
+    `overruled` says what would have kept them here, had `replace_tables` not been asked for.
     """
 
     commit_url: str | None
@@ -76,6 +77,7 @@ class Sync:
     complete: bool = False
     arrived: bool = False
     tables_stay: str | None = None
+    overruled: str | None = None
 
 
 @dataclass(frozen=True)
@@ -337,7 +339,7 @@ class Lake:
 
         Tables and settings stay here when they would replace better ones, and the answer says what to do about it.
         `replace_settings` sends profile.yaml although the dataset holds another, `replace_tables` the tables although
-        those there were made with something that these lack. Without `tables` only raw files go.
+        those there were made with something that these lack, or by a newer version. Without `tables` only raw files go.
         Without a connection this returns the reason instead of raising: what was written is safe on this computer.
         """
         try:
@@ -365,19 +367,20 @@ class Lake:
             new = [name for name in added if name not in there]
             wrong, why_wrong = self._wrong(new, there)
             new = [name for name in new if name not in wrong]
-            compared = tables and MANIFEST in everything and not replace_tables
+            compared, overruled = tables and MANIFEST in everything, None
             theirs = self._manifest_of(Held(dataset, str(state), True, there)) if compared else {}
             if why_wrong:
                 kept = _Kept(replaced, why_wrong, lasts=True)
             elif not tables:
                 kept = _Kept(replaced)
             else:
-                kept = self._unknown_here(everything, replaced) or self._kept_here(
-                    there, replaced, replace_settings, theirs
+                kept, overruled = self._what_stays(
+                    everything, replaced, replace_settings, replace_tables, theirs
                 )
             stay = kept.why if kept.lasts else None
             sent = [*new, *(name for name in replaced if name not in kept.names)]
             said = [kept.why] if kept.why else []
+            said += [f"the tables there were replaced on purpose, although {overruled}"] if overruled else []
             said += [f"left out, not files of the lake: {_few(strays)}"] if strays else []
             if not sent:
                 nothing = "not synced" if why_wrong else "nothing to sync"
@@ -392,20 +395,38 @@ class Lake:
                 parent_commit=state,
             )
         detail = "; ".join([f"{len(new)} new files", *said])
-        return Sync(commit.commit_url, detail, not kept.why, arrived=not wrong, tables_stay=stay)
+        return Sync(commit.commit_url, detail, not kept.why, not wrong, stay, overruled)
 
-    def _unknown_here(self, everything: Iterable[str], replaceable: Sequence[str]) -> _Kept | None:
-        """Like _kept_here, for a dataset with raw files that this version could not put into its tables whole."""
+    def _what_stays(
+        self,
+        everything: Mapping[str, Any],
+        replaceable: Sequence[str],
+        replace_settings: bool,
+        replace_tables: bool,
+        theirs: Mapping[str, Any] | None,
+    ) -> tuple[_Kept, str | None]:
+        """What must not replace what is in the dataset, or what speaks against it and was overruled: `replace_tables` is
+        for tables that are poorer on purpose, never for some that lack lines."""
         unknown = [name for name in everything if name.startswith("raw/") and not _kinds().fullmatch(name)]
         unknown += self._with_unknown_columns()
-        if not unknown:
-            return None
-        why = (
-            f"the dataset holds what this version does not know ({_few(unknown)}), so its tables and settings were left"
-            f" as they are: this is {_UPDATE}, then sync again. If this is the newest version, a file it does not know is"
-            " none of the lake: delete it in the dataset"
-        )
-        return _Kept(replaceable, why, lasts=True)
+        what = f"the dataset holds what this version does not know ({_few(unknown)})" if unknown else None
+        if what and not replace_tables:
+            why = (
+                f"{what}, so its tables and settings were left as they are: this is {_UPDATE}, then sync again. If this"
+                " is the newest version, a file it does not know is none of the lake: delete it in the dataset"
+            )
+            return _Kept(replaceable, why, lasts=True), None
+        kept = self._kept_here(_known(everything), replaceable, replace_settings)
+        if kept.why:
+            return kept, None
+        if theirs is None and not replace_tables:
+            why = f"{MANIFEST} of the dataset could not be read, so its tables were left as they are: sync again"
+            return _Kept([name for name in replaceable if name != PROFILE], why), None
+        poorer = _why_tables_stay(_manifest(self.root / MANIFEST), theirs or {})
+        if not poorer or replace_tables:
+            return _Kept(), what or (poorer and poorer[0])
+        why = f"{poorer[0]}. Those here were not sent: {poorer[1]}"
+        return _Kept([name for name in replaceable if name != PROFILE], why, lasts=True), None
 
     def _with_unknown_columns(self) -> Iterator[str]:
         """The files with a column that a build here would leave out without a word."""
@@ -420,7 +441,6 @@ class Lake:
         there: Mapping[str, Any],
         replaceable: Sequence[str],
         replace_settings: bool,
-        theirs: Mapping[str, Any] | None,
     ) -> _Kept:
         """Which tables and settings must not replace those in the dataset, and what the owner can do about it.
 
@@ -436,20 +456,12 @@ class Lake:
             why = f"{PROFILE} here is not the one in the dataset, so neither it nor the tables were replaced: {_WHICH}"
             return _Kept(replaceable, why, lasts=True)
         tables = [name for name in replaceable if name != PROFILE]
-        if not tables:
-            return _Kept()
-        mine = _manifest(self.root / MANIFEST)
-        if mine.get("raw_sha256") != self.fingerprint():
+        if tables and _manifest(self.root / MANIFEST).get("raw_sha256") != self.fingerprint():
             why = (
                 "the tables here are older than the files they are made from and were not sent: run"
                 " `wine-registry build`, then sync again"
             )
             return _Kept(tables, why)
-        if theirs is None:
-            why = f"{MANIFEST} of the dataset could not be read, so its tables were left as they are: sync again"
-            return _Kept(tables, why)
-        if stay := _why_tables_stay(mine, theirs):
-            return _Kept(tables, stay, lasts=True)
         return _Kept()
 
     def _other_settings(self, there: Mapping[str, Any]) -> bool:
@@ -737,16 +749,16 @@ def _manifest(path: Path) -> Mapping[str, Any]:
     return manifest if isinstance(manifest, dict) else {}
 
 
-def _why_tables_stay(mine: Mapping[str, Any], theirs: Mapping[str, Any]) -> str | None:
+def _why_tables_stay(mine: Mapping[str, Any], theirs: Mapping[str, Any]) -> tuple[str, str] | None:
     """Why tables must not replace those in the dataset: by their manifests, they were made by an older version or with
-    less."""
+    less. What speaks against it, and what to do."""
     dates = str(mine.get("code_date") or ""), str(theirs.get("code_date") or "")
     # The same definitions make the same tables, whatever else a later commit changed.
     known = all(dates) and mine.get("definitions_sha256") != theirs.get("definitions_sha256")
     if known and dates[0] < dates[1]:
         return (
-            f"the tables in the dataset were made by a newer version of wine-registry, of {dates[1][:10]}, and those here"
-            " were not sent: run `git pull && make setup`, then sync again"
+            f"the tables in the dataset were made by a newer version of wine-registry, of {dates[1][:10]}",
+            "run `git pull && make setup`, then sync again",
         )
     lacking = _data_of(theirs) - _data_of(mine)
     if not known or dates[0] == dates[1]:  # else what a newer version leaves out, it leaves out on purpose
@@ -754,10 +766,10 @@ def _why_tables_stay(mine: Mapping[str, Any], theirs: Mapping[str, Any]) -> str 
     if not lacking:
         return None
     return (
-        f"the tables here were made with less than those in the dataset and were not sent. They lack"
-        f" {_few(sorted(lacking))}. For data or the text model, run `wine-registry fetch` and `wine-registry build`; for an"
-        " older version of wine-registry, `git pull && make setup`; then sync again. If they are to do without it, run"
-        " `wine-registry sync --replace-tables`"
+        f"the tables here were made with less than those in the dataset. They lack {_few(sorted(lacking))}",
+        "for data or the text model, run `wine-registry fetch` and `wine-registry build`; for an older version of"
+        " wine-registry, `git pull && make setup`; then sync again. If they are to do without it, run"
+        " `wine-registry sync --replace-tables`",
     )
 
 
