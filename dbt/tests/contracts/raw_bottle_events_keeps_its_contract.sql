@@ -11,7 +11,7 @@ select 'bottle_id_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_eve
 union all
 select 'event_type_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE event_type IS NULL) as broken_rows
 union all
-select 'event_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE event_type NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'flawed_premox', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) as broken_rows
+select 'event_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE event_type NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) as broken_rows
 union all
 select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_events') }} WHERE recorded_at IS NULL) as broken_rows
 union all

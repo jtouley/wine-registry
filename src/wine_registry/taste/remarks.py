@@ -107,7 +107,8 @@ def remember(
                 "messages": [again],
             }
         remark_id = _keep(lake, remark, rows, instructions, earlier, dry_run)
-        noted, messages = _noted(lake, remark, rows), [*_by_name_only(rows), *corrected]
+        noted = _noted(lake, remark, rows)
+        messages = [*_by_name_only(rows), *corrected, *_of_a_faulty_bottle(lake, remark)]
         return {"remark_id": remark_id, "noted": noted, "aspects": rows, "messages": messages}
 
 
@@ -451,6 +452,18 @@ def _noted(lake: Lake, remark: Mapping[str, Any], rows: Sequence[Mapping[str, An
     return phrases.noted(
         shown, kind=remark["kind"], meant_for=remark["meant_for"], about=called, said_by=passed_on_by
     )
+
+
+def _of_a_faulty_bottle(lake: Lake, remark: Mapping[str, Any]) -> list[str]:
+    """What to say of a remark that fct_taste_aspects has as `is_faulty`."""
+    known = change.bottles(lake) if remark["about_kind"] == "bottle" else {}
+    if not any(
+        known.get(bottle_id, {}).get("status") in change.FAULTY for bottle_id in remark["about"] or ()
+    ):
+        return []
+    return [
+        "That bottle was faulty: their words are kept, and count neither against the wine nor for their taste."
+    ]
 
 
 def _by_name_only(rows: Sequence[Mapping[str, Any]]) -> list[str]:

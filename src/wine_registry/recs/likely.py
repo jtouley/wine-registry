@@ -117,7 +117,7 @@ def _own_words(con: duckdb.DuckDBPyConnection, wine_ids: list[str]) -> dict[str,
     notes = rows(
         con,
         "SELECT wine_id, string_agg(note_text, '. ' ORDER BY note_id) AS words FROM fct_tasting_notes"
-        " WHERE list_contains(?::VARCHAR[], wine_id) AND trim(note_text) <> '' GROUP BY wine_id",
+        " WHERE list_contains(?::VARCHAR[], wine_id) AND trim(note_text) <> '' AND is_faulty IS NOT TRUE GROUP BY wine_id",
         [wine_ids],
     )
     return {n["wine_id"]: axes for n in notes if (axes := ontology.text_axes(n["words"]))}

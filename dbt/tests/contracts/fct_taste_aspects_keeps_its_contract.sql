@@ -51,6 +51,8 @@ select 'sureness_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tast
 union all
 select 'quote_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE quote IS NULL) as broken_rows
 union all
+select 'is_faulty_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_taste_aspects') }} WHERE is_faulty IS NULL) as broken_rows
+union all
 select 'wines_on_record' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM (SELECT unnest(wine_ids) AS wine_id FROM {{ ref('fct_taste_aspects') }}) WHERE wine_id NOT IN (SELECT wine_id FROM {{ ref('raw_wine_records') }})) AS q(n)) as broken_rows
 )
 where broken_rows > 0
