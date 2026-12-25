@@ -329,7 +329,7 @@ def test_the_question_says_what_changes_for_them_and_shows_no_id(lake, theirs, m
     place = {"bottle_id": theirs, "storage_unit": "basement_fridge_1", "price": 12.5}
     _, [question] = call("update_bottle", place | {"note": "found\nprice: 99\x1b[31m"}, mode=mode)
     assert question.splitlines()[:3] == [
-        "Add this to your bottle of Domaine Imaginaire Les Tests Chablis Premier Cru?",
+        "Add this to your bottle of Domaine Imaginaire Chablis Premier Cru Les Tests?",
         "- place: The big one",
         "- price paid, US dollars: 12.5",
     ]
@@ -360,7 +360,7 @@ def test_the_year_is_asked_for_by_itself_and_written_only_on_a_yes_to_that(lake,
     assert answer["ask"] == "Is yours the 2023 too?" and asked == [] and lines(lake) == before
     answer, [question] = call("update_bottle", year | {"year_is_certain": True})
     assert question.splitlines() == [
-        "Add this to your bottle of Domaine Imaginaire Les Tests Chablis Premier Cru?",
+        "Add this to your bottle of Domaine Imaginaire Chablis Premier Cru Les Tests?",
         "- year: 2023",
     ]
     assert "recorded" in answer and "2023" in cellar.bottle_state(lake, theirs)["wine_id"]
@@ -472,7 +472,7 @@ def test_a_bottle_that_may_be_one_of_theirs_is_named_in_the_question(lake, their
         "add_bottle", {"producer": "Domaine Imaginaire", "cuvee": "Les Tests", "one_more": True}
     )
     assert (
-        "- you have already: 1 that may be the same: Domaine Imaginaire Les Tests Chablis Premier Cru"
+        "- you have already: 1 that may be the same: Domaine Imaginaire Chablis Premier Cru Les Tests"
         in question
     )
     _, [question] = call("add_bottle", {"producer": "Weingut Erfunden"})
@@ -487,7 +487,7 @@ def test_a_bottle_that_is_drunk_leaves_the_cellar_once(lake, theirs):
     answer, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed"} | words)
     assert question.splitlines() == [
         "Record that you drank this bottle? It then leaves your cellar.",
-        "- wine: Domaine Imaginaire Les Tests Chablis Premier Cru",
+        "- wine: Domaine Imaginaire Chablis Premier Cru Les Tests",
         "- day: you did not say",
         "- what you said: Chalk and lemon.",
         "- with: scallops",
@@ -503,6 +503,27 @@ def test_a_bottle_that_is_drunk_leaves_the_cellar_once(lake, theirs):
     assert again["already_recorded"] == f"drunk since {settings.today().isoformat()}"
     with pytest.raises(ToolError, match="take the id from query_cellar"):
         call("log_tasting_event", {"bottle_id": "nobody", "status": "opened"})
+
+
+def test_every_question_tells_two_wines_of_one_maker_apart_as_the_tables_do(lake, rebuilds):
+    """One maker, place and year, and only the grape is another. A wine without a year says so."""
+    maker = {"producer": "Mas Essai", "appellation_label": "Alto Adige"}
+    of = {
+        "2020 Mas Essai Alto Adige Lagrein": {"vintage": 2020, "grapes": ["Lagrein"]},
+        "2020 Mas Essai Alto Adige Merlot": {"vintage": 2020, "grapes": ["Merlot"]},
+        "NV Mas Essai Alto Adige": {"is_nv": True},
+    }
+    for name, stated in of.items():
+        bottle = {"bottle_id": cellar.add_bottle(lake, **maker, **stated)["bottle_id"]}
+        _, [question] = call("add_bottle", maker | stated | {"one_more": True})
+        assert f"- you have already: 1 that may be the same: {name} (" in question
+        call("take_back")
+        _, [question] = call("update_bottle", bottle | {"price": 20})
+        assert question.startswith(f"Add this to your bottle of {name}?")
+        _, [question] = call("log_tasting_event", bottle | {"status": "consumed"})
+        assert f"- wine: {name}" in question.splitlines()
+        _, [question] = call("take_back")
+        assert f"- bottle: {name}: " in question
 
 
 def test_a_day_that_cannot_be_is_refused_before_anyone_is_asked(lake, rebuilds):
@@ -601,7 +622,7 @@ def test_no_wait_that_was_the_other_one(lake, theirs, rebuilds):
     back, [question] = call("take_back", {"change_id": wrong["change_id"]})
     assert question.splitlines() == [
         "Take this back?",
-        "- bottle: Domaine Imaginaire Les Tests Chablis Premier Cru: unopened in your cellar again, no longer drunk",
+        "- bottle: Domaine Imaginaire Chablis Premier Cru Les Tests: unopened in your cellar again, no longer drunk",
     ]
     assert back["recorded"] and back["taken_back"]
     call("log_tasting_event", {"bottle_id": other, "status": "consumed", "day": "today"})
