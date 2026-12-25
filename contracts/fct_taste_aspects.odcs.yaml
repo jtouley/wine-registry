@@ -1,0 +1,98 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_taste_aspects
+name: What was said about taste
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner likes and dislikes, thing by thing, with the words it rests on: to go by in a new conversation without asking again."
+  usage: "Show the words with whatever is concluded from them. Their own taste is what is `meant_for` themselves and `is_own`. For the wine a row is about, a reason that has a `corrected_by` no longer counts; in general it still does."
+  limitations: "A reading of what they said, made by a model; now and then it holds something they did not mean. Private. Nothing is counted or weighed here, and a strength is a word and no score. A name that only sounded like their words is left out until they confirm it."
+schema:
+  - name: fct_taste_aspects
+    physicalName: fct_taste_aspects
+    physicalType: table
+    logicalType: object
+    description: "One row per aspect in the latest reading of a remark that stands: neither taken back nor replaced."
+    dataGranularityDescription: "One row per aspect_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: aspect_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The aspect (raw_taste_readings)."}
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark it was read from. A remark can have several aspects.", relationships: [{to: raw_taste_remarks.remark_id}]}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said. Null when nobody knows."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The whole remark, as it was said."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who put it in these words, when it wasn't the owner. Null: the owner."}
+      - {name: is_own, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for the owner's own words, and for somebody else's that they confirmed."}
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of remark it is (raw_taste_remarks)."
+        enum: [{value: opinion}, {value: request}, {value: choice}, {value: refusal}]
+      - name: meant_for
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whose taste it speaks of (raw_taste_remarks)."
+        enum: [{value: themselves}, {value: someone_else}, {value: dish}]
+      - {name: occasion, logicalType: string, physicalType: VARCHAR, description: "When, where or with what they had it, in their words."}
+      - name: about_kind
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the remark is about, when that is on record."
+        enum: [{value: bottle}, {value: wine}, {value: winery}]
+      - {name: subject, logicalType: string, physicalType: VARCHAR, description: "What this aspect is about, by name: the wine, when it is one, the winery, or what they called a wine that is not on record. Null for several wines, and when they spoke of wine in general."}
+      - {name: wineries, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wineries of those wines, or the one the remark is about, normalised. May be empty."}
+      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about, with all vintages when they meant any. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."}
+      - name: aspect_kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of thing the feeling is about (raw_taste_readings)."
+        enum:
+          - {value: whole, description: "The wine or the winery as a whole."}
+          - {value: axis}
+          - {value: word}
+          - {value: grape, description: "`term` is a grape_id."}
+          - {value: place, description: "`term` is an appellation_id."}
+          - {value: style}
+          - {value: occasion}
+          - {value: dish}
+          - {value: other}
+      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The thing itself, by its id or word in the ontology, or in their words. Null for a wine as a whole."}
+      - name: amount
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How much of it the feeling is about; in a comparison, whether this wine has more or less than the other."
+        enum: [{value: a_lot}, {value: a_little}]
+      - {name: than, logicalType: string, physicalType: VARCHAR, description: "In a comparison, the other wine, by name."}
+      - {name: than_wine_id, logicalType: string, physicalType: VARCHAR, description: "The same by its wine_id, when it is on record."}
+      - name: feeling
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What they feel about it."
+        enum: [{value: liked}, {value: disliked}, {value: mixed}, {value: unsure}]
+      - name: strength
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How strongly they put it."
+        enum: [{value: slight}, {value: plain}, {value: strong}, {value: favourite}]
+      - name: sureness
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How sure the reading is."
+        enum: [{value: clear}, {value: likely}]
+      - {name: quote, logicalType: string, physicalType: VARCHAR, required: true, description: "The part of the words it rests on."}
+      - {name: corrected_by, logicalType: string, physicalType: VARCHAR, description: "remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place."}
+    quality:
+      - id: wines_on_record
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Every wine it is about is on record."
+        query: "SELECT COUNT(*) FROM (SELECT unnest(wine_ids) AS wine_id FROM {object}) WHERE wine_id NOT IN (SELECT wine_id FROM raw_wine_records)"
+        mustBe: 0

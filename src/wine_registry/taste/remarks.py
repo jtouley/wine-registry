@@ -27,6 +27,8 @@ _CONTENT = (
     "any_vintage",
     "occasion",
     "meant_for",
+    "said_by",
+    "corrects",
     "replaces",
 )
 
@@ -48,6 +50,8 @@ def remember(
     occasion: str | None = None,
     meant_for: str = "themselves",
     said_on: date | None = None,
+    said_by: str | None = None,
+    corrects: Sequence[str] = (),
     replaces: str | None = None,
     fault_ruled_out: bool = False,
     dry_run: bool = False,
@@ -56,7 +60,10 @@ def remember(
     and nothing is kept.
 
     What it is about: bottles, wines or a winery on record, or `about_name`, what they called a wine that is not. `replaces`
-    is the remark this one takes the place of. `fault_ruled_out`: they speak of a corked bottle, and what they disliked is
+    is the remark this one takes the place of; `corrects` are earlier ones on the same wine that stand, except that the
+    reason given now counts for it. `said_by` is who put it in these words, when they pass on what somebody else wrote of
+    their taste, "another assistant" say and never a person's name: one remark for each statement, and `vouch` takes their
+    yes to all that are right. `fault_ruled_out`: they speak of a corked bottle, and what they disliked is
     not that. `noted` in the answer is the line to say back to them; when it asks whether they meant a name, their answer
     goes to `confirm`. With `dry_run` nothing is written. Raises ValueError, with nothing written, for a reading their words
     don't bear out.
@@ -77,12 +84,15 @@ def remember(
             "any_vintage": any_vintage,
             "occasion": (occasion or "").strip() or None,
             "meant_for": meant_for,
+            "said_by": (said_by or "").strip() or None,
+            "corrects": list(dict.fromkeys(corrects)) or None,
             "replaces": replaces,
             "taken_back": False,
         }
         earlier = _said_already(lake, remark)
         if replaces is not None and not earlier:
-            _standing(lake, replaces)
+            _refuse_to_replace(_standing(lake, replaces), remark)
+        corrected = _corrected(lake, remark)
         rows = _checked(lake, remark, aspects, fault_ruled_out)
         if not aspects:
             return {"remark_id": None, "noted": "Nothing noted.", "aspects": [], "messages": []}
@@ -97,7 +107,7 @@ def remember(
                 "messages": [again],
             }
         remark_id = _keep(lake, remark, rows, instructions, earlier, dry_run)
-        noted, messages = _noted(lake, remark, rows), _by_name_only(rows)
+        noted, messages = _noted(lake, remark, rows), [*_by_name_only(rows), *corrected]
         return {"remark_id": remark_id, "noted": noted, "aspects": rows, "messages": messages}
 
 
@@ -112,7 +122,8 @@ def _keep(
     """Write a remark with its reading and return its id; in a dry run only look at the lines. One that is there `earlier`
     without its reading was cut off on its way, and gets one now."""
     remark_id = earlier or str(uuid.uuid4())
-    line = {**remark, "remark_id": remark_id, "recorded_at": settings.utcnow()}
+    now = settings.utcnow()
+    line = {**remark, "remark_id": remark_id, "recorded_at": now, "noted_at": now}
     new = {REMARKS: [] if earlier else [line], READINGS: _lines(remark_id, rows, instructions)}
     if not dry_run:
         lake.append_together(new)
@@ -195,20 +206,43 @@ def _as_meant(row: Mapping[str, Any], meant: str) -> dict[str, Any]:
     raise ValueError(f"Nothing was written: the ontology has no grape or place {meant[:60]!r}.")
 
 
-def take_back(lake: Lake, remark_id: str) -> dict[str, Any]:
-    """The remark no longer counts. What it replaced, if anything, stands again."""
+def vouch(lake: Lake, remark_ids: Sequence[str], *, said_on: date | None = None) -> dict[str, Any]:
+    """They said that what somebody else put so is so: these remarks count as their own from now on. What isn't so is taken
+    back, and what is nearly so is said in their words, with `replaces`."""
+    with change.alone(lake):
+        lines = [_standing(lake, remark_id) for remark_id in dict.fromkeys(remark_ids)]
+        if own := [line["words"] for line in lines if line["said_by"] is None]:
+            raise ValueError(f"Nothing was written: {own[0][:60]!r} is in their own words already.")
+        day = _later_day(said_on)
+        new = [_again(line, confirmed_on=day) for line in lines if line["confirmed_on"] is None]
+        lake.append(REMARKS, new)
+        said = "; ".join(f"“{line['words']}”" for line in lines)
+        return {"remark_ids": [line["remark_id"] for line in lines], "noted": f"Yours now: {said}."}
+
+
+def _again(line: Mapping[str, Any], **changed: Any) -> dict[str, Any]:
+    """A remark's line once more, later than it was, with what changed."""
+    days = {name: line[name] and date.fromisoformat(line[name]) for name in ("said_on", "confirmed_on")}
+    first = datetime.fromisoformat(line["noted_at"] or line["recorded_at"])
+    return {**line, **days, "noted_at": first, "recorded_at": after([line]), **changed}
+
+
+def _later_day(said_on: date | None) -> date:
+    if said_on and said_on > settings.today():
+        raise ValueError(f"Nothing was written: {said_on} is still to come.")
+    return said_on or settings.today()
+
+
+def take_back(
+    lake: Lake, remark_id: str, *, words: str | None = None, said_on: date | None = None
+) -> dict[str, Any]:
+    """The remark no longer counts. What it replaced, if anything, stands again. `words` is how they said it."""
     with change.alone(lake):
         remark, before = _standing(lake, remark_id), standing(lake)
         # On another computer the same may have been noted as well: they mean both.
         same = [line for line in _not_taken_back(lake).values() if _content(line) == _content(remark)]
-        lake.append(
-            REMARKS,
-            [
-                {column: line[column] for column in ("remark_id", "kind", "meant_for")}
-                | {"recorded_at": after([line]), "taken_back": True}
-                for line in same
-            ],
-        )
+        gone = {"taken_back_on": _later_day(said_on), "taken_back_words": (words or "").strip() or None}
+        lake.append(REMARKS, [_again(line, taken_back=True, **gone) for line in same])
         again = [line for key, line in standing(lake).items() if key not in before]
         messages = [
             f"What they said before counts again: “{line['words']}”. If they want that gone too, take back"
@@ -264,6 +298,40 @@ def _said_already(lake: Lake, remark: Mapping[str, Any]) -> str | None:
     """A call that was sent twice is one remark."""
     now = _content({column: change.as_kept(remark[column]) for column in _CONTENT})
     return next((key for key, line in standing(lake).items() if _content(line) == now), None)
+
+
+def _refuse_to_replace(earlier: Mapping[str, Any], remark: Mapping[str, Any]) -> None:
+    """What somebody else wrote never takes the place of the person's own words."""
+    own = earlier["said_by"] is None or earlier["confirmed_on"] is not None
+    if remark["said_by"] and own:
+        raise ValueError(
+            f"Nothing was written: “{earlier['words'][:60]}” is theirs, and only they replace it."
+        )
+
+
+def _corrected(lake: Lake, remark: Mapping[str, Any]) -> list[str]:
+    """What to say about the remarks that this one corrects. Raises ValueError for one that is about no wine or another one,
+    and for somebody else's words, which correct nothing that they said."""
+    if remark["corrects"] and remark["said_by"]:
+        raise ValueError("Nothing was written: only their own words correct what they said.")
+    messages = []
+    for remark_id in remark["corrects"] or ():
+        earlier = _standing(lake, remark_id)
+        if not _of_the_same_wine(lake, remark, earlier):
+            raise ValueError(f"Nothing was written: “{earlier['words'][:60]}” is not about this wine.")
+        messages.append(f"“{earlier['words']}” stays, but for this wine the reason they give now counts.")
+    return messages
+
+
+def _of_the_same_wine(lake: Lake, one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """Whether two remarks can be about the same wine or winery. A wine that isn't on record goes by many names: there the
+    line said back shows what is corrected."""
+    first, second = (
+        set(remark["about"] if remark["about_kind"] == "winery" else _wine_ids(lake, remark))
+        for remark in (one, other)
+    )
+    named = all(ids or remark["about_name"] for ids, remark in ((first, one), (second, other)))
+    return named and (not first or not second or bool(first & second))
 
 
 def subject(
@@ -332,7 +400,10 @@ def _noted(lake: Lake, remark: Mapping[str, Any], rows: Sequence[Mapping[str, An
     called = about[0] if len(about) == 1 else f"{len(about)} wines" if about else None
     if called and remark["any_vintage"]:
         called += ", any year"
-    return phrases.noted(shown, kind=remark["kind"], meant_for=remark["meant_for"], about=called)
+    passed_on_by = remark["said_by"] if remark.get("confirmed_on") is None else None
+    return phrases.noted(
+        shown, kind=remark["kind"], meant_for=remark["meant_for"], about=called, said_by=passed_on_by
+    )
 
 
 def _by_name_only(rows: Sequence[Mapping[str, Any]]) -> list[str]:
