@@ -438,6 +438,29 @@ def test_a_value_too_long_to_show_is_refused(lake, theirs):
     assert lines(lake) == before
 
 
+def test_the_length_of_a_line_is_checked_before_its_text_is_read(lake, monkeypatch):
+    def not_yet(lake, message):
+        raise AssertionError("read before its length was checked")
+
+    monkeypatch.setattr(order_words, "by_name", lambda plan: ["A message."])
+    monkeypatch.setattr(mcp_server, "_for_a_person", not_yet)
+    wine = {"producer": "x" * (mcp_server.MAX_SHOWN + 1), "bottles": 1}
+    with pytest.raises(ToolError, match="wine 1 is over"):
+        call("add_order", {"ordered": [wine]})
+
+
+def test_a_name_or_a_sentence_is_looked_for_from_the_start_of_a_word():
+    assert mcp_server._CODE.search("see wine_id")[0] == "wine_id"
+    assert mcp_server._CODE.search("wine_id", 1) is None
+    assert web._A_SENTENCE.search("Domaine. It")
+    assert web._A_SENTENCE.search("Domaine. It", 1) is None
+
+
+def test_an_unknown_field_of_a_page_is_named_in_short(lake):
+    with pytest.raises(ToolError, match=f"Unknown: {'k' * 40}\\. It can be"):
+        call("save_web_pages", {"pages": [WEB_PAGE | {"k" * 41: 1}]})
+
+
 @pytest.mark.parametrize(
     ("change", "said"),
     [
