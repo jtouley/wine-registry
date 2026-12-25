@@ -173,6 +173,8 @@ CORPUS = [
     outside("both", "Testtwo", "no plank but plank", colour="red"),
     outside("mine", "Testone", "quillo marn", producer="Château Têst"),
     outside("a-had-one", "Testone", "quillo marn", producer="Had House"),
+    outside("awaited", "Testone", "quillo marn", producer="Order House"),
+    outside("called-off", "Testtwo", "quillo marn", producer="Called Off House", colour="red"),
     outside("my-blend", "Testblend", "quillo marn", producer="Two-Grape House"),
     outside("my-mix", "Testblend", "quillo marn", producer="Mix House"),
     outside("unsaid", "Testmix", "quillo"),
@@ -413,6 +415,10 @@ CLAIMS = [
     | {"acidity": 1.0, "body": 1.0, "oak_level": 1.0},
     says("unsaid", "extraction", producer="Unsaid House", appellation_label="Planet of Nobody"),
     says("had", "extraction", producer="Had House", appellation_label="Hill of Test"),
+    # Ordered and never here: one is awaited, the order of the other was cancelled.
+    says("awaited", producer="Order House", appellation_label="Hill of Test", vintage=2022),
+    says("called-off", producer="Called Off House", appellation_label="Vale of Test", vintage=2022)
+    | {"colour": "red", "grapes": ["Testtwo"]},
 ]
 FULL = {"storage_unit": "walk_in_cellar", "merchant": "Shop", "purchase_price_usd": 30.0}
 SHOTS = ("label", "again", "failed", "haul", "glass", "gone", "gone-again", "undated", "double")
@@ -462,6 +468,9 @@ EVENTS = [
     event("haul-drunk", "consumed", -7),
     event("tasted", "acquired", -8, "grape-window", **FULL),
     event("tasted", "consumed", -7),
+    *(event(wine, "ordered", -8, wine, order_id=bottle("order")) for wine in ("awaited", "called-off")),
+    event("called-off", "cancelled", -7),
+    event("awaited", "corrected", -7, expected_arrival="2026-05"),
 ]
 
 
@@ -1803,7 +1812,9 @@ def test_the_title_states_the_colour_before_the_grape_does_and_after_the_source(
 @dbt
 def test_the_palate_starts_from_what_was_bought_and_moves_to_what_was_liked(built_cellar: BuiltCellar):
     cold, warm = (b.one("mart_palate") for b in (built_cellar.first, built_cellar.second))
-    owned = {r["wine_id"] for r in built_cellar.first.all("fct_cellar_inventory", is_current=True)}
+    current = built_cellar.first.all("fct_cellar_inventory", is_current=True)
+    owned = {r["wine_id"] for r in current if r["status"] not in change.NEVER_HERE}
+    assert len(owned) == len({r["wine_id"] for r in current}) - 2, "what never arrived says nothing"
     assert (cold["basis"], cold["wines_used"]) == ("cold_start", len(owned))
     assert (warm["basis"], warm["wines_used"]) == ("scored_tastings", 3)
     # The 9 weighs 3, the 7 weighs 1, and the 8 of a wine that never was in the cellar weighs 2. Acidity and oak were
@@ -1823,6 +1834,8 @@ def test_recommendations_keep_the_filters_and_the_caps(built_cellar: BuiltCellar
         assert titles[0] == "close" and "further" not in titles  # one per producer
         # Owned, owned once, a blend of a house whose blend is owned, grape not known.
         assert not {"mine", "a-had-one", "my-blend", "my-mix", "strange"} & set(titles)
+        # On order is bought already; one whose order was cancelled is not.
+        assert "awaited" not in titles and "called-off" in titles
         assert sum(r["grape_id"] == "testone" for r in ranked) == 3  # the owner's profile says 3
         assert [r["rank"] for r in ranked] == list(range(1, len(ranked) + 1))
 
