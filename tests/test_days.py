@@ -53,16 +53,15 @@ def test_what_happened_is_told_with_the_day_it_was_for_them(lake, today, days):
 
 
 def test_one_evening_is_one_day_and_the_next_noon_another(lake, today, monkeypatch):
-    twice = "drunk on that day already"
-    cellar.log_drunk_elsewhere(lake, **WINE, notes="The first glass.", occurred_at=today)
+    first = cellar.log_drunk_elsewhere(lake, **WINE, notes="The first glass.", occurred_at=today)
     with monkeypatch.context() as clock:
         earlier(clock, hours=3)  # UTC's day was another one, theirs was not
         assert settings.today() == today
         same = cellar.log_drunk_elsewhere(lake, **WINE, notes="The second glass.", occurred_at=today)
-    assert any(twice in said for said in same["messages"])
+    assert same["note_id"] == first["note_id"]
     earlier(monkeypatch, hours=-15)
     other = cellar.log_drunk_elsewhere(lake, **WINE, notes="Another one.", occurred_at=settings.today())
-    assert (settings.today() == today) == any(twice in said for said in other["messages"])
+    assert (settings.today() == today) == (other["note_id"] == first["note_id"])
 
 
 def test_a_photo_of_what_they_drink_comes_twice_on_one_evening(lake, today, monkeypatch):
@@ -231,7 +230,7 @@ ALLOWED = {
     "ingest/drinking.py": ["stated = stated.date()"],  # a day that somebody stated, written as a time
     "ingest/orders.py": ['date.fromisoformat(f"{said}-01-01"[:10])  # the first day it can be'],
     "recs/shops.py": [  # a day as the publisher of the listing states it
-        "f\"The listing is of {shown[0]['release'][:10]}. No shop was asked what it has.\","
+        'answer["remarks"] = [*middle.remarks, *remarks, *_remarks(answer, shown, near[0]["release"][:10])]'
     ],
     "enrichment/vivino.py": [  # the month of a budget, by UTC on both sides
         'return self._spent[f"{settings.utcnow():%Y-%m}"]',

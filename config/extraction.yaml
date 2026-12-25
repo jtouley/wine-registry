@@ -39,7 +39,7 @@ assistant_prompts_from: v3 # the first that an assistant was given; those before
 # What the wine on a photo is to the person. Nothing is written until they said: a missing answer is asked for with these
 # words, never taken to mean a new bottle.
 purpose:
-  one_evening_hours: 6 # a wine they are drinking may be the one of a photo of that day, or of so long before midnight
+  one_evening_hours: 6 # a wine they are drinking may be the one of that day, or of so long before: an evening goes on past midnight
   question: >-
     What is this wine to you? One answer is enough for the whole photo; name the bottles it does not hold for. If a bottle
     looks open or empty, ask about that too.
@@ -50,6 +50,10 @@ purpose:
     past: A bottle of theirs that they had once. It is noted as drunk, with a day only if they know it, and never added.
     looking: Only looked at, in a shop or on a list. Nothing is recorded.
     ordered: Bought and not here yet. The photo is not kept, and add_order takes what was ordered.
+
+# What is said of a wine that is on record as drunk: is it of that time? An estimate, meant to be adjusted.
+occasions:
+  repeated_call_minutes: 15 # the same said again so soon, or the same bottle added, is one call that came twice
 
 # Pictures that show no wine but can show a name, an address or an order number, by the photo_role they come with. The lake
 # never deletes, so they are refused before anything is stored.

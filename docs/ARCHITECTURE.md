@@ -149,7 +149,9 @@ A build exports its tables only when every rule holds. When one breaks, the prev
 and the first rows that break it.
 
 A line with a value that this version does not know, such as a kind of event that came later, was written by a newer version on
-another computer. Reading the lake then stops and says to update, before anything is misread or written on top.
+another computer. A change that reads such a line stops and says to update, before anything is misread or written on top. One
+that does not need it, such as a tasting beside an unknown photo role, goes through. An answer of the server that comes from the
+tables passes over the line. It says in one sentence that there is one, and names the bottle it is about.
 
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
@@ -257,6 +259,36 @@ ones stay.
 
 With `instead`, the wrong entry is taken back and the right one recorded. A bottle that was here before its photo came only loses
 the photo. A bottle is never opened or finished because a photo came again.
+
+### When more is said of a wine they drank
+
+What is said now goes to the time on record (`ingest/occasions.py`). The label decides which wine that is, not the picture: an app
+that sends a photo on makes another file of it. It holds for a photo, for `add_past_wines` and for `log_drunk_elsewhere`.
+
+| On record for the wine | Said now | What follows |
+|---|---|---|
+| one time | nothing new | Nothing is noted, and the answer says what is on record (`already_drunk`, `already_gone`) |
+| one time | a word, a score or a day that was not known | It is added there. Words come after those that are there |
+| one time | another score | Asked: it is written there with the answer, or is of another time (`new`) |
+| one time, in a restaurant or at friends' | nothing new, and no day | Asked: it can have been poured on another evening too |
+| any | that they had it again (`again`), another day, another place, or one they are drinking now | Another time is noted |
+| several that can be meant | anything, also words that one of them has | Asked, with the latest first (`tastings` in `open_labels`), before anything is written |
+| one time, and a bottle is here | anything | Asked, with both: the time with its day, the bottle with its place |
+
+The answer to such a question is a `note_id`, a `bottle_id` or `new`. A bottle that is still here stays as it is unless it is the
+answer. One that was given away was not drunk by them, so words about the wine are of another bottle.
+
+When it is in doubt, no word is lost and no day is moved: it is asked, or noted as another time.
+
+- **A day** that is on record stays. One that nobody had said can be added later, but not a day after the tasting was first noted:
+  what was written down in June was not drunk in October, so that is another time.
+- **Words** are on record already when each remark of them is there as a remark of its own. "Flat" is not in "Not flat".
+- **An evening** does not end at midnight. What they are drinking now is of the tasting that began some hours ago
+  (`one_evening_hours` in `config/extraction.yaml`).
+- **The same call twice** is one that comes again within minutes (`occasions` there). Later, the same words with `again` or `new` are of
+  another time: a wine can be as good as it was. This holds for a label that was read in the chat, without its photo, too.
+- **By hand**, a wine that may be one on record, such as one without its year, is asked about before anything is written.
+- **The server** takes no words with a photo. Its answer says so in `what_they_said`, and gives the `wine_id` for a tool that does.
 
 ## Wine on order
 
@@ -488,7 +520,10 @@ is not what they like, so the cellar itself is never read as a taste.
   `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
-  before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
+  before one that only tastes like it. When they want no red, or only white, a wine that may be of another colour, since nobody knows
+  it, gets no verdict, unless something else speaks against it: it stands apart, with the advice to look at the label. A tag is only
+  compared with prices of the
+  same wine, or of its maker's other wines of the same
   place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
   wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
@@ -497,8 +532,12 @@ is not what they like, so the cellar itself is never read as a taste.
   assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of
   colours, places and grapes. A year, a price or anything else the person said stays out of them, and so does a maker, but for the place in
   a maker's name. Whether they bought there before goes by the shop's name in their records: only the same name that no other shop in the
-  country can have is a yes, one that is like it is asked about (`evals/shops`), and names that fit no shop near there are given back. While
-  no listing is stored there are no shops in the answer, but the search words are.
+  country can have is a yes, and one that is like it can be asked about (`evals/shops`). A shop they name comes first: the one of that
+  name in the town they said is taken for it, a like name, another town or several of a chain are asked about by their streets, and when
+  none fits the answer has no shops, so that no other is put in its place. Where nobody states that a shop is open
+  (`is_open_stated`), the answer says to call first. While no listing is stored there are no shops in the answer, but the search words
+  are. The tool is `find_wine_shops`. "Near me" is no place: neither the server nor the assistant takes one from the request, the
+  account or an earlier purchase. The person is asked.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Online

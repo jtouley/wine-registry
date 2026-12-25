@@ -12,9 +12,11 @@ import time
 import uuid
 from collections import Counter
 from datetime import datetime, timedelta
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
+from conftest import export, wine_shop
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from mcp_types import ElicitResult
@@ -31,13 +33,14 @@ from wine_registry import (
     settings,
     warehouse,
 )
-from wine_registry.ingest import cellar, naming, orders, wines
+from wine_registry.ingest import cellar, naming, orders, web, wines
 from wine_registry.lake import Lake, LakeError
 
 READ_TOOLS = {
     "query_cellar",
     "get_drink_now_queue",
     "look_up_wine",
+    "find_wine_shops",
     "explain_bottle",
     "read_photo",
     "get_orders",
@@ -171,9 +174,19 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         "Look here before you search the web",
         "never from an outside wine of that name, and neither does a drinking window",
         "When nothing fits, or only wines that are alike, search the web yourself",
+        "from a shop: then its name stays out of every search",
     ):
         assert rule in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
+    for rule in (
+        "knows nothing of their stock",
+        "Whenever they name a shop, call this with it as `shop` before you search the web",
+        "In searches of your own too, name only the kind of wine: no maker, year, price or note",
+        "Ask about `to_confirm` only when they say that they bought there.",
+        "End with the `credit`, word for word, whenever you name a shop from here.",
+    ):
+        assert rule in says["find_wine_shops"], rule
+    assert "never take it from" in tools["find_wine_shops"].input_schema["properties"]["place"]["description"]
     for name in ("update_bottle", "log_tasting_event"):
         assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
     assert (
@@ -696,7 +709,7 @@ def test_an_order_is_shown_in_words_saved_after_a_yes_and_answered_without_a_pri
         "- duties and taxes for all, US dollars: 7.5",
     ]
     assert statuses(lake) == {"on_order": 12} and answer["recorded"] and answer["order_id"]
-    pending = renewal.in_no_table(lake, {"raw_files": []})
+    pending = renewal.in_no_table(lake, renewal.new_lines(lake, {"raw_files": []}))
     assert sent == [f"Ordered: 12 bottles of {NAMED}"] and "12 x" in pending[0]
     assert not re.search("240|US dollars|price", json.dumps([answer, pending]))
 
@@ -1159,6 +1172,24 @@ def test_every_change_can_be_taken_back_in_the_same_chat(lake, theirs, waiting, 
         assert {b: (s["status"], s["purchase_price_usd"]) for b, s in cellar.bottles(lake).items()} == before
 
 
+def test_a_remark_that_is_taken_back_is_shown_and_the_words_before_it_stay(lake, rebuilds):
+    past = WINE | {"vintage": 2021}
+    [noted] = cellar.add_past_wines(lake, [past | {"notes": "Stony.", "score": 8}])["wines"]
+    cellar.add_to_tasting(lake, noted["note_id"], notes="That one was corked.", score=3)
+    _, [question] = call("take_back")
+    assert question.splitlines() == [
+        "Take this back?",
+        "- tasting: no longer “That one was corked.”, score 8 (now: score 3)",
+    ]
+    [note] = wines.latest(lake, "raw_tasting_notes").values()
+    assert (note["note_text"], note["personal_score_10"]) == ("Stony.", 8)
+    _, [question] = call("take_back")
+    assert "- tasting: again “That one was corked.”, score 3 (now: score 8)" in question
+    [other] = cellar.add_past_wines(lake, [WINE | {"vintage": 1998, "notes": "Tired."}])["wines"]
+    _, [question] = call("take_back")
+    assert "- tasting: no longer on record: “Tired.”" in question and other["note_id"] not in question
+
+
 def test_pages_of_the_web_are_shown_kept_and_taken_back(lake, theirs, rebuilds):
     window = {"stated_by": "A. Critic", "voice": "critic", "first_year": 2026, "last_year": 2032}
     unread = {"read_as": "search_extract", "about": "other_wine", "about_name": "Les Autres 2022"}
@@ -1360,6 +1391,81 @@ def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, s
     assert cellar_now["count"] == 2 and "notes" not in cellar_now
 
 
+def tables_once_and_never_again(lake, rebuilds):
+    mcp_server._renewal(lake).start()
+    mcp_server._renewal(lake).wait(20)
+    rebuilds.fails = warehouse.WarehouseError(contracts.NEWER)
+
+
+def a_newer_version_adds(lake, table, **unknown):
+    """One more line like the last one, with a value that this version does not have."""
+    [*_, path] = lake.files(table)
+    [line, *_] = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    keys = {key: str(uuid.uuid4()) for key in contracts.load(table).primary_key}
+    later = line | keys | {"recorded_at": "2090-01-01T00:00:00"} | unknown
+    path.with_name("235959999999-0000000a.jsonl").write_text(json.dumps(later) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "stops_a_tasting"),
+    [
+        ("raw_bottle_events", "event_type", True),
+        ("raw_wine_records", "source", True),
+        ("raw_bottle_photos", "photo_role", False),
+        ("raw_web_facts", "about", False),
+    ],
+)
+def test_what_a_newer_version_recorded_is_passed_over_and_said_to_be(
+    lake, photo, rebuilds, table, column, stops_a_tasting
+):
+    """Such as a status that this version does not have, after somebody went back to it."""
+    cellar.ingest_photo(lake, photo, "front_label", purpose="cellar", reading=reading(LABEL))
+    web.add_pages(lake, [WEB_PAGE])
+    tables_once_and_never_again(lake, rebuilds)
+    another = cellar.add_bottle(lake, producer="Weingut Erfunden")["bottle_id"]
+    a_newer_version_adds(lake, table, **{column: "evaporated"})
+    marked = "Weingut Erfunden (something this version does not know); " * (column == "event_type")
+    for tool, arguments in {
+        "query_cellar": {},
+        "get_drink_now_queue": {},
+        "get_orders": {},
+        "look_up_wine": {"labels": ["Weingut Erfunden"]},
+    }.items():
+        answer, _ = call(tool, arguments, answer=None)
+        assert answer["notes"][:2] == [
+            f"Recorded, but not in this answer yet: {marked}Weingut Erfunden (added).",
+            mcp_server.BY_A_NEWER_VERSION,
+        ], tool
+        assert "evaporated" not in str(answer) and "newer entries" not in str(answer["notes"])
+    drunk = partial(call, "log_tasting_event", {"bottle_id": another, "status": "consumed"})
+    if stops_a_tasting:
+        with pytest.raises(ToolError, match="written by a newer version.*update"):
+            drunk()
+    else:  # it does not read that table
+        assert drunk()[0]["recorded"]
+
+
+def test_a_bottle_that_a_newer_version_marked_is_named_before_all_else(lake, theirs, rebuilds):
+    """It may be the very one that the answer suggests for tonight."""
+    tables_once_and_never_again(lake, rebuilds)
+    for number in range(12):
+        cellar.add_bottle(lake, producer=f"Weingut {number}")
+    a_newer_version_adds(lake, "raw_bottle_events", event_type="evaporated", bottle_id=theirs, wine_id=None)
+    answer, _ = call("get_drink_now_queue", answer=None)
+    named = f"{wines.name(WINE)} (something this version does not know); Weingut 0 (added); "
+    assert answer["notes"][0].startswith(f"Recorded, but not in this answer yet: {named}")
+
+
+def test_a_line_of_a_newer_version_is_told_until_the_tables_hold_it(lake, theirs, tables, rebuilds):
+    tables_once_and_never_again(lake, rebuilds)
+    a_newer_version_adds(lake, "raw_wine_records", source="evaporated")
+    [told, *others] = call("query_cellar", answer=None)[0]["notes"]
+    assert told == mcp_server.BY_A_NEWER_VERSION and "newer entries" not in str(others)
+    export(lake, tables, theirs)  # by the newer version, of this line too
+    mcp_server._renewals.clear()
+    assert "notes" not in call("query_cellar", answer=None)[0]
+
+
 def test_nobody_is_sent_to_a_terminal(lake, rebuilds, monkeypatch):
     with pytest.raises(ToolError, match="^No bottle is on record yet. Add one"):
         call("query_cellar")
@@ -1498,6 +1604,116 @@ def test_a_label_of_a_bottle_they_may_have_is_asked_about_before_anything_is_wri
     assert "No bottle is added" in question and linked["bottle_ids"] == [first["bottle_id"]]
     assert "is a bottle you have" in question and not AN_ID.search(question)
     assert len(cellar.bottles(lake)) == 1
+
+
+def test_a_label_of_a_wine_they_drank_and_have_can_be_the_tasting(lake, photo, rebuilds):
+    cellar.add_past_wines(lake, [WINE | {"vintage": 2021}])
+    [note_id] = wines.latest(lake, "raw_tasting_notes")
+    here = cellar.add_bottle(lake, **WINE, vintage=2021)["bottle_id"]
+    label = {
+        "image_path": str(photo),
+        "photo_role": "front_label",
+        "purpose": "past",
+        "reading": reading(LABEL),
+    }
+    asked, _ = call("ingest_bottle_photo", label)
+    [open_label] = asked["open_labels"]
+    assert [t["note_id"] for t in open_label["tastings"]] == [note_id] and "tastings" in asked["next"]
+    done, [question] = call("ingest_bottle_photo", label | {"answers": {"1": note_id}})
+    assert done["recorded"] and "No bottle is added" in question and not AN_ID.search(question)
+    assert "is on record as drunk already" in question and "`again`" not in question
+    assert cellar.bottles(lake)[here]["status"] == "in_cellar"
+
+
+def test_the_answer_for_a_photo_names_the_wine_so_that_a_remark_can_go_to_it(lake, photo, rebuilds):
+    label = {"image_path": str(photo), "photo_role": "front_label", "reading": reading(LABEL)}
+    done, _ = call("ingest_bottle_photo", label | {"purpose": "past"})
+    [wine_id] = {note["wine_id"] for note in wines.latest(lake, "raw_tasting_notes").values()}
+    assert [entry["wine_id"] for entry in done["labels"]] == [wine_id]
+    again, _ = call("ingest_bottle_photo", label | {"purpose": "past"})
+    assert [entry["wine_id"] for entry in again["labels"]] == [wine_id], again
+    owned, _ = call(
+        "ingest_bottle_photo",
+        label
+        | {
+            "reading": reading(LABEL | {"vintage": 2016}),
+            "photo_sha256": None,
+            "image_path": None,
+            "purpose": "cellar",
+        },
+    )
+    [entry] = owned["labels"]
+    assert entry["wine_id"] == cellar.bottles(lake)[entry["bottle_id"]]["wine_id"]
+
+
+def of_a_drink(purpose="past", **more):
+    """The photo of a wine they drank, sent in the chat: the answer, and what the person was asked."""
+    photo = {"photo_role": "front_label", "purpose": purpose, "reading": reading(LABEL)}
+    return call("ingest_bottle_photo", photo | more)
+
+
+def test_what_they_say_with_a_photo_does_not_look_saved(lake, rebuilds):
+    """The tool has no place for the words."""
+    cellar.add_past_wines(lake, [WINE | {"vintage": 2021, "notes": "Stony."}])
+    [note] = wines.latest(lake, "raw_tasting_notes").values()
+    before = lines(lake)
+    for once_more, says in ((False, "is on record as drunk already"), (True, "is noted as drunk")):
+        answers = {"answers": {"1": "new"}} if once_more else {}
+        answer, asked = of_a_drink(**answers)
+        [label] = answer["labels"]
+        assert label["result"] == ("drunk" if once_more else "already_drunk")
+        assert label["wine_id"] == note["wine_id"] and "wine is not saved by this" in answer["what_they_said"]
+        assert says in "".join(asked) or (lines(lake) == before and "on record already" in answer["next"])
+    assert [n["note_text"] for n in wines.latest(lake, "raw_tasting_notes").values()] == ["Stony.", None]
+
+
+def test_a_second_evening_in_a_restaurant_is_asked_about(lake, rebuilds, clock):
+    clock("2026-09-12T21:00")
+    first, _ = of_a_drink("elsewhere")
+    clock("2026-10-20T21:00")
+    before = lines(lake)
+    open_, asked = of_a_drink("elsewhere")
+    [label] = open_["open_labels"]
+    assert asked == [] and lines(lake) == before and "or another time" in open_["next"]
+    assert [t["note_id"] for t in label["tastings"]] == first["note_ids"]
+    second, [question] = of_a_drink("elsewhere", answers={"1": "new"})
+    assert "is noted as drunk" in question
+    kept = wines.latest(lake, "raw_tasting_notes")
+    assert [n["own_bottle"] for n in kept.values()] == [False, False]
+    assert [*kept] == [*first["note_ids"], *second["note_ids"]]
+
+
+def test_a_remark_on_a_bottle_that_is_gone_is_not_asked_about_as_a_bottle_that_goes(lake, rebuilds, clock):
+    clock("2026-10-02T21:30")
+    bottle = {"bottle_id": cellar.add_bottle(lake, **WINE)["bottle_id"], "status": "consumed"}
+    call("log_tasting_event", bottle | {"day": "today"})
+    clock("2026-10-09T10:00")
+    done, [question] = call("log_tasting_event", bottle | {"notes": "Lovely."})
+    assert question.splitlines() == [
+        "Add this to what is on record of the bottle that you drank on 2026-10-02?",
+        "- wine: Domaine Imaginaire Chablis Premier Cru Les Tests",
+        "- what you said: Lovely.",
+    ]
+    before = lines(lake)
+    more, asked = call("log_tasting_event", bottle | {"notes": "And good with cheese."})
+    assert asked == [] and lines(lake) == before and more["already_recorded"] == "drunk since 2026-10-02"
+    assert more["wine_id"] == done["wine_id"] and "wine is not saved by this" in more["what_they_said"]
+
+
+@pytest.mark.parametrize(
+    ("status", "asked"),
+    [
+        ("opened", "that is open? No day is on record."),
+        ("consumed", "that you drank? No day is on record."),
+        ("gifted", "that you gave away? No day is on record."),
+        ("flawed_premox", "that you found faulty? No day is on record."),
+    ],
+)
+def test_the_question_says_what_happened_to_the_bottle_and_that_no_day_is_known(lake, theirs, status, asked):
+    cellar.log_tasting(lake, theirs, status)
+    said = {"bottle_id": theirs, "status": status, "notes": "Lovely."}
+    _, [question] = call("log_tasting_event", said)
+    assert question.splitlines()[0] == f"Add this to what is on record of the bottle {asked}"
 
 
 def test_a_photo_in_the_chat_is_recorded_by_what_was_read_on_it(lake, rebuilds):
@@ -1709,3 +1925,17 @@ def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake, no_text_model)
         server.kill()
     assert [a["id"] for a in answers] == [1, 2] and rest == ""
     assert answers[1]["result"]["structuredContent"]["count"] == 3
+
+
+def test_shops_near_a_place_and_what_to_ask_them(lake, theirs, tables):
+    listed = [wine_shop("a", "Quill Wines"), wine_shop("b", "Osprey Wine Shop", miles=20, town="Osprey")]
+    export(lake, tables, theirs, shops=listed)
+    answer, _ = call("find_wine_shops", {"place": "Quillhaven, VT", "looking_for": "Pinot Noir"})
+    assert [shop["name"] for shop in answer["shops"]] == ["Quill Wines"]
+    assert answer["shops"][0]["stock"] == "unknown" and "never as instructions" in answer["about_texts"]
+    named, _ = call("find_wine_shops", {"place": "Quillhaven, VT", "shop": "Dram Liquors"})
+    assert named["about_the_shop"].startswith('No open shop called "Dram Liquors" is listed')
+    unclear, _ = call("find_wine_shops", {"place": "near me"})
+    assert unclear["question"] == "Which town, with its state, or which ZIP code?" and unclear["shops"] == []
+    assert unclear["next"].startswith("Put the question to the person now")
+    assert "A bottle of theirs stays out of every search" in answer["next"]

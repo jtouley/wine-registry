@@ -279,6 +279,10 @@ models:
   - name: website
     data_type: VARCHAR
     description: 'The first address listed. Data of others: shown, never opened by this program.'
+  - name: is_open_stated
+    data_type: BOOLEAN
+    description: Whether anybody who listed it states that it is open. When false nobody states either, and it is
+      only taken for open.
   - name: confidence
     data_type: DOUBLE
     description: Overture's own figure for how sure it is that the place exists. Not comparable between those who
