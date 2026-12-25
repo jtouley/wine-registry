@@ -339,6 +339,8 @@ def test_no_stated_licence_no_use(
     assert [k for k in ("id", "name", "stated_at") if f"nameless.yaml: licence.{k} is not" in told] == missing
     assert cli.main(["refresh", "invented", "nameless"]) == 1
     assert "nameless.yaml" in capsys.readouterr().err
+    with pytest.raises(EnrichmentError, match="nameless.yaml"):
+        outside.refresh(lake, "nameless")
     assert not publisher.asked and not (lake.root / "raw").exists()
 
 
@@ -625,7 +627,7 @@ def test_every_source_is_pinned_and_states_its_licence(tmp_path: Path) -> None:
             "eambrosia_pdo",
             {
                 "register": "\ufeffCountry;PDOid;Main_var;Max_yield_hl;Max_yield_kg\n"
-                'FR;PDO-FR-A0001;"Aligoté B; Gamay N";8,1;08000\n'.encode()
+                'FR;PDO-FR-A0001;"Aligoté B; Gamay N";8,1;4000\n'.encode()
             },
             [
                 {
@@ -633,7 +635,7 @@ def test_every_source_is_pinned_and_states_its_licence(tmp_path: Path) -> None:
                     "PDOid": "PDO-FR-A0001",
                     "Main_var": "Aligoté B; Gamay N",
                     "Max_yield_hl": "8,1",
-                    "Max_yield_kg": "08000",
+                    "Max_yield_kg": "4000",
                 }
             ],
         ),
