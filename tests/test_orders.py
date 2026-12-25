@@ -14,6 +14,7 @@ from PIL import Image
 from wine_registry import contracts, settings
 from wine_registry.ingest import cellar, change, mistakes, orders, wines
 from wine_registry.lake import LakeError
+from wine_registry.taste import remarks
 
 RIDGE = {"producer": "Domaine Imaginaire", "appellation_label": "Chablis", "vintage": 2023}
 SHORE = {"producer": "Cantina Inesistente", "cuvee": "Riva Falsa"}
@@ -860,6 +861,18 @@ def test_a_label_of_a_wine_on_order_asks_whether_it_has_come_instead_of_adding_a
     orders.record_arrival(lake)
     done = show(lake, tmp_path, RIDGE, purpose=purpose, answers={1: bottle_ids[0]})
     assert done["bottle_ids"][0] == bottle_ids[0] and len(cellar.bottles(lake)) == 2
+
+
+def test_what_they_say_of_a_wine_they_had_out_is_kept_beside_an_order_of_it(lake):
+    done = order(lake, RIDGE | {"bottles": 2})
+    disliked = {"aspect_kind": "whole", "feeling": "disliked", "strength": "plain", "sureness": "clear"}
+    words = "had a Chablis out, too oily"
+    for about in ({"about_name": "Chablis"}, {"wine_ids": [done["wines"][0]["wine_id"]]}):
+        noted = remarks.remember(lake, words, [disliked | {"quote": "too oily"}], **about)["noted"]
+        assert "you didn't like it" in noted
+    for wine in (RIDGE, SHORE):
+        cellar.log_drunk_elsewhere(lake, **wine, notes="too oily")
+    assert set(cellar.bottles(lake)) == {*ids(done)} and statuses(lake, ids(done)) == ["on_order"] * 2
 
 
 def test_a_wine_drunk_long_ago_or_elsewhere_is_not_one_on_order(lake, tmp_path):
