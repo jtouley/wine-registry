@@ -474,7 +474,7 @@ def test_every_short_form_is_of_a_name_the_ontology_has():
         ("place", "Maury", "more"),
         ("place", "Vienna", "when"),
         ("place", "Rully", "rule"),
-        ("grape", "Barbera", "Barbaresco"),
+        ("place", "Muscadet", "Muscat"),
     ],
 )
 def test_a_short_word_or_the_name_of_another_is_not_asked_about(kind: str, name: str, heard: str):
