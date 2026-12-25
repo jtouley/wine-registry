@@ -56,6 +56,8 @@ from .ingest import assistant, cellar, drinking, photos, undo, units, web, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
+from .recs import mixed_case
+from .recs.enjoying import beside_the_list
 from .renewal import Renewal, in_no_table
 from .waiting import in_the_background
 from .warehouse import NO_VECTORS, WarehouseError
@@ -105,7 +107,7 @@ mcp: FastMCP = FastMCP(
     instructions=(
         "One person's wine cellar.\n"
         "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
-        " Where a fact comes from: explain_bottle. How to read a photo: read_photo.\n"
+        " What to buy, one bottle or a case: suggest_what_to_buy. Where a fact comes from: explain_bottle. How to read a photo: read_photo.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
         " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away),"
         " take_back (undo any of these)."
@@ -1441,17 +1443,38 @@ def get_drink_now_queue(
     """What to open first: open bottles, storage risks, then the nearest end of a window, each with the reason.
 
     A bottle without a window says why in `reason`, and that is not a reason to wait: nobody knows its years, so name
-    none. For white and red,
-    call it once for each. There are no pairing rules here yet: for a meal choose from this queue, by date and place, and
-    say that the match with the dish is your own judgement.
+    none. For white and red, call it once for each.
+
+    The order goes by the years, not by what they like. Pass on `against_it`, what they said that speaks against a bottle, and
+    then name next_that_suits as well: one has to be drunk soon, the other they would enjoy. Say `stays_put` once, at the end.
+
+    There are no pairing rules here yet: for a meal choose from this queue, by date and place, and say that the match with the
+    dish is your own judgement.
     """
 
     def queue(reading: finished.Reading) -> dict[str, Any]:
         found = queries.drink_now(reading.con, limit=limit, style=style_filter, by_date=by_date_only)
         none = {} if found else queries.nothing_found(reading.con, style=style_filter)
-        return {"queue": queries.queue_for_people(found), **none}
+        said = beside_the_list(reading.con, found, style=style_filter, by_date=by_date_only)
+        return {"queue": _with_what_they_said(found, said), **_next_that_suits(said), **none}
 
     return _read(queue)
+
+
+def _with_what_they_said(found: Sequence[dict[str, Any]], said: dict[str, Any]) -> list[dict[str, Any]]:
+    against = said.get("against", {})
+    ids = [bottle["bottle_id"] for bottle in found]
+    return [
+        row | ({"against_it": against[i]} if i in against else {})
+        for i, row in zip(ids, queries.queue_for_people(found), strict=True)
+    ]
+
+
+def _next_that_suits(said: dict[str, Any]) -> dict[str, Any]:
+    kept = {k: said[k] for k in ("why_it_suits", "none_suits", "stays_put") if k in said}
+    if "next_that_suits" in said:
+        [kept["next_that_suits"]] = queries.queue_for_people([said["next_that_suits"]])
+    return kept
 
 
 @mcp.tool(title="Look a wine up", annotations=READ)
@@ -1485,6 +1508,90 @@ def look_up_wine(
         return {"labels": found, "outside_data": provenance.outside(reading.manifest)}
 
     return _read(find)
+
+
+@mcp.tool(title="What to buy next", annotations=READ)
+def suggest_what_to_buy(
+    bottles: Annotated[
+        int | None,
+        _within("mixed_case", "bottles", "How many bottles in all. Leave it out for a case of twelve."),
+    ] = None,
+    only_from: Annotated[
+        list[str] | None,
+        Field(
+            description="The kinds of wine they buy, as alternatives: a place, a grape, a colour, or these together, one short"
+            " name for each. 'From the US only Finger Lakes Riesling, otherwise Germany or Austria' is"
+            ' ["Finger Lakes Riesling", "Germany", "Austria"]. "Only French reds" is ["French red"].'
+            " Leave it out when they name no limit. Rules they had saved apply by themselves."
+        ),
+    ] = None,
+    likes: Annotated[
+        str | None,
+        Field(
+            description="What they say now of wines they love and of how wine should taste, in their words. What they had saved"
+            " is looked up by itself. Owning or ordering a wine is not liking it: never fill it in from that."
+        ),
+    ] = None,
+    liked_less: Annotated[
+        str | None, Field(description="What they say now of wines that disappointed them, in their words.")
+    ] = None,
+    max_price_usd: Annotated[
+        float | None, Field(gt=0, description="What one bottle may cost at most.")
+    ] = None,
+    budget_usd: Annotated[
+        float | None, Field(gt=0, description="What all bottles together may cost, when they say that.")
+    ] = None,
+    numbers: Annotated[
+        list[str] | None,
+        Field(
+            description="Totals they gave, each as a number and what it counts: '8 white', '3 Chablis', '0 rosé'."
+        ),
+    ] = None,
+    only_new: Annotated[bool, Field(description="True when they want nothing that they ever had.")] = False,
+    keep: Annotated[
+        list[str] | None,
+        Field(
+            description="To change a case or to put bottles in: every line of the last answer as its bottles and its kind,"
+            " '2 Chablis, white, Chardonnay'. They stay as they are, but for what `numbers` changes. Pass the other"
+            " arguments again as before."
+        ),
+    ] = None,
+    found: Annotated[
+        list[str] | None,
+        Field(
+            description="Bottles that you found for the lines, each as 'kind of the line | name of the bottle with its year |"
+            " price in dollars | shop or page | what the winery or a review says of it'. Leave empty what you don't know."
+        ),
+    ] = None,
+    without_rules: Annotated[
+        bool, Field(description="True only when they said to leave their saved rules aside for this once.")
+    ] = False,
+) -> dict[str, Any]:
+    """What to buy next: so many bottles of which kinds of wine, and why each. For "my next case", "what should I buy",
+    "fill my fridge", "12 bottles", or one bottle.
+
+    Call it as soon as they ask, before you search the web and before you pick wines of your own. It goes by what they said
+    they like, their saved rules, what is at home, on order and drunk up. One call gives the whole case: show every line with
+    its number and its reason, then left_out and how_it_was_made in a sentence or two, so that they can change something.
+    Then do what next_step says. It names kinds and makers, since what a shop has today is not known here: a price is an old,
+    usual one unless you found the bottle. When the answer has a question, ask it.
+    """
+    return _read(
+        lambda reading: mixed_case.suggest(
+            reading.con,
+            bottles=bottles,
+            only_from=only_from or (),
+            likes=likes,
+            liked_less=liked_less,
+            max_price_usd=max_price_usd,
+            budget_usd=budget_usd,
+            numbers=numbers or (),
+            only_new=only_new,
+            keep=keep or (),
+            found=found or (),
+            without_rules=without_rules,
+        )
+    )
 
 
 @mcp.tool(title="Where a fact comes from", annotations=READ)

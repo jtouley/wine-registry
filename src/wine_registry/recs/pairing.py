@@ -26,7 +26,7 @@ from .cellar import Choice, choose, is_open_too_long, is_over, kinds_said, names
 from .dish import Dish, Reading, nothing
 from .dish import read as read_dish
 from .likely import Likely, by_colour_and_place
-from .liking import Fit, Liking, Places, Wine
+from .liking import Fit, Liking, Places, as_wine
 from .liking import read as read_liking
 from .reference import may_be_sweet
 from .rules import Score, for_all, score_of, tells_nothing
@@ -183,7 +183,7 @@ def _bottles(
         wine = bottle | guess.axes if guess else bottle
         score = for_all(wine, dishes, tastes) if dishes else _to_drink_first(wine, tastes)
         if score:
-            fit = liking.fit(_as_wine(wine, places)) if liking and places else None
+            fit = liking.fit(as_wine(wine, places)) if liking and places else None
             each = [s.points if (s := score_of(wine, d, tastes)) else 0.0 for d in dishes]
             described = _described(bottle, _with_what_they_like(score, fit), guess, has_dish=bool(dishes))
             judged.append(
@@ -196,18 +196,6 @@ def _bottles(
         {"display_name": clean(b["display_name"]), **{k: b[k] for k in place}, "reason": why}
         for b, why in not_judged
     ]
-
-
-def _as_wine(bottle: Mapping[str, Any], places: Places) -> Wine:
-    return Wine(
-        bottle["producer"],
-        bottle["vintage"],
-        places.above(bottle["appellation_id"]),
-        bottle["grapes"] or [],  # the stated ones only: a reason may say "A Merlot, which you named."
-        bottle["colour"],
-        bottle["is_sparkling"],
-        {a: bottle[a] for a in AXES},
-    )
 
 
 def _with_what_they_like(score: Score, fit: Fit | None) -> Score:

@@ -5,7 +5,20 @@
 # What a word usually means on a label is an estimate, not the law: a Kabinett is dry only when it says so. A wine with
 # none of these words is unknown, and passes for what most wines are: still and dry.
 
-sweetness: # the first group with a match decides
+# How dry a sparkling wine is, by the term on its label. `sugar` is what the law allows, grams per litre, from and below:
+# Commission Delegated Regulation (EU) 2019/33, Annex III, Part A, https://eur-lex.europa.eu/eli/reg_del/2019/33/oj (it
+# lists each term in every language; here are those that the outside wines use). `is` is an estimate: from Extra Dry on,
+# which has 12 grams or more, it tastes less than dry. "Dry" means another thing here than on a still wine.
+dosage: # the first group with a match decides
+  - {term: Brut Nature, sugar: [0, 3], is: dry, words: [brut nature, brut nature reserva, dosage zero, zero dosage, dosaggio zero, pas dose, non dose, pas opere]}
+  - {term: Extra Brut, sugar: [0, 6], is: dry, words: [extra brut, extra bruto, extra herb]}
+  - {term: Demi-Sec, sugar: [32, 50], is: off_dry, words: [demi sec, semi seco, semisecco, medium dry, halbtrocken, abboccato]}
+  - {term: Extra Dry, sugar: [12, 17], is: off_dry, words: [extra dry, extra sec, extra seco, extra secco, extratrocken]}
+  - {term: Brut, sugar: [0, 12], is: dry, words: [brut, bruto, herb]}
+  - {term: Sec, sugar: [17, 32], is: off_dry, words: [sec, secco, seco, dry, trocken]}
+  - {term: Doux, sugar: [50, null], is: sweet, words: [doux, dolce, dulce, doce, mild]}
+
+sweetness: # of the others; the first group with a match decides
   - {is: off_dry, words: [off dry, semi dry, semidry, medium dry, demi sec, semi seco, semisecco, halbtrocken, feinherb, amabile, abboccato, adamado, meio seco]}
   - {is: sweet, words: [semi sweet, medium sweet, semi dulce]}
   - {is: dry, words: [dry, sec, secco, seco, trocken, grosses gewachs, gg, brut]}

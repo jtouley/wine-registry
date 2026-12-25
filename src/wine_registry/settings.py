@@ -107,15 +107,17 @@ def today() -> date:
 
 def recommendations(lake_root: Path) -> dict[str, Any]:
     """config/recommendations.yaml with the owner's private <lake>/profile.yaml laid over it."""
-    base = config("recommendations")
     private = lake_root / "profile.yaml"
-    if not private.exists():
-        return base
     try:
-        own = yaml.safe_load(private.read_text(encoding="utf-8"))
+        return _with_profile(private.read_bytes()) if private.exists() else config("recommendations")
     except (yaml.YAMLError, UnicodeDecodeError) as e:
         raise ValueError(f"profile.yaml cannot be read: {' '.join(str(e).split())}") from e
-    return _merge(base, own or {}, "profile.yaml")
+
+
+@cache
+def _with_profile(own: bytes) -> dict[str, Any]:
+    """Read once for as long as the file says the same: an engine looks at its settings hundreds of times for an answer."""
+    return _merge(config("recommendations"), yaml.safe_load(own.decode()) or {}, "profile.yaml")
 
 
 def _merge(base: dict[str, Any], over: Any, where: str) -> dict[str, Any]:

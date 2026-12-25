@@ -45,10 +45,10 @@ def says_sparkling(name: str) -> bool:
     return re.search(_sparkling(), ontology.normalise(name)) is not None
 
 
-def said_sweetness(name: str) -> str | None:
-    """dry, off_dry or sweet; None when no word of the name tells."""
+def said_sweetness(name: str, is_sparkling: bool = False) -> str | None:
+    """dry, off_dry or sweet; None when no word of the name tells. "Extra Dry" is said of sparkling wine that isn't."""
     plain = re.sub(_any_of(_words()["not_these"]), "", ontology.normalise(name))
-    groups = _words()["sweetness"]
+    groups = [*(_words()["dosage"] if is_sparkling else []), *_words()["sweetness"]]
     return next((g["is"] for g in groups if re.search(_any_of(g["words"]), plain)), None)
 
 
@@ -244,7 +244,9 @@ def wines_sql(
     words, fizz = _words(), _only_sparkling(found, "appellation")
     grapes = [contracts.literal(g) for g in sorted(_only_sparkling(found, "grape"))]
     sweetness = " ".join(
-        f"WHEN regexp_matches(name, '{_any_of(g['words'])}') THEN '{g['is']}'" for g in words["sweetness"]
+        f"WHEN {when}regexp_matches(name, '{_any_of(g['words'])}') THEN '{g['is']}'"
+        for when, groups in (("is_sparkling AND ", words["dosage"]), ("", words["sweetness"]))
+        for g in groups
     )
     axes = ", ".join(
         "CASE WHEN a.id IS NOT NULL OR g.id IS NULL OR g.is_sparkling = t.is_sparkling THEN"

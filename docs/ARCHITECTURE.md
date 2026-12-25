@@ -452,6 +452,10 @@ is not what they like, so the cellar itself is never read as a taste.
   what the dish is about, so that no wine is picked for the garlic. Whose dish it is, or where it comes from, is no ingredient.
 - **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
   which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
+- **Due, and enjoyable** (`recs/enjoying.py`) are two answers. The list of what to drink first goes by the years alone. When its first
+  bottle goes against something the person said, that sentence stands beside it, and so does the next bottle that suits them. A bottle
+  of a kind that, as they say, stays put with them is named once when its best years end soon, unless those years rest on its grape
+  or its colour alone.
 - **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,
   which is the wine's review and the words typical of its place and grape. The scan is exact; an approximate index would save nothing
   at this size. A list keeps to the colour of the wine asked about, to still or sparkling and to dry or sweet, unless told otherwise,
@@ -474,6 +478,20 @@ is not what they like, so the cellar itself is never read as a taste.
   place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
   wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
+- **A case to buy** (`recs/mixed_case.py`, `contracts/mixed_case.odcs.yaml`) says how many bottles of which kinds of wine, and why each.
+  It names kinds and makers, since nothing here knows what a shop has; the assistant looks for bottles and hands them back, and the
+  numbers stay. The numbers follow written rules (`case` in `config/recommendations.yaml`, `recs/case.py`), so the same question gets the
+  same case, and one line can be changed without the others.
+  - *What it goes by.* What they say now goes before what they said earlier (`recs/said_before.py` is the one place that reads that), and a
+    saved rule for buying holds until this request says otherwise. What is at home or on order counts against more of the same. That
+    they own a wine is never taken for liking it, and a wine that let them down speaks against those like it. A kind is called new only
+    when no bottle and no word of theirs is on record about it.
+  - *What they refuse* stays out, also when they loved such a wine before. Where the words can mean either, the answer is a question
+    and no case; the same goes for a rule or a price that leaves too little.
+  - *Crisp* and other words for a taste are told of a kind, "usually crisp", going by its place and grape (`recs/usual.py`). Reviews of a
+    maker's other wines hardly tell more about the next bottle than chance does, so they only decide which makers are named first. Of a bottle that was
+    found, its own description is quoted, and one that says it goes before one that doesn't. An older white, or a soft year in
+    `ontology/vintage_charts.yaml`, speaks against it, with the source.
 - **Shops near a place** (`recs/shops.py`) finds a town with its state, or a ZIP code, among the addresses of the shops in
   `dim_wine_shops`; one that is unknown or could be two is asked about. It knows shops, not their stock, which is always `unknown`. The
   assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of

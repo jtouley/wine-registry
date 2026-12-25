@@ -11,6 +11,11 @@ colours:
   orange: [orange wine, amber wine, skin contact]
 # "white wine" behind one of these is an ingredient: "mussels in white wine".
 cooked_with: [in, with, using, and]
+# "Only whites" and "reds exclusively" are all that a case may hold. "Only a few whites" is a number.
+nothing_else: [only, exclusively, solely, "nothing but", purely, "just a", "just some", "just the", "just want", "just like"]
+nothing_else_right_before: [just] # "just whites", and not "I just drank my whites"
+nothing_else_all: {before: [all], then: [please, this, thanks, for, tonight, ","]} # "all white, please", and not "all reds give me a headache"
+a_few: [few, couple, one, two, three, four, five, six, seven, eight, nine, ten, half, little, bit]
 # And so it is before one of these: "red wine braised short ribs".
 cooked_as: [braised, poached, stewed, steamed, marinated, marinade, butter, glaze, glazed, gravy, vinegar, based, broth, pasta, risotto]
 
@@ -50,11 +55,14 @@ tastes:
   body:
     low: [light, lighter, light bodied, lighter bodied, easy drinking, delicate, quaffable]
     high: [full bodied, fuller, bold, bolder, big, heavy, heavier, rich, richer, robust, hearty, powerful, strong]
-  acidity: {high: [crisp, crisper, fresh, zippy, zesty, racy, refreshing, bright, acidic, high acid, high acidity, acidity, tart], low: [soft, round, low acid, low acidity]}
+  acidity: {high: [crisp, crisper, fresh, fresher, freshness, zippy, zesty, racy, refreshing, bright, acidic, high acid, high acidity, acidity, tart], low: [soft, round, low acid, low acidity]}
   tannin: {high: [tannic, grippy, tannin, tannins], low: [smooth, silky, low tannin, low tannins]}
   oak_level: {high: [oaky, oaked, oak, toasty], low: [unoaked]}
   fruit_ripeness: {high: [fruity, jammy, juicy, ripe, fruit forward]}
   minerality: {high: [mineral, minerally, flinty, stony, chalky, saline]}
+# Said of one bottle and not of a kind: a light wine need not be thin. Nothing on record tells which bottle is, so they are
+# words to look for in its description.
+of_one_bottle: [thin, hollow, watery, dilute, diluted, insubstantial, muted, dull, tired, ashy]
 # What such a wish asks of a wine on the 0 to 5 scale: fully met at the first number, not at all at the second. And how much
 # it weighs beside the rules of food_pairing_rules.yaml, about two of the stronger ones. Estimates.
 wanted: {high: [3.5, 1.5], low: [2, 3.5], weight: 3}
@@ -124,9 +132,11 @@ refusals:
   ]
   # Behind a wish: "red is out", "Chardonnay, no thanks".
   behind: [
-    out, "no", nope, "no thanks", no thank you, last thing, the last thing, never again, a no, a no go, no go, no way, off the table, wrong, gives me a headache, give me a headache, give me headaches, bore me, bores me, needs avoiding, can wait, "off", not for me, a miss, a hard no, a hard pass, a pass, a turn off, a turnoff, a dealbreaker, a deal breaker, allergy, allergies, intolerance, a mistake, overrated, banned, forbidden, excluded, unwelcome, unwanted, disgusting, awful,
-    terrible, horrible, gross, nasty, boring, to be avoided, avoided, the enemy, the worst,
+    out, "no", nope, "no thanks", no thank you, have plenty, have plenty of, have enough, have enough of, had plenty, had plenty of, had enough, had enough of, got plenty, got plenty of, got enough, got enough of, last thing, the last thing, never, never again, not again, none, a no, a no go, no go, no way, off the table, wrong, gives me a headache, give me a headache, give me headaches, bore me, bores me, needs avoiding, can wait, "off", not for me, a miss, a hard no, a hard pass, a pass, a turn off, a turnoff, a dealbreaker, a deal breaker, allergy, allergies, intolerance, a mistake, overrated, banned, forbidden, excluded, unwelcome, unwanted, disgusting, awful,
+    terrible, horrible, gross, nasty, boring, to be avoided, avoided, the enemy, the worst, dreadful, undrinkable, disappointing, a disappointment, a letdown, a let down,
   ]
+  # The same behind more than the wish: "the last Merlot was so-so, never again". "Six reds, no more" is a number.
+  behind_it_all: [never again, not again, no thanks, leave it, leave it out, leave them out, skip it, skip them, forget it, no more of that, no more of those, no more of it, no more of them, no more of these]
   # Right behind it: "oak-free".
   behind_at_once: [free]
   # These reach no further than the next word: "a non-sparkling white" is a white.
@@ -136,7 +146,7 @@ refusals:
   # Behind an "if", a wine there may be none of: "if you don't have a white".
   there_may_be_none: [have, got, find, do, get, stock, sell, carry]
   # Tastes that are things: in "hardly any tannin, red" a new wish begins behind the comma, in "a sweet, oaky red" none does.
-  things: [oak, tannin, tannins, acid, acidity, alcohol, sugar, sweetness, body, butter, bubbles, fizz]
+  things: [oak, tannin, tannins, acid, acidity, freshness, alcohol, sugar, sweetness, body, butter, bubbles, fizz]
   # Before one of these, a "not" leaves a little of it: "without much oak".
   much_of: [much, many, lot, lots, too, high, strong, less, fewer, low, lower, light, short, hardly, barely, minimal, little]
   # It depends on what follows, so it is asked: "reds make me ill", "reds make me happy".
@@ -182,13 +192,14 @@ price:
   ]
   vague: [cheap, cheaper, cheapest, inexpensive, affordable, budget, not too expensive, not expensive, nothing expensive]
 
-# "an Italian red", "something Italian with lasagna": the country, where the word stands before a word for wine, or behind one of
+# "an Italian red", "something Italian with lasagna": the country, or a state as large as one, where the word stands before a word for wine, or behind one of
 # `cues` and before "with" or "to". Elsewhere it is about the food.
 from_country:
   Italy: [italian]
   France: [french]
   Spain: [spanish]
-  United States: [american, californian]
+  United States: [american]
+  California: [californian]
   Germany: [german]
   Austria: [austrian]
   Portugal: [portuguese]

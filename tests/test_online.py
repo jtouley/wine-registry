@@ -31,6 +31,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import httpx
 import pytest
 import uvicorn
+from conftest import outside_wines
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.cimd import CIMDDocument, CIMDFetchError
@@ -1321,6 +1322,18 @@ def test_an_app_that_may_only_read_can_look_up_the_labels_of_a_photo(online_serv
     assert "Search the web yourself next" in first and "name no wine" in second
     with pytest.raises(ToolError, match="labels: .* at most 40"):
         ask_it("look_up_wine", {"labels": ["Weingut Erfunden"] * 41})
+
+
+def test_an_app_that_may_only_read_gets_a_case_to_buy(online_server, hub, rebuilds, tmp_path):
+    rebuilds.others = outside_wines()
+    start_with_a_cellar(online_server, tmp_path / "before")
+    ask_it = partial(ask, online_server, App(online_server).connect("Only read")["access_token"])
+    few = {"case": {"min_wines": 3, "min_makers": 3}}  # the outside wines here are few
+    (mcp_server.Lake().root / "profile.yaml").write_text(json.dumps(few), encoding="utf-8")
+    answer = ask_it("suggest_what_to_buy", {"only_from": ["France", "Germany"], "likes": "Chablis"})
+    assert answer["bottles"] == sum(line["bottles"] for line in answer["case"]) == 12
+    assert all(line["why"] and line["search_for"] for line in answer["case"])
+    assert "Chablis" in json.dumps(answer["case"])
 
 
 @pytest.mark.parametrize("left", ["lines in no table", "tables of an older version"])

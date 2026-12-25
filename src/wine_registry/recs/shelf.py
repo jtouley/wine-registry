@@ -262,7 +262,7 @@ def _beside_its_place(bottle: Bottle) -> tuple[list[str], bool]:
 
 
 def _how_it_tastes(bottle: Bottle) -> list[str]:
-    traits = explain(bottle.axes, bottle.axes)[0]
+    traits = explain(bottle.axes, bottle.axes, bottle.colour)[0]
     return [f"Expect {', '.join(traits)}."] if traits else []
 
 

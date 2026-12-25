@@ -701,6 +701,10 @@ def name(kind: str, key: str) -> str:
     return str(entry(kind, key)["name"])
 
 
+def is_blend(grape: str) -> bool:
+    return bool(_current().grapes[grape].get("is_blend"))
+
+
 def all_names(kind: str) -> dict[str, str]:
     """Every normalised name of the grapes or the places, to the id it stands for."""
     graph = _current()
@@ -777,14 +781,8 @@ def window(style_row: Mapping[str, Any], appellation_id: str | None, vintage: in
     years = [style_row[column] for column in _CURVE]
     if None in years:
         return None
-    graph = _current()
-    charts = [
-        chart
-        for above in reversed(graph.paths.get(appellation_id or "", ()))
-        for chart in settings.ontology("vintage_charts")["charts"]
-        if chart["node"] == above and style_row["colour"] in chart["colours"] and vintage in chart["vintages"]
-    ]
-    shift = charts[0]["shift_years"] if charts else 0
+    chart = vintage_chart(appellation_id, style_row["colour"], vintage)
+    shift = chart["shift_years"] if chart else 0
     return [max(vintage, vintage + year + shift) for year in years]
 
 
@@ -794,6 +792,22 @@ def _can_be_read(pattern: str, replacement: str) -> bool:
     except re.error:
         return False
     return True
+
+
+def vintage_chart(
+    appellation_id: str | None, colour: str | None, vintage: int | None
+) -> Mapping[str, Any] | None:
+    """What is on record of a year, from the chart nearest to the place."""
+    charts = settings.ontology("vintage_charts")["charts"]
+    return next(
+        (
+            chart
+            for above in reversed(_current().paths.get(appellation_id or "", ()))
+            for chart in charts
+            if chart["node"] == above and colour in chart["colours"] and vintage in chart["vintages"]
+        ),
+        None,
+    )
 
 
 @cache
