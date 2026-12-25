@@ -207,11 +207,13 @@ class Lake:
         return sorted((self.root / self.folder(table)).glob("dt=*/*.jsonl"))
 
     def rows(self, table: str) -> Iterator[dict[str, Any]]:
-        """Every line of a table, oldest file first, as written (timestamps are ISO strings)."""
+        """Every line of a table, oldest file first, as written (timestamps are ISO strings). A column that is younger
+        than the line is null, as it is in a build."""
+        columns = dict.fromkeys(contracts.load(table).columns)
         for path in self.files(table):
             with path.open(encoding="utf-8") as lines:
                 for line in lines:
-                    yield json.loads(line)
+                    yield columns | json.loads(line)
 
     def stage(self, table: str, out: Path) -> int:
         """Write every line of a table to one Parquet file with the contract's types; returns the line count."""

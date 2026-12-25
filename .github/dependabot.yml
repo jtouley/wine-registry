@@ -1,18 +1,32 @@
-# Keeps the SHA-pinned actions, the uv lockfile and the pinned jscpd current; security fixes arrive as PRs that CI checks.
+# Keeps the SHA-pinned actions, the uv lockfile, the pinned jscpd and the pre-commit hooks current, with releases that are a
+# week old, so that a bad one has been noticed. Security fixes don't wait; they need Dependabot security updates switched on.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: monthly}
+    cooldown: {default-days: 7}
     groups:
       actions: {patterns: ["*"]}
   - package-ecosystem: uv
     directory: /
     schedule: {interval: monthly}
+    cooldown: {default-days: 7}
+    # Moved up on purpose only: src/wine_registry/upstream.py leans on its inner parts, and our tables are compared.
+    ignore: [{dependency-name: health-data-registry}]
     groups:
       python: {patterns: ["*"]}
   - package-ecosystem: npm
     directory: /tools/jscpd
     schedule: {interval: monthly}
+    cooldown: {default-days: 7}
     groups:
       jscpd: {patterns: ["*"]}
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule: {interval: monthly}
+    cooldown: {default-days: 7}
+    # Moved by hand, together with the uv version in ci.yml.
+    ignore: [{dependency-name: "https://github.com/astral-sh/uv-pre-commit"}]
+    groups:
+      hooks: {patterns: ["*"]}

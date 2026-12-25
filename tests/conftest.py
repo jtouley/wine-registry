@@ -16,10 +16,13 @@ import duckdb
 import httpx2
 import pytest
 from huggingface_hub.errors import RemoteEntryNotFoundError
+from PIL import Image
 
 from wine_registry import contracts, finished, renewal, settings, warehouse
 from wine_registry import lake as lake_module
+from wine_registry.enrichment import embeddings
 from wine_registry.ingest import cellar
+from wine_registry.ingest.change import NEVER_HERE
 from wine_registry.lake import Lake
 
 Tables = Callable[..., duckdb.DuckDBPyConnection]
@@ -68,6 +71,19 @@ def signed_in(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytes
     else:
         login.write_text(f"{key}\n")
     return key
+
+
+@pytest.fixture
+def no_text_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A computer without the text model, whatever is in the cache of this one: a build would go and get it."""
+
+    def missing(offline: bool) -> None:
+        raise FileNotFoundError("no model")
+
+    monkeypatch.setattr(embeddings, "_snapshot", missing)
+    embeddings._model.cache_clear()
+    yield
+    embeddings._model.cache_clear()
 
 
 @pytest.fixture
@@ -131,10 +147,14 @@ def export(lake: Lake, tables: Tables, *bottles: str, **manifest: Any) -> None:
 class FakeHub:
     """Stands in for HfApi: holds the files of a dataset, and remembers what each commit sent."""
 
+    answers = threading.Event()  # cleared, it takes a call and says nothing
+    answers.set()  # here, since another program gets a copy of the hub without it
+
     def __init__(self):
         self.private, self.files, self.fails = True, {}, None
         self.commits, self.created, self.down = [], [], None
         self.asked, self._as_of = [], {}
+        self.answers.set()
 
     @property
     def sha(self):
@@ -142,6 +162,7 @@ class FakeHub:
 
     def repo_info(self, dataset, repo_type):
         self.asked.append("the commit")
+        self.answers.wait(20)
         if self.down:
             raise self.down
         return SimpleNamespace(private=self.private, sha=self.sha)
@@ -179,6 +200,7 @@ class FakeHub:
             (local_dir / name).write_bytes(self.files[name])
 
     def create_commit(self, dataset, operations, commit_message, repo_type, parent_commit):
+        self.answers.wait(20)
         if self.fails:
             raise self.fails
         if parent_commit != self.sha:
@@ -201,6 +223,13 @@ def hub(monkeypatch):
 
 
 @pytest.fixture
+def photo(tmp_path: Path) -> Path:
+    path = tmp_path / "label.jpg"
+    Image.effect_noise((320, 480), 60).convert("RGB").save(path)
+    return path
+
+
+@pytest.fixture
 def rebuilds(tables, monkeypatch):
     """The bottles in each build, in order. `rebuilds.wait` holds one back until it is set."""
 
@@ -211,9 +240,9 @@ def rebuilds(tables, monkeypatch):
     rebuilds = Builds()
     rebuilds.wait.set()
 
-    def ensure_fresh(lake, *, download=False):
+    def ensure_fresh(lake):
         made_of = {"raw_sha256": lake.fingerprint(), "raw_files": [*lake.sources()]}
-        bottles = sorted(cellar.bottles(lake))
+        bottles = sorted(b for b, of in cellar.bottles(lake).items() if of["status"] not in NEVER_HERE)
         assert rebuilds.wait.wait(20)
         if rebuilds.fails:
             raise rebuilds.fails

@@ -281,6 +281,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
+        "after_peak": settings.ontology("serving")["after_peak"],
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),
@@ -358,8 +359,21 @@ def _reasons(results: Path, database: Path, output: str) -> list[str]:
         with duckdb.connect(str(database), read_only=True) as con:
             # Where the views find the staged files, as dbt did.
             con.execute("SET file_search_path = ?", [str(database.parent)])
+            if newer := _unknown_values(con, tables):
+                return [f"{contracts.NEWER} ({', '.join(newer)})"]
             reasons += contracts.broken_rules(con, sorted(tables))
     return reasons
+
+
+def _unknown_values(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[str]:
+    """The columns in which a line of the lake has a value that this version does not know (contracts.unknown_values)."""
+    checks = [c for t in tables if t in contracts.names("raw") for c in contracts.checks(t)]
+    told = [c for c in checks if c.id.endswith("_allowed_values")]
+    return [
+        f"{c.table}: {c.id.removesuffix('_allowed_values')}"
+        for c in told
+        if con.execute(c.sql).fetchall() != [(0,)]
+    ]
 
 
 def _export(

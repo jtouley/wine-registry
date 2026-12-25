@@ -16,16 +16,22 @@ models:
     description: UUID of the physical bottle.
   - name: wine_id
     data_type: VARCHAR
-    description: The wine in the bottle. Required on acquired; on corrected it re-identifies the bottle.
+    description: The wine in the bottle. Required on ordered and acquired; on corrected it re-identifies the bottle.
   - name: event_type
     data_type: VARCHAR
     description: What happened.
   - name: occurred_at
     data_type: TIMESTAMP
-    description: When it happened, UTC.
+    description: When it happened, UTC. Null when nobody said, which only an opened bottle, one that is gone and
+      one that was ordered can have. Of acquired it is the purchase date, or without one the time the line was written;
+      of a bottle that was ordered, the day it arrived.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
+  - name: order_id
+    data_type: VARCHAR
+    description: 'The order the bottle came with, or is to come with: an id of our own, the same for all its bottles.
+      Never the shop''s number, for which there is no field.'
   - name: photo_sha256
     data_type: VARCHAR
     description: A photo of this bottle that came with the event.
@@ -48,15 +54,25 @@ models:
   - name: purchase_price_usd
     data_type: DOUBLE
     description: Price paid for this bottle, US dollars.
+  - name: shipping_usd
+    data_type: DOUBLE
+    description: This bottle's share of the shipping, US dollars; not part of the price.
+  - name: duties_usd
+    data_type: DOUBLE
+    description: This bottle's share of duties and taxes, US dollars; not part of the price.
   - name: purchase_date
     data_type: DATE
-    description: Day it was bought.
+    description: Day it was bought, or ordered.
+  - name: expected_arrival
+    data_type: VARCHAR
+    description: 'When an order is to arrive, no more exactly than it was said: a year, a month or a day (YYYY,
+      YYYY-MM or YYYY-MM-DD). Null when nobody said.'
   - name: provenance_risk
     data_type: VARCHAR
     description: Known risk in how the bottle was kept before it was bought.
   - name: note
     data_type: VARCHAR
-    description: Free text.
+    description: Free text. Never an order number, an address or a payment detail.
 - name: raw_bottle_origins
   description: How a bottle, a wine or all of a winery's bottles came to the owner, as they said it.
   config:
@@ -117,8 +133,9 @@ models:
       it is not printed or not legible; the model is told never to fill one in from knowledge.
   - name: bottle_details
     data_type: JSON
-    description: What the owner said with the photo about the bottles it adds, kept for the labels they were asked
-      about first. Null when nothing was said or no label was left open.
+    description: 'What the owner said with the photo about the bottles it adds, kept for the labels that add theirs
+      later: when they were asked about them first, or no producer could be read. Null when nothing was said or
+      no label was left.'
   - name: extraction_model
     data_type: VARCHAR
     description: 'Who read the photo, and with which version of config/label_prompt.md: ''<model>@<prompt version>''
@@ -136,6 +153,26 @@ models:
     data_type: VARCHAR
     description: Where captured_at came from.
   - name: ingested_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+- name: raw_label_purposes
+  description: 'What the owner said that a wine on a photo is to them: to keep, being drunk, had once, drunk elsewhere,
+    only looked at or on order. It holds when the photo comes again and nobody says it once more.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: The photo.
+  - name: photo_label
+    data_type: INTEGER
+    description: Which of its labels, counted from 1 as in extracted_json.labels. 1 for a photo of one bottle, whatever
+      could be read on it.
+  - name: purpose
+    data_type: VARCHAR
+    description: What it is to them, a choice of config/extraction.yaml.
+  - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
 - name: raw_storage_units
@@ -267,7 +304,7 @@ models:
     data_type: BOOLEAN
     description: 'True in the line that takes the remark back: it no longer counts.'
 - name: raw_tasting_notes
-  description: What the owner thought of a bottle, as logged.
+  description: 'What the owner drank and thought of it, as logged: from the cellar, or elsewhere.'
   config:
     contract:
       enforced: true
@@ -277,16 +314,23 @@ models:
     description: UUID of the note.
   - name: bottle_id
     data_type: VARCHAR
-    description: The bottle tasted.
+    description: The bottle tasted. Null for a wine that was never in the cellar.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine, when it was never in the cellar. Null when bottle_id says it.
   - name: opened_at
     data_type: TIMESTAMP
-    description: When it was opened, UTC.
+    description: When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
   - name: photo_sha256
     data_type: VARCHAR
-    description: Photo of the wine in the glass.
+    description: Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.
+  - name: photo_label
+    data_type: INTEGER
+    description: Which label of that photo is this wine's, counted from 1 as in extracted_json.labels. Null for
+      a photo of the glass.
   - name: acidity
     data_type: DOUBLE
     description: Perceived, 0 to 5.
@@ -314,6 +358,23 @@ models:
   - name: paired_dish
     data_type: VARCHAR
     description: What it was drunk with.
+  - name: own_bottle
+    data_type: BOOLEAN
+    description: 'Of a wine that was never in the cellar: true when the bottle was the owner''s all the same, false
+      when it was served to them elsewhere. Null when bottle_id says it, or nobody did.'
+  - name: venue
+    data_type: VARCHAR
+    description: 'Where a wine was drunk that did not come from the cellar: a restaurant, a bar, a friend''s. Private,
+      like a shop.'
+  - name: menu_price_usd
+    data_type: DOUBLE
+    description: Price asked there, US dollars. Not a shop's price, and never compared with one.
+  - name: menu_price_for
+    data_type: VARCHAR
+    description: What that price buys. Null when nobody said.
+  - name: taken_back
+    data_type: BOOLEAN
+    description: 'True when the owner took it back: it was entered by mistake, and counts nowhere.'
 - name: raw_vivino_lookups
   description: Every answer from Vivino, kept as received, so that a paid lookup is never made twice and every rating
     or price traces to the call it came from.
@@ -385,6 +446,10 @@ models:
   - name: is_nv
     data_type: BOOLEAN
     description: True for a non-vintage wine.
+  - name: no_year_on_label
+    data_type: BOOLEAN
+    description: 'True when the owner says that the label states no year. The wine may well be of one year: its
+      vintage stays unknown, and nobody is asked for it, until a year is stated.'
   - name: appellation_label
     data_type: VARCHAR
     description: Appellation as stated.

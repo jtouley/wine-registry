@@ -28,8 +28,9 @@ flowchart TD
 | `blobs/images/<first two hex digits>/<sha256>.<ext>` | Photos, byte for byte |
 | `raw/extractions/dt=<day>/` | One line per photo: hashes, role, what was read, by whom and with which prompt version |
 | `raw/wine_records/` | Statements about wines, and who made them |
-| `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty |
+| `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty, entered by mistake; ordered, cancelled, arrived broken |
 | `raw/tasting_notes/` | Scores and notes |
+| `raw/label_purposes/` | What the person said the wine on each label of a photo is to them |
 | `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
 | `raw/taste_remarks/` | What the person said about wine, word for word |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
@@ -96,6 +97,9 @@ and quality rules. They are used three ways, so nothing can drift:
 A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule
 and the first rows that break it.
 
+A line with a value that this version does not know, such as a kind of event that came later, was written by a newer version on
+another computer. Reading the lake then stops and says to update, before anything is misread or written on top.
+
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
 out, and `mart_review_queue` names it and says how to correct it.
@@ -115,6 +119,17 @@ like any other: a newer one changes the name or the temperature it states (`inge
   is kept in (`config/storage.yaml`); else the owner is asked.
 - **A bottle without a place** stays without one, and the queue lists it.
 
+## What comes from health-data-registry
+
+`upstream.py` is the only module that imports the [health-data-registry](https://github.com/jtouley/health-data-registry)
+package (Apache-2.0). The package is pinned to one version, since some of what is used is not its public interface:
+`tests/test_upstream.py` names each such part. Moving up is a change of its own.
+
+- **A SELECT that someone typed** (`upstream.select`): its guard reads the query and writes it anew, so nothing runs but one
+  SELECT over the tables it was given, with functions from a list. The check and the query share a process of their own, which
+  has no keys in its environment and is ended at the limits of `config/sql.yaml`. A few run at a time, the next waits. On macOS
+  the system does not hold the memory limit of the process; the database's own limit still counts there, not for the check.
+
 ## Who reads a label
 
 The assistant the person is talking to. `ingest/assistant.py` gives it a copy of the photo that fits a tool result, the prompt
@@ -132,21 +147,115 @@ command line and only with `--read-with-api`.
 - **A photo that never reached this computer** has no line in `raw_bottle_photos`. The bottle is recorded from the reading, with
   no photo to its name, and the photo can be sent later with the `bottle_id`, or for a group with `answers`. Neither the reading
   nor who made it is kept. Its labels are recorded together or not at all, because nothing would remember which of them were
-  done. The same call sent twice, as a client may do when no answer came, asks instead of adding the bottle again.
+  done. The same call sent twice, as a client may do when no answer came, neither adds the bottle nor counts the drink again.
+- **A picture of an order, a bill or a mail** can show a name and an address, and nothing that is stored is ever deleted. Whoever
+  sends it names it as that in `role`, and it is refused before anything is stored.
 - **A dry run** gives the same answer with nothing written and nothing looked up, for the question before the change.
+
+## What the wine is to the person
+
+A photo of a label does not say it, so the person is asked, and until they said, nothing is written (`purpose`, with the choices in
+`config/extraction.yaml`). One answer holds for the whole photo, but for the labels that are named.
+
+| Answer | What is recorded |
+|---|---|
+| `cellar` | A bottle to keep: one that is here, or a new one |
+| `drinking` | Their bottle is opened or consumed. One that never was in the cellar is not added: the next row holds for it |
+| `elsewhere` | The wine and the tasting, with where it was drunk and the price on the menu if they said so. No bottle |
+| `past` | A bottle of theirs that they had once: the wine, and that it was theirs. No bottle, no day, no opinion unless they say one |
+| `looking` | Nothing |
+| `ordered` | Nothing from the photo, which is not kept either: `add_order` takes what the order says (next section) |
+
+A wine that was never in the cellar has its `wine_id` in `raw_tasting_notes` in place of a `bottle_id`. With a score it counts for
+the palate. It is not in the inventory, the drinking queue, the counts or the review queue. One drunk elsewhere may still be
+recommended; one that was theirs (`own_bottle`) is known to them, like the bottles of the cellar. Without a score it was drunk, and
+no more is concluded from it.
+
+**A day nobody named stays unknown.** Only a bottle that they are drinking is opened now. Without a day an opening comes before all
+that is dated and an end after it, so neither contradicts a date on record. The time at which a bottle was entered is not taken for
+the day it was bought: it may have been drunk before that.
+
+`ingest_photos` takes several photos with one answer, and `add_past_wines` wines without a photo. A score or a price is of one
+wine, so it goes with one photo.
+
+### When a photo comes again
+
+It changes nothing by itself (`ingest/labels.py`). What was said of a label is kept with the photo and holds until something else
+is said of that label. That is asked about when it does not go with what is on record, and the answer adds lines: the old
+ones stay.
+
+| On record for the label | Said now | What follows |
+|---|---|---|
+| anything | nothing, or the same | Nothing changes, and the answer says what is on record |
+| a bottle | it was drunk, and the bottle does not say so | Asked: that very bottle, one more (`new`), or a mistake (`instead`) |
+| a tasting | it is a bottle to keep, or was drunk otherwise | Asked: both are true (`new`), or the tasting was a mistake (`instead`) |
+| a bottle | it is only on order | Asked: one more is on order (`new`), or the bottle was a mistake (`instead`) |
+| only looked at, or on order | what the wine is to them | As for a new photo |
+| a bottle or a tasting that was taken back | what would enter it again | Asked: bring it back, or one more (`new`) |
+
+With `instead`, the wrong entry is taken back and the right one recorded. A bottle that was here before its photo came only loses
+the photo. A bottle is never opened or finished because a photo came again.
+
+## Wine on order
+
+What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `ordered` event, and the bottles of one order share an
+`order_id` of our own. It follows from what was handed in, so the same order entered on two computers is one.
+
+- **What is kept** is the wines, the shop, the day, the prices, shipping and duties, and when it is to arrive, as exactly as that was
+  said. There is no field for the shop's order number, an address or a payment detail, and an unknown field is refused by name.
+- **Shipping and duties** are for the whole order. They are shared out evenly in whole cents, and the cents left over go to the first
+  bottles, so the shares add up to the amount. They stay apart from the price, on each bottle, also when it is cancelled.
+- **It arrives** as a person says it: the case, or six of them (`record_arrival`, by the order or the wine and a number). Which
+  bottles these are does not matter, so the package picks them, and each keeps its share of the costs. If two orders fit, it asks
+  which. The day is the one they name, or none. Where the bottles were put is asked once, after they are recorded, and
+  `place_bottles` takes the answer for all of them. What came otherwise than ordered, such as another vintage, is a `corrected`
+  event beside `acquired`. The rest stays on order.
+- **The same said twice** adds nothing. When as many bottles are on record for that day already, or without a day when none is
+  named, the answer asks whether it is about those, however many deliveries they came in. That it is about more is said with the
+  number on record (`besides`), so a call that is sent again counts too few and is asked about, not added. An order works alike.
+- **Told first:** each step has a `dry_run`, which returns the same answer with nothing written. `take_back` has `confirmed`.
+- **An order that is late** is in the review queue, one line for the order, once the day, month or year by which it was said to come
+  has passed. Of an order without such a day nobody is reminded.
+- **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked
+  for its place, photo, price or year. The audit names what is on order beside its totals. It cannot be opened, placed or
+  photographed. Recommendations and similar wines take it for bought, so they do not offer it again, and in a shop the answer
+  says that it is on order. A cancelled bottle and one that came broken are only in the history (`fct_cellar_inventory`): nobody
+  had them before.
+- **A label of a wine that is on order** asks whether it is one of those, instead of adding a bottle.
+- **What was wrong** is taken back step by step (`take_back`, after the person confirmed it), by writing the event again as one that
+  states nothing. `correct_order` puts right the shop, the day or the costs.
+- **Two computers** can disagree. An arrival counts before a cancellation, whatever the dates: somebody had the bottle in hand. The
+  other event is left out, and `mart_review_queue` asks whether the bottle came. When both record a delivery without a day, five
+  bottles here and six there, that is taken for one told twice: six came. If it was two, the other five are still on order.
 
 ## Which wine, which bottle
 
 - **One wine** has one producer, cuvée, appellation, classification and vintage, but for spelling, and no colour, sweetness,
   sparkling or grapes that two statements give differently. What only one of them states is no difference. Its `wine_id` is made
   of the names and the vintage, and where that is taken, of what sets the wine apart.
-- **A label of a bottle that may be here** adds nothing. The answer lists it in `open_labels` with those bottles, and the person
-  says which it is, or that it is another one (`answers`, by the number of the label). To ask costs an answer; not to ask, a
-  bottle that does not exist. So a missing vintage or appellation, or a name spelled a little otherwise, is asked about too.
-- **A photo fills in** what the record lacks. Where the two differ the record stays, and the answer says so.
+- **A label of a bottle that may be here** adds nothing, also when the bottle was entered by hand and this is its first photo. The
+  answer lists it in `open_labels` with those bottles, and the person says which it is, or that it is another one (`answers`, by
+  the number of the label). To ask costs an answer; not to ask, a bottle that does not exist. So a missing vintage or appellation,
+  or a name spelled a little otherwise, is asked about too.
+- **The bottles in a question** come with what tells them apart: the name, the grapes, the colour, the unit and the slot. The
+  likeliest is first, by vineyard, then grape, then the rest.
+- **A label without a producer**, or with only his picture, adds nothing until the person names him (`producer`, for all labels
+  that lack one, or `producer_by_label`). That is a statement of the owner, and the rest stays what the photo says. A label that
+  names another producer is asked about.
+- **A photo fills in** what the record lacks. Where the two differ the record stays, and the answer says so. When an earlier photo
+  said it, the answer lists both in `read_otherwise`. If the new one is right, `correct_from_photo` records it, still as the word
+  of a photo, under which what the owner stated stands. The old name goes on leading to the wine.
+- **A label that states no year** is said to be one by the owner (`no_year_on_label`; `state_no_year` for several bottles). The
+  vintage stays unknown, and nobody asks for it again. A number read there later, on this bottle or on one more, is asked about,
+  not recorded.
 - **Place, price, shop and date** said with a photo hold for the bottles it adds. For a label that is asked about they are kept
   with the photo (`bottle_details`) until it is answered. What they would change of a bottle that is here comes back in
   `changes_to_confirm`, and is written only by `update_bottle`.
+- **What was entered by mistake** is taken back with a line of its own, after the person confirmed it, and brought back the same
+  way: `take_back_bottle` and `bring_back_bottle`, `take_back_tasting` and `bring_back_tasting`. A bottle leaves every table with its
+  events and tastings, and its wine too if nothing else is known of it. Its photo stays stored, and adds no bottle until the person
+  says that there is one after all. When another computer wrote that the bottle was drunk after it was taken back, the queue asks.
+- **A day that is remembered later** is added with `log_tasting` and the status the bottle has.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.
@@ -188,32 +297,62 @@ bottles. None of this changes the cellar.
 
 ## From a label to a drinking window
 
-1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, Open Food Facts), then the latest.
+1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, order, Open Food Facts), then the latest.
 2. **The appellation is resolved** by exact match on a normalised name, including the vineyard. There is no fuzzy matching: a name
    the ontology does not know goes to `mart_review_queue`, and the bottle stays visible in the cellar.
 3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
    grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
    but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
-4. **Traits are filled in** where nobody stated them: soil and usual grapes from the appellation; structure, serving and ageing
-   curve from the appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is
-   for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
+4. **Traits are filled in** where nobody stated them: soil from the appellation; structure, serving and ageing curve from the
+   appellation's style, else the stated grape's, else that of the kind of blend the label names (Meritage, Claret:
+   `blends_on_labels` in `ontology/grapes.yaml`), else that of every rosé or orange wine. `structure_basis` and `window_source`
+   say which. A style is for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
+   - **A grape nobody stated** stays unknown: `grapes` is empty. `usual_grapes` has those usual in a place whose rules name grapes,
+     for finding the wine, and no name or answer is made of them.
+   - **Its window** can still come from the place without a style of its own, where the rules name grapes and those usual there in
+     that colour age alike (`implied_within_years` in `ontology/grapes.yaml`). It is marked as the place's (`appellation`) and gives
+     way to Vivino's. Elsewhere the first usual grape is too often the wrong one: no window, no structure. How often each is right
+     is measured in `evals/windows`.
+   - **A stated grape the ontology does not know** is never replaced by those of the place.
+   - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
+     the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
+     (`serve_temp_basis`).
 5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
    ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
-   DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other.
+   DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
+   one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).
 
 The tables are rebuilt when a line was added, a setting changed or the day is new.
 
 ## Engines
 
-- **Pairing** (`recs/pairing.py`) reads a dish with the word list in `ontology/food_pairing_rules.yaml` and scores every bottle with the
-  rules beside it. No model is involved, so the same question gets the same answer, with its reasons.
-- **Similar wines** (`recs/similar.py`) adds two cosines, half each: the seven structure axes, and the embedding of tasting text.
-  The scan is exact; an approximate index would save nothing at this size.
-- **Shelf** (`recs/shelf.py`) reads the labels, compares each with the palate profile, and its price with what the wine or its
-  appellation usually costs.
-- **Palate** (`mart_palate`) is the weighted mean of the wines scored well. Until there is one, it is the mean of everything bought,
-  and answers say so.
+Answers are in words: "a very good match", "a bit lighter". The points and likenesses behind them give the order and are never shown,
+and nothing asks for a score. An engine goes by what it was told in the question: a dish, a wine, words about taste. What someone bought
+is not what they like, so the cellar itself is never read as a taste.
+
+- **Pairing** (`recs/pairing.py`) reads the question with two word lists, `ontology/food_pairing_rules.yaml` for the dish (`recs/dish.py`)
+  and `ontology/wine_wishes.yaml` for what is asked of the wine (`recs/wishes.py`), and compares every bottle by the rules beside the
+  first. No model is involved, so the same question gets the same answer, with its reasons. "No red", "something sparkling" or "under
+  $30" is a limit that is kept to and repeated; "not too heavy" is weighed. Of a trait of the wine one thing is said, for it or against
+  it. Two dishes get one wine that does for both, or one for each. What the person says they like, and whether a bottle is at its peak,
+  decides between bottles that suit about equally. One whose window has ended is not counted on. One whose taste is not on record, as when
+  its grape is not known, is judged by the average of the outside wines of its colour and place (`recs/likely.py`), and the answer says so.
+- **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
+  which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
+- **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,
+  which is the wine's review and the words typical of its place and grape. The scan is exact; an approximate index would save nothing
+  at this size. A list keeps to the colour of the wine asked about, to still or sparkling and to dry or sweet, unless told otherwise,
+  and repeats every limit. A place or a grape in the words is where the search starts, and the region of that place is where it looks.
+  Kinds of wine that the ontology describes alike come beside it; they are no bottles. Only a taste put in words needs the text model;
+  without it, the words are looked for as they are, and the answer says so.
+- **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
+  grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
+  before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
+  place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price, and it says that. The
+  answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
+  taste, it has the one question to ask first.
+- **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Safety
 
