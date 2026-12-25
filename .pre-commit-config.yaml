@@ -33,6 +33,19 @@ repos:
     hooks:
       - id: uv-lock  # keeps uv.lock in step with pyproject.toml
 
+  # The workflows: actionlint for mistakes (shellcheck reads their `run` blocks), zizmor for security. Offline, zizmor needs
+  # no token, and gives the same answer whether there is one in the environment or not.
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: v1.7.12.25
+    hooks:
+      - id: actionlint
+        additional_dependencies: [shellcheck-py==0.12.0.1]
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        args: [--offline, --no-progress]
+
   # ruff and mypy run from the project environment (uv.lock), so the hooks, `make lint` and CI use the same
   # versions and mypy sees the real dependencies.
   - repo: local
