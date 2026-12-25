@@ -28,7 +28,7 @@ schema:
         enum:
           - {value: beer_wine_spirits_store, description: "Overture's category for shops with beer, wine and spirits."}
           - {value: liquor_store, description: "Overture's category for liquor stores."}
-          - {value: name, description: "Listed as something else, or as nothing, but its name says wine shop."}
+          - {value: name, description: "Listed as another shop, a bar or a restaurant, or as nothing, but its name says wine shop."}
       - {name: address, logicalType: string, physicalType: VARCHAR, description: "House number and street, as listed."}
       - {name: town, logicalType: string, physicalType: VARCHAR, description: "Town of its address, as listed."}
       - {name: state, logicalType: string, physicalType: VARCHAR, description: "Two letters, such as VT.", logicalTypeOptions: {pattern: "^[A-Z]{2}$"}}

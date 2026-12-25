@@ -22,7 +22,7 @@ with listed as (
         release
     from {{ staged('wine_shops') }}
     -- What nobody states is taken for open: most sources don't say.
-    where coalesce(operating_status, 'open') = 'open' and coalesce(confidence, 1) > 0
+    where is_a_shop and coalesce(operating_status, 'open') = 'open' and coalesce(confidence, 1) > 0
 )
 
 select *

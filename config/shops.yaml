@@ -35,6 +35,16 @@ columns:
   website: [VARCHAR, "websites[1]"]
   operating_status: [VARCHAR, operating_status]
   confidence: [DOUBLE, confidence]
+  # A place that is listed as something else counts by its name only among shops, food and drink, and by "wine cellar" only among
+  # shops: those who build cellars, wineries and bars have such names too. A Bitcoin machine is named after the shop it stands in.
+  is_a_shop:
+    - BOOLEAN
+    - >-
+      NOT regexp_matches(names.primary, '(?i)\b(atm|bitcoin)\b')
+      AND (list_has_any(list_append(taxonomy.alternates, taxonomy.primary), ['beer_wine_spirits_store', 'liquor_store'])
+      OR coalesce(taxonomy.hierarchy[1], '') = 'shopping'
+      OR (coalesce(taxonomy.hierarchy[1], 'food_and_drink') = 'food_and_drink'
+      AND regexp_matches(names.primary, '(?i)\b(wine (shop|store|merchants?|market)|wine (and|&) (spirits|liquors?)|bottle shop)\b')))
 
 # --- the place ---
 
@@ -67,7 +77,7 @@ doubtful_below: 0.5 # Overture's confidence: from there down the answer says to 
 listed_as:
   beer_wine_spirits_store: a shop with beer, wine and spirits
   liquor_store: a liquor store
-  name: a wine shop by its name
+  name: a wine shop by its name only
 
 # --- have I bought there before ---
 

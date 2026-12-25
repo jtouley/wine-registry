@@ -61,6 +61,7 @@ def test_a_release_becomes_a_table_of_shops_that_sell_wine(
         "website": None,
         "operating_status": None,
         "confidence": 0.9,
+        "is_a_shop": True,
         "release": SHOPS_RELEASE,
     }
 

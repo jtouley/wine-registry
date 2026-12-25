@@ -322,6 +322,7 @@ def write_overture(path: Path, *places: Mapping[str, Any]) -> None:
     usual = {
         "version": 1,
         "category": "liquor_store",
+        "under": "shopping",
         "alternates": None,
         "address": ("1 Invented St", "Quillhaven", "05999", "VT", "US"),
         "at": (44.5, -73.2),
@@ -337,7 +338,7 @@ def write_overture(path: Path, *places: Mapping[str, Any]) -> None:
                 "names": {"primary": place["name"]},
                 "taxonomy": {
                     "primary": place["category"],
-                    "hierarchy": ["shopping", place["category"]],
+                    "hierarchy": [place["under"], place["category"]] if place["category"] else None,
                     "alternates": place["alternates"],
                 },
                 "addresses": [

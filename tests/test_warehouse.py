@@ -664,6 +664,29 @@ SHOPS: dict[str, tuple[Row, tuple[Any, ...] | None]] = {
         ("Plum", "beer_wine_spirits_store", "VT", "05999"),
     ),
     "by-name": ({"name": "Little Wine Shop", "category": None}, ("Little Wine Shop", "name", "VT", "05999")),
+    "bar": (
+        {"name": "Plum Wine Market", "category": "wine_bar", "under": "food_and_drink"},
+        ("Plum Wine Market", "name", "VT", "05999"),
+    ),
+    "gifts": (
+        {"name": "Quill Wine Cellar", "category": "gift_shop"},
+        ("Quill Wine Cellar", "name", "VT", "05999"),
+    ),
+    "winery": ({"name": "Osprey Wine Cellars", "category": "winery", "under": "food_and_drink"}, None),
+    "cellar-of-nobody": ({"name": "Osprey Wine Cellar", "category": None}, None),
+    "builder": (
+        {"name": "Fine Wine Shop Fitters", "category": "contractor", "under": "services_and_business"},
+        None,
+    ),
+    "machine": (
+        {
+            "name": "Dram Bitcoin ATM (Quill Wine & Spirits)",
+            "category": "atm",
+            "under": "services_and_business",
+        },
+        None,
+    ),
+    "machine-as-shop": ({"name": "Dram Bitcoin ATM (Open Wines)"}, None),
     "gone": ({"name": "Gone Wines", "operating_status": "permanently_closed", "confidence": 0.0}, None),
     "closed-for-now": ({"name": "Later Wines", "operating_status": "temporarily_closed"}, None),
     "open": (

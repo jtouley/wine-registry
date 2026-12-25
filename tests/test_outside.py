@@ -345,7 +345,7 @@ def test_no_stated_licence_no_use(
 
 
 def test_an_unknown_source_is_named(lake: Lake) -> None:
-    with pytest.raises(EnrichmentError, match="no source called 'vivino': eambrosia_pdo, winemag, xwines"):
+    with pytest.raises(EnrichmentError, match="no source called 'vivino': eambrosia_pdo, overture_shops, winemag, xwines"):
         outside.refresh(lake, "vivino")
 
 
@@ -599,7 +599,7 @@ def test_every_source_is_pinned_and_states_its_licence(tmp_path: Path) -> None:
     documented = [
         line for line in (settings.ROOT / "docs/DATA_SOURCES.md").read_text().splitlines() if line[:2] == "| "
     ]
-    assert {"eambrosia_pdo", "winemag", "xwines"} == set(outside.sources())
+    assert {"eambrosia_pdo", "overture_shops", "winemag", "xwines"} == set(outside.sources())
     corpora = settings.config("corpora")["corpora"]
     assert {name for name, spec in corpora.items() if "staged" not in spec} < set(outside.sources())
     for source in outside.sources():
@@ -614,7 +614,8 @@ def test_every_source_is_pinned_and_states_its_licence(tmp_path: Path) -> None:
         assert not outside.problems(source) and entry["licence"]["terms_url"].startswith("https://")
         [told] = [line for line in documented if entry["source"]["landing_url"] in line]
         assert entry["licence"]["name"] in told, "the documentation gives the same licence"
-        assert outside.snapshot_path(Lake(tmp_path), source), "made from the files that are named"
+        if "snapshot" in entry:
+            assert outside.snapshot_path(Lake(tmp_path), source), "made from the files that are named"
         for name, sent in entry["source"]["files"].items():
             assert name.isidentifier() and len(sent["sha256"]) == 64 and sent["url"].startswith("https://")
             assert "huggingface.co" not in sent["url"] or entry["version"] in sent["url"]
