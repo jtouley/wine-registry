@@ -509,6 +509,95 @@ def test_what_is_only_on_order_is_said_to_be_and_was_not_had_before(shop, vintag
     assert told == ([f'"2021 Domaine Durand Chablis": {expected}'] if expected else [])
 
 
+def by_grape(**wines):
+    """The tables of a cellar with red wines of one maker and place: name=(grapes, vintage, bottles here, on order)."""
+    known, here, log = [], [], []
+    pauillac_id = ontology.resolve("Pauillac")
+    for name, (grapes, vintage, count, to_come) in wines.items():
+        wine = {"wine_id": name, "producer": "Durand", "vintage": vintage}
+        known.append(wine | {"colour": "red", "appellation_id": pauillac_id, "grapes": grapes})
+        here += [wine | {"bottle_id": f"{name}-{n}"} for n in range(count)]
+        ordered = {"wine_id": name, "status": "on_order", "is_current": True}
+        log += [ordered | {"event_id": f"{name}-{n}", "bottle_id": f"{name}-o{n}"} for n in range(to_come)]
+    return {"dim_wines": known, "mart_cellar_current": here, "fct_cellar_inventory": log}
+
+
+MERLOT, CABERNET, BLEND = ["merlot"], ["cabernet_sauvignon"], ["cabernet_sauvignon", "merlot"]
+BY_THEM = "by them from here"
+
+
+@pytest.mark.parametrize(
+    ("on_label", "at_home", "expected"),
+    [
+        # Two grapes are two wines, and each is counted for itself.
+        (["Merlot"], {"a": (MERLOT, 2021, 1, 0), "b": (CABERNET, 2021, 2, 0)}, "You have 1 bottle of it."),
+        (["Malbec"], {"a": (MERLOT, 2021, 1, 0), "b": (CABERNET, 2021, 2, 0)}, None),
+        (["Merlot"], {"a": (MERLOT, 2019, 1, 0)}, "You have 1 bottle of it of another year (2019)."),
+        (["Merlot"], {"a": (CABERNET, 2021, 0, 3), "b": (MERLOT, 2021, 0, 1)}, "1 bottle of it is on order."),
+        # One side says nothing of the grape, or less than the other: what is there is named.
+        (
+            None,
+            {"a": (MERLOT, 2021, 1, 0), "b": (["malbec"], 2021, 2, 0)},
+            f"You have 3 bottles {BY_THEM}: 1 Merlot, 2 Malbec.",
+        ),
+        (
+            None,
+            {"a": (MERLOT, 2020, 1, 0), "b": (["malbec"], 2019, 2, 0), "c": (MERLOT, None, 1, 0)},
+            f"You have 4 bottles {BY_THEM}: 2 Merlot (2020, year not known), 2 Malbec (2019).",
+        ),
+        (
+            None,
+            {"a": (MERLOT, 2021, 1, 0), "b": (["malbec"], 2019, 2, 0)},
+            f"You have 1 bottle {BY_THEM}: Merlot.",
+        ),
+        (None, {"a": (MERLOT, 2019, 0, 2)}, f"2 bottles {BY_THEM} are on order: Merlot (2019)."),
+        (None, {"a": (MERLOT, None, 0, 0)}, f"You have had wine {BY_THEM}: Merlot (year not known)."),
+        (["Merlot"], {"a": ([], 2021, 1, 0)}, f"You have 1 bottle {BY_THEM}: of unknown grape."),
+        (["Merlot"], {"a": (BLEND, 2021, 1, 0)}, f"You have 1 bottle {BY_THEM}: Cabernet Sauvignon-Merlot."),
+        (["Merlot", "Cabernet Sauvignon"], {"a": (BLEND, 2021, 1, 0)}, "You have 1 bottle of it."),
+        (
+            ["Meritage"],
+            {"a": (BLEND, 2021, 1, 0)},
+            f"You have 1 bottle {BY_THEM}: Cabernet Sauvignon-Merlot.",
+        ),
+        # Both kinds, in two sentences.
+        (
+            ["Merlot"],
+            {"a": (MERLOT, 2021, 1, 0), "b": ([], 2021, 1, 0)},
+            f"You have 1 bottle of it. You have 1 bottle {BY_THEM}: of unknown grape.",
+        ),
+        # A grape that the ontology doesn't know is another one all the same.
+        (["Mystery Grape"], {"a": (MERLOT, 2021, 1, 0)}, None),
+    ],
+)
+def test_a_wine_of_another_grape_is_not_the_one_at_home(shop, on_label, at_home, expected):
+    con = shop(**by_grape(**at_home))
+    con.execute(
+        "UPDATE dim_appellations SET grapes = ['cabernet_sauvignon', 'merlot'] WHERE name = 'Pauillac'"
+    )
+    told = judge(con, [label(appellation_label="Pauillac", colour="red", vintage=2021, grapes=on_label)])
+    assert told["already_yours"] == ([f'"2021 Domaine Durand Pauillac": {expected}'] if expected else [])
+
+
+def test_a_grape_that_the_place_leaves_no_choice_of_need_not_be_stated(shop):
+    mine = owned(2021, appellation_id=ontology.resolve("Sancerre"), grapes=["sauvignon_blanc"])
+    con, sancerre = shop(**mine), label(appellation_label="Sancerre", colour="white", vintage=2021)
+    [without_rules] = judge(con, [sancerre])["already_yours"]
+    assert without_rules.endswith("You have 1 bottle by them from here: Sauvignon Blanc.")
+    con.execute("UPDATE dim_appellations SET prescribed_grapes = grapes WHERE name = 'Sancerre'")
+    [with_rules] = judge(con, [sancerre])["already_yours"]
+    assert with_rules.endswith("You have 1 bottle of it.")
+    # It is only what is usual: a wine of theirs that states another one may still be this.
+    con.execute("UPDATE dim_wines SET grapes = ['chardonnay']")
+    [another] = judge(con, [sancerre])["already_yours"]
+    assert another.endswith("You have 1 bottle by them from here: Chardonnay.")
+
+
+def test_two_wines_of_different_grapes_are_judged_each_for_itself(shop):
+    red = [label(appellation_label="Pauillac", colour="red", grapes=[g]) for g in ("Merlot", "Malbec")]
+    assert len(judge(shop(), red)["verdicts"]) == 2
+
+
 def test_another_wine_of_the_same_maker_is_not_the_one_at_home(shop):
     con = shop(**owned(2021))
     others = [label(cuvee="Vieilles Vignes"), label(appellation_label="Sancerre", colour="white")]
