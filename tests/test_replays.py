@@ -13,7 +13,7 @@ from PIL import Image
 
 from wine_registry import contracts, settings, warehouse
 from wine_registry.enrichment import openfoodfacts
-from wine_registry.ingest import cellar, mistakes, orders, undo, wines
+from wine_registry.ingest import cellar, corrections, mistakes, orders, undo, wines
 from wine_registry.ingest.labels import ANOTHER, INSTEAD
 
 NOBODY = "a bottle that nobody has"
@@ -99,6 +99,24 @@ def something_taken_back(lake, r):
     return []
 
 
+def something_corrected(lake, r):
+    """An event of a bottle gets another day, outcome or bottle, or never happened."""
+    bottles, events = cellar.bottles(lake), [*wines.latest(lake, "raw_bottle_events").values()]
+    drunk = [b for b, state in bottles.items() if state["status"] != "in_cellar"]
+    one, other = r.choice(drunk or [NOBODY]), r.choice([*bottles] or [NOBODY])
+    logged = [e["event_id"] for e in events if e["event_type"] not in ("acquired", "entered_by_mistake")]
+    event = r.choice(logged or [NOBODY])
+    said = r.choice(
+        [{"status": r.choice(["opened", "flawed_premox"])}, {"bottle_id": other}, {"never_happened": True}]
+    )
+    calls = {
+        "tasting moved": lambda: corrections.move_tasting(lake, one, other),
+        "event corrected": lambda: corrections.correct_event(lake, event, **said),
+    }
+    calls[name := r.choice([*calls])]()
+    return [name]
+
+
 def what_is_on_record(lake):
     notes = wines.latest(lake, "raw_tasting_notes").items()
     states = {b: {k: v for k, v in s.items() if "recorded" not in k} for b, s in cellar.bottles(lake).items()}
@@ -179,11 +197,14 @@ CALLS = (
     something_new,
     *[something_on_order] * 2,
 )
+LATER = (send_a_photo, *[something_about_a_bottle, something_corrected] * 2)  # when there is more to correct
 
 
 def any_call(r, so_far):
-    """Whole changes are undone once enough is on record for that."""
-    return a_change_undone if so_far >= 180 and r.random() < 0.5 else r.choice(CALLS)
+    """Events are corrected, and then whole changes undone, once enough is on record for that."""
+    if so_far < 180:
+        return r.choice(CALLS)
+    return r.choice(LATER) if so_far < 220 or r.random() < 0.5 else a_change_undone
 
 
 @pytest.fixture
@@ -200,7 +221,7 @@ def a_random_cellar(lake, monkeypatch):
         patch.setattr(settings, "utcnow", ticking)
         patch.setattr(uuid, "uuid4", lambda: uuid.UUID(int=r.getrandbits(128), version=4))
         patch.setattr(openfoodfacts, "lookup", lambda code: None)
-        for so_far in range(205):
+        for so_far in range(245):
             written = every_line(lake)
             try:
                 did.update(any_call(r, so_far)(lake, r))
@@ -216,8 +237,9 @@ def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_
     kinds = {"new_bottle", "bottle_here", "drunk", "looked_at", "question", "taken_back", "refused"}
     undone = {"bottle brought back", "tasting taken back", "undone", "undone and brought back"}
     assert kinds | {"another wine", *undone} <= did.keys()
+    assert {"event corrected", "tasting moved"} <= did.keys()
     assert {"ordered", "arrived", "cancelled", "step taken back"} <= did.keys()
-    assert {"in_cellar", "opened", "consumed", "on_order", "cancelled"} <= {
+    assert {"in_cellar", "opened", "consumed", "flawed_premox", "on_order", "cancelled"} <= {
         bottle["status"] for bottle in cellar.bottles(lake).values()
     }
     warehouse.build(lake)

@@ -50,10 +50,15 @@ class OnRecord:
     def agrees(self, purpose: str) -> bool:
         """Does it say already what is said now?"""
         return (
-            (self.counts and purpose == self.said)
+            (self.counts and purpose == self.said and not self._is_here_again(purpose))
             or any(led_to(purpose, tasting) for tasting in self.tastings)
             or any(_says(purpose, bottle) for bottle in self.bottles)
         )
+
+    def _is_here_again(self, purpose: str) -> bool:
+        """Was it said to be opened or gone, and did that never happen?"""
+        here = [bottle["status"] == "in_cellar" for bottle in self.bottles]
+        return purpose in ("drinking", "past") and bool(here) and all(here)
 
     def verdict(self, now: str | None, answer: str | None) -> str:
         """Whether it `stays` as it is, whether to `ask` about it, or to `go` on with what was said. `now` is what they

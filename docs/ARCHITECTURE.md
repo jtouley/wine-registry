@@ -295,6 +295,10 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   events and tastings, and its wine too if nothing else is known of it. Its photo stays stored, and adds no bottle until the person
   says that there is one after all. When another computer wrote that the bottle was drunk after it was taken back, the queue asks.
 - **A day that is remembered later** is added with `log_tasting` and the status the bottle has.
+- **An event that was logged wrongly** is written again under its id (`correct_event`): with another day, another outcome, for
+  another bottle, or as one that never happened. `move_tasting` is for "it was the other bottle": all that was logged of opening
+  one goes to the other, with what was said of the taste, and the photo of it if both are one wine. A correction that would make a
+  bottle's events contradict each other is refused.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.

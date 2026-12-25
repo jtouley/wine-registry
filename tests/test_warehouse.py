@@ -672,6 +672,7 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
         note("loved", "drunk", 9.0, acidity=5.0, oak_perception=1.0, note_text="marn, quillo"),
         note("liked", "tasted", 7.0),
         note("abroad", None, 8.0, wine_id="abroad", own_bottle=False),
+        note("undone", "tasted", 10.0, taken_back=True),
     ]
     lake.append("raw_tasting_notes", liked)
     second = build(lake, LATER)
@@ -1381,17 +1382,17 @@ def test_an_event_that_cannot_have_happened_is_left_out_and_asked_about(odd_cell
     item = odd_cellar.built.one("mart_review_queue", item_id=f"{CONTRADICTORY}:{bottle(name)}")
     kind, days = events[-1]
     assert "2022 Mas Essai Bourgogne Blanc" in item["detail"] and bottle(name) in item["detail"]
-    assert bottle(f"{name}{kind}{days}") in item["detail"] and "under the same event_id" in item["detail"]
+    assert bottle(f"{name}{kind}{days}") in item["detail"] and "with correct_event" in item["detail"]
 
 
 @dbt
 def test_what_belongs_to_no_bottle_is_in_no_table_but_asked_about(odd_cellar: OddCellar):
     assert odd_cellar.built.all("fct_cellar_inventory", bottle_id=bottle("never-acquired")) == []
     item = odd_cellar.built.one("mart_review_queue", item_id=f"{CONTRADICTORY}:{bottle('never-acquired')}")
-    assert "It was never acquired" in item["detail"]
+    assert "No such bottle was ever acquired" in item["detail"]
     assert [n["bottle_id"] for n in odd_cellar.built.tables["fct_tasting_notes"]] == [bottle("drunk-twice")]
     lost = odd_cellar.built.one("mart_review_queue", item_id=f"note_without_bottle:{bottle('nowhere')}")
-    assert bottle("note lost") in lost["detail"]
+    assert bottle("note lost") in lost["detail"] and "take_back_tasting" in lost["detail"]
 
 
 @dbt
@@ -2069,6 +2070,9 @@ def test_the_palate_starts_from_what_was_bought_and_moves_to_what_was_liked(buil
     assert len(owned) == len({r["wine_id"] for r in current}) - 2, "what never arrived says nothing"
     assert (cold["basis"], cold["wines_used"]) == ("cold_start", len(owned))
     assert (warm["basis"], warm["wines_used"]) == ("scored_tastings", 3)
+    assert not built_cellar.second.all("fct_tasting_notes", note_id=bottle("note undone")), (
+        "it was taken back"
+    )
     # The 9 weighs 3, the 7 weighs 1, and the 8 of a wine that never was in the cellar weighs 2. Acidity and oak were
     # perceived in the first glass, the rest is the wine's.
     assert warm["acidity"] == pytest.approx((3 * 5 + 3 + 2 * 1) / 6, abs=0.001)

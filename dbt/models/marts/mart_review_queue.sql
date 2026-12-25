@@ -1,3 +1,4 @@
+{% set correct_it = "' with correct_event, or say that it never_happened.'" %}
 with bottles as (
     select * from {{ ref('mart_cellar_current') }}
 ),
@@ -322,16 +323,15 @@ items as (
         coalesce(w.display_name, 'A bottle') || ' (bottle ' || c.bottle_id || ') is recorded as ' || c.said || '. '
         || case
             when c.was_never_acquired
-                then 'It was never acquired, so it is left out of the cellar. Add its acquired event, or add these again with the right bottle_id'
+                then 'It was never acquired, so it is left out of the cellar. Give each event the right bottle_id' || {{ correct_it }}
             when c.disputed is not null
                 then 'Did the bottle come? Until somebody says otherwise it ' || {{ order_came_to('c.disputed') }}
-                    || ', and the rest is left out. Add the wrong event again as corrected to take it back'
+                    || ', and the rest is left out. Take the wrong step back with take_back.'
             when c.has_not_arrived
-                then 'What happens to a bottle that is not here is left out. Record that it arrived, or add these again with the right bottle_id'
-            when c.counts then 'It counts all the same, but one of the dates is wrong. Add that event again with the right one'
-            else 'What cannot have happened is left out. Add the wrong event again as it should have been, or as corrected to take it back'
-        end
-        || ', under the same event_id: of two lines with one id the later counts.' as detail
+                then 'What happens to a bottle that is not here is left out. Record that it arrived, or give each event the right bottle_id' || {{ correct_it }}
+            when c.counts then 'It counts all the same, but one of the dates is wrong. Give that event the right one' || {{ correct_it }}
+            else 'What cannot have happened is left out. Give the wrong event its right date, status or bottle_id' || {{ correct_it }}
+        end as detail
     from contradictions as c
     left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
     union all by name
@@ -348,8 +348,8 @@ items as (
         'check' as severity,
         bottle_id,
         'Bottle ' || bottle_id || ' is not on record, but has a tasting note, which is left out (note_id '
-        || string_agg(note_id, ', ' order by note_id) || '). Add its acquired event, or add the note again with the right bottle_id,'
-        || ' under the same note_id: of two lines with one id the later counts.' as detail
+        || string_agg(note_id, ', ' order by note_id) || '). Take the note back with take_back_tasting, and log it for the right bottle.'
+            as detail
     from {{ ref('raw_tasting_notes') }}
     where
         taken_back is not true and bottle_id is not null  -- a note about a wine drunk elsewhere: null is not in an empty list either
