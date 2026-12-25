@@ -1,0 +1,37 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_label_purposes
+name: What the wine on a label is to the owner
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner said that a wine on a photo is to them: to keep, being drunk, had once, drunk elsewhere or only looked at. It holds when the photo comes again and nobody says it once more."
+  usage: "Append a line when they say it of a label for the first time, or say something else. What came of it is in raw_bottle_events and raw_tasting_notes, whose photo_sha256 and photo_label name the same label."
+  limitations: "Private. A line is about the numbers that the labels had in the reading of that time: a later reading of a photo of several bottles counts them anew."
+schema:
+  - name: raw_label_purposes
+    physicalName: raw_label_purposes
+    physicalType: table
+    logicalType: object
+    description: "One row per label of a photo that the owner said something of."
+    dataGranularityDescription: "One row per photo_sha256 and photo_label."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/label_purposes}
+      - {property: latestBy, value: recorded_at}
+    properties:
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo.", primaryKey: true, primaryKeyPosition: 1, required: true, relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - {name: photo_label, logicalType: integer, physicalType: INTEGER, description: "Which of its labels, counted from 1 as in extracted_json.labels. 1 for a photo of one bottle, whatever could be read on it.", primaryKey: true, primaryKeyPosition: 2, required: true, logicalTypeOptions: {minimum: 1}}
+      - name: purpose
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it is to them, a choice of config/extraction.yaml."
+        enum:
+          - {value: cellar, description: "A bottle of theirs to keep."}
+          - {value: drinking, description: "A bottle of theirs that they were drinking."}
+          - {value: elsewhere, description: "Drunk in a restaurant, in a bar or at friends'."}
+          - {value: past, description: "A bottle of theirs that they had once."}
+          - {value: looking, description: "Only looked at, on a photo of which another label is something else."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}

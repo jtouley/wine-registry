@@ -26,8 +26,8 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "What happened."
-        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}]
-      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it happened, UTC."}
+        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}]
+      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone; of acquired without a purchase date it is the time that was recorded."}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved. An earlier row may name an unresolved wine the bottle was corrected away from, which is no longer asked about."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo linked to the bottle.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
       - name: storage_unit
