@@ -43,9 +43,10 @@ models:
   - name: prescribed_grapes
     data_type: VARCHAR[]
     description: 'Grape ids of the varieties the EU register names for the place, main and secondary, over all colours.
-      May have gaps: only where prescribed_is_complete is a grape that is not here against a rule. Empty where the
-      place prescribes none, or where no list is held: everywhere but France and Italy, and there for wines with
-      a protected geographical indication.'
+      They are the rules as the register has them now: an older wine may have been made under others. May have gaps:
+      only where prescribed_is_complete is a grape that is not here against a rule. Empty where the place prescribes
+      none, or where no list is held: everywhere but France and Italy, and there for wines with a protected geographical
+      indication.'
   - name: prescribed_unknown
     data_type: VARCHAR[]
     description: Varieties of that list whose names the ontology does not know, or knows for another grape, as the
