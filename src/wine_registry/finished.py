@@ -32,6 +32,7 @@ import duckdb
 
 from . import contracts, settings, warehouse
 from .lake import PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
+from .waiting import in_the_background
 from .warehouse import WarehouseError
 
 LOOK_AGAIN_AFTER = 300.0  # seconds until what another computer sent is looked for again
@@ -121,6 +122,11 @@ def _built(lake: Lake, state: _State | None) -> list[str]:
 def exist(lake: Lake) -> bool:
     """Whether there are any tables to read, here or in the dataset."""
     return _seen(lake)[0] is not None or _mine(lake) is not None
+
+
+def made_of(lake: Lake) -> set[str]:
+    """The files that the tables worked out here are made of."""
+    return {*(_mine(lake) or {}).get("raw_files", [])}
 
 
 def is_behind(lake: Lake) -> bool:
@@ -267,7 +273,8 @@ class _Watch:
                 return self._state
             waits = WAITS_FOR_AN_ANSWER if last else WAITS_THE_FIRST_TIME
             if self._answer is None or time.monotonic() - self._asked > LOOK_AGAIN_AFTER:
-                self._answer, self._asked = _ask(lake, last), time.monotonic()
+                look = partial(_look, lake, last)
+                self._answer, self._asked = in_the_background(look, "dataset"), time.monotonic()
             answer = self._answer
             patience = self._asked + waits - time.monotonic()
         try:
@@ -294,19 +301,6 @@ def _older(last: _State, why: str) -> _State:
     return replace(
         last, note=f"the dataset as it was on {when} UTC, since it could not be looked at now: {why}"
     )
-
-
-def _ask(lake: Lake, last: _State | None) -> Future[_State]:
-    answer: Future[_State] = Future()
-
-    def look() -> None:
-        try:
-            answer.set_result(_look(lake, last))
-        except BaseException as e:
-            answer.set_exception(e)
-
-    threading.Thread(target=look, name="dataset", daemon=True).start()
-    return answer
 
 
 _watches: dict[tuple[Path, str | None], _Watch] = {}

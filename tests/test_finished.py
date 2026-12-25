@@ -136,6 +136,19 @@ def test_the_queries_of_the_package_run_on_it(here: Computer, hub: FakeHub) -> N
         assert reading.commit == hub.sha
 
 
+def test_lines_that_did_not_arrive_are_missed(
+    here: Computer, hub: FakeHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with finished.tables(here.lake) as reading:
+        with monkeypatch.context() as patch:
+            patch.setattr(hub, "snapshot_download", lambda *_, **__: None)
+            with pytest.raises(HubError, match="did not arrive; ask again"):
+                reading.lines(["raw_tasting_notes"])
+        assert [row["note_id"] for row in reading.lines(["raw_tasting_notes"]).rows("raw_tasting_notes")] == [
+            "first"
+        ]
+
+
 def test_a_new_commit_is_looked_for_every_five_minutes(
     home: Computer, here: Computer, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -58,6 +58,7 @@ MODULES = (
     *("contracts", "lake", "ontology", "settings", "warehouse"),
     *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "pdo", "vivino")),
 )
+NO_VECTORS = "new tasting texts have no vector"
 _TEST = "_keeps_its_contract"
 
 
@@ -96,10 +97,10 @@ def build(lake: Lake, as_of: date | None = None) -> BuildResult:
         return _build(lake, as_of or settings.today(), lock, download=True)
 
 
-def ensure_fresh(lake: Lake, *, download: bool = False) -> None:
+def ensure_fresh(lake: Lake) -> None:
     """Rebuild when a raw file, a definition, the owner's profile or the day has changed since the last build.
 
-    Downloads the text model only when told to: whoever waits for an answer does not wait for the network.
+    Downloads nothing: whoever asks a question or adds a bottle does not wait for the network.
     """
     as_of = settings.today()
     if _is_fresh(lake, as_of):
@@ -107,7 +108,7 @@ def ensure_fresh(lake: Lake, *, download: bool = False) -> None:
     with _lock(lake) as lock:
         # Another process may have built it while this one waited.
         if not _is_fresh(lake, as_of):
-            _build(lake, as_of, lock, download)
+            _build(lake, as_of, lock)
 
 
 def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
@@ -169,7 +170,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
         unless_same("embeddings", texts, partial(embeddings.stage, download=download))
     except embeddings.ModelMissing as e:  # raised before the note is written, so the next build tries again
         warnings.warn(
-            f"new tasting texts have no vector, so recommendations are missing or incomplete: {e}",
+            f"{NO_VECTORS}, so recommendations are missing or incomplete: {e}",
             embeddings.NoVectorWarning,
             stacklevel=2,
         )
@@ -219,6 +220,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "sha256": combined,
         "sources": sources,
         "warnings": left_out,
+        "all_vectors": not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught),
         "tables": tables,
     }
     _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
@@ -289,10 +291,12 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
 
 
 def _time_zone() -> str:
-    """The zone of this computer's clock, which settings.today reads. Python knows its offset, DuckDB its name."""
+    """The zone settings.today goes by. Of this computer's clock Python knows the offset, DuckDB the name."""
+    if zone := settings.time_zone():
+        return zone.key
     with duckdb.connect() as con:
-        [(zone,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
-    return zone
+        [(name,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
+    return name
 
 
 def _run_dbt(
