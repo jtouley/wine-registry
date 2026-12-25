@@ -391,6 +391,21 @@ def test_a_word_of_denial_near_by_does_not_take_freshness_away(text: str):
     assert ontology.text_axes(text)["acidity"] > 2.5
 
 
+@pytest.mark.parametrize(
+    "text", ["with acidity", "Acidity: 2 out of 10", "a wine of freshness, waited for in vain"]
+)
+def test_on_a_page_naming_the_acidity_does_not_say_how_much_there_is(text: str):
+    assert ontology.text_axes(text)["acidity"] > 2.5
+    assert ontology.text_axes(text, mentions=False) == {}
+
+
+@pytest.mark.parametrize(
+    "text", ["crisp", "bright acidity", "low acidity", "without freshness", "flabby", "firm tannins"]
+)
+def test_on_a_page_every_word_of_degree_counts_as_ever(text: str):
+    assert ontology.text_axes(text, mentions=False) == ontology.text_axes(text) != {}
+
+
 def moved(text: str, axis: str) -> float:
     return round(ontology.text_axes(text)[axis] - 2.5, 3)
 
@@ -811,6 +826,7 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
         "tasting_taxonomy": {
             "axes": {"acidity": {}, "body": {}},
             "terms": {"acidity": {"crisp": 1}, "body": {}},
+            "mentions": ["crisp"],
             "negation": {"factor": -0.5, "negating": ["not"], "passed_over": ["very"], "steps": []},
         },
         "name_normalisation": names | {"steps": list(names["steps"])},
@@ -911,6 +927,7 @@ def negation(**fields: Any) -> Edit:
         ("tasting_taxonomy", negation(negating=["not", False]), "False is not one plain lower-case word"),
         ("tasting_taxonomy", negation(passed_over=["not"]), "'not' is there twice"),
         ("tasting_taxonomy", negation(passed_over=["crisp"]), "'crisp' is never found"),
+        ("tasting_taxonomy", lambda f: f["mentions"].append("grip"), "mentions: 'grip' is not a term"),
         ("tasting_taxonomy", negation(steps=[["(far from", "not"]]), "is not a pattern"),
         ("tasting_taxonomy", negation(steps=[["far from", "\\1"]]), "is not a pattern"),
         ("tasting_taxonomy", negation(steps=[["far from"]]), "is not a pattern"),

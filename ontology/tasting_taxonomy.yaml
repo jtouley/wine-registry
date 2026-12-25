@@ -64,6 +64,11 @@ negation:
     noticeable, apparent, discernible,
   ]
 
+# Terms that name a thing without saying how much of it there is. A critic who mentions the acidity mostly praises it, so
+# in stored reviews such a mention counts. In the words of a web page it says nothing: "acidity: 2 out of 10".
+# Denied ("without freshness") it counts everywhere.
+mentions: [acidity, freshness]
+
 # What a review term adds to an axis, by axis. A term is one or two lower-case words, without accents or hyphens
 # ("full bodied" also finds "full-bodied"). A two-word term uses up its words, so its effect stands alone: "no oak"
 # does not also count as "oak". Each term counts once per text, however often it is written.

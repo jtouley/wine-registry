@@ -351,6 +351,7 @@ def test_what_a_page_says_to_its_reader_is_only_text(described: dict[str, Row]):
 @pytest.mark.dbt
 def test_the_words_tell_a_crisp_wine_from_a_soft_one(described: dict[str, Row]):
     freshness = {
-        name: ontology.text_axes(row["taste_words"]).get("acidity") for name, row in described.items()
+        name: ontology.text_axes(row["taste_words"], mentions=False).get("acidity")
+        for name, row in described.items()
     }
     assert freshness["mine"] > 2.5 > freshness["to-buy"]

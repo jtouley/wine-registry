@@ -349,7 +349,8 @@ for all of them.
   and `take_back` undoes the last call as it does any other change.
 - **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
   `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
-  nobody described. `ontology.text_axes` reads the words. A seller praises what he sells, so the answer names who says it.
+  nobody described. `ontology.text_axes` reads the words, without counting a bare mention of the acidity: on a page, saying
+  nothing is better than a guess. In the stored reviews such a mention is mostly praise, and counts. A seller praises what he sells, so the answer names who says it.
 - **A page gives no price**, and no year to a bottle: a shop often shows another vintage.
 - **The other facts** (grapes with their shares, alcohol, drinking windows) are kept in the same lines. No table uses them yet.
 
