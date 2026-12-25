@@ -415,9 +415,15 @@ models:
   - name: said_by
     data_type: VARCHAR
     description: Who said it, when it wasn't the owner.
+  - name: until
+    data_type: DATE
+    description: Last day it holds; null when it was not said for a time.
+  - name: part
+    data_type: INTEGER
+    description: Number of the limit within the statement.
   - name: habit
     data_type: VARCHAR
-    description: What they do with this kind of wine.
+    description: What this kind of wine is to them, or in the rule.
   - name: place
     data_type: VARCHAR
     description: 'Where it comes from: an appellation_id.'
@@ -433,6 +439,9 @@ models:
   - name: is_sparkling
     data_type: BOOLEAN
     description: True for sparkling wine, false for still wine, null when they said neither.
+  - name: not_known
+    data_type: VARCHAR
+    description: What they called a place or a grape that the ontology lacks.
   - name: to_confirm
     data_type: VARCHAR
     description: The question that the statement waits on; null when it counts.

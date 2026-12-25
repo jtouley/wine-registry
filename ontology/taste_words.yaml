@@ -115,6 +115,15 @@ places:
   gr: [greece, greek]
   hu: [hungary, hungarian]
 
+# What tells that a wine sparkles, beside the sparkling_words of name_normalisation.yaml.
+bubbles: [bubbles, bubbly, fizz, fizzy, champagne, prosecco, cava, franciacorta]
+
+# What tells that somebody means it for a time only: they are asked until when.
+for_a_time: [
+  until, till, for now, right now, at the moment, for the moment, for a while, this week, this weekend, this month, this season,
+  this year, this spring, this summer, this autumn, this fall, this winter, these days,
+]
+
 # How people cut a grape or a place short. Whoever says one of these has said the name; where one is short for several, they
 # are asked which. Short forms that are names in their own right (zin, brunello) are in the lists of grapes and places. Any
 # other cut-off name is only like one that was said.

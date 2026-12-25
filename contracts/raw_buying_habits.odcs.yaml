@@ -7,8 +7,8 @@ status: draft
 domain: wine
 description:
   purpose: "What the owner said of the wine they buy, keep and drink up, in their own words: rules (only this, never that) and habits (this is soon drunk, that is left lying)."
-  usage: "One line per kind of wine that a statement names; all lines of a statement are written, confirmed and taken back together. A rule limits what is suggested for buying, and never what is suggested from the cellar. A later statement takes the place of the one named in `replaces`, once it is confirmed itself."
-  limitations: "No liking and no dislike: what stays in the cellar isn't disliked. Only what was said. Nothing is worked out from the events of the cellar: the day a bottle was recorded is not the day it was bought, and one that left may have been given away."
+  usage: "One line per kind of wine that a statement names; all lines of a statement are written, confirmed and taken back together. A rule limits what is suggested for buying, and never what is suggested from the cellar. An `only` without `within`, in a statement that has others with it, is about everything else. A later statement takes the place of those named in `replaces`, once it counts itself; of several that go back to the same one, the latest counts."
+  limitations: "No liking and no dislike: what stays in the cellar isn't disliked. Only what was said. Nothing is worked out from the events of the cellar: the day a bottle was recorded is not the day it was bought, and one that left may have been given away. No rule on price or sweetness."
 schema:
   - name: raw_buying_habits
     physicalName: raw_buying_habits
@@ -27,15 +27,20 @@ schema:
       - {name: said_on, logicalType: date, physicalType: DATE, required: true, description: "Day it was said, by the owner's calendar."}
       - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The words, as they were said."}
       - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner: another assistant, say, whose text they passed on. A rule of that sort is a proposal until they confirm it. Null: the owner."}
+      - {name: until, logicalType: date, physicalType: DATE, description: "Last day it holds, when they said it for a time. Null: until they say otherwise."}
+      - {name: part, logicalType: integer, physicalType: INTEGER, required: true, description: "Number of the limit within the statement: `of German wine only Riesling, and everything else from Italy` has two.", logicalTypeOptions: {minimum: 1}}
       - name: habit
         logicalType: string
         physicalType: VARCHAR
         required: true
-        description: "What they do with this kind of wine."
+        description: "What this kind of wine is to them, or in the rule."
         enum:
-          - {value: only, description: "A rule: they buy nothing but this and the other kinds of the statement that say `only`."}
+          - {value: within, description: "Where the rules of this part apply: to this kind of wine, and to no other."}
+          - {value: only, description: "A rule: they buy nothing but this and the other kinds of the part that say `only`."}
           - {value: never, description: "A rule: they don't buy it."}
+          - {value: except, description: "What they do buy of a kind that says `never` in this part."}
           - {value: usually, description: "They often buy it, and other wine as well."}
+          - {value: seldom, description: "They rarely buy it. That is no rule and no dislike."}
           - {value: comes_and_goes, description: "It is drunk up, and more of it is bought."}
           - {value: stays, description: "It is mostly left lying. That is no dislike."}
       - {name: place, logicalType: string, physicalType: VARCHAR, description: "Where it comes from: an appellation_id, of a country or a region too."}
@@ -46,8 +51,9 @@ schema:
         description: "Its colour."
         enum: [{value: red}, {value: white}, {value: rose}, {value: orange}]
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for sparkling wine, false for still wine, null when they said neither."}
+      - {name: not_known, logicalType: string, physicalType: VARCHAR, description: "What they called a place or a grape that the ontology lacks. Nothing can be held against it, and they are told."}
       - {name: to_confirm, logicalType: string, physicalType: VARCHAR, description: "Why the statement doesn't count yet: the question to put to them. The same in all its lines, and null once they said yes."}
-      - {name: replaces, logicalType: string, physicalType: VARCHAR, description: "statement_id of the statement that this one takes the place of."}
+      - {name: replaces, logicalType: array, physicalType: "VARCHAR[]", description: "statement_ids of the statements that this one takes the place of.", items: {logicalType: string}}
       - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True in the lines that take the statement back: it no longer counts."}
     quality:
       - id: a_kind_of_wine
@@ -55,12 +61,26 @@ schema:
         severity: error
         type: sql
         description: "Every row says what kind of wine it is about, and in whose words."
-        query: "SELECT COUNT(*) FROM {object} WHERE coalesce(place, grape, colour, is_sparkling::VARCHAR) IS NULL OR trim(words) = '' OR trim(place) = '' OR trim(grape) = '' OR trim(said_by) = '' OR trim(to_confirm) = ''"
+        query: "SELECT COUNT(*) FROM {object} WHERE coalesce(place, grape, colour, is_sparkling::VARCHAR, not_known) IS NULL OR trim(not_known) = '' OR trim(words) = '' OR trim(place) = '' OR trim(grape) = '' OR trim(said_by) = '' OR trim(to_confirm) = ''"
         mustBe: 0
       - id: replaces_another
         dimension: consistency
         severity: error
         type: sql
         description: "A statement does not take its own place."
-        query: "SELECT COUNT(*) FROM {object} WHERE replaces = statement_id"
+        query: "SELECT COUNT(*) FROM {object} WHERE list_contains(replaces, statement_id)"
+        mustBe: 0
+      - id: a_limit_is_whole
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A scope belongs to a rule, and an exception to a `never`."
+        query: "SELECT COUNT(*) FROM (SELECT list(habit) AS roles FROM {object} GROUP BY statement_id, part) AS p WHERE (list_contains(roles, 'within') AND NOT list_has_any(roles, ['only', 'never'])) OR (list_contains(roles, 'except') AND NOT list_contains(roles, 'never'))"
+        mustBe: 0
+      - id: it_ends_after_it_was_said
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "What holds for a time ends on the day it was said or later."
+        query: "SELECT COUNT(*) FROM {object} WHERE until < said_on"
         mustBe: 0

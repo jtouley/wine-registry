@@ -13,16 +13,24 @@ select 'said_on_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habi
 union all
 select 'words_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE words IS NULL) as broken_rows
 union all
+select 'part_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE part IS NULL) as broken_rows
+union all
+select 'part_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE part < 1) as broken_rows
+union all
 select 'habit_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE habit IS NULL) as broken_rows
 union all
-select 'habit_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE habit NOT IN ('only', 'never', 'usually', 'comes_and_goes', 'stays')) as broken_rows
+select 'habit_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE habit NOT IN ('within', 'only', 'never', 'except', 'usually', 'seldom', 'comes_and_goes', 'stays')) as broken_rows
 union all
 select 'colour_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE colour NOT IN ('red', 'white', 'rose', 'orange')) as broken_rows
 union all
 select 'taken_back_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE taken_back IS NULL) as broken_rows
 union all
-select 'a_kind_of_wine' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE coalesce(place, grape, colour, is_sparkling::VARCHAR) IS NULL OR trim(words) = '' OR trim(place) = '' OR trim(grape) = '' OR trim(said_by) = '' OR trim(to_confirm) = '') AS q(n)) as broken_rows
+select 'a_kind_of_wine' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE coalesce(place, grape, colour, is_sparkling::VARCHAR, not_known) IS NULL OR trim(not_known) = '' OR trim(words) = '' OR trim(place) = '' OR trim(grape) = '' OR trim(said_by) = '' OR trim(to_confirm) = '') AS q(n)) as broken_rows
 union all
-select 'replaces_another' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE replaces = statement_id) AS q(n)) as broken_rows
+select 'replaces_another' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE list_contains(replaces, statement_id)) AS q(n)) as broken_rows
+union all
+select 'a_limit_is_whole' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM (SELECT list(habit) AS roles FROM {{ ref('raw_buying_habits') }} GROUP BY statement_id, part) AS p WHERE (list_contains(roles, 'within') AND NOT list_has_any(roles, ['only', 'never'])) OR (list_contains(roles, 'except') AND NOT list_contains(roles, 'never'))) AS q(n)) as broken_rows
+union all
+select 'it_ends_after_it_was_said' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE until < said_on) AS q(n)) as broken_rows
 )
 where broken_rows > 0

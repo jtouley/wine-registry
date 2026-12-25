@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "The rules and habits that hold: neither taken back nor replaced."
-  usage: "Read them with taste.buying.rules, which leaves out what still waits for a yes. The rules limit what is suggested for buying, and nothing that is suggested from the cellar. Show their words with it."
+  usage: "Read them with taste.buying.rules, which leaves out what still waits for a yes and what was said for a time that is over. The rules limit what is suggested for buying, and nothing that is suggested from the cellar. Show their words with it."
   limitations: "Private. Says nothing of what they like: that is in fct_tasting_notes and the remarks on taste. How fast a kind of wine leaves the cellar and comes back is not in here either: it can't be worked out while the day of recording stands for the day of buying."
 schema:
   - name: fct_buying_habits
@@ -23,15 +23,20 @@ schema:
       - {name: said_on, logicalType: date, physicalType: DATE, required: true, description: "Day it was said."}
       - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The words, as they were said."}
       - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner."}
+      - {name: until, logicalType: date, physicalType: DATE, description: "Last day it holds; null when it was not said for a time."}
+      - {name: part, logicalType: integer, physicalType: INTEGER, required: true, description: "Number of the limit within the statement."}
       - name: habit
         logicalType: string
         physicalType: VARCHAR
         required: true
-        description: "What they do with this kind of wine."
+        description: "What this kind of wine is to them, or in the rule."
         enum:
-          - {value: only, description: "A rule: they buy nothing but this and the other kinds of the statement that say `only`."}
+          - {value: within, description: "Where the rules of this part apply: to this kind of wine, and to no other."}
+          - {value: only, description: "A rule: they buy nothing but this and the other kinds of the part that say `only`."}
           - {value: never, description: "A rule: they don't buy it."}
+          - {value: except, description: "What they do buy of a kind that says `never` in this part."}
           - {value: usually, description: "They often buy it, and other wine as well."}
+          - {value: seldom, description: "They rarely buy it. That is no rule and no dislike."}
           - {value: comes_and_goes, description: "It is drunk up, and more of it is bought."}
           - {value: stays, description: "It is mostly left lying. That is no dislike."}
       - {name: place, logicalType: string, physicalType: VARCHAR, description: "Where it comes from: an appellation_id."}
@@ -39,4 +44,5 @@ schema:
       - {name: grape, logicalType: string, physicalType: VARCHAR, description: "Its grape: a grape_id."}
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour."}
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for sparkling wine, false for still wine, null when they said neither."}
+      - {name: not_known, logicalType: string, physicalType: VARCHAR, description: "What they called a place or a grape that the ontology lacks."}
       - {name: to_confirm, logicalType: string, physicalType: VARCHAR, description: "The question that the statement waits on; null when it counts."}

@@ -7,13 +7,16 @@ select
     cast(said_on as DATE) as said_on,
     cast(words as VARCHAR) as words,
     cast(said_by as VARCHAR) as said_by,
+    cast(until as DATE) as until,
+    cast(part as INTEGER) as part,
     cast(habit as VARCHAR) as habit,
     cast(place as VARCHAR) as place,
     cast(grape as VARCHAR) as grape,
     cast(colour as VARCHAR) as colour,
     cast(is_sparkling as BOOLEAN) as is_sparkling,
+    cast(not_known as VARCHAR) as not_known,
     cast(to_confirm as VARCHAR) as to_confirm,
-    cast(replaces as VARCHAR) as replaces,
+    cast(replaces as VARCHAR[]) as replaces,
     cast(taken_back as BOOLEAN) as taken_back
 from {{ staged('raw_buying_habits') }}
 qualify row_number() over (partition by habit_id order by recorded_at desc) = 1

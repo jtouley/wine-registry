@@ -181,9 +181,16 @@ models:
     data_type: VARCHAR
     description: 'Who said it, when it wasn''t the owner: another assistant, say, whose text they passed on. A rule
       of that sort is a proposal until they confirm it. Null: the owner.'
+  - name: until
+    data_type: DATE
+    description: 'Last day it holds, when they said it for a time. Null: until they say otherwise.'
+  - name: part
+    data_type: INTEGER
+    description: 'Number of the limit within the statement: `of German wine only Riesling, and everything else from
+      Italy` has two.'
   - name: habit
     data_type: VARCHAR
-    description: What they do with this kind of wine.
+    description: What this kind of wine is to them, or in the rule.
   - name: place
     data_type: VARCHAR
     description: 'Where it comes from: an appellation_id, of a country or a region too.'
@@ -196,13 +203,17 @@ models:
   - name: is_sparkling
     data_type: BOOLEAN
     description: True for sparkling wine, false for still wine, null when they said neither.
+  - name: not_known
+    data_type: VARCHAR
+    description: What they called a place or a grape that the ontology lacks. Nothing can be held against it, and
+      they are told.
   - name: to_confirm
     data_type: VARCHAR
     description: 'Why the statement doesn''t count yet: the question to put to them. The same in all its lines,
       and null once they said yes.'
   - name: replaces
-    data_type: VARCHAR
-    description: statement_id of the statement that this one takes the place of.
+    data_type: VARCHAR[]
+    description: statement_ids of the statements that this one takes the place of.
   - name: taken_back
     data_type: BOOLEAN
     description: 'True in the lines that take the statement back: it no longer counts.'
