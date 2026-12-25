@@ -57,6 +57,33 @@ models:
   - name: note
     data_type: VARCHAR
     description: Free text.
+- name: raw_bottle_origins
+  description: How a bottle, a wine or all of a winery's bottles came to the owner, as they said it.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: origin_id
+    data_type: VARCHAR
+    description: UUID of the statement.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: about_kind
+    data_type: VARCHAR
+    description: What `about` is.
+  - name: about
+    data_type: VARCHAR
+    description: The bottle, the wine or the winery.
+  - name: came_by
+    data_type: VARCHAR
+    description: How it came to them.
+  - name: words
+    data_type: VARCHAR
+    description: How they said it. Null only in the line that takes the statement back.
+  - name: taken_back
+    data_type: BOOLEAN
+    description: 'True in the line that takes the statement back: it no longer counts.'
 - name: raw_bottle_photos
   description: 'Immutable provenance: one row per photo, with its hashes, where the bytes are stored and the validated
     reading of whoever read it: the assistant the owner was talking to, or a vision model.'
@@ -179,6 +206,111 @@ models:
     description: How cold it is there, °C. It holds for every bottle in the unit, except one with a temperature
       of its own (raw_bottle_events). The limits are an estimate of what a place for wine can be; a higher number
       is most likely °F.
+- name: raw_taste_readings
+  description: 'How the assistant read a remark: one row per aspect of wine that it holds a feeling about.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: aspect_id
+    data_type: VARCHAR
+    description: UUID of the row.
+  - name: reading_id
+    data_type: VARCHAR
+    description: 'UUID of the reading: the same for all aspects read at one time.'
+  - name: remark_id
+    data_type: VARCHAR
+    description: The remark that was read.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: instructions
+    data_type: VARCHAR
+    description: Version of config/taste_prompt.md the reading was made with, or `none` when the assistant had not
+      been given it.
+  - name: aspect_kind
+    data_type: VARCHAR
+    description: What sort of thing the feeling is about.
+  - name: term
+    data_type: VARCHAR
+    description: 'The thing itself: an id or a word of the ontology; for an occasion, a dish or `other` what they
+      called it. For `whole` what they called the wine, when it is not the one the remark is about, else null.'
+  - name: heard
+    data_type: VARCHAR
+    description: 'For a grape or a place: the words that name it, letter for letter, however misspelt or misheard.'
+  - name: name_is
+    data_type: VARCHAR
+    description: 'For a grape or a place: how it is known that they mean this one. Worked out by the program, not
+      by the reader. Only `said` and `confirmed` count for the profile.'
+  - name: amount
+    data_type: VARCHAR
+    description: How much of it the feeling is about; in a comparison, whether the wine has more or less of it than
+      the other. Null when they spoke of it as it was, without saying how much.
+  - name: than
+    data_type: VARCHAR
+    description: 'In a comparison, the other wine: its wine_id, or what they called it when it is not on record.'
+  - name: feeling
+    data_type: VARCHAR
+    description: 'What they feel about that much of it: to find a wine not crisp enough is to dislike little crispness.
+      In a request, whether they want it.'
+  - name: strength
+    data_type: VARCHAR
+    description: How strongly they put it. Never asked of them, and never shown to them as a scale.
+  - name: sureness
+    data_type: VARCHAR
+    description: How sure the reading is. What could only be guessed is not in this table.
+  - name: quote
+    data_type: VARCHAR
+    description: The part of their words it rests on, letter for letter.
+- name: raw_taste_remarks
+  description: What the owner said about wine, in their own words. The reading of the words is kept apart, in raw_taste_readings,
+    so that a better one can be made later.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: remark_id
+    data_type: VARCHAR
+    description: UUID of the remark.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: said_on
+    data_type: DATE
+    description: Day it was said, by the owner's calendar. Null when nobody knows.
+  - name: kind
+    data_type: VARCHAR
+    description: What sort of remark it is. An opinion says the most about their taste.
+  - name: words
+    data_type: VARCHAR
+    description: Their words as they said them, slips and all. Null only in the line that takes the remark back.
+  - name: about_kind
+    data_type: VARCHAR
+    description: What the entries of `about` are. Null when the talk was of no wine in particular, or of one that
+      is not on record.
+  - name: about
+    data_type: VARCHAR[]
+    description: The bottles, wines or wineries the words are about.
+  - name: about_name
+    data_type: VARCHAR
+    description: What they called a wine that is not on record. Its place and grape count for nothing until a later
+      line names the wine in `about`.
+  - name: any_vintage
+    data_type: BOOLEAN
+    description: 'True when they meant a wine without saying which year they had: `about` then stands for its name,
+      not for its vintage.'
+  - name: occasion
+    data_type: VARCHAR
+    description: When, where or with what they had it, in their words.
+  - name: meant_for
+    data_type: VARCHAR
+    description: Whose taste it speaks of. Only `themselves` counts for the profile.
+  - name: replaces
+    data_type: VARCHAR
+    description: remark_id of an earlier remark that this one takes the place of.
+  - name: taken_back
+    data_type: BOOLEAN
+    description: 'True in the line that takes the remark back: it no longer counts.'
 - name: raw_tasting_notes
   description: What the owner thought of a bottle, as logged.
   config:

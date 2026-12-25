@@ -1,6 +1,8 @@
 import hashlib
 import json
+import logging
 import os
+import traceback
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -10,10 +12,10 @@ from urllib.parse import unquote
 
 import duckdb
 import pytest
-from conftest import git_sha
+from conftest import export, git_sha
 from huggingface_hub import HfApi, constants
 
-from wine_registry import settings
+from wine_registry import finished, settings
 from wine_registry.lake import HubError, Lake, LakeError, Pull
 
 
@@ -289,6 +291,25 @@ def test_a_new_dataset_and_a_sync_carry_the_key(lake: Lake, dataset, signed_in):
     assert dataset.keys == {f"Bearer {signed_in}"}
 
 
+def test_one_file_is_fetched_without_touching_the_lake(lake: Lake, dataset, signed_in, tmp_path):
+    before, state = held(lake), lake.look()
+    assert (state.commit, state.private, set(state.files)) == (
+        "1" * 40,
+        True,
+        {LINE, BLOB, SNAPSHOT, "profile.yaml"},
+    )
+    assert lake.fetch("manifest.json", state, tmp_path / "aside").read_bytes() == b"{}"
+    assert held(lake) == before
+    assert dataset.keys == {f"Bearer {signed_in}"}
+
+
+def test_the_dataset_tells_what_a_build_from_it_would_read(lake: Lake, dataset):
+    state = lake.look()
+    assert state.sources() == {LINE: 3, SNAPSHOT: 1}
+    lake.pull()
+    assert lake.sources() == state.sources()
+
+
 def test_a_pull_says_that_the_dataset_became_public(lake: Lake, dataset):
     dataset.private = False
     pulled = lake.pull()
@@ -362,6 +383,43 @@ def test_a_damaged_saved_login_is_never_in_an_answer(lake: Lake, dataset, monkey
     with pytest.raises(HubError, match="Illegal header value b'Bearer <the key>$") as error:
         lake.connect_remote("someone/cellar")
     assert error.value.__cause__ is None, "a traceback would show it"
+
+
+@pytest.mark.parametrize("why", ["expired", "of somebody else", "of somebody who may not", "missing"])
+def test_a_reader_is_told_what_is_wrong_with_the_key_and_the_key_is_nowhere(
+    lake: Lake, dataset, signed_in, tables, tmp_path, monkeypatch, caplog, why
+):
+    """The site answers as the real one does: it does not say that a private dataset is there."""
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(finished, "LOOK_AGAIN_AFTER", -1.0)
+    elsewhere = Lake(tmp_path / "elsewhere")
+    elsewhere.root.mkdir()
+    export(elsewhere, tables)
+    for path in (elsewhere.root / "manifest.json", *elsewhere.root.glob("warehouse/*")):
+        dataset.files[path.relative_to(elsewhere.root).as_posix()] = path.read_bytes()
+
+    def ask() -> str:
+        with finished.tables(lake) as reading:
+            assert reading.con.execute("SELECT count(*) FROM dim_wines").fetchall() == [(0,)]
+            return " ".join(reading.notes)
+
+    if why == "missing":
+        monkeypatch.delenv("HF_TOKEN", raising=False)
+        Path(constants.HF_TOKEN_PATH).unlink(missing_ok=True)
+    dataset.status = {"expired": 401, "of somebody else": 404, "of somebody who may not": 403}.get(why, 200)
+    with pytest.raises(HubError) as error:
+        ask()
+    monkeypatch.setenv("HF_TOKEN", signed_in)
+    dataset.status = 200
+    ask()
+    dataset.status = 401
+    note = ask()
+    assert "could not be looked at now: someone/cellar: " in note
+    told = [str(error.value), note, caplog.text, "".join(traceback.format_exception(error.value))]
+    if why in ("of somebody else", "missing"):
+        assert "hf auth login" in told[0]
+    here = b"".join(p.read_bytes() for p in lake.root.rglob("*") if p.is_file())
+    assert not any(signed_in in text for text in told) and signed_in.encode() not in here
 
 
 # --- files ---------------------------------------------------------------------------------------------------------

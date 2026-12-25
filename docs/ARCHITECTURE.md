@@ -32,11 +32,14 @@ flowchart TD
 | `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty |
 | `raw/tasting_notes/` | Scores and notes |
 | `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
+| `raw/taste_remarks/` | What the person said about wine, word for word |
+| `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
+| `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
 | `raw/vivino/` | Vivino answers, as received |
-| `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them |
+| `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
 | `raw/outside_files/` | Where each came from, when, and under which licence |
 | `raw/external_snapshots/` | Tables made of such files before those were stored |
-| `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
+| `warehouse/`, `manifest.json` | The tables, rebuilt from the above, and their checksums |
 
 Two processes can write at once, because each write is a new file. Changes to the cellar and paid Vivino calls take turns all the
 same, since what they write follows from what they found: on one computer, with a lock file in `.build/`.
@@ -46,6 +49,25 @@ what else it found. Tables and settings can replace better ones, so they go alon
 and photo of the dataset, with tables as new as those files. Of two different `profile.yaml` neither is replaced until the owner
 says which one holds. When two computers sync at once, the second is refused and has to try again. A pull stops, with nothing
 changed, when a raw file here and the one of that name in the dataset differ.
+
+### Who only asks builds nothing
+
+`finished.tables` answers from one commit of the dataset. `manifest.json` there names each table with its SHA-256. A table is
+fetched when a question first names it, is not used unless it has that checksum, and is kept under it in `.build/finished/`,
+which only the owner's account can read. So a new computer needs the address of the dataset and the owner's key: no raw file, no
+build, no text model. A question keeps its files until it ends, whatever is built or fetched meanwhile; a table that no commit in
+use names any more goes an hour after it was last read.
+
+What other computers sent is looked for again after five minutes. A new commit is taken over with the tables read so far, or not
+at all, so there is always one whole state here. When the dataset does not answer within six seconds, the last state is read, and
+the answer says so.
+
+The manifest also names the lines its tables were made of, and that decides whose tables are read. A computer that holds a line
+the dataset's tables lack reads its own, worked out again when they are older than its lines, also after a sync has sent that
+line. Where the newer lines are not, the answer says of what day the tables are and that newer entries exist. Tables made with
+other settings, another ontology or another version than those here are read and named; `wine-registry build` applies the ones
+here. Tables that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
+for a year, when the tables are built; read in a later year, the answer says that too.
 
 ## Contracts
 
@@ -114,6 +136,41 @@ command line and only with `--read-with-api`.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.
+
+## What the person says about wine
+
+`taste/`. Nobody is asked for a score. The person talks about wine, and what they say is kept in two parts:
+
+- **The remark** is their own words, what they were about, and on what occasion. A wine that is on no record keeps the name they
+  gave it. Words that hold no feeling about wine are not kept.
+- **The reading** is made by the assistant they talk to, with the instructions in `config/taste_prompt.md`. It has one line per
+  aspect: an axis, a tasting word, a grape, a place, a style, an occasion, a dish or the wine as a whole; the feeling about it;
+  and the words it rests on. A comparison ("not as crisp as the other one") names the other wine. What the ontology has no term
+  for is kept as `other`, and counts for nothing.
+
+A reading is checked before anything is written; what fails is refused with the reason, and the assistant sends it again. Its quote
+has to stand in the words, and so does what they called a dish, an occasion or another wine: of a name the reader filled in, only
+their part is kept. A tasting word or a style that is not in the quote is marked `likely`. Where they speak of a corked bottle, what
+they disliked is refused until the reader says that the cork was not why.
+
+A grape or a place counts when its name stands in the words, or a short form from the list in `ontology/taste_words.yaml` ("cab"). A
+transcript mishears names, and some ordinary words are as close to a name as a misheard one, so one that is only like the words
+(`taste/names.py`) is kept as `to_confirm` and counts for nothing: the answer asks "Did you mean Barolo?", and `confirm` takes what
+they say.
+
+The check can't tell whether a feeling was read rightly, and now and then one is read in that nobody had. So the person gets one
+line that says all that was noted: about which wine, whose taste, a wish or an opinion, how strong. They can take it back. How often
+readings and names come out right is measured in `evals/taste`.
+
+A remark and its reading are checked together and then written, and a call that is sent again adds what is missing. A correction is a
+new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. When two computers noted
+the same remark, or replaced the same one, the later line counts, once.
+
+A tasting word keeps its own term. What it says about the seven axes is this project's estimate (`ontology/taste_words.yaml` and
+the taxonomy), so "crisp" is not kept as "high acidity".
+
+How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
+bottles. None of this changes the cellar.
 
 ## From a label to a drinking window
 

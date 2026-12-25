@@ -54,11 +54,13 @@ uv run wine-registry sync
 
 With the open datasets the first sync is about 290 MB, without them under 1 MB.
 
-On another computer, or in a cloud session that starts empty, get what is there **before you add anything**:
+Another computer, or a cloud session that starts empty, can ask at once: it fetches the finished tables it needs, and builds
+nothing. Get the rest too **before you add anything** there:
 
 ```sh
 uv run wine-registry init --remote <you>/wine-registry-data
-uv run wine-registry sync --pull
+uv run wine-registry drink-now     # enough for a question
+uv run wine-registry sync --pull   # before you add anything
 ```
 
 A computer that lacks files of the dataset can still send its own. It replaces neither the tables nor the settings there, and
