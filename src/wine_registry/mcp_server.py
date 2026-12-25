@@ -84,7 +84,8 @@ UPDATED = (  # what the online server says until it has made the tables of the v
 )
 WAITS_TO_SEND = 15.0  # seconds until a change that is still on its way to the dataset is answered
 PULL_AFTER = 300.0  # seconds until what other computers added is fetched again before a change
-REPEAT_WITHIN = timedelta(minutes=15)  # the same bottle added twice within this is one call that came twice
+# The same bottle added twice within this is one call that came twice.
+REPEAT_WITHIN = timedelta(minutes=settings.config("extraction")["occasions"]["repeated_call_minutes"])
 MAX_SHOWN = 2000  # characters of one field in a confirmation
 MOST_BOTTLES = 60  # in one call of add_bottle: five cases
 MOST_ORDERS = 5  # to choose from
@@ -364,7 +365,8 @@ def _nothing_to_read(lake: Lake, renewal: Renewal) -> str:
 
 _COMMAND = re.compile(
     r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login|the next sync\b"
-    r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+)\b"
+    r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+"
+    r"|occurred_at in tasting)\b"
 )
 _STEP = re.compile(r"\b(record_arrival|cancel_order|correct_order)\b")  # one tool has all of these
 _PLACING = re.compile(r"\bplace_bottles\b")
@@ -722,7 +724,7 @@ def _without_ids(lake: Lake, text: str) -> str:
 _CODE = re.compile(r"[a-z]+(_[a-z0-9]+)+|[{}]")  # a name that only a program knows
 
 
-_LISTED_IDS = re.compile(r" \([0-9a-f]{8}-[0-9a-f-]{27}(, [0-9a-f]{8}-[0-9a-f-]{27})*\)")
+_LISTED_IDS = re.compile(r" \((note )?[0-9a-f]{8}-[0-9a-f-]{27}(, [0-9a-f]{8}-[0-9a-f-]{27})*\)")
 
 
 def _for_a_person(lake: Lake, message: str) -> str:
@@ -872,6 +874,8 @@ async def add_bottle(
 RESULTS = {
     "new_bottle": "adds a bottle",
     "drunk": "is noted as drunk, adds none",
+    "already_drunk": "is on record as drunk already, nothing is added to that",
+    "already_gone": "is on record as a bottle that is gone, nothing is added to that",
     "opened": "marks your bottle as opened, adds none",
     "consumed": "marks your bottle as drunk, adds none",
     "looked_at": "adds none, only looked at",
@@ -886,9 +890,10 @@ RESULTS = {
 NO_WINE_OF_THEIRS = {"no_producer", "not_wine", "looked_at", "not_said"}
 NOTHING_TO_RECORD = {"question", "waits", *NO_WINE_OF_THEIRS}
 ASK_WHICH = (
-    "Nothing was written. For each of open_labels ask the person whether it is one of its candidates or another bottle."
-    " Then call this again with the same photo and reading, and with answers."
+    "Nothing was written. For each of open_labels ask the person whether it is one of its candidates, one of its"
+    " tastings, or another bottle or another time. Then call this again with the same photo and reading, and with answers."
 )
+NOT_THEIR_WORDS = "Anything they said of the wine is not saved by this: tell them so, or give it, with the wine_id, to a tool that takes it."
 
 
 @mcp.tool(title="Add a bottle from its photo", annotations=WRITE)
@@ -915,8 +920,8 @@ async def ingest_bottle_photo(
     answers: Annotated[
         dict[int, str] | None,
         Field(
-            description="For open_labels, by label number: the bottle_id it is, or `new` for one more bottle. Labels"
-            " left out stay open; {} leaves them all open and records the rest."
+            description="For open_labels, by label number: the bottle_id it is, the note_id of the tasting it is, or"
+            " `new` for one more bottle. Labels left out stay open; {} leaves them all open and records the rest."
         ),
     ] = None,
     confirmation: Confirmation = None,
@@ -930,7 +935,8 @@ async def ingest_bottle_photo(
     shows them what would be saved and waits for a yes. It is saved only when the answer has `recorded`. A photo from
     the chat is not kept, so don't say that it is. A label that may be of a bottle they have adds nothing: it comes back
     in open_labels, and the person says which it is. changes_to_confirm lists what the photo says otherwise about a
-    bottle that was here: ask, then use update_bottle.
+    bottle that was here: ask, then use update_bottle. What they say of the wine, such as that it was disappointing, is
+    not saved by this tool: say so, or give it, with the wine_id of the answer, to a tool that takes it.
     """
     source = await anyio.to_thread.run_sync(partial(_photo, image_path, image_base64))
     details: dict[str, Any] = {
@@ -955,6 +961,7 @@ async def ingest_bottle_photo(
     look = partial(_guarded, lambda: record(_lake_to_change(), dry_run=True))
     plan = await anyio.to_thread.run_sync(look)
     del plan["recorded"]  # what the cellar says of itself, before anything is written
+    news = plan.pop("would_record", True)
     if plan["read"] is None:
         raise ToolError("Nothing was written: read the photo first (read_photo), and pass on what you read.")
     if plan.pop("question"):
@@ -972,6 +979,11 @@ async def ingest_bottle_photo(
         return plan | {
             "next": "Nothing was written, and there is nothing to save: don't offer to keep the photo."
         }
+    if not news:
+        return plan | {
+            "next": "Nothing was written: all of this is on record already.",
+            "what_they_said": NOT_THEIR_WORDS,
+        }
     question, shown, adds = await anyio.to_thread.run_sync(
         partial(_what_it_does, plan, details, source is not None)
     )
@@ -979,7 +991,7 @@ async def ingest_bottle_photo(
     if ask := await _confirm(ctx, question, shown, confirmation, also=sent, new_bottles=adds):
         return ask
     names = ", ".join(str(label["read"]) for label in plan["labels"][:5]) or photo_role
-    return await _write(record, f"Photo: {names}")
+    return await _write(record, f"Photo: {names}") | {"what_they_said": NOT_THEIR_WORDS}
 
 
 def _results(plan: Mapping[str, Any]) -> set[str]:
@@ -1140,6 +1152,12 @@ async def _put_together(
 
 
 IN_SHORT = {"opened": "Opened", "consumed": "Drunk", "gifted": "Given away", "flawed_premox": "Faulty"}
+HAPPENED = {
+    "opened": "is open since",
+    "consumed": "you drank on",
+    "gifted": "you gave away on",
+    "flawed_premox": "you found faulty on",
+}
 DONE = {
     "opened": "opened this bottle? It stays in your cellar as open",
     "consumed": "drank this bottle? It then leaves your cellar",
@@ -1197,14 +1215,27 @@ async def log_tasting_event(
                 if bottle["status_since"]
                 else ", nobody said since when"
             ),
+            "wine_id": bottle["wine_id"],
             "next": "Nothing was written. If they mean another bottle of the wine, take its id from query_cellar.",
-        }
-    asked = {"wine": name, "day": when or NOT_SAID, **said}
-    if ask := await _confirm(ctx, f"Record that you {DONE[status]}.", asked, confirmation):
+        } | ({"what_they_said": NOT_THEIR_WORDS} if said else {})
+    question, asked = f"Record that you {DONE[status]}.", {"wine": name, "day": when or NOT_SAID, **said}
+    if bottle["status"] == status:
+        question, asked["day"] = _more_of(bottle), when
+    if ask := await _confirm(ctx, question, asked, confirmation):
         return ask
     return await _write(
         lambda lake: cellar.log_tasting(lake, bottle_id, status, occurred_at=when, **said),
         f"{IN_SHORT[status]}: {name}",
+    )
+
+
+def _more_of(bottle: Mapping[str, Any]) -> str:
+    """The question for something to add to a bottle that has its status already."""
+    happened, since = HAPPENED[bottle["status"]], bottle["status_since"]
+    if since:
+        return f"Add this to what is on record of the bottle that {happened} {settings.day_of(since)}?"
+    return (
+        f"Add this to what is on record of the bottle that {happened.rsplit(' ', 1)[0]}? No day is on record."
     )
 
 
@@ -1370,10 +1401,43 @@ def _what_goes_back(lake: Lake, plan: undo.TakenBack) -> tuple[dict[str, Any], l
         changed = _differences(lake, now or {}, then or {}, wines.FIELDS)
         if changed and then and any(then.get(k) for k in wines.NAMES):
             lines[f"wine {len(lines) + 1}"] = f"{wines.name(now or then)}: {changed}"
-    if plan.notes:
-        lines["what you said of the taste"] = "no longer kept"
     lines |= _pages_go_back(plan.pages)
-    return lines, [str(line) for line in lines.values()]
+    short = [str(line) for line in lines.values()]
+    return lines | _tastings_that_go(plan), short + ["what you said of the taste"] * bool(plan.notes)
+
+
+def _tastings_that_go(plan: undo.TakenBack) -> dict[str, str]:
+    names = ("tasting", *(f"tasting {n}" for n in range(2, len(plan.notes) + 1)))
+    return {name: _unsaid(*of) for name, of in zip(names, plan.notes, strict=False)}
+
+
+def _unsaid(now: Mapping[str, Any] | None, then: Mapping[str, Any] | None) -> str:
+    """Of a tasting: which of the words go, or come back, and what else is then otherwise."""
+    if now is None or then is None:
+        said = ", ".join(filter(None, _said_of_it(now or then or {}).values()))
+        return ("no longer on record" if now else "on record again") + (f": {said}" if said else "")
+    words, before = (about["note_text"] or "" for about in (now, then))
+    lines = [f"no longer “{words.removeprefix(before).strip()}”"] if not before.startswith(words) else []
+    lines += [f"again “{before.removeprefix(words).strip()}”"] if not words.startswith(before) else []
+    is_now, was = _said_of_it(now), _said_of_it(then)
+    lines += [
+        f"{was.get(k, 'as if never said')} (now: {is_now.get(k, 'unknown')})"
+        for k in {**is_now, **was}
+        if k != "notes" and was.get(k) != is_now.get(k)
+    ]
+    return ", ".join(lines) or "as it was"
+
+
+def _said_of_it(note: Mapping[str, Any]) -> dict[str, str]:
+    """What a tasting holds, each part in words."""
+    named = {
+        name: f"{SAID_AS.get(name, name).replace('_', ' ')} {_worded(note[column])}"
+        for name, column in {**drinking.TASTE, **drinking.SERVED}.items()
+        if note[column] is not None
+    }
+    words, day = note["note_text"], note["opened_at"]
+    named |= {"notes": f"“{words}”"} if words else {}
+    return named | ({"day": f"on {settings.day_of(day)}"} if day else {})
 
 
 def _bottles_go_back(lake: Lake, plan: undo.TakenBack) -> dict[str, Any]:

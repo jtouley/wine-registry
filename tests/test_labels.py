@@ -18,17 +18,17 @@ NEWS = ("cellar", "drinking", "past", "elsewhere", "looking")
 
 # On record for the second label of a photo, and what each word on it leads to now. With a "+" something is recorded.
 TABLE = """
-on record        | nothing     | cellar      | drinking | past        | elsewhere | looking
-bottle here      | bottle_here | bottle_here | question | question    | question  | bottle_here
-bottle opened    | bottle_here | bottle_here | bottle_here | question    | question  | bottle_here
-bottle gone      | bottle_here | bottle_here | question | bottle_here | question  | bottle_here
-had once         | drunk       | question    | question | drunk       | question  | drunk
-drunk elsewhere  | drunk       | question    | question | question    | drunk     | drunk
-drunk at home    | drunk       | question    | drunk    | drunk       | question  | drunk
-looked at        | looked_at   | +new_bottle | +drunk   | +drunk      | +drunk    | looked_at
-bottle undone    | taken_back  | question    | +drunk   | +drunk      | +drunk    | looked_at
-elsewhere undone | taken_back  | +new_bottle | +drunk   | +drunk      | question  | looked_at
-past undone      | taken_back  | +new_bottle | +drunk   | question    | +drunk    | looked_at
+on record        | nothing       | cellar       | drinking      | past          | elsewhere     | looking
+bottle here      | bottle_here   | bottle_here  | question      | question      | question      | bottle_here
+bottle opened    | bottle_here   | bottle_here  | bottle_here   | question      | question      | bottle_here
+bottle gone      | already_gone  | already_gone | question      | already_gone  | question      | already_gone
+had once         | already_drunk | question     | question      | already_drunk | question      | already_drunk
+drunk elsewhere  | already_drunk | question     | question      | question      | already_drunk | already_drunk
+drunk at home    | already_drunk | question     | already_drunk | already_drunk | question      | already_drunk
+looked at        | looked_at     | +new_bottle  | +drunk        | +drunk        | +drunk        | looked_at
+bottle undone    | taken_back    | question     | +drunk        | +drunk        | +drunk        | looked_at
+elsewhere undone | taken_back    | +new_bottle  | +drunk        | +drunk        | question      | looked_at
+past undone      | taken_back    | +new_bottle  | +drunk        | question      | +drunk        | looked_at
 """
 ROWS = {cells[0]: cells[1:] for cells in ([c.strip() for c in r.split("|")] for r in TABLE.split("\n")[2:-1])}
 SAID = {
@@ -139,7 +139,7 @@ def test_of_a_photo_of_one_bottle_what_is_said_is_said_of_that_bottle(lake, phot
         return send(lake, photo, RIDGE, role="front_label", purpose=purpose, **said)
 
     sent("past", tasting={"notes": "Salty."})
-    assert of(sent(None), 1)["result"] == "drunk" and cellar.bottles(lake) == {}
+    assert of(sent(None), 1)["result"] == "already_drunk" and cellar.bottles(lake) == {}
     asked = sent("cellar", storage_unit="walk_in_cellar")
     assert "is on record as drunk (note" in " ".join(asked["messages"]) and cellar.bottles(lake) == {}
     [bottle_id] = sent("cellar", answers={1: ANOTHER}, storage_unit="walk_in_cellar")["bottle_ids"]
@@ -157,7 +157,7 @@ def test_a_back_label_of_a_past_wine_stays_with_it(lake, photo, tmp_path):
     Image.new("RGB", (30, 40), "white").save(tmp_path / "front.png")
     [new] = send(lake, tmp_path / "front.png", RIDGE, role="front_label", purpose="cellar")["bottle_ids"]
     again = send(lake, back["source"], RIDGE, role=back["role"], purpose="past")
-    assert of(again, 1)["result"] == "drunk" and kept(lake) == ({new: "in_cellar"}, 1)
+    assert of(again, 1)["result"] == "already_drunk" and kept(lake) == ({new: "in_cellar"}, 1)
     named = send(lake, back["source"], RIDGE, role=back["role"], bottle_id=new)
     assert "on record as drunk (note" in " ".join(named["messages"]), (
         "it is linked, and what else it led to is said"
@@ -200,7 +200,7 @@ def test_what_is_said_of_one_label_is_kept_and_the_other_is_asked_about(lake, ph
     assert [label["label"] for label in answer["question"]["labels"]] == [1]
     assert "purpose_by_label" in answer["messages"][0]
     done = send(lake, photo, OTHER, RIDGE, purpose="cellar")
-    assert [label["result"] for label in done["labels"]] == ["new_bottle", "drunk"]
+    assert [label["result"] for label in done["labels"]] == ["new_bottle", "already_drunk"]
 
 
 def test_an_open_label_keeps_what_was_said_of_it(lake, photo):
@@ -237,7 +237,7 @@ def test_a_photo_that_is_read_again_does_not_lead_to_its_tasting_twice(lake, pho
     assert (entry["label"], entry["on_record"][0]["note_id"]) == (1, note["note_id"])
     done = again(RIDGE, OTHER, purpose_by_label={1: "past"}, answers={1: INSTEAD})
     assert of(done, 1)["result"] == "drunk" and kept(lake) == (first, 1)
-    assert of(again(OTHER, RIDGE), 2)["result"] == "drunk", "a label that names the wine is of it"
+    assert of(again(OTHER, RIDGE), 2)["result"] == "already_drunk", "a label that names the wine is of it"
 
 
 def test_two_labels_of_a_photo_that_is_read_again_cannot_both_be_its_tasting(lake, photo):

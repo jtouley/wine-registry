@@ -74,8 +74,27 @@ mistakes_in_doubt as (
     group by m.bottle_id, m.wine_id
 ),
 
+-- Photos of wines they drank that added no bottle, of which something was recorded. One that came with one more remark is
+-- on no tasting: that one has a photo of its own, or none.
+photos_of_a_drink as (
+    select photo_sha256
+    from {{ ref('raw_label_purposes') }}
+    group by photo_sha256
+    having bool_and(purpose in ('past', 'elsewhere', 'drinking'))
+    intersect
+    (
+        select photo_sha256 from {{ ref('raw_wine_records') }}
+        union
+        select photo_sha256 from {{ ref('raw_bottle_events') }}
+    )
+    except
+    select photo_sha256 from {{ ref('raw_bottle_events') }} where event_type = 'acquired'
+),
+
 photos_of_no_bottle as (
     select photo_sha256 from {{ ref('raw_tasting_notes') }} where photo_sha256 is not null and bottle_id is null
+    union
+    select photo_sha256 from photos_of_a_drink
     union
     select photo_sha256
     from {{ ref('raw_bottle_events') }}
@@ -127,8 +146,6 @@ photos as (
 recorded_of_photos as (
     select photo_sha256, photo_label, recorded_at, photo_label is null as is_of_the_whole from {{ ref('raw_bottle_events') }}
     union all
-    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_tasting_notes') }}
-    union all
     select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_wine_records') }}
 ),
 
@@ -138,7 +155,7 @@ nameless as (
     select
         l.photo_sha256,
         string_agg(nullif(concat_ws(' ', l.vintage, l.appellation_label, l.cuvee), ''), '; ' order by l.label_number) as labels
-    from (select *, count(*) over (partition by photo_sha256) as labels_on_it from {{ ref('stg_extractions') }}) as l
+    from {{ ref('stg_extractions') }} as l
     inner join {{ ref('raw_bottle_photos') }} as f on f.photo_sha256 = l.photo_sha256
     inner join {{ ref('raw_label_purposes') }} as p
         on p.photo_sha256 = l.photo_sha256 and p.photo_label = l.label_number and p.purpose not in ('looking', 'ordered')
@@ -149,11 +166,7 @@ nameless as (
             from recorded_of_photos as r
             where
                 r.photo_sha256 = l.photo_sha256
-                and (
-                    r.is_of_the_whole
-                    or (r.photo_label = l.label_number and r.recorded_at > f.ingested_at)
-                    or (l.labels_on_it = 1 and f.photo_role <> 'haul_group')
-                )
+                and (r.is_of_the_whole or (r.photo_label = l.label_number and r.recorded_at > f.ingested_at))
         )
     group by l.photo_sha256
 ),
@@ -426,6 +439,7 @@ items as (
     from photos
     where
         near_duplicate_of is not null and near_duplicate_of not in (select photo_sha256 from photos_of_no_bottle)
+        and photo_sha256 not in (select photo_sha256 from photos_of_a_drink)
         and photo_role not in ('shelf_scan', 'pour_color')
         and not shows_no_wine and not (is_of_the_gone and is_like_the_gone)
     union all by name
