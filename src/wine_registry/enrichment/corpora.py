@@ -1,64 +1,88 @@
-"""The outside wines the recommendations search: open datasets and stored Vivino answers, brought to one shape.
+"""The outside wines in one shape, as dim_reference_wines reads them (contracts/int_reference_corpus).
 
-How the columns of each map is in config/corpora.yaml; what the datasets are and their licences, in catalog/. The text
-of a review is data: it is embedded and shown, never acted on.
+dbt makes them from the raw records of each source: generated staging (types and the source's own rules), then one
+model for each source that says which column goes where. dbt/models/outside has all of it. This module gives dbt the
+records and takes the result.
 """
 
 from __future__ import annotations
 
+import json
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import duckdb
 
-from .. import contracts, settings
+from .. import contracts, upstream
+from ..dbt_run import Dbt
 from ..lake import Lake
 from . import outside
 
-TARGET = "dim_reference_wines"
+CORPUS = "int_reference_corpus"
+MODELS = "path:models/outside"
+_CHECKS = "outside_checks.json"
 
 
-def stage(lake: Lake, staged: Path) -> None:
-    """Write corpus.parquet: every fetched corpus, and the Vivino wines that are not in the cellar.
+def stage(lake: Lake, staged: Path, dbt: Dbt) -> None:
+    """Write corpus.parquet: the wines of every source that was fetched, and the Vivino wines not in the cellar.
 
-    Runs after vivino.stage, whose file it reads. A corpus that was not fetched is left out.
+    Runs after vivino.stage, whose file it reads. A failed check of a source takes no wine away: it is kept beside the
+    corpus for `failed_checks`. Raises DbtFailed when the corpus breaks its own contract.
     """
-    config = settings.config("corpora")
-    types = contracts.load(TARGET).columns
-    columns = {c: types[c] for c in config["staged_columns"]}
+    out, failed = staged / "corpus.parquet", []
+    here = {c: r for source in outside.sources() for c, r in outside.records(lake, source).items()}
     with duckdb.connect() as con:
-        con.execute(f"CREATE TABLE corpus ({', '.join(f'{c} {t}' for c, t in columns.items())})")
-        # Control characters and runs of spaces go: the text is shown to people and models.
+        [(seen,)] = con.execute(
+            "SELECT count(*) FROM read_parquet(?)", [str(staged / "vivino_wines.parquet")]
+        ).fetchall()
+        if here or seen:
+            work = (
+                dbt.folder / "outside_work"
+            )  # some hundred MB, so what a build that was stopped left goes first
+            shutil.rmtree(work, ignore_errors=True)
+            work.mkdir()
+            failed = _transform(work, here, dbt)
+            con.execute(f"ATTACH {contracts.literal(str(work / 'outside.duckdb'))} AS made (READ_ONLY)")
+            read = f"FROM made.{CORPUS}"
+        else:
+            columns = contracts.load(CORPUS).columns
+            read = f"SELECT {', '.join(f'NULL::{t} AS {c}' for c, t in columns.items())} WHERE false"
         con.execute(
-            r"CREATE MACRO tidy(t) AS nullif(trim(regexp_replace(t, '[\x00-\x20\x7f-\x{a0}]+', ' ', 'g')), '')"
+            f"COPY ({read} ORDER BY reference_id) TO {contracts.literal(str(out))} (FORMAT parquet, COMPRESSION zstd)"
         )
-        for name, spec in config["corpora"].items():
-            path = staged / f"{spec['staged']}.parquet" if "staged" in spec else outside.table(lake, name)
-            if path and path.exists():
-                con.execute(
-                    f"CREATE OR REPLACE TEMP VIEW source AS SELECT * FROM read_parquet({contracts.literal(str(path))})"
-                )
-                con.execute(f"INSERT INTO corpus BY NAME {_select(name, spec, columns)}")
-        out = contracts.literal(str(staged / "corpus.parquet"))
-        con.execute(
-            f"COPY (SELECT * FROM corpus ORDER BY reference_id) TO {out} (FORMAT parquet, COMPRESSION zstd)"
-        )
+    shutil.rmtree(dbt.folder / "outside_work", ignore_errors=True)
+    (staged / _CHECKS).write_text(json.dumps(failed), encoding="utf-8")
 
 
-def _select(name: str, spec: Mapping[str, Any], columns: Mapping[str, str]) -> str:
-    """The query that brings `source` to the staged columns, one row per distinct wine."""
-    keys = ", ".join(spec["one_per"])
-    # Without an id of its own, a wine is known by a hash of what makes it distinct.
-    id_ = spec.get("id") or f"md5(to_json([{', '.join(f'CAST({k} AS VARCHAR)' for k in spec['one_per'])}]))"
-    wanted = [f"{expression} AS {column}" for column, expression in spec["columns"].items()]
-    values = [
-        f"tidy({c}) AS {c}" if columns[c] == "VARCHAR" else f"CAST({c} AS {columns[c]}) AS {c}"
-        for c in spec["columns"]
-    ]
-    text = ", sha256(tidy(note_text)) AS text_sha" if "note_text" in spec["columns"] else ""
-    return (
-        f"SELECT '{name}:' || id AS reference_id, '{name}' AS corpus, {', '.join(values)}{text}"
-        f" FROM (SELECT {id_} AS id, {', '.join(wanted)} FROM source WHERE {spec.get('keep', 'true')}"
-        f" QUALIFY row_number() OVER (PARTITION BY {keys} ORDER BY {spec['prefer']}) = 1)"
+def failed_checks(staged: Path) -> list[str]:
+    """What the sources' own rules found in the corpus as it stands."""
+    path = staged / _CHECKS
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def _transform(work: Path, here: Mapping[str, outside.Records], dbt: Dbt) -> list[str]:
+    """Run the models of dbt/models/outside in a database of their own; returns the checks that failed."""
+    for contract, records in here.items():
+        upstream.keep_records(
+            work, contract, records.path, files=records.files, pin=records.pin, when=records.when
+        )
+    absent = [c for source in outside.sources() for c in outside.entry(source)["contracts"] if c not in here]
+    # A source that is not here gives no rows, and nothing can be said of them.
+    skip = [f"{layer}_{c}+1,resource_type:test" for c in absent for layer in ("stg", "int")]
+    skip += [f"{c}_values_are_read" for c in absent]
+    results = dbt.build(
+        work / "outside.duckdb",
+        *("--select", MODELS),
+        *(("--exclude", *skip) if skip else ()),
+        target="outside",
+        env=upstream.build_env(work),
     )
+    said = json.loads((dbt.folder / "outside" / "manifest.json").read_text(encoding="utf-8"))["nodes"]
+    return [_sentence(said[r["unique_id"]]) for r in results if r["status"] == "warn"]
+
+
+def _sentence(test: Mapping[str, Any]) -> str:
+    rule = test["config"]["meta"].get("checks") or test["description"]
+    return f"a check of the outside wines failed, {test['name']}. They are used as they are. {rule}".strip()

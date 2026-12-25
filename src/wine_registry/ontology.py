@@ -97,12 +97,13 @@ class _Graph:
 
 
 def _current(lake: Lake | None = None) -> _Graph:
-    return _graph(settings.ONTOLOGY, outside.table(lake or Lake(settings.lake_dir()), "eambrosia_pdo"))
+    register = outside.records(lake or Lake(settings.lake_dir()), "eambrosia_pdo").get("eambrosia_pdo")
+    return _graph(settings.ONTOLOGY, register and register.path)
 
 
 @lru_cache(maxsize=4)
-def _graph(folder: Path, snapshot: Path | None) -> _Graph:
-    """Kept per snapshot file: another version of the register has another name."""
+def _graph(folder: Path, records: Path | None) -> _Graph:
+    """Kept for each file of the register's records: another version has another name."""
     regions, grape_file = (settings.read_yaml(folder / f"{f}.yaml") for f in ("regions_hierarchy", "grapes"))
     grapes = {g["id"]: g for g in grape_file["grapes"]}
     grape_names = _grape_names(grapes, folder)
@@ -112,7 +113,7 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
 
     skip = {normalise(n, folder) for n in grape_file["not_in_register"]}
     in_register = {n: g for n, g in grape_names.items() if n not in skip}
-    register = _register(snapshot, grapes, in_register, folder)
+    register = _register(records, grapes, in_register, folder)
     added, register_names = _place(register, nodes, paths, own, folder)
     rows = _rows(nodes, paths, added, settings.read_yaml(folder / "soils_and_climate.yaml"))
     for file in register:
@@ -225,12 +226,12 @@ class _Added:
 
 
 def _register(
-    snapshot: Path | None,
+    records: Path | None,
     grapes: Mapping[str, Mapping[str, Any]],
     grape_names: Mapping[str, str],
     folder: Path,
 ) -> list[_File]:
-    if snapshot is None:
+    if records is None:
         return []
     con = duckdb.connect()
     try:
@@ -241,7 +242,7 @@ def _register(
             " list(Second_var ORDER BY Color, Second_var) FILTER (WHERE Second_var <> 'na')"
             " FROM read_parquet(?) WHERE PDOid IS NOT NULL AND WineNam IS NOT NULL"
             " GROUP BY PDOid, WineNam ORDER BY PDOid, WineNam",
-            [str(snapshot)],
+            [str(records)],
         ).fetchall()
     finally:
         con.close()
@@ -754,7 +755,7 @@ def _staged_columns() -> dict[str, dict[str, str]]:
 
 
 def stage(lake: Lake, staged: Path) -> None:
-    """Write the ontology, with the register's snapshot when the lake has one, as the Parquet files dbt reads.
+    """Write the ontology, with the register when the lake has it, as the Parquet files dbt reads.
 
     Raises ValueError for a broken ontology, before anything is written.
     """

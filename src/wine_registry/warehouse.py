@@ -1,6 +1,6 @@
 """The build: stage the lake as Parquet, run dbt over it, export the marts.
 
-    <lake>/.build/staged/*.parquet      what dbt reads
+    <lake>/.build/staged/*.parquet      what dbt reads; the outside wines among it are made by a dbt run of their own
     <lake>/.build/registry.duckdb       where dbt builds and tests
     <lake>/warehouse/*.parquet          the marts readers open, replaced only when every contract holds
     <lake>/manifest.json                what they were built from, their row counts and hashes
@@ -14,10 +14,7 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
-import os
 import shutil
-import subprocess
-import sys
 import time
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -31,11 +28,11 @@ from typing import Any
 import duckdb
 
 from . import contracts, ontology, settings
+from .dbt_run import Dbt, DbtFailed
 from .enrichment import SnapshotWarning, corpora, embeddings, outside, vivino
 from .lake import Lake, LakeError
 
 LOCK_SECONDS = 300.0
-DBT_SECONDS = 600.0
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
 # The marts that are kept, with the models that make them and the staged files those read.
 KEPT = {
@@ -52,7 +49,6 @@ KEPT = {
     ),
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
-_TEST = "_keeps_its_contract"
 
 
 class WarehouseError(RuntimeError):
@@ -127,8 +123,8 @@ def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
     return con
 
 
-def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
-    """Write every file dbt reads. The corpora read the staged Vivino wines, and the embeddings read all texts.
+def stage_all(lake: Lake, staged: Path, dbt: Dbt, download: bool = False) -> None:
+    """Write every file the tables are made from. The corpus reads the staged Vivino wines, and the embeddings all texts.
 
     Without the text model the tables of the cellar can still be built, so that only warns.
     """
@@ -145,8 +141,8 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
 
     ontology.stage(lake, staged)
     vivino.stage(lake, staged)
-    tables = [path for source in outside.sources() if (path := outside.table(lake, source))]
-    unless_same("corpus", [*tables, staged / "vivino_wines.parquet"], corpora.stage)
+    read = [r.path for source in outside.sources() for r in outside.records(lake, source).values()]
+    unless_same("corpus", [*read, staged / "vivino_wines.parquet"], partial(corpora.stage, dbt=dbt))
     for table in contracts.names("raw"):
         lake.stage(table, staged / f"{table}.parquet")
     texts = [staged / f"{name}.parquet" for name in embeddings.TEXTS]
@@ -171,15 +167,19 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     staged, database, memory = folder / "staged", folder / "registry.duckdb", folder / "kept.json"
     staged.mkdir(exist_ok=True)
     try:
-        variables = _variables(lake, as_of)
+        dbt = Dbt(folder, _variables(lake, as_of), lock)
         with warnings.catch_warnings(record=True) as caught:
             for kind in (SnapshotWarning, vivino.LeftOutWarning, embeddings.NoVectorWarning):
                 warnings.simplefilter("always", kind)
-            stage_all(lake, staged, download)
-        # Staging a corpus is skipped when nothing changed, so what it would warn about is asked for again.
-        said = dict.fromkeys([*(str(w.message) for w in caught), *_left_out(lake)])
+            stage_all(lake, staged, dbt, download)
+        # Making the corpus is skipped when nothing changed, so what there is to say about it is asked for again.
+        said = dict.fromkeys(
+            [*(str(w.message) for w in caught), *_left_out(lake), *corpora.failed_checks(staged)]
+        )
         sources, left_out = _sources(staged), list(said)
         came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
+    except DbtFailed as e:
+        raise WarehouseError(str(e)) from e
     except (ValueError, OSError, LakeError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
     keys = {
@@ -192,7 +192,12 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     if not kept:
         for leftover in (database, database.with_suffix(".duckdb.wal")):
             leftover.unlink(missing_ok=True)
-    _run_dbt(folder, database, variables, [model for mart in kept for model in KEPT[mart][0]], lock)
+    # Cautious: a test is only left out when everything it reads is.
+    skip = [corpora.MODELS, *(model for mart in kept for model in KEPT[mart][0])]
+    try:
+        dbt.build(database, "--exclude", *skip, "--indirect-selection", "cautious")
+    except DbtFailed as e:
+        raise WarehouseError(str(e)) from e
     tables = _export(lake, database, staged, folder / "export", kept)
     built_at = settings.utcnow()
     combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
@@ -218,7 +223,7 @@ def _sources(staged: Path) -> dict[str, int | None]:
 
     Counted in the files dbt reads: a source that is in the lake but was not read must not pass for one in use.
     """
-    mapped = settings.config("corpora")["corpora"]
+    wines = contracts.enum(corpora.CORPUS, "corpus")
     with duckdb.connect() as con:
 
         def rows(file: str, where: str = "true") -> int | None:
@@ -230,10 +235,10 @@ def _sources(staged: Path) -> dict[str, int | None]:
         found = {
             name: rows("ontology_appellations", "source <> 'ontology'")
             for name in outside.sources()
-            if name not in mapped
+            if name not in wines
         }
-        for name, spec in mapped.items():
-            found[name] = rows(spec["staged"]) if "staged" in spec else rows("corpus", f"corpus = '{name}'")
+        for name in wines:
+            found[name] = rows("vivino_wines") if name == "vivino" else rows("corpus", f"corpus = '{name}'")
     return found
 
 
@@ -242,7 +247,7 @@ def _left_out(lake: Lake) -> list[str]:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         for source in outside.sources():
-            outside.table(lake, source)
+            outside.records(lake, source)
     return [str(w.message) for w in caught]
 
 
@@ -279,74 +284,6 @@ def _time_zone() -> str:
     with duckdb.connect() as con:
         [(zone,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
     return zone
-
-
-def _run_dbt(
-    folder: Path, database: Path, variables: Mapping[str, Any], skip: Sequence[str], lock: int
-) -> None:
-    """`dbt build` in a process of its own: an MCP server talks over stdout, where dbt would print.
-
-    It holds the lock too. When this process is stopped dbt goes on, and the next build has to wait for it.
-    """
-    results = folder / "target" / "run_results.json"
-    results.unlink(missing_ok=True)
-    command = [
-        sys.executable,
-        "-P",
-        "-m",
-        "dbt.cli.main",
-        "build",
-        "--no-use-colors",
-        "--log-level-file",
-        "warn",
-    ]
-    command += ["--project-dir", str(settings.DBT), "--profiles-dir", str(settings.DBT)]
-    command += ["--target-path", str(results.parent), "--log-path", str(folder / "logs")]
-    command += ["--vars", json.dumps(variables)]
-    if skip:
-        # Cautious: a test is only left out when everything it reads is.
-        command += ["--exclude", *skip, "--indirect-selection", "cautious"]
-    try:
-        done = subprocess.run(
-            command,
-            cwd=folder,
-            env=os.environ | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"},
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=DBT_SECONDS,
-            pass_fds=(lock,),
-        )
-    except subprocess.TimeoutExpired as e:
-        raise WarehouseError(f"dbt did not finish in {DBT_SECONDS:.0f} seconds") from e
-    if done.returncode:
-        reasons = _reasons(results, database, done.stdout)
-        unknown = f"dbt ended with code {done.returncode} and gave no reason; its log is .build/logs/dbt.log in the lake"
-        raise WarehouseError("\n".join(["the build failed:", *(reasons or [unknown])]))
-
-
-def _reasons(results: Path, database: Path, output: str) -> list[str]:
-    """What broke: the contract rules by name with their row counts, and dbt's own words for anything else."""
-    if not results.exists():
-        return output.strip().splitlines()[-15:]
-    bad = [
-        r
-        for r in json.loads(results.read_text(encoding="utf-8"))["results"]
-        if r["status"] in ("fail", "error")
-    ]
-    tables, reasons = [], []
-    for result in bad:
-        name = result["unique_id"].split(".")[2]
-        if result["status"] == "fail" and name.endswith(_TEST):
-            tables.append(name.removesuffix(_TEST))
-        else:
-            reasons.append(f"{name}: {result['message']}")
-    if tables:
-        with duckdb.connect(str(database), read_only=True) as con:
-            # Where the views find the staged files, as dbt did.
-            con.execute("SET file_search_path = ?", [str(database.parent)])
-            reasons += contracts.broken_rules(con, sorted(tables))
-    return reasons
 
 
 def _export(

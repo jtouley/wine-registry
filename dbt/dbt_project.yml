@@ -15,6 +15,7 @@ profile: wine_registry
 model-paths: [models]
 macro-paths: [macros]
 test-paths: [tests]
+packages-install-path: packages  # kept in this repository; nothing is ever installed into it
 
 flags:
   send_anonymous_usage_stats: false

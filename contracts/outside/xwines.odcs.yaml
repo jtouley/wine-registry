@@ -1,0 +1,114 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: xwines
+name: "X-Wines, full version: the wines"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines of X-Wines, a dataset for research on recommendations: name, winery, place, type, grapes, strength, and the dishes said to go with each."
+  usage: "Recognise a wine by its name and winery, and know its grapes and strength. How often it was rated is in xwines_ratings."
+  limitations: "A wine stands here once, without a vintage. Body and acidity describe a style and not the wine: 91 % of the wines have the value most common for their grape and region, and Chablis, Schiava and Grignolino are all \"Full-bodied\" (counted 2026-12-25). No table reads the two."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://github.com/rogerioxavier/X-Wines", description: "The authors' repository: 100,646 wines of 6 types from 62 countries, and the checksums of the files."}
+    - {type: businessDefinition, url: "https://doi.org/10.3390/bdcc7010020", description: "The authors' article, which they ask to be cited."}
+context:
+  instructions: "One wine a row, whatever its vintage. Search by winery and name together."
+  constraints:
+    - {id: a-style-is-not-the-wine, constraint: "Do not describe a wine by body or acidity from this table."}
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "The source marks no value as unreliable."}}
+  - property: openQuestions
+    value:
+      - "Is an alcohol of 0 a wine without alcohol, or one whose strength was not known? 9 wines have it. It is read as not known."
+schema:
+  - name: xwines
+    physicalName: xwines
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "wine_id, unique in the file."
+    customProperties:
+      - {property: totalRows, value: none}
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the file: typing drops none and adds none."
+      - id: alcohol_is_a_percentage
+        type: sql
+        dimension: conformity
+        severity: error
+        description: "Alcohol is above 0 and at most 100 % of the volume. The file's highest is 50."
+        query: "SELECT COUNT(*) FROM {object} WHERE abv <= 0 OR abv > 100"
+        mustBe: 0
+      - id: alcohol_present
+        type: sql
+        dimension: completeness
+        severity: error
+        description: "At least one wine has a strength: all but 9 do. None would mean that the column can no longer be read."
+        query: "SELECT COUNT(abv) FROM {object}"
+        mustBeGreaterThan: 0
+    properties:
+      - {name: wine_id, logicalType: integer, physicalType: INTEGER, required: true, unique: true, primaryKey: true, primaryKeyPosition: 1, description: "The authors' number for the wine.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: WineID}]}
+      - {name: wine_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Name on the label, sometimes with the winery in front.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: WineName}]}
+      - name: wine_type
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Colour of a still wine, or the kind of another."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: Type}]
+        quality:
+          - id: types_known
+            type: library
+            metric: invalidValues
+            arguments: {validValues: [Red, White, Rosé, Sparkling, Dessert, Dessert/Port]}
+            mustBe: 0
+            dimension: conformity
+            severity: error
+            description: "The six types the authors name. The outside wines keep the still ones by this column, so a new spelling would lose them."
+      - name: elaborate
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whether the wine is of one grape, with its share, or a blend, with the name of the blend."
+        examples: ["Varietal/100%", "Assemblage/Bordeaux Red Blend"]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: Elaborate}]
+        quality:
+          - id: elaborations_known
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(elaborate, '(Varietal|Assemblage)/.+')"
+            mustBe: 0
+            dimension: conformity
+            severity: error
+            description: "Every value begins with Varietal/ or Assemblage/, by which a blend is told from a grape."
+      - name: grapes
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The grapes, as the text of a list."
+        examples: ["['Syrah/Shiraz', 'Grenache']"]
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: Grapes}]
+        quality:
+          - id: grapes_are_a_list
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(grapes, '\\[[''\"].+[''\"]\\]')"
+            mustBe: 0
+            dimension: conformity
+            severity: error
+            description: "Every value is a list of at least one name in quotes, which is how the grape is read out of it."
+      - {name: dishes, logicalType: string, physicalType: VARCHAR, required: true, description: "The dishes said to go with the wine, as the text of a list.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Harmonize}]}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol. 0 stands for one that is not known.", customProperties: [{property: role, value: measure}, {property: sourceField, value: ABV}, {property: missingCodes, value: ["0.0"]}, {property: unit, value: "% of the volume"}]}
+      - {name: body, logicalType: string, physicalType: VARCHAR, required: true, description: "How full the style is. Not a statement about this wine; see the limitations.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Body}]}
+      - {name: acidity, logicalType: string, physicalType: VARCHAR, required: true, description: "How acid the style is. Not a statement about this wine; see the limitations.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Acidity}]}
+      - {name: country_code, logicalType: string, physicalType: VARCHAR, required: true, description: "Country of origin, two letters.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: Code}]}
+      - {name: country, logicalType: string, physicalType: VARCHAR, required: true, description: "Country of origin, in English.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: Country}]}
+      - {name: region_id, logicalType: integer, physicalType: INTEGER, required: true, description: "The authors' number for the region.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: RegionID}]}
+      - {name: region_name, logicalType: string, physicalType: VARCHAR, required: true, description: "The region, often the appellation.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: RegionName}]}
+      - {name: winery_id, logicalType: integer, physicalType: INTEGER, required: true, description: "The authors' number for the winery.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: WineryID}]}
+      - {name: winery_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Who made the wine.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: WineryName}]}
+      - {name: website, logicalType: string, physicalType: VARCHAR, description: "Website of the winery, as collected in 2022.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Website}]}
+      - {name: vintages, logicalType: string, physicalType: VARCHAR, required: true, description: "The vintages that were rated, as the text of a list, newest first.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Vintages}]}

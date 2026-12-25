@@ -1,0 +1,6 @@
+# The part of the dbt package metaplane/dbt_expectations 0.10.10 (Apache-2.0) that the tests of dbt/models/outside use. It
+# lies here, not fetched by `dbt deps`, so a build needs no network. third_party/taken_over.yaml lists its files.
+name: dbt_expectations
+version: "0.10.10"
+config-version: 2
+macro-paths: [macros]

@@ -21,5 +21,4 @@ source:
       url: https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/validation-00000-of-00001.parquet
       sha256: a4f1af8be18aab687fc93d3df5fb572bad5a196657ac826995bfb13e242a7745
       read: "read_parquet({file})"
-table: FROM train UNION ALL FROM test UNION ALL FROM validation
-snapshot: winemag-df95e59727a2.parquet
+contracts: {winemag: [train, test, validation]}

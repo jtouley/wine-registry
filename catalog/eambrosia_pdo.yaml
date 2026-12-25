@@ -13,5 +13,4 @@ source:
       url: https://ndownloader.figshare.com/files/45062896
       sha256: fbf2060e054ea75e63261b0747e254c8f828b7fbdc7c0fcea090480574f4822f
       read: "read_csv({file}, delim=';', header=true, all_varchar=true)"
-table: SELECT * FROM register
-snapshot: eambrosia_pdo-6f63be93dd61.parquet
+contracts: {eambrosia_pdo: [register]}

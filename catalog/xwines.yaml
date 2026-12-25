@@ -16,7 +16,7 @@ source:
       url: "https://drive.usercontent.google.com/download?id=1my7LdDN2eNT7l7hJERH42EQ_TZikfrWu&export=download"
       sha256: 8bae1dfa7e35fa917e1284c467406817422bf82fac7d4f2fabc3c4d47af11065
       member: XWines_Full_100K_wines.csv
-      read: "read_csv({file}, header=true)"
+      read: "read_csv({file}, header=true, all_varchar=true)"
     ratings:
       url: "https://drive.usercontent.google.com/download?id=1tI-3XOoD4w_hYMGgj6OXU3EUI8xMQgj2&export=download&confirm=t"
       sha256: a413529da701761ce82af14932984ea9a7cbb90b33d8c179402522df110f71ac
@@ -25,8 +25,4 @@ source:
       # 21 million single ratings, each with the number of a user. Stored instead: how many ratings of each value a wine has.
       # The average and the count follow from that. A change here needs the authors' file again.
       cut: SELECT WineID, Rating, count(*) AS ratings FROM ratings GROUP BY ALL ORDER BY ALL
-table: >-
-  SELECT wines.*, r.rating, r.ratings FROM wines LEFT JOIN
-  (SELECT WineID, sum(Rating * ratings) / sum(ratings) AS rating, sum(ratings)::BIGINT AS ratings
-  FROM ratings GROUP BY WineID) AS r USING (WineID) ORDER BY WineID
-snapshot: xwines-440f92c17738.parquet
+contracts: {xwines: [wines], xwines_ratings: [ratings]}

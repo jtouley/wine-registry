@@ -1,7 +1,7 @@
 wine_registry:
-  target: local
+  target: tables
   outputs:
-    local:
+    tables: &tables
       type: duckdb
       path: "{{ env_var('WINE_REGISTRY_DB') }}"
       threads: 4
@@ -9,3 +9,11 @@ wine_registry:
       settings:
         TimeZone: UTC
         autoinstall_known_extensions: false
+    # For models/outside: the raw records of the outside sources, read by the plugin of health-data-registry.
+    outside:
+      <<: *tables
+      plugins:
+        - module: health_data_registry.dbt_raw
+          alias: hdr_raw
+          config:
+            lake: "{{ env_var('HDR_LAKE', '') }}"

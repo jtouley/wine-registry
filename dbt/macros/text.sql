@@ -52,3 +52,13 @@
         {% endfor %}
     end
 {%- endmacro %}
+
+{#- Text of an outside source, without control characters and runs of spaces; null when nothing is left. -#}
+{% macro tidy(text) -%}
+    nullif(trim(regexp_replace({{ text }}, '[\x00-\x20\x7f-\x{a0}]+', ' ', 'g')), '')
+{%- endmacro %}
+
+{#- What a row is known by when its source gives it no number: a hash of the columns that make it distinct. -#}
+{% macro hash_of(columns) -%}
+    md5(to_json([{% for c in columns %}cast({{ c }} as varchar){{ ", " if not loop.last }}{% endfor %}]))
+{%- endmacro %}

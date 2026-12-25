@@ -1,0 +1,117 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: eambrosia_pdo
+name: "Protected wine names of Italy and France, with the rules for each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the specifications in the EU's register of protected names allow: for each protected name of Italy and France its wines, their colour and kind, the grapes they must or may be made of, and the yields."
+  usage: "Know which grapes and colours a protected name allows, and recognise a name on a label."
+  limitations: "Italy and France only. The authors read the specifications once; a later change of a specification is not here. A name allows several wines, so a name alone does not say the colour or the grape of a bottle."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://doi.org/10.6084/m9.figshare.25393261.v2", description: "The authors' file and what it holds."}
+    - {type: businessDefinition, url: "https://ec.europa.eu/agriculture/eambrosia/geographical-indications-register/", description: "The EU's register, with the specifications themselves."}
+context:
+  instructions: "One row per wine that a protected name allows, not one per name: count names with COUNT(DISTINCT pdo_id)."
+  constraints:
+    - {id: allowed-is-not-what-is-in-the-bottle, constraint: "Do not say that a bottle holds a grape because its protected name allows it."}
+    - {id: two-countries, constraint: "Do not take a name's absence for a wine that is not protected without saying that only Italy and France are covered."}
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "The source marks no value as unreliable."}}
+  - property: openQuestions
+    value:
+      - "Are the yields and the density per hectare? Their size says so, the file does not."
+schema:
+  - name: eambrosia_pdo
+    physicalName: eambrosia_pdo
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that a protected name allows."
+    dataGranularityDescription: "None that holds: 7 groups of rows are the same in every column (counted 2026-12-25)."
+    customProperties:
+      - {property: totalRows, value: none}
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the file: typing drops none and adds none."
+      - id: main_grapes_present
+        type: sql
+        dimension: completeness
+        severity: error
+        description: "At least one wine names its main grapes: all but 24 do. None would mean that the column can no longer be read."
+        query: "SELECT COUNT(main_grapes) FROM {object}"
+        mustBeGreaterThan: 0
+      - id: one_name_per_number
+        type: sql
+        dimension: consistency
+        severity: error
+        description: "A number stands for one protected name in one country."
+        query: "SELECT COUNT(*) FROM (SELECT pdo_id FROM {object} GROUP BY pdo_id HAVING COUNT(DISTINCT pdo_name) > 1 OR COUNT(DISTINCT country) > 1)"
+        mustBe: 0
+    properties:
+      - name: country
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Country of the protected name, two letters."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: Country}]
+        quality:
+          - id: countries_known
+            type: library
+            metric: invalidValues
+            arguments: {validValues: [IT, FR]}
+            mustBe: 0
+            dimension: conformity
+            severity: error
+            description: "The authors read the specifications of Italy and France."
+      - name: pdo_id
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The register's number for the protected name."
+        examples: [PDO-IT-A0880]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: PDOid}]
+        quality:
+          - id: numbers_look_like_the_registers
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(pdo_id, 'PDO-(FR|IT)-[AN]?[0-9]{4,5}')"
+            mustBe: 0
+            dimension: conformity
+            severity: error
+            description: "The register's own form: PDO, the country, then the number, with an A for a name taken over from national law and an N for some newer ones."
+      - {name: pdo_name, logicalType: string, physicalType: VARCHAR, required: true, description: "The protected name.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: PDOnam}]}
+      - {name: registered_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "The day the name was registered.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Registration}]}
+      - {name: wine_name, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine, as the specification calls it. Some are only a grape, a colour or a type.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: WineNam}]}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Colour of the wine."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: Color}]
+        quality:
+          - id: colours_known
+            type: library
+            metric: invalidValues
+            arguments: {validValues: [Red, White, Rosé]}
+            mustBe: 0
+            dimension: conformity
+            severity: error
+            description: "The three colours of the file. The colours a name allows are read from here, so a new spelling would lose one."
+      - name: category
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Kind of wine product, in the words of EU law."
+        examples: [Wine, Quality Sparkling Wine]
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: Category}]
+      - {name: main_grapes, logicalType: string, physicalType: VARCHAR, description: "The grapes the wine must be made of, separated by semicolons, each with a letter for its colour.", examples: ["Trebbiano Abruzzese B; Trebbiano Toscano B"], customProperties: [{property: role, value: attribute}, {property: sourceField, value: Main_var}, {property: missingCodes, value: ["na"]}]}
+      - {name: other_grapes, logicalType: string, physicalType: VARCHAR, description: "The grapes it may also hold, written the same way.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Second_var}, {property: missingCodes, value: ["na"]}]}
+      - {name: max_yield_hl, logicalType: string, physicalType: VARCHAR, description: "Most wine allowed, in hectolitres, as written: 251 rows have a decimal comma.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Max_yield_hl}, {property: missingCodes, value: ["na"]}]}
+      - {name: max_yield_kg, logicalType: integer, physicalType: INTEGER, description: "Most grapes allowed, in kilograms.", customProperties: [{property: role, value: measure}, {property: sourceField, value: Max_yield_kg}, {property: missingCodes, value: ["na"]}, {property: unit, value: kg}]}
+      - {name: min_density, logicalType: integer, physicalType: INTEGER, description: "Fewest vines that must be planted.", customProperties: [{property: role, value: measure}, {property: sourceField, value: Min_density}, {property: missingCodes, value: ["na"]}, {property: unit, value: vines}]}
+      - {name: specification_url, logicalType: string, physicalType: VARCHAR, required: true, description: "Page of the register the authors cite.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: Info}]}

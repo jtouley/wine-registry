@@ -79,7 +79,7 @@ models:
     description: '''<corpus>:<hash or id>''.'
   - name: corpus
     data_type: VARCHAR
-    description: Where it comes from (config/corpora.yaml).
+    description: 'The source: an outside one of catalog/, or vivino for the looked-up wines.'
   - name: title
     data_type: VARCHAR
     description: Name for people.

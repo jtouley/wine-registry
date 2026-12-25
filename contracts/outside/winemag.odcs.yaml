@@ -1,0 +1,81 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: winemag
+name: "Wine Reviews (Wine Enthusiast, collected in 2017)"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Reviews of Wine Enthusiast magazine as a Kaggle user collected them from its site: for each review the wine, its place, its grape, a tasting note, points and often a price."
+  usage: "Find wines whose tasting note is like that of another wine."
+  limitations: "Private use only: the licence forbids commercial use, and the notes are the magazine's own text. The set joins two collections, one of them without titles, so the same review can be there twice. Prices are those of the time of the review, and the file does not say when that was. The file also names the reviewer and gives a Twitter handle; neither is read, because no table needs a person."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://huggingface.co/datasets/spawn99/wine-reviews", description: "The copy whose files are stored."}
+    - {type: businessDefinition, url: "https://www.kaggle.com/datasets/zynicide/wine-reviews", description: "The collector's page: what was collected, when and how."}
+context:
+  instructions: "One review a row. Match on the wine's words and its tasting note."
+  constraints:
+    - {id: points-are-the-magazine-s, constraint: "Do not present the points as the owner's rating, or as a prediction of it."}
+    - {id: old-prices, constraint: "Do not give a price as today's price without saying that it is from 2017 or before."}
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "The source marks no value as unreliable."}}
+  - property: openQuestions
+    value:
+      - "Which edition of the magazine is a review from? Only the wine's vintage tells."
+schema:
+  - name: winemag
+    physicalName: winemag
+    physicalType: table
+    logicalType: object
+    description: "One row per review as collected."
+    dataGranularityDescription: "None that holds: 49,270 groups of rows are the same in every column (counted 2026-12-25). int_winemag_wines keeps one row of each distinct wine."
+    customProperties:
+      - {property: totalRows, value: none}
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the files: typing drops none and adds none."
+      - id: points_on_the_scale
+        type: sql
+        dimension: conformity
+        severity: error
+        description: "Points are 80 to 100. No review in the file has fewer or more, and the magazine's scale ends at 100."
+        query: "SELECT COUNT(*) FROM {object} WHERE points NOT BETWEEN 80 AND 100"
+        mustBe: 0
+      - id: prices_present
+        type: sql
+        dimension: completeness
+        severity: error
+        description: "At least one review has a price (258,210 of 280,901 do). None would mean that the column was renamed or can no longer be read, and an empty price breaks no other rule."
+        query: "SELECT COUNT(price_usd) FROM {object}"
+        mustBeGreaterThan: 0
+      - id: titles_present
+        type: sql
+        dimension: completeness
+        severity: error
+        description: "At least one review has a title (129,971 do). The vintage of a wine is read from its title and from nowhere else."
+        query: "SELECT COUNT(title) FROM {object}"
+        mustBeGreaterThan: 0
+      - id: prices_are_positive
+        type: sql
+        dimension: conformity
+        severity: warn
+        description: "A price is more than nothing. The file's lowest is 4 dollars."
+        query: "SELECT COUNT(*) FROM {object} WHERE price_usd <= 0"
+        mustBe: 0
+    properties:
+      - {name: title, logicalType: string, physicalType: VARCHAR, description: "Title of the review: the winery, the vintage, the name of the wine, then the place in brackets. Empty in the older of the two collections.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: title}]}
+      - {name: winery, logicalType: string, physicalType: VARCHAR, required: true, description: "Who made the wine.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: winery}]}
+      - {name: designation, logicalType: string, physicalType: VARCHAR, description: "The vineyard, or the name the winery gives the wine.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: designation}]}
+      - {name: variety, logicalType: string, physicalType: VARCHAR, description: "The grape, or the name of the blend.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: variety}]}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country of the wine, in English.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: country}]}
+      - {name: province, logicalType: string, physicalType: VARCHAR, description: "Province, state or large region.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: province}]}
+      - {name: region_1, logicalType: string, physicalType: VARCHAR, description: "The wine region within it, usually the appellation.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: region_1}]}
+      - {name: region_2, logicalType: string, physicalType: VARCHAR, description: "A larger region that holds region_1, for some American wines.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: region_2}]}
+      - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Price of a bottle when it was reviewed.", customProperties: [{property: role, value: measure}, {property: sourceField, value: price}, {property: unit, value: USD}]}
+      - {name: points, logicalType: integer, physicalType: INTEGER, required: true, description: "The magazine's score out of 100.", customProperties: [{property: role, value: measure}, {property: sourceField, value: points}]}
+      - {name: note_text, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting note, in English.", customProperties: [{property: role, value: attribute}, {property: sourceField, value: description}]}

@@ -1,0 +1,72 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: xwines_ratings
+name: "X-Wines, full version: how often each wine was given each rating"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "How many ratings of each value a wine of X-Wines has. The average and the number of ratings follow from it."
+  usage: "Tell which of several wines of the same name is meant (the one rated most), and how well known a wine is."
+  limitations: "Cut from the authors' file of 21,013,536 single ratings of 2012 to 2021, which also gives a number for the user, the vintage and the day; none of the three is stored. catalog/xwines.yaml has the query, raw/outside_files the checksum of the authors' file."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://github.com/rogerioxavier/X-Wines", description: "The authors' repository: 21,013,536 ratings on the scale 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5."}
+    - {type: businessDefinition, url: "https://doi.org/10.3390/bdcc7010020", description: "The authors' article, which they ask to be cited."}
+context:
+  instructions: "One row per wine and rating value. The number of ratings of a wine is SUM(ratings), its average SUM(rating * ratings) / SUM(ratings)."
+  constraints:
+    - {id: not-a-rating-for-the-owner, constraint: "Do not give the owner an average or a number from this table as a rating of a wine. They are for matching and for how well known a wine is."}
+    - {id: no-average-of-values, constraint: "Do not average the column rating: a row stands for as many ratings as its column ratings says."}
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "The source marks no value as unreliable."}}
+  - {property: openQuestions, value: []}
+schema:
+  - name: xwines_ratings
+    physicalName: xwines_ratings
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and value it was given."
+    dataGranularityDescription: "wine_id x rating."
+    customProperties:
+      - {property: totalRows, value: none}
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the file: typing drops none and adds none."
+      - id: every_rating_counted
+        type: sql
+        dimension: accuracy
+        severity: error
+        description: "The numbers add up to the 21,013,536 ratings the authors say the full version has: the cut lost none and counted none twice."
+        query: "SELECT CAST(SUM(ratings) AS BIGINT) FROM {object}"
+        mustBe: 21013536
+      - id: counts_are_positive
+        type: sql
+        dimension: conformity
+        severity: error
+        description: "A value that nobody gave has no row, so every number is 1 or more."
+        query: "SELECT COUNT(*) FROM {object} WHERE ratings < 1"
+        mustBe: 0
+    properties:
+      - {name: wine_id, logicalType: integer, physicalType: INTEGER, required: true, primaryKey: true, primaryKeyPosition: 1, description: "The authors' number for the wine, as in xwines.", customProperties: [{property: role, value: dimension}, {property: sourceField, value: WineID}]}
+      - name: rating
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The value given, 1 to 5 in halves."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: Rating}]
+        quality:
+          - id: ratings_on_the_scale
+            type: sql
+            dimension: conformity
+            severity: error
+            description: "The nine values of the authors' scale: 1 to 5 in halves."
+            query: "SELECT COUNT(*) FROM {object} WHERE rating NOT IN (1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5)"
+            mustBe: 0
+      - {name: ratings, logicalType: integer, physicalType: BIGINT, required: true, description: "How many ratings of this value the wine has.", customProperties: [{property: role, value: measure}, {property: sourceField, value: ratings}]}

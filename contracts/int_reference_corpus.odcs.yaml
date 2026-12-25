@@ -1,0 +1,47 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_reference_corpus
+name: Outside wines in one shape
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines of every outside source as dim_reference_wines reads them, before the ontology adds a grape and a structure."
+  usage: "Made by dbt/models/outside from the stored files, and kept while those are the same. Each source has a model of its own that says which of its columns goes where."
+  limitations: "Private use only. Text is kept as the source wrote it, less control characters and runs of spaces."
+schema:
+  - name: int_reference_corpus
+    physicalName: int_reference_corpus
+    physicalType: table
+    logicalType: object
+    description: "One row per distinct outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "'<corpus>:<hash or id>'.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - name: corpus
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where it comes from (catalog/, and config/vivino.yaml)."
+        enum: [{value: winemag}, {value: xwines}, {value: vivino}]
+      - {name: title, logicalType: string, physicalType: VARCHAR, required: true, description: "Name for people."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage, when the source gives one."}
+      - {name: variety, logicalType: string, physicalType: VARCHAR, description: "Variety as the source writes it. A blend is written as a blend."}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it."}
+      - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Price in the source, US dollars.", logicalTypeOptions: {minimum: 0}}
+      - {name: rating, logicalType: number, physicalType: DOUBLE, description: "Rating on the source's own scale (winemag: points out of 100; xwines and vivino: 1 to 5)."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent, when the source gives it."}
+      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words; null when the source has none."}
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of note_text, by which its vector is found.", logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5, when the source gives it.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5, when the source gives it.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5, when the source gives it.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour, when the source states it."
+        enum: [{value: white}, {value: red}, {value: rose}]

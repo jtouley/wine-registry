@@ -194,7 +194,6 @@ class Lake:
     def fingerprint(self) -> str:
         """Changes whenever a file that a build reads is added: names are unique and files never change."""
         read = [p for table in contracts.names("raw") for p in self.files(table)]
-        read += sorted((self.root / SNAPSHOTS).glob("*.parquet"))
         read += sorted(p for p in (self.root / OUTSIDE).glob("*") if p.suffix != _PARTIAL)
         names = (f"{p.relative_to(self.root).as_posix()}:{p.stat().st_size}" for p in read)
         return hashlib.sha256("\n".join(names).encode()).hexdigest()

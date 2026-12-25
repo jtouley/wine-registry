@@ -23,7 +23,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         required: true
-        description: "Where it comes from (config/corpora.yaml)."
+        description: "The source: an outside one of catalog/, or vivino for the looked-up wines."
         enum:
           - {value: winemag, description: "Wine Enthusiast reviews: a tasting note, points and often a price."}
           - {value: xwines, description: "X-Wines: name, grapes, region, alcohol and average rating; no tasting note, no price."}

@@ -14,7 +14,8 @@ from typing import Any
 
 import yaml
 
-from . import contracts
+from . import contracts, upstream
+from .enrichment import outside
 from .settings import DBT
 
 NOTE = "Generated from contracts/ by `wine-registry codegen --write`. Do not edit."
@@ -65,16 +66,27 @@ def _test(name: str) -> str:
 
 def files() -> dict[Path, str]:
     """Every generated file and what it must hold."""
-    raw, marts = contracts.names("raw"), contracts.names("mart")
+    raw, between, marts = (contracts.names(layer) for layer in ("raw", "intermediate", "mart"))
     out = {DBT / "models" / "base" / f"{n}.sql": _base_model(n) for n in raw}
     out[DBT / "models" / "base" / "_contracts.yml"] = _model_yaml(raw)
+    out[DBT / "models" / "outside" / "_contracts.yml"] = _model_yaml(between)
     out[DBT / "models" / "marts" / "_contracts.yml"] = _model_yaml(marts)
-    out |= {DBT / "tests" / "contracts" / f"{n}_keeps_its_contract.sql": _test(n) for n in (*raw, *marts)}
-    return out
+    tested = (*raw, *between, *marts)
+    out |= {DBT / "tests" / "contracts" / f"{n}_keeps_its_contract.sql": _test(n) for n in tested}
+    titles = {
+        c: entry["title"] for entry in map(outside.entry, outside.sources()) for c in entry["contracts"]
+    }
+    return out | {DBT / path: text for path, text in upstream.dbt_files(titles).items()}
 
 
 def _on_disk() -> set[Path]:
-    return {*(DBT / "models" / "base").glob("*.sql"), *(DBT / "tests" / "contracts").glob("*.sql")}
+    written = (
+        "models/base/*.sql",
+        "models/outside/generated/*",
+        "tests/contracts/*.sql",
+        "tests/outside/*.sql",
+    )
+    return {path for pattern in written for path in DBT.glob(pattern)}
 
 
 def drift() -> list[str]:

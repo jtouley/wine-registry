@@ -17,19 +17,21 @@ import uuid
 import warnings
 import zipfile
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import httpx
+import pyarrow.parquet as pq
 
 from .. import contracts, settings
 from ..lake import OUTSIDE, SNAPSHOTS, Lake
 from . import LIMITED, EnrichmentError, SnapshotWarning
 
 LINES = "raw_outside_files"
-READ_CUT = "read_csv({file}, header=true)"
+READ_CUT = "read_csv({file}, header=true, all_varchar=true)"
 
 
 def sources() -> tuple[str, ...]:
@@ -71,8 +73,8 @@ def _cut_query(name: str, file: Mapping[str, Any], path: Path | None = None) -> 
 def fetch(lake: Lake) -> dict[str, bool]:
     """Bring the outside files of the owner's dataset, and ask nobody else; says of each source whether it is here."""
     if lake.remote:
-        lake.pull(OUTSIDE, lake.folder(LINES), SNAPSHOTS)
-    return {source: _table(lake, source) is not None for source in sources()}
+        lake.pull(OUTSIDE, lake.folder(LINES))
+    return {source: bool(records(lake, source)) for source in sources()}
 
 
 def refresh(lake: Lake, source: str, folder: Path | None = None) -> dict[str, str]:
@@ -172,35 +174,37 @@ def download(file: Mapping[str, Any], folder: Path) -> Path:
 # --- what is read ---------------------------------------------------------------------------------------------------
 
 
-def table(lake: Lake, source: str) -> Path | None:
-    """The source as one Parquet file, made from its stored files; None when the lake does not have them all.
+@dataclass(frozen=True)
+class Records:
+    """The raw records one contract of contracts/outside describes: every value as text, none changed."""
 
-    A snapshot from before the files were stored is read in their place while they are missing. Quiet when the source
-    was never fetched; a source the lake has in another version only is left out with a warning.
+    path: Path  # Parquet
+    pin: str  # changes with what the records hold; another address of the same file changes nothing
+    files: tuple[str, ...]  # checksums of the stored files they were read from
+    when: datetime  # the latest of them was sent, or stored when nobody noted that
+
+
+def records(lake: Lake, source: str) -> dict[str, Records]:
+    """The raw records of a source, for each of its contracts.
+
+    Empty when the lake does not have all its files. That is quiet for a source that was never fetched; one the lake
+    has in another version only is left out with a warning.
     """
-    found = _table(lake, source)
-    if found is None and (others := _other_versions(lake, source)):
+    lines = {name: line for name, line in stored(lake, source).items() if line}
+    spec = entry(source)
+    if len(lines) == len(spec["source"]["files"]):
+        return {
+            contract: _made(lake, spec, contract, {name: lines[name] for name in files})
+            for contract, files in spec["contracts"].items()
+        }
+    if others := _other_versions(lake, source):
         warnings.warn(
             f"{source} is left out: catalog/{source}.yaml names files the lake does not have; it has"
             f" {', '.join(others)}. Run `wine-registry refresh {source}`, then build again.",
             SnapshotWarning,
             stacklevel=2,
         )
-    return found
-
-
-def _table(lake: Lake, source: str) -> Path | None:
-    files = {name: line for name, line in stored(lake, source).items() if line}
-    if len(files) == len(entry(source)["source"]["files"]):
-        return _made(lake, source, files)
-    older = snapshot_path(lake, source)
-    return older if older and older.exists() else None
-
-
-def snapshot_path(lake: Lake, source: str) -> Path | None:
-    """The table of a source from before its files were stored, for one that is that old."""
-    name = entry(source).get("snapshot")
-    return lake.root / SNAPSHOTS / name if name else None
+    return {}
 
 
 def _other_versions(lake: Lake, source: str) -> list[str]:
@@ -208,68 +212,76 @@ def _other_versions(lake: Lake, source: str) -> list[str]:
     return sorted({*old, *(line["sha256"] for line in lake.rows(LINES) if line["source"] == source)})
 
 
-def _made(lake: Lake, source: str, lines: Mapping[str, Mapping[str, Any]]) -> Path:
+def _made(
+    lake: Lake, spec: Mapping[str, Any], contract: str, lines: Mapping[str, Mapping[str, Any]]
+) -> Records:
+    pin = _pin(spec, lines)
+    path = _work(lake) / "outside" / f"{contract}-{pin}.parquet"
+    if not path.exists():
+        _read(lake, spec, lines, path)
+        for older in path.parent.glob(f"{contract}-*.parquet"):
+            if older != path:
+                older.unlink(missing_ok=True)
+    sent = (datetime.fromisoformat(line["retrieved_at"] or line["recorded_at"]) for line in lines.values())
+    return Records(path, pin, tuple(line["sha256"] for line in lines.values()), max(sent))
+
+
+def _read(lake: Lake, spec: Mapping[str, Any], lines: Mapping[str, Mapping[str, Any]], out: Path) -> None:
     """Made once for the same files and the same way of reading them. The files are checked when they are read."""
-    spec = entry(source)
-    out = _work(lake) / "outside" / f"{source}-{_pin(spec, lines)[:12]}.parquet"
-    if out.exists():
-        return out
     out.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=_work(lake)) as work:
         parts = []
         for name, line in lines.items():
             path = lake.outside(line["sha256"])
             file = spec["source"]["files"][name]
-            read = READ_CUT if line["cut_query"] else file["read"]
             held = path if line["cut_query"] else _unpacked(path, file, Path(work))
-            parts.append(f"{name} AS (FROM {read.replace('{file}', contracts.literal(str(held)))})")
+            parts.append(f"(FROM {_way(line, file).replace('{file}', contracts.literal(str(held)))})")
         made = Path(work) / out.name
+        together = " UNION ALL BY NAME ".join(parts)
         try:
-            _copy(f"WITH {', '.join(parts)} {spec['table']}", made, "FORMAT parquet, COMPRESSION zstd")
+            _copy(
+                f"SELECT CAST(COLUMNS(*) AS VARCHAR) FROM ({together})",
+                made,
+                "FORMAT parquet, COMPRESSION zstd",
+            )
         except duckdb.Error as e:
             raise EnrichmentError(
-                f"{source}: the files are not in the shape catalog/{source}.yaml says: {e}"
+                f"{spec['id']}: the files are not in the shape catalog/{spec['id']}.yaml says: {e}"
             ) from e
         made.replace(out)
-        for older in out.parent.glob(f"{source}-*.parquet"):
-            if older != out:
-                older.unlink(missing_ok=True)
-    return out
+
+
+def _way(line: Mapping[str, Any], file: Mapping[str, Any]) -> str:
+    return READ_CUT if line["cut_query"] else file["read"]
 
 
 def _pin(spec: Mapping[str, Any], lines: Mapping[str, Mapping[str, Any]]) -> str:
-    """Changes with what the table holds. Another address of the same file changes nothing."""
-    files = spec["source"]["files"]
-    read = {name: [line["sha256"], files[name]["read"]] for name, line in lines.items()}
-    return hashlib.sha256(json.dumps([read, spec["table"]], sort_keys=True).encode()).hexdigest()
+    read = {name: [line["sha256"], _way(line, spec["source"]["files"][name])] for name, line in lines.items()}
+    return hashlib.sha256(json.dumps(read, sort_keys=True).encode()).hexdigest()[:12]
 
 
 def provenance(lake: Lake, source: str) -> dict[str, Any] | None:
     """What manifest.json says of a source that is read: where its files came from, when, and under which licence."""
-    path = _table(lake, source)
-    if path is None:
+    made = records(lake, source)
+    if not made:
         return None
     spec = entry(source)
-    lines = [line for line in stored(lake, source).values() if line]
+    lines = {name: line for name, line in stored(lake, source).items() if line}
     files = [
         {
             "role": "cut" if line["cut_query"] else "original",
             **{key: line[key] for key in ("sha256", "size", "url", "retrieved_at", "cut_from_sha256")},
         }
-        for line in lines
+        for line in lines.values()
     ]
-    if path.parent.name != "outside":
-        files = [{"role": "snapshot", "name": path.name, "size": path.stat().st_size}]
-    with duckdb.connect() as con:
-        [(rows,)] = con.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchall()
     return {
         "title": spec["title"],
         "url": spec["source"]["landing_url"],
         "licence": spec["licence"]["name"],
         "attribution": spec["citation"],
-        "pin": path.stem.rpartition("-")[2],
-        "retrieved_at": max((str(f["retrieved_at"]) for f in files if f.get("retrieved_at")), default=None),
-        "rows": rows,
+        "pin": _pin(spec, lines),
+        "retrieved_at": max((str(f["retrieved_at"]) for f in files if f["retrieved_at"]), default=None),
+        "rows": pq.read_metadata(made[source].path).num_rows,
         "files": files,
     }
 
