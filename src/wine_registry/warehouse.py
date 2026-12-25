@@ -57,10 +57,10 @@ KEPT = {
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
 # What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
-SETTINGS = ("corpora", "recommendations", "search", "vivino")
+SETTINGS = ("corpora", "recommendations", "search", "shops", "vivino")
 MODULES = (
     *("contracts", "lake", "ontology", "settings", "warehouse"),
-    *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "vivino")),
+    *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "shops", "vivino")),
 )
 NO_VECTORS = "new tasting texts have no vector"
 _TEST = "_keeps_its_contract"
