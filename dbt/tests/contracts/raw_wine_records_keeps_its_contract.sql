@@ -61,6 +61,12 @@ select 'peak_in_order' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELS
 union all
 select 'peak_not_before_the_vintage' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE LEAST(peak_start, peak_end) < vintage) AS q(n)) as broken_rows
 union all
+select 'one_share_for_each_grape' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE grape_shares IS NOT NULL AND (len(grape_shares) IS DISTINCT FROM len(grapes) OR list_count(grape_shares) = 0)) AS q(n)) as broken_rows
+union all
+select 'shares_are_percent' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE list_min(grape_shares) <= 0 OR list_max(grape_shares) > 100 OR list_sum(grape_shares) > 100 + len(grape_shares) / 2) AS q(n)) as broken_rows
+union all
+select 'no_share_in_a_grape' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE len(list_filter(grapes, lambda g: regexp_matches(g, '%|(^|[ (])([0-9]{1,2}([.,][0-9]+)?|100)([ ).,;:]|$)'))) > 0) AS q(n)) as broken_rows
+union all
 select 'vintage_not_in_the_future' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE vintage > EXTRACT(YEAR FROM CURRENT_DATE)) AS q(n)) as broken_rows
 )
 where broken_rows > 0

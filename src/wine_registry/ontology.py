@@ -665,6 +665,13 @@ def grape_id(name: str | None) -> str | None:
     return graph.grape_names.get(wanted) or graph.cut_grape_names.get(wanted)
 
 
+def grape_key(name: str) -> str:
+    """What two spellings of one grape have in common: its id, else the normalised name. A name that was cut off has one
+    of its own."""
+    wanted = normalise(name)
+    return _current().grape_names.get(wanted, wanted)
+
+
 def settled_grape(name: str) -> str | None:
     """The grape that ingest has compared this name by since the first wines were recorded; None for a newer name."""
     return _current().settled_names.get(normalise(name))
