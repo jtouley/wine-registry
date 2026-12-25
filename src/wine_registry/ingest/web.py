@@ -27,6 +27,13 @@ _ENDS = (("first_year", "last_year"), ("first_after", "last_after"))
 FIELDS = tuple(c for c in contracts.load(TABLE).columns if c not in _SET_HERE)
 # What an assistant is told of. The day it was read is that of the call, and nothing found is no page.
 _NOT_ASKED = ("read_on", "search_words", "wanted")
+_NAMED = {
+    "stated_by": "the name of who gives the years, a person or a house",
+    "producer": "who made the wine",
+    "cuvee": "what the wine is called",
+    "appellation_label": "a place",
+    "grapes": "a grape",
+}
 _YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 COUNTS = ("this_wine", "any_vintage")  # what a page is about when its facts are this wine's
 
@@ -58,6 +65,9 @@ def _add_page(change: Change, wine_id: str | None = None, **page: Any) -> dict[s
         line["windows"] = [_window(w, line) for w in line["windows"]]
     if line.get("about") in ("other_vintage", "other_wine") and not line.get("about_name"):
         raise ValueError("Say in about_name which wine and year the page speaks of.")
+    for field in ("producer", "cuvee", "appellation_label", "grapes"):
+        for name in line.get(field, []) if field == "grapes" else [line.get(field)]:
+            _refuse_no_name(field, name)
     if _counts(line) and not (line.get("quote") or line.get("taste_words")):
         raise ValueError(
             "There are no words of the page here. If it did not open, tell the person so, and bring what you have as"
@@ -154,7 +164,7 @@ def _window(window: Mapping[str, Any], line: Mapping[str, Any]) -> dict[str, Any
     window = given(window)
     if "stated_on" in window:
         window["stated_on"] = _day("stated_on", window["stated_on"], line)
-    _refuse_no_name(window.get("stated_by"))
+    _refuse_no_name("stated_by", window.get("stated_by"))
     ends = [(window.get(first), window.get(last)) for first, last in _ENDS]
     whole = [(first, last) for first, last in ends if first is not None and last is not None]
     if len(whole) != 1 or sum(end is not None for pair in ends for end in pair) != 2:
@@ -176,14 +186,15 @@ def _window(window: Mapping[str, Any], line: Mapping[str, Any]) -> dict[str, Any
     return window
 
 
-def _refuse_no_name(voice: Any) -> None:
-    """Whoever says it is shown beside the years, so that must be a name, and no sentence that reads as the server's."""
-    rule, words = settings.config("web_facts")["voice"], str(voice or "").split()
-    is_a_sentence = len(words) > rule["most_words"] or re.search(r"\w{5,}\. +\w", str(voice))
-    if is_a_sentence or {*ontology.normalise(str(voice)).split()} & {*rule["never"]}:
+def _refuse_no_name(field: str, name: Any) -> None:
+    """It is shown in answers, a producer even as a part of the wine's name, so it must be one, and no sentence that reads as
+    the server's."""
+    rule, words = settings.config("web_facts")["names"], str(name or "").split()
+    is_a_sentence = len(words) > rule["most_words"] or re.search(r"\w{5,}\. +\w", str(name))
+    if is_a_sentence or {*ontology.normalise(str(name)).split()} & {*rule["never"]}:
         raise ValueError(
-            "stated_by is the name of who gives the years, a person or a house, and nothing else. The person's own years are"
-            " no window of a page: they go to update_bottle."
+            f"{field} is {_NAMED[field]}, by name alone. What the person themselves says is no fact of a page: it goes to"
+            " update_bottle."
         )
 
 

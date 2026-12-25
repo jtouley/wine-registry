@@ -63,7 +63,7 @@ KEPT = {
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
 # What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
-SETTINGS = ("corpora", "recommendations", "search", "shops", "vivino")
+SETTINGS = ("corpora", "recommendations", "search", "shops", "vivino", "web_facts")
 MODULES = (
     *("codegen", "contracts", "lake", "ontology", "settings", "warehouse"),
     *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "shops", "vivino")),
@@ -313,6 +313,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),
+        "web_facts": settings.config("web_facts"),
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),
     }
 

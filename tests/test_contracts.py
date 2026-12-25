@@ -38,7 +38,7 @@ def test_a_build_asks_each_table_what_a_line_is_asked_before_it_is_written():
     tables = codegen.tables()
     for name in (*contracts.names("raw"), *contracts.names("mart")):
         ours, build = contracts.checks(name), quality.checks(tables[name], tables)
-        in_python = [c for c in build if "__" in c.name or c.name.startswith("max_length_")]
+        in_python = [c for c in build if "__" in c.name or c.name.startswith(("inside_", "max_length_"))]
         assert len(ours) == len(build) - len(in_python), name
         own = {rule["id"] for rule in contracts.load(name).object.get("quality", [])}
         assert own <= {check.id for check in ours} and own <= {check.name for check in build}, name

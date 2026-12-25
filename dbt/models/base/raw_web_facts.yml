@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: raw_web_facts
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: reading_id
     data_type: varchar
@@ -286,6 +286,10 @@ models:
           select 'enum_sweetness' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "sweetness" IS NOT NULL AND "sweetness" NOT IN ('dry', 'off_dry', 'sweet')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_sweetness)') else not (value = 0.0) end
+          union all
+          select 'inside_grapes' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE len(list_filter(flatten(list_transform(list_filter(["grapes"], lambda part: part IS NOT NULL), lambda part: part)), lambda part: (NOT regexp_matches(part, '^[^\n]{1,60}$')))) > 0) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (inside_grapes)') else not (value = 0.0) end
           union all
           select 'inside_windows__stated_by' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE len(list_filter(list_transform(list_filter(flatten(list_transform(list_filter(["windows"], lambda part: part IS NOT NULL), lambda part: json_extract(part, '$[*]'))), lambda part: part IS NOT NULL), lambda part: NULLIF(json_extract(part, '$."stated_by"'), 'null')), lambda part: (part IS NULL) OR (NOT regexp_matches(json_extract_string(part, '$'), '^[^\n"“”;:!?]{1,60}$')))) > 0) from {object})) as measured(value)

@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: dim_wines
-    contract_version: 0.5.0
+    contract_version: 0.6.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -45,9 +45,10 @@ models:
       the colour, by the owner or from a photo.; label = A word of the appellation, the cuvée or the classification
       as stated, for example Blanc or Rosé.; appellation = The only colour its appellation makes. Not
       when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays
-      unknown.; grape = The colour its stated grapes share, which its appellation makes too. A rosé whose
-      label does not say so is taken for a red wine, except in a place known for rosé, where the colour
-      stays unknown.; unknown = No colour..'
+      unknown.; page = On a page that the owner''s assistant read. It counts where neither the owner nor
+      the label tells the colour.; grape = The colour its stated grapes share, which its appellation makes
+      too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé,
+      where the colour stays unknown.; unknown = No colour..'
   - name: sweetness
     data_type: varchar
     description: Sweetness, when stated.
@@ -86,9 +87,10 @@ models:
       for saying what it is made of. Else empty.
   - name: grapes_basis
     data_type: varchar
-    description: 'What is known of its grapes. Values: stated; appellation = Nobody stated them. The rules
-      of the place name grapes, and usual_grapes has those usual there.; unknown = Nobody stated them
-      and the place has no such rules, or what was stated is not in the ontology..'
+    description: 'What is known of its grapes. Values: stated = By the owner, the label or a page that
+      was read (facts_from_the_web).; appellation = Nobody stated them. The rules of the place name grapes,
+      and usual_grapes has those usual there.; unknown = Nobody stated them and the place has no such
+      rules, or what was stated is not in the ontology..'
   - name: soils
     data_type: varchar[]
     description: 'Soil ids: stated for the wine, else those of its appellation. May be empty.'
@@ -104,6 +106,11 @@ models:
   - name: barcode
     data_type: varchar
     description: EAN or UPC digits.
+  - name: facts_from_the_web
+    data_type: varchar[]
+    description: 'What is taken from pages the owner''s assistant read, because neither the owner nor
+      the label states it, each with the page: "abv: 14.1 (who publishes it, address)". Empty when nothing
+      is. The drinking window has its pages in window_note.'
   - name: acidity
     data_type: double
     description: 0 to 5.
@@ -300,6 +307,10 @@ models:
           from (select (select count(*) from {object} where "soils" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_soils)') else not (value = 0.0) end
           union all
+          select 'not_null_facts_from_the_web' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "facts_from_the_web" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_facts_from_the_web)') else not (value = 0.0) end
+          union all
           select 'between_acidity' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "acidity" < 0.0 or "acidity" > 5.0)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_acidity)') else not (value = 0.0) end
@@ -397,7 +408,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (enum_colour)') else not (value = 0.0) end
           union all
           select 'enum_colour_basis' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "colour_basis" IS NOT NULL AND "colour_basis" NOT IN ('stated', 'label', 'appellation', 'grape', 'unknown')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "colour_basis" IS NOT NULL AND "colour_basis" NOT IN ('stated', 'label', 'appellation', 'page', 'grape', 'unknown')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_colour_basis)') else not (value = 0.0) end
           union all
           select 'enum_sweetness' as rule, cast(value as double) as value

@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: mart_cellar_current
-    contract_version: 0.2.1
+    contract_version: 0.3.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -65,6 +65,9 @@ models:
     data_type: varchar[]
     description: Stated grapes that the ontology does not know, as stated. Nobody stated a grape when
       grapes and this list are both empty.
+  - name: facts_from_the_web
+    data_type: varchar[]
+    description: Which of these facts are from pages the owner's assistant read, each with the page (dim_wines.facts_from_the_web).
   - name: status
     data_type: varchar
     description: In the cellar or open.
@@ -234,6 +237,10 @@ models:
           select 'not_null_unknown_grapes' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "unknown_grapes" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_unknown_grapes)') else not (value = 0.0) end
+          union all
+          select 'not_null_facts_from_the_web' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "facts_from_the_web" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_facts_from_the_web)') else not (value = 0.0) end
           union all
           select 'not_null_status' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "status" is null)) as measured(value)
