@@ -128,7 +128,9 @@ def _worked_out(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> di
         for name, basis in (("colour", "colour_basis"), ("usual_grapes", "grapes_basis"))
         if wine[name] and wine[basis] != "stated"
     }
-    structure = {axis: wine[axis] for axis in _AXES if wine[axis] is not None}
+    structure = {
+        axis: wine[axis] for axis in _AXES if wine[axis] is not None and axis not in wine["stated_axes"]
+    }
     if structure:
         basis = contracts.meaning("dim_wines", "structure_basis", wine["structure_basis"])
         follows["structure"] = {"value": structure, "scale": "0 to 5", "from": basis}

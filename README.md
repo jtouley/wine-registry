@@ -113,8 +113,8 @@ What you think of a wine, food pairings, similar wines and a judgement of a shop
 ## How far to trust it
 
 - **Drinking windows and structure** (acidity, tannin and so on) are typical values for the appellation or grape unless the
-  answer says they were stated for the wine: beside each year of a window stands whether it `is_estimate`, and
-  `structure_basis` is then `stated`. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
+  answer says they were stated for the wine: beside each year of a window stands whether it `is_estimate`, and `stated_axes`
+  names what somebody stated of the structure. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
 - **Recommendations** search review corpora whose prices are years old. They say what is alike, not what is in stock.
 - **Label reading** is your assistant's reading. It is told to leave out what it can't see, and you can correct it.
 - **Counting bottles**: a label that may be of a bottle you have adds nothing until you say whether it is that one or another. Two

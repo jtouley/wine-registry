@@ -56,6 +56,7 @@ select
     w.{{ axis }},
     {% endfor %}
     w.structure_basis,
+    w.stated_axes,
     w.questions <> [] as needs_review,
     date '{{ var("as_of") }}' as as_of
 from {{ ref('int_bottle_states') }} as b

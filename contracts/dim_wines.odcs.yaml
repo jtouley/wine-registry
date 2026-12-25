@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_wines
 name: Wines, enriched from the ontology
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -86,15 +86,16 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         required: true
-        description: "Strongest source of the seven structure axes."
+        description: "Strongest source of any of the seven structure axes, not of all of them. stated_axes names those that were stated."
         enum:
-          - {value: stated, description: "At least one axis was stated for this wine; the rest are filled in from its style."}
-          - {value: vivino, description: "Acidity, body and tannin from Vivino's community taste profile of this wine; the rest from its style."}
+          - {value: stated, description: "At least one axis was stated for this wine (stated_axes); the rest are typical of its style."}
+          - {value: vivino, description: "Vivino's community taste profile of this wine, as far as it has acidity, body and tannin; the rest from its style."}
           - {value: appellation, description: "The baseline of its appellation, or, for a wine whose grape nobody stated, of the grape that the rules of the place make its main one."}
           - {value: grape, description: "The baseline of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}
           - {value: label, description: "The baseline of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}
           - {value: colour, description: "The baseline of every rosé or orange wine, where no stated grape and no named blend has one."}
           - {value: unknown, description: "No baseline; the axes are null."}
+      - {name: stated_axes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The axes somebody stated for this wine, and oak_level when they stated that it saw no oak. Every other one is typical of such a wine, or Vivino's, whatever structure_basis says.", items: {logicalType: string}}
       - {name: drink_from, logicalType: integer, physicalType: INTEGER, description: "First year it is ready to drink."}
       - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year."}
       - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year."}
@@ -116,11 +117,11 @@ schema:
       - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
       - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end."}
       - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by."}
-      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "What the curve and vintage chart give, kept beside an owner's override."}
-      - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "What the curve and vintage chart give, kept beside an owner's override."}
+      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "The peak worked out without the owner's years: from the curve and the vintage chart, or from Vivino. The same as peak_start when the owner set none."}
+      - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year."}
       - {name: vintage_shift_years, logicalType: integer, physicalType: INTEGER, required: true, description: "Years the vintage chart moves the window; 0 when it moves nothing, also where it has a note."}
       - {name: window_note, logicalType: string, physicalType: VARCHAR, description: "The owner's reason for an override, else the vintage chart's note. Then whose years these are, when they are those of one grape and that isn't plain: it is not the main part of the wine or not the grape that was named first, or there is as much of another. Beside an owner's peak year this is said of the other years."}
-      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone. Null when they gave none, also where window_note then holds the chart's note."}
+      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
       - name: serve_temp_basis
@@ -141,6 +142,13 @@ schema:
         type: sql
         description: "grapes has a grape exactly when somebody stated it, and usual_grapes only when nobody did."
         query: "SELECT COUNT(*) FROM {object} WHERE (len(grapes) > 0) <> (grapes_basis = 'stated') OR (len(usual_grapes) > 0 AND grapes_basis <> 'appellation')"
+        mustBe: 0
+      - id: stated_axes_are_named
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A structure is called stated only when stated_axes names an axis."
+        query: "SELECT COUNT(*) FROM {object} WHERE structure_basis = 'stated' AND len(stated_axes) = 0"
         mustBe: 0
       - id: a_grape_tells_only_when_it_is_stated
         dimension: consistency

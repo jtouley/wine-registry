@@ -47,6 +47,8 @@ select 'aromatic_spice_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cella
 union all
 select 'structure_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE structure_basis IS NULL) as broken_rows
 union all
+select 'stated_axes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE stated_axes IS NULL) as broken_rows
+union all
 select 'needs_review_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE needs_review IS NULL) as broken_rows
 union all
 select 'as_of_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE as_of IS NULL) as broken_rows

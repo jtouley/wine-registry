@@ -1,5 +1,7 @@
 -- Every wine as it is known: what was stated for it, then Vivino's taste profile, then what its style implies.
 -- Wines whose appellation does not resolve are here too; dim_wines leaves them out.
+{% set no_oak = "c.oak_regime in ('stainless_steel_only', 'unoaked')" %}
+
 with fillers as (
     select list(word) as words from {{ staged('ontology_label_words') }} where role = 'grape_filler'
 ),
@@ -92,7 +94,7 @@ select
     coalesce(
         c.{{ axis }},
         {% if axis in ["acidity", "body", "tannin"] %}v.{{ axis }},{% endif %}
-        {% if axis == "oak_level" %}case when c.oak_regime in ('stainless_steel_only', 'unoaked') then 0 end,{% endif %}
+        {% if axis == "oak_level" %}case when {{ no_oak }} then 0 end,{% endif %}
         s.{{ axis }}
     )::double as {{ axis }},
     {% endfor %}
@@ -101,9 +103,14 @@ select
         when coalesce(v.acidity, v.body, v.tannin) is not null then 'vivino'
         when s.structure_basis is not null then s.structure_basis
         -- Only the oak level, from a stated regime.
-        when c.oak_regime in ('stainless_steel_only', 'unoaked') then 'stated'
+        when {{ no_oak }} then 'stated'
         else 'unknown'
     end as structure_basis,
+    list_filter([
+        {% for axis in axes() %}
+        case when c.{{ axis }} is not null{{ " or " ~ no_oak if axis == "oak_level" }} then '{{ axis }}' end{{ "," if not loop.last }}
+        {% endfor %}
+    ], lambda axis: axis is not null) as stated_axes,
     -- A stated end of the range moves the other one only when they would cross.
     coalesce(c.serve_temp_min_c, least(s.serve_temp_min_c, c.serve_temp_max_c)) as serve_temp_min_c,
     coalesce(c.serve_temp_max_c, greatest(s.serve_temp_max_c, c.serve_temp_min_c)) as serve_temp_max_c,
