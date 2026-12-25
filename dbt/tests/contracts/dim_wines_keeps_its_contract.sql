@@ -67,7 +67,7 @@ select 'stated_axes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines')
 union all
 select 'window_source_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE window_source IS NULL) as broken_rows
 union all
-select 'window_source_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE window_source NOT IN ('owner_override', 'appellation', 'vivino', 'grape', 'label', 'colour', 'none')) as broken_rows
+select 'window_source_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE window_source NOT IN ('owner_override', 'published', 'appellation', 'vivino', 'grape', 'label', 'colour', 'none')) as broken_rows
 union all
 select 'vintage_shift_years_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE vintage_shift_years IS NULL) as broken_rows
 union all
@@ -89,7 +89,7 @@ select 'every_year_says_whether_it_is_an_estimate' as rule, (SELECT CASE WHEN n 
 union all
 select 'colour_says_where_it_comes_from' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE (colour IS NULL) != (colour_basis = 'unknown')) AS q(n)) as broken_rows
 union all
-select 'no_computed_window_without_a_colour' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour IS NULL AND window_source NOT IN ('none', 'owner_override')) AS q(n)) as broken_rows
+select 'no_computed_window_without_a_colour' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour IS NULL AND window_source NOT IN ('none', 'owner_override', 'published')) AS q(n)) as broken_rows
 union all
 select 'serving_range_in_order' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE serve_temp_min_c > serve_temp_max_c) AS q(n)) as broken_rows
 union all

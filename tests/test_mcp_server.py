@@ -1193,13 +1193,14 @@ def test_a_remark_that_is_taken_back_is_shown_and_the_words_before_it_stay(lake,
 def test_pages_of_the_web_are_shown_kept_and_taken_back(lake, theirs, rebuilds):
     window = {"stated_by": "A. Critic", "voice": "critic", "first_year": 2026, "last_year": 2032}
     unread = {"read_as": "search_extract", "about": "other_wine", "about_name": "Les Autres 2022"}
-    pages = [WEB_PAGE | {"windows": [window]}, WEB_PAGE | unread]
+    pages = [WEB_PAGE | {"windows": [window], "quote": "Drink 2026-32"}, WEB_PAGE | unread]
     call("query_cellar")  # makes the first tables
     rebuilds.wait.clear()
     saved, [question] = call("save_web_pages", {"pages": pages})
     assert question.splitlines()[1:] == [
         "- 1. Domaine Imaginaire Les Tests: year: 2022; page: https://shop.example/tests; published by: The Example Shop;"
-        " how it tastes, in the page's words: bright, crisp acidity; when to drink it: 2026 to 2032, says A. Critic",
+        " how it tastes, in the page's words: bright, crisp acidity; when to drink it: 2026 to 2032, says the critic"
+        ' "A. Critic"; the page\'s words: Drink 2026-32',
         "- 2. Domaine Imaginaire Les Tests: NOT READ, only what a search result shows; NOT ABOUT THIS VERY WINE; year: 2022;"
         " page: https://shop.example/tests; published by: The Example Shop; how it tastes, in the page's words: bright,"
         " crisp acidity; the page is about: Les Autres 2022",

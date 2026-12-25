@@ -282,6 +282,9 @@ def stage_vivino(lake: Lake, staged: Path) -> None:
         base
         | {"vivino_key": "3:2021", "vivino_wine_id": 3, "wine_id": "only-a-window", "vintage": 2021}
         | {"window_start": 2023, "window_end": 2027},
+        base
+        | {"vivino_key": "4:2021", "vivino_wine_id": 4, "wine_id": "a-critic-too", "vintage": 2021}
+        | {"window_start": 2023, "window_end": 2027},
     ]
     create(staged / "vivino_wines.parquet", columns, rows)
     warnings.warn("3 invented values do not fit", vivino.LeftOutWarning, stacklevel=2)
@@ -406,6 +409,10 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
     "only-a-window": (
         vale("only-a-window", vintage=2021) | {"appellation_label": "Moor of Test"},
         (2023, 2023, 2027, 2027, "vivino"),
+    ),
+    "a-critic-too": (
+        vale("a-critic-too", vintage=2021) | {"appellation_label": "Moor of Test"},
+        (2025, 2025, 2032, 2032, "published"),
     ),
     # Nothing stands in for a stated grape that is not known. Another stated one does, and so does the place's own curve.
     "unread-grape": (
@@ -640,6 +647,24 @@ def write_unchecked(lake: Lake, table: str, row: Row) -> None:
     (folder / f"{uuid.uuid4().hex}.jsonl").write_text(json.dumps(row, default=str) + "\n")
 
 
+CRITICS_PAGE = {
+    "reading_id": "critic",
+    "finding_id": "c" * 64,
+    "wine_id": "a-critic-too",
+    "outcome": "found",
+    "url": "https://review.example/1",
+    "publisher": "Probe Review",
+    "publisher_kind": "other",
+    "read_as": "page",
+    "about": "this_wine",
+    "page_vintage": 2021,
+    "read_on": NOW.date(),
+    "quote": "Drink 2025 to 2032",
+    "windows": [{"stated_by": "A. Critic", "voice": "critic", "first_year": 2025, "last_year": 2032}],
+    "recorded_at": NOW,
+}
+
+
 def exported(lake: Lake) -> dict[str, bytes]:
     return {
         p.name: p.read_bytes() for p in [*(lake.root / "warehouse").iterdir(), lake.root / "manifest.json"]
@@ -731,6 +756,7 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
         *(note(w["wine_id"], None, None, **w) for w in (unsaid, had)),
     ]
     lake.append("raw_tasting_notes", drunk)
+    lake.append("raw_web_facts", [CRITICS_PAGE])
     store_shops(lake, root, patched, *LISTED)
     first = build(lake, AS_OF)
 
@@ -2126,6 +2152,14 @@ def test_a_classification_tells_two_wines_apart_and_is_not_said_twice(built_cell
 
 
 @dbt
+def test_the_years_of_vivino_beside_published_ones_are_called_vivinos(built_cellar: BuiltCellar):
+    note = built_cellar.first.one("dim_wines", wine_id="a-critic-too")["window_note"]
+    assert (
+        note.endswith("https://review.example/1). Vivino has 2023 to 2027.") and "Worked out here" not in note
+    )
+
+
+@dbt
 def test_what_nobody_stated_comes_from_vivino_the_appellation_or_the_grape(built_cellar: BuiltCellar):
     red = built_cellar.first.one("dim_wines", wine_id="vivino-window")
     # Vivino's body comes from the wine across vintages, never from another vintage.
@@ -2280,7 +2314,8 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
     assert not {"missing_peak_year:nv", "missing_peak_year:owner-end"} & set(items)
     queues = [cellar.tables["mart_review_queue"] for cellar in (built_cellar.first, odd_cellar.built)]
     kinds = {r["kind"] for queue in queues for r in queue}
-    assert kinds == set(contracts.enum("mart_review_queue", "kind"))
+    of_pages = {"published_windows_disagree", "page_of_another_producer"}  # tests/test_web.py has it
+    assert kinds == set(contracts.enum("mart_review_queue", "kind")) - of_pages
 
 
 @dbt
@@ -2565,7 +2600,7 @@ def test_the_date_of_the_code_comes_from_git_or_from_a_file_beside_it(tmp_path: 
 def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     result = built_cellar.repaired.result
     used = {name: count for name, count in result.sources.items() if count is not None}
-    assert used == {"winemag": len(CORPUS + EXTRA), "vivino": 5, "overture_shops": len(SHOPS)}
+    assert used == {"winemag": len(CORPUS + EXTRA), "vivino": 6, "overture_shops": len(SHOPS)}
     assert {"xwines", "eambrosia_pdo"} <= set(result.sources) - set(used)
     # What was left out is said in the result, and for as long as it is true: the corpora are not staged every time.
     unfit = "3 invented values do not fit"

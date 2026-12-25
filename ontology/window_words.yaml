@@ -1,0 +1,27 @@
+# Words by which a page counts years instead of printing them, in English, French, German, Italian and Spanish. The lists are this
+# project's. Years that rest on a word which isn't here are refused, never guessed.
+
+# From the day of the page on: "drink now", "over the next ten years".
+now: [now, already, today, next, maintenant, déjà, prochaines, jetzt, schon, bereits, nächsten, ora, adesso, già, prossimi, ahora, ya, próximos]
+
+# From the year of the harvest on: "three to eight years after the vintage".
+vintage: [vintage, harvest, millésime, récolte, vendange, jahrgang, lese, ernte, vendemmia, annata, cosecha, vendimia, añada]
+
+# Numbers that are written out. One in figures needs no entry.
+numbers:
+  2: [two, deux, zwei, due, dos]
+  3: [three, trois, drei, tre, tres]
+  4: [four, quatre, vier, quattro, cuatro]
+  5: [five, cinq, fünf, cinque, cinco]
+  6: [six, sechs, sei, seis]
+  7: [seven, sept, sieben, sette, siete]
+  8: [eight, huit, acht, otto, ocho]
+  9: [nine, neuf, neun, nove, nueve]
+  10: [ten, dix, zehn, dieci, diez]
+  12: [twelve, dozen, douze, zwölf, dodici, doce]
+  15: [fifteen, quinze, fünfzehn, quindici, quince]
+  20: [twenty, vingt, zwanzig, venti, veinte]
+  30: [thirty, trente, dreißig, trenta, treinta]
+
+# Ten years each, alone ("a decade") or after a number ("two decades").
+decades: [decade, decades, décennie, décennies, jahrzehnt, jahrzehnte, jahrzehnten, decennio, decenni, década, décadas]
