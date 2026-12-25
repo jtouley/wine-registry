@@ -1,0 +1,36 @@
+# What people call a country or a region when they ask for it, beside its name and aliases in regions_hierarchy.yaml.
+#
+# None of these is read on a label. "Bourgogne" there is the appellation; in a question it is all of Burgundy, and so is
+# "Burgundy". A name written in two places here, or one that is the name of another country or region, is refused by the
+# ontology's own check. Upper case, accents, hyphens and apostrophes do not count.
+also_called:
+  fr: [Frankreich, Francia, French]
+  fr-burgundy: [Bourgogne, Burgund, Borgogna]
+  fr-champagne: [Champaña]
+  fr-corsica: [Corse]
+  fr-provence: [Provenza]
+  fr-savoie: [Savoy]
+  fr-southwest: [South West France, South-West France]
+  it: [Italia, Italien, Italie, Italian]
+  it-piedmont: [Piemonte, Piemont]
+  it-sicily: [Sicilia]
+  it-tuscany: [Toscana, Toskana]
+  it-veneto: [Venetia]
+  es: [España, Espana, Spanien, Spanish]
+  es-basque-country: [País Vasco, Euskadi]
+  pt: [Portuguese]
+  pt-lisboa: [Lisbon]
+  de: [Deutschland, Allemagne, German]
+  de-franken: [Franconia]
+  de-mosel: [Moselle]
+  at: [Österreich, Oesterreich, Autriche, Austrian]
+  at-styria: [Steiermark]
+  us: [USA, US, U.S.A., U.S., United States of America, America, American, États-Unis, Vereinigte Staaten]
+  us-california: [Californian, CA]
+  au: [Australian, Australien]
+  nz: [Aotearoa]
+  ar: [Argentinien, Argentine, Argentinian]
+  cl: [Chilean]
+  za: [Südafrika, South African]
+  gr: [Griechenland, Hellas, Greek]
+  hu: [Ungarn, Magyarország, Hungarian]

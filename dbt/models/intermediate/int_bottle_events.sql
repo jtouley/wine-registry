@@ -38,9 +38,17 @@ bottles as (
         bool_or(event_type = 'ordered') as was_ordered,
         bool_or(event_type = 'acquired') as was_acquired,
         min(occurred_at) filter (where event_type = 'ordered') as ordered_at,
-        -- Without a purchase date it is only the time the bottle was entered, and it may have been drunk before that.
-        -- The arrival of an order has the day that somebody named, or none.
-        min(occurred_at) filter (where event_type = 'acquired' and (purchase_date is not null or order_id is not null)) as acquired_at,
+        -- The arrival of an order has the day that somebody named, or none. For any other bottle it is the purchase date, as
+        -- it was last stated. Without one nobody said since when the bottle was here: the time it was entered is none, and
+        -- it may have been drunk before that.
+        case
+            when bool_or(event_type = 'acquired' and order_id is not null)
+                then min(occurred_at) filter (where event_type = 'acquired' and order_id is not null)
+            when not bool_or(event_type = 'ordered')
+                then
+                    (arg_max(purchase_date, place) filter (where purchase_date is not null))::timestamp
+                        at time zone {{ quoted(var("time_zone")) }} at time zone 'UTC'
+        end as acquired_at,
         min(place) filter (where settles_an_order) as settled_place,
         arg_min(event_type, place) filter (where settles_an_order) as settled_type,
         arg_min_null(occurred_at, place) filter (where settles_an_order) as settled_at,
