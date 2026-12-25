@@ -29,9 +29,6 @@ never: [
   red wine vinegar, white wine vinegar, red wine jus, red wine reduction,
 ]
 
-# In a dish, "white wine" is an ingredient ("mussels, white wine, garlic") unless an article makes it a wish ("a white wine").
-cooked_with: '(?<!\ba )(?<!\bany )\b(red|white) wines?\b|\b(vin|vino) (rouge|blanc|rosso|bianco|tinto|blanco)\b'
-
 # Other words for the colour of a thing. In "red and black fruit" the red is the fruit's. What a colour is joined to that is
 # not a colour ("red and ripe", "white or a rosé") leaves it open, and nothing is stated at all.
 other_colours: [black, blue, yellow, green, purple, pink, golden, gold, orange, dark, brown, rose]

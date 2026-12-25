@@ -610,6 +610,13 @@ def _label_words() -> tuple[tuple[str, ...], frozenset[str]]:
     return tuple(normalise(tier) for tier in words["cru_words"]), frozenset(words["added_words"])
 
 
+@cache
+def countries() -> frozenset[str]:
+    """Their names, normalised. `resolve` knows none of them: a country tells no place of a wine."""
+    nodes = _current().nodes.values()
+    return frozenset(normalise(n["name"]) for n in nodes if n["level"] == "country")
+
+
 def _readings(label: str, cuvee: str | None) -> list[str]:
     """The names a label may give, normalised: that of the appellation with the cuvée behind it; with the tier that
     the cuvée states, for a climat not known here ("Chablis" and "Les Inconnus Premier Cru"); and alone."""
@@ -702,6 +709,23 @@ def style(appellation_id: str | None, grape_ids: Sequence[str], colour: str | No
         found = own or grape
         return dict(found) if found else None
     return {column: grape[column] if value is None else value for column, value in own.items()}
+
+
+def window(style_row: Mapping[str, Any], appellation_id: str | None, vintage: int) -> list[int] | None:
+    """Ready, best from, best until, drink by: the ageing curve of a style, moved by the vintage chart nearest to the place
+    but never to before the vintage, as in dbt's int_drink_windows. None without a curve."""
+    years = [style_row[column] for column in _CURVE]
+    if None in years:
+        return None
+    graph = _current()
+    charts = [
+        chart
+        for above in reversed(graph.paths.get(appellation_id or "", ()))
+        for chart in settings.ontology("vintage_charts")["charts"]
+        if chart["node"] == above and style_row["colour"] in chart["colours"] and vintage in chart["vintages"]
+    ]
+    shift = charts[0]["shift_years"] if charts else 0
+    return [max(vintage, vintage + year + shift) for year in years]
 
 
 @cache
