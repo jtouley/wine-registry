@@ -1891,12 +1891,13 @@ def test_the_manifest_says_what_was_built(built_cellar: BuiltCellar):
     assert (
         manifest["as_of"] == LATER.isoformat() and manifest["raw_sha256"] == built_cellar.copy.fingerprint()
     )
+    assert manifest["raw_files"] == [*built_cellar.copy.sources()] != []
     assert manifest["sha256"] == built_cellar.second.result.sha256
     for name, table in manifest["tables"].items():
         path = built_cellar.copy.root / "warehouse" / f"{name}.parquet"
         assert table == {
             "rows": len(built_cellar.second.tables[name]),
-            "sha256": warehouse._file_sha256(path),
+            "sha256": warehouse.file_sha256(path),
         }
 
 

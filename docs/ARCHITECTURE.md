@@ -33,7 +33,7 @@ flowchart TD
 | `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/external_snapshots/` | Pinned open datasets |
-| `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
+| `warehouse/`, `manifest.json` | The tables, rebuilt from the above, and their checksums |
 
 Two processes can write at once, because each write is a new file. Changes to the cellar and paid Vivino calls take turns all the
 same, since what they write follows from what they found: on one computer, with a lock file in `.build/`.
@@ -43,6 +43,25 @@ what else it found. Tables and settings can replace better ones, so they go alon
 and photo of the dataset, with tables as new as those files. Of two different `profile.yaml` neither is replaced until the owner
 says which one holds. When two computers sync at once, the second is refused and has to try again. A pull stops, with nothing
 changed, when a raw file here and the one of that name in the dataset differ.
+
+### Who only asks builds nothing
+
+`finished.tables` answers from one commit of the dataset. `manifest.json` there names each table with its SHA-256. A table is
+fetched when a question first names it, is not used unless it has that checksum, and is kept under it in `.build/finished/`,
+which only the owner's account can read. So a new computer needs the address of the dataset and the owner's key: no raw file, no
+build, no text model. A question keeps its files until it ends, whatever is built or fetched meanwhile; a table that no commit in
+use names any more goes an hour after it was last read.
+
+What other computers sent is looked for again after five minutes. A new commit is taken over with the tables read so far, or not
+at all, so there is always one whole state here. When the dataset does not answer within six seconds, the last state is read, and
+the answer says so.
+
+The manifest also names the lines its tables were made of, and that decides whose tables are read. A computer that holds a line
+the dataset's tables lack reads its own, worked out again when they are older than its lines, also after a sync has sent that
+line. Where the newer lines are not, the answer says of what day the tables are and that newer entries exist. Tables made with
+other settings, another ontology or another version than those here are read and named; `wine-registry build` applies the ones
+here. Tables that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
+for a year, when the tables are built; read in a later year, the answer says that too.
 
 ## Contracts
 
