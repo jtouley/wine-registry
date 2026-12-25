@@ -278,6 +278,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "as_of": as_of.isoformat(),
         "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
+        "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
         "after_peak": settings.ontology("serving")["after_peak"],
         "recommendations": settings.recommendations(lake.root),

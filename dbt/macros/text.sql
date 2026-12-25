@@ -1,11 +1,16 @@
 {#- A name in the form names are matched in. The steps are those of ontology.normalise in Python, from the same file
     (ontology/name_normalisation.yaml); tests/test_warehouse.py compares the two on every ontology name. -#}
 {% macro normalise(text) -%}
-    {%- set ns = namespace(sql="strip_accents(lower(" ~ text ~ "))") -%}
-    {%- for pattern, replacement in var("name_steps") -%}
+    trim(regexp_replace({{ in_steps("strip_accents(lower(" ~ text ~ "))", var("name_steps")) }}, '\s+', ' ', 'g'))
+{%- endmacro %}
+
+{#- A text after one replacement after another. -#}
+{% macro in_steps(text, steps) -%}
+    {%- set ns = namespace(sql=text) -%}
+    {%- for pattern, replacement in steps -%}
         {%- set ns.sql = "regexp_replace(" ~ ns.sql ~ ", " ~ quoted(pattern) ~ ", " ~ quoted(replacement) ~ ", 'g')" -%}
     {%- endfor -%}
-    trim(regexp_replace({{ ns.sql }}, '\s+', ' ', 'g'))
+    {{ ns.sql }}
 {%- endmacro %}
 
 {% macro quoted(text) -%}

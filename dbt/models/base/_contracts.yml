@@ -462,17 +462,22 @@ models:
     contract:
       enforced: true
   columns:
+  - name: reading_id
+    data_type: VARCHAR
+    description: UUID of the line.
   - name: finding_id
     data_type: VARCHAR
-    description: SHA-256 of the wine_id, or the wine_name, and the page's address; of the wine and the search words
-      when nothing was found. The same page brought again is the same finding.
+    description: 'The page and the wine: SHA-256 of the wine_id or the wine_name, the page''s address in its plain
+      form, and the year the page speaks of; of the wine and the search words when nothing was found. The same page
+      read again has the same.'
   - name: wine_id
     data_type: VARCHAR
     description: 'The wine on record that it was looked up for. Null for a wine that is not on record, such as one
       to buy: that has a wine_name.'
   - name: wine_name
     data_type: VARCHAR
-    description: Producer and wine, as the page has them, without the year. Only for a wine that is not on record.
+    description: 'Producer and wine, as the page has them, without the year: that is page_vintage, to be compared
+      with the year on offer. Only for a wine that is not on record.'
   - name: outcome
     data_type: VARCHAR
     description: Whether the search came to anything.
@@ -484,7 +489,8 @@ models:
     description: The facts that were looked for.
   - name: url
     data_type: VARCHAR
-    description: Address of the page that was read, or that the search result pointed to.
+    description: Address of the page that was read, or that the search result pointed to. For a page that was read,
+      never the address of a search.
   - name: publisher
     data_type: VARCHAR
     description: 'Who publishes the page: the producer, a shop, a magazine.'
@@ -557,7 +563,8 @@ models:
   - name: taste_words
     data_type: VARCHAR
     description: 'What the page says of this wine''s taste, in its exact words and only a few: "bright, crisp acidity".
-      Never summed up, and never what is typical of the grape or the place.'
+      Never summed up, never what is typical of the grape or the place, and never a comparison: that describes another
+      wine as well.'
   - name: quote
     data_type: VARCHAR
     description: 'The few words of the page that the other facts rest on. A page that counts has these or taste_words:

@@ -976,7 +976,7 @@ models:
   columns:
   - name: finding_id
     data_type: VARCHAR
-    description: The page and the wine (raw_web_facts).
+    description: The page, the wine and the year (raw_web_facts).
   - name: wine_id
     data_type: VARCHAR
     description: The wine, when it is on record.
@@ -1000,7 +1000,7 @@ models:
     description: Whose word it is.
   - name: read_on
     data_type: DATE
-    description: The day it was read.
+    description: The day the words were read.
 - name: mart_wine_embeddings
   description: 'One vector per distinct text: reviews of the outside wines, the owner''s own notes and the style
     descriptions of the cellar''s wines.'

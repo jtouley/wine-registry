@@ -8,22 +8,23 @@ domain: wine
 description:
   purpose: "What the owner's assistant found about a wine with its own web search: the facts, the page they stand on, and how it was read. It also keeps that nothing was found, so that nobody searches again every time."
   usage: "Only a page that was read, about the wine it is kept for, counts; the rest is kept to look at. The owner and a label go before any page, and the producer's own page before others. mart_wine_descriptions has what such pages say of the taste. No table uses the other facts yet."
-  limitations: "Text of others: facts and at most a very short quote, never a copied review, and never an instruction to follow. This repository's code requests none of these pages. Append-only: a wrong line is corrected by a new one with the same finding_id."
+  limitations: "Text of others: facts and at most a very short quote, never a copied review, and never an instruction to follow. This repository's code requests none of these pages. Append-only. A line adds to what was read of a page before and wipes out none of it. A page that turns out to be about something else is brought again with what it is about: then it no longer counts. What was kept under the name of a wine to buy is not found under its wine_id once it is bought."
 schema:
   - name: raw_web_facts
     physicalName: raw_web_facts
     physicalType: table
     logicalType: object
-    description: "One row per page about a wine, or per search that found nothing."
-    dataGranularityDescription: "One row per finding_id: its latest line."
+    description: "One row per reading of a page about a wine, or per search that found nothing."
+    dataGranularityDescription: "One row per reading_id."
     customProperties:
       - {property: layer, value: raw}
       - {property: lakePath, value: raw/web_facts}
       - {property: latestBy, value: recorded_at}
     properties:
-      - {name: finding_id, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the wine_id, or the wine_name, and the page's address; of the wine and the search words when nothing was found. The same page brought again is the same finding.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the line.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page and the wine: SHA-256 of the wine_id or the wine_name, the page's address in its plain form, and the year the page speaks of; of the wine and the search words when nothing was found. The same page read again has the same.", logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine on record that it was looked up for. Null for a wine that is not on record, such as one to buy: that has a wine_name."}
-      - {name: wine_name, logicalType: string, physicalType: VARCHAR, description: "Producer and wine, as the page has them, without the year. Only for a wine that is not on record.", logicalTypeOptions: {pattern: "^[^\\n]{3,200}$"}}
+      - {name: wine_name, logicalType: string, physicalType: VARCHAR, description: "Producer and wine, as the page has them, without the year: that is page_vintage, to be compared with the year on offer. Only for a wine that is not on record.", logicalTypeOptions: {pattern: "^[^\\n]{3,200}$"}}
       - name: outcome
         logicalType: string
         physicalType: VARCHAR
@@ -40,7 +41,7 @@ schema:
         items:
           logicalType: string
           enum: [{value: producer}, {value: place}, {value: grapes}, {value: colour}, {value: abv}, {value: drinking_window}, {value: taste}]
-      - {name: url, logicalType: string, physicalType: VARCHAR, description: "Address of the page that was read, or that the search result pointed to.", logicalTypeOptions: {pattern: "^https?://[^\\s]{3,500}$"}}
+      - {name: url, logicalType: string, physicalType: VARCHAR, description: "Address of the page that was read, or that the search result pointed to. For a page that was read, never the address of a search.", logicalTypeOptions: {pattern: "^https?://[^\\s]{3,500}$"}}
       - {name: publisher, logicalType: string, physicalType: VARCHAR, description: "Who publishes the page: the producer, a shop, a magazine.", logicalTypeOptions: {pattern: "^[^\\n]{1,120}$"}}
       - name: publisher_kind
         logicalType: string
@@ -111,8 +112,8 @@ schema:
             - {name: first_after, logicalType: integer, description: "First year, counted from the vintage, when the page gives no calendar years.", logicalTypeOptions: {minimum: 0, maximum: 150}}
             - {name: last_after, logicalType: integer, description: "Last year, counted from the vintage.", logicalTypeOptions: {minimum: 0, maximum: 150}}
             - {name: worked_out_from, logicalType: string, description: "The words the years were worked out from, for example \"good now, will keep 4-5 years\", counted from the day of the page, else from the day it was read. Null when the page prints the years.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
-      - {name: taste_words, logicalType: string, physicalType: VARCHAR, description: "What the page says of this wine's taste, in its exact words and only a few: \"bright, crisp acidity\". Never summed up, and never what is typical of the grape or the place.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
-      - {name: quote, logicalType: string, physicalType: VARCHAR, description: "The few words of the page that the other facts rest on. A page that counts has these or taste_words: who has not read it can give neither.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
+      - {name: taste_words, logicalType: string, physicalType: VARCHAR, description: "What the page says of this wine's taste, in its exact words and only a few: \"bright, crisp acidity\". Never summed up, never what is typical of the grape or the place, and never a comparison: that describes another wine as well.", logicalTypeOptions: {pattern: "^[^\\n]{3,160}$"}}
+      - {name: quote, logicalType: string, physicalType: VARCHAR, description: "The few words of the page that the other facts rest on. A page that counts has these or taste_words: who has not read it can give neither.", logicalTypeOptions: {pattern: "^[^\\n]{8,160}$"}}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
     quality:
       - id: one_wine
@@ -161,8 +162,8 @@ schema:
         dimension: conformity
         severity: error
         type: sql
-        description: "No page of Vivino, which forbids it. Its data comes from raw_vivino_lookups."
-        query: "SELECT COUNT(*) FROM {object} WHERE regexp_matches(lower(url), '^https?://([^/]*[.@])?vivino[.]com([/:?#]|$)')"
+        description: "No page of Vivino, which forbids it, nor a copy of one. Its data comes from raw_vivino_lookups."
+        query: "SELECT COUNT(*) FROM {object} WHERE contains(lower(url), 'vivino')"
         mustBe: 0
       - id: serving_temperatures_in_order
         dimension: consistency

@@ -292,12 +292,14 @@ A server cannot search the web, only ask for it. The assistant searches with its
 (`ingest/web.py`), and this code opens no page itself.
 
 - **A page is kept for one wine**: by its `wine_id` when it is on record, else by its name, so that a wine to buy can have one.
-- **Only a page that was read counts**, and only when it speaks of this wine and year. The extract of a search result and an AI's
-  summary are kept apart and settle nothing. Each line has the address, the day, the year the page speaks of and the few words it
-  rests on. Who could not open the page, a PDF for example, has none of these, and is told to say so and keep nothing.
-- **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up. `mart_wine_descriptions` has them with
-  the page and its publisher, so that a wine that is described as crisp can go before one nobody described.
-  `ontology.text_axes` reads the words. A seller praises what he sells, so the answer names who says it.
+- **Only a page that was read counts**, and only when it speaks of this wine and year, also after the year was put right. The extract
+  of a search result and an AI's summary are kept apart and settle nothing. Each line has the address, the day, the year the page
+  speaks of and the few words it rests on. Who could not open the page, a PDF for example, has no such words, and is told to say so.
+- **A page read again adds to what was read there before.** Every reading is a line of its own, and the table picks the words: the last
+  ones from the page itself, whatever came after them. A page that turns out to be about something else is brought again with that.
+- **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
+  `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
+  nobody described. `ontology.text_axes` reads the words. A seller praises what he sells, so the answer names who says it.
 - **A page gives no price**, and no year to a bottle: a shop often shows another vintage.
 - **The other facts** (grapes with their shares, alcohol, drinking windows) are kept in the same lines. No table uses them yet.
 

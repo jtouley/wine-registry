@@ -50,13 +50,28 @@ def lines(lake: Lake) -> list[Row]:
     return list(lake.rows(web.TABLE))
 
 
-def test_a_page_is_one_line_however_often_it_is_brought(recorded: Lake):
-    first = web.add_page(recorded, "parallax", **PAGE, abv=14.1)
-    again = web.add_page(
-        recorded, "parallax", **PAGE | {"url": "HTTPS://Estate.example/wines/parallax#facts"}, abv=14.5
+@pytest.mark.parametrize(
+    "url, is_the_same",
+    [
+        ("HTTPS://Estate.example/wines/parallax#facts", True),
+        ("http://www.estate.example:80/wines/parallax/", True),
+        ("https://estate.example:443/wines/parallax?utm_source=x&gclid=1", True),
+        ("https://estate.example/wines/parallax?year=2019", False),
+        ("https://estate.example/wines/Parallax", False),
+    ],
+)
+def test_a_page_is_one_finding_by_whatever_link_it_was_reached(recorded: Lake, url: str, is_the_same: bool):
+    first, second = (
+        web.add_page(recorded, "parallax", **PAGE | {"url": link}) for link in (PAGE["url"], url)
     )
-    assert first["finding_id"] == again["finding_id"]
-    assert [line["abv"] for line in lines(recorded)] == [14.1, 14.5]
+    assert (first["finding_id"] == second["finding_id"]) is is_the_same
+    assert len(lines(recorded)) == 2
+
+
+def test_a_page_with_two_vintages_is_a_finding_for_each(recorded: Lake):
+    named = {"wine_name": "Mas Essai Ouest"}
+    both = [web.add_page(recorded, **PAGE | named | {"page_vintage": year}) for year in (2020, 2021)]
+    assert both[0]["finding_id"] != both[1]["finding_id"]
 
 
 def test_a_check_writes_nothing(recorded: Lake):
@@ -85,6 +100,15 @@ def test_the_answer_says_what_a_page_counts_for(recorded: Lake, change: Row, mes
     "change, message",
     [
         ({"url": "https://www.vivino.com/w/1"}, "Vivino"),
+        ({"url": "https://viv%69no.com./w/1"}, "Vivino"),
+        ({"url": "https://archive.example/2024/https://www.Vivino.com/w/1"}, "Vivino"),
+        ({"url": "https://www.search.example/search/?query=Rodell+Stone"}, "address of a search"),
+        ({"url": "https://search.example/?q=Rodell+Stone"}, "address of a search"),
+        ({"producer": "Bodega Prueba"}, "The page names the producer 'Bodega Prueba'"),
+        ({"about_name": "Bodega Prueba Tinto"}, "about_name is for a page about another"),
+        ({"published_on": "2019-05-01"}, "cannot speak of the 2020"),
+        ({"taste_words": "softer than the crisp one"}, "'than' speaks of another one"),
+        ({"taste_words": "less crisp, more like the 2022"}, "'2022' speaks of another one"),
         ({"url": None}, "address"),
         ({"url": "estate.example"}, "url must match"),
         ({"price": 40}, "Unknown: price"),
@@ -92,7 +116,8 @@ def test_the_answer_says_what_a_page_counts_for(recorded: Lake, change: Row, mes
         ({"quote": "a" * 200}, "quote must match"),
         ({"read_on": date(2999, 1, 1)}, "future"),
         ({"published_on": "May 2024"}, "published_on is a day as YYYY-MM-DD"),
-        ({"quote": None}, "the few words of the page"),
+        ({"quote": None}, "If it did not open, tell the person so"),
+        ({"quote": "."}, "quote must match"),
         ({"wine_name": "Mas Essai Ouest"}, "one of the two"),
         ({"taste_words": "crisp " * 40}, "taste_words must match"),
         ({"page_vintage": None}, "Say in page_vintage which year"),
@@ -180,9 +205,29 @@ def test_the_words_on_the_taste_are_enough_to_rest_on(recorded: Lake):
     assert (line["taste_words"], line["quote"]) == (CRISP, None)
 
 
-def test_a_page_is_of_a_wine_on_record_or_of_a_named_one(recorded: Lake):
-    with pytest.raises(ValueError, match="one of the two"):
-        web.add_page(recorded, **PAGE)
+@pytest.mark.parametrize(
+    "wine, message",
+    [
+        ({}, "one of the two"),
+        ({"wine_name": "Mas Essai Ouest 2023"}, "wine_name has no year"),
+        ({"wine_name": "Mas Essai Ouest", "producer": "Bodega Prueba"}, "bring it as about other_wine"),
+    ],
+)
+def test_a_page_is_of_a_wine_on_record_or_of_a_named_one(recorded: Lake, wine: Row, message: str):
+    with pytest.raises(ValueError, match=message):
+        web.add_page(recorded, **PAGE | wine)
+
+
+def test_a_house_is_known_by_part_of_its_name(recorded: Lake):
+    web.add_page(
+        recorded, "parallax", **PAGE, producer="Rodell-Stone Winery", taste_words="the 2020 is crisp"
+    )
+    assert lines(recorded)[0]["producer"] == "Rodell-Stone Winery"
+
+
+def test_a_search_result_may_have_the_address_of_the_search(recorded: Lake):
+    found = {"url": "https://search.example/search?q=Rodell+Stone", "read_as": "ai_summary"}
+    assert "settles nothing" in web.add_page(recorded, "parallax", **PAGE | found)["messages"][0]
 
 
 # --- which pages describe a wine --------------------------------------------------------------------------------------
@@ -203,7 +248,7 @@ def described(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Row]:
         "occurred_at": BOUGHT,
         "recorded_at": BOUGHT,
     }
-    lake.append("raw_wine_records", [about])
+    lake.append("raw_wine_records", [about, about | {"record_id": "first", "wine_id": "corrected"}])
     lake.append("raw_bottle_events", [bottle])
 
     def page(name: str, wine: str | None = None, **change: Any) -> None:
@@ -227,6 +272,14 @@ def described(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Row]:
     page("neighbour", about="other_wine", about_name="Mas Essai Est", taste_words=CRISP)
     page("twice", taste_words="flat")
     page("twice", taste_words=CRISP)
+    page("twice", abv=13.0)  # read again for something else, and then only its extract was seen
+    page("twice", read_as="search_extract", taste_words="flabby")
+    page("mistaken", taste_words=CRISP)
+    page("mistaken", about="unclear")
+    page("before-the-year-was-put-right", "corrected", taste_words=CRISP)
+    page("of-any-year", "corrected", about="any_vintage", page_vintage=None, taste_words=CRISP)
+    right = says("corrected", "owner", vintage=2021)
+    lake.append("raw_wine_records", [right | {"record_id": "later", "recorded_at": datetime(2026, 6, 3)}])
     warehouse.build(lake, AS_OF)
     with warehouse.connect(lake) as con:
         rows = con.sql("FROM mart_wine_descriptions").to_arrow_table().to_pylist()
@@ -235,8 +288,12 @@ def described(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Row]:
 
 @pytest.mark.dbt
 def test_only_a_page_that_was_read_about_this_very_wine_describes_it(described: dict[str, Row]):
-    assert set(described) == {"mine", "to-buy", "every-year", "twice"}
-    assert described["twice"]["taste_words"] == CRISP  # what was brought last
+    assert set(described) == {"mine", "to-buy", "every-year", "twice", "of-any-year"}
+
+
+@pytest.mark.dbt
+def test_a_later_reading_adds_to_what_a_page_said_and_wipes_out_nothing(described: dict[str, Row]):
+    assert described["twice"]["taste_words"] == CRISP
 
 
 @pytest.mark.dbt

@@ -1,7 +1,9 @@
 -- Generated from contracts/ by `wine-registry codegen --write`. Do not edit.
 select rule, broken_rows
 from (
-select 'primary_key_unique' as rule, (SELECT COUNT(*) FROM (SELECT finding_id FROM {{ ref('raw_web_facts') }} WHERE finding_id IS NOT NULL GROUP BY finding_id HAVING COUNT(*) > 1)) as broken_rows
+select 'primary_key_unique' as rule, (SELECT COUNT(*) FROM (SELECT reading_id FROM {{ ref('raw_web_facts') }} WHERE reading_id IS NOT NULL GROUP BY reading_id HAVING COUNT(*) > 1)) as broken_rows
+union all
+select 'reading_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE reading_id IS NULL) as broken_rows
 union all
 select 'finding_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE finding_id IS NULL) as broken_rows
 union all
@@ -53,9 +55,9 @@ select 'serve_temp_min_c_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_
 union all
 select 'serve_temp_max_c_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE serve_temp_max_c < 0 OR serve_temp_max_c > 30) as broken_rows
 union all
-select 'taste_words_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE NOT regexp_matches(taste_words, '^[^\n]{1,160}$')) as broken_rows
+select 'taste_words_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE NOT regexp_matches(taste_words, '^[^\n]{3,160}$')) as broken_rows
 union all
-select 'quote_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE NOT regexp_matches(quote, '^[^\n]{1,160}$')) as broken_rows
+select 'quote_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE NOT regexp_matches(quote, '^[^\n]{8,160}$')) as broken_rows
 union all
 select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE recorded_at IS NULL) as broken_rows
 union all
@@ -71,7 +73,7 @@ select 'the_year_of_the_page_fits_what_it_is_about' as rule, (SELECT CASE WHEN n
 union all
 select 'shares_belong_to_the_grapes' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE grape_shares IS NOT NULL AND (len(grape_shares) IS DISTINCT FROM len(grapes) OR list_min(grape_shares) <= 0 OR list_sum(grape_shares) > 101 OR list_count(grape_shares) = 0)) AS q(n)) as broken_rows
 union all
-select 'never_from_vivino' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE regexp_matches(lower(url), '^https?://([^/]*[.@])?vivino[.]com([/:?#]|$)')) AS q(n)) as broken_rows
+select 'never_from_vivino' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE contains(lower(url), 'vivino')) AS q(n)) as broken_rows
 union all
 select 'serving_temperatures_in_order' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_web_facts') }} WHERE serve_temp_min_c > serve_temp_max_c) AS q(n)) as broken_rows
 )

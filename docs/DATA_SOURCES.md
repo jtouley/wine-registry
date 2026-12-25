@@ -76,7 +76,7 @@ asked again for some days.
 
 When a fact is missing, the assistant the person talks to may search the web with its own tools. This code sends no request of
 its own there. The lake keeps the facts, the address, the publisher, the day and at most a very short quote, never a copied
-review, and an address at vivino.com is refused. What is found stays in the private lake.
+review, and any address with "vivino" in it is refused. What is found stays in the private lake.
 
 ## Limits worth knowing
 

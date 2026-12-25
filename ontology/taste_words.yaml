@@ -92,6 +92,8 @@ known: [
 ]
 
 # A bottle spoiled by its cork says nothing about their taste, nor about the wine.
+# Words by which a description speaks of another wine as well ("softer than the 2022"): it is not kept as this one's.
+comparing: [than, unlike, compared, versus, vs]
 faults: [corked, corky, cork taint]
 
 # What people call a place in speech, where a label leaves it out ("Product of France") or means a narrower one (the

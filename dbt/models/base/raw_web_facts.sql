@@ -1,6 +1,7 @@
 -- Generated from contracts/ by `wine-registry codegen --write`. Do not edit.
 -- The lake is append-only: when several lines share the key, the latest is the row.
 select
+    cast(reading_id as VARCHAR) as reading_id,
     cast(finding_id as VARCHAR) as finding_id,
     cast(wine_id as VARCHAR) as wine_id,
     cast(wine_name as VARCHAR) as wine_name,
@@ -34,4 +35,4 @@ select
     cast(quote as VARCHAR) as quote,
     cast(recorded_at as TIMESTAMP) as recorded_at
 from {{ staged('raw_web_facts') }}
-qualify row_number() over (partition by finding_id order by recorded_at desc) = 1
+qualify row_number() over (partition by reading_id order by recorded_at desc) = 1

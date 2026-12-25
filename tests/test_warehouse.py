@@ -2595,8 +2595,11 @@ def _path(model: str) -> str:
 def rendered(sql: str) -> str:
     """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
     macros = (settings.DBT / "macros" / "text.sql").read_text()
-    steps = settings.ontology("name_normalisation")["steps"]
-    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": lambda _: steps}
+    variables = {
+        "name_steps": settings.ontology("name_normalisation")["steps"],
+        "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
+    }
+    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
     return jinja2.Environment().from_string(macros + sql).render(names)
 
 
@@ -2736,6 +2739,12 @@ DENIED = [
     "crisp, not",
     "not",
     "not very",
+    "Far from crisp; too soft to be racy.",
+    "little more than crisp, more round than crisp",
+    "short on acidity, low on oak",
+    "It could do with a little more acidity.",
+    "The acidity fades",
+    "The acidity isn't all that high, the tannins are quite soft",
 ]
 
 
