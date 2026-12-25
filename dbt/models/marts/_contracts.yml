@@ -366,7 +366,7 @@ models:
     description: Serving temperature, upper end, °C.
   - name: decant_minutes
     data_type: INTEGER
-    description: Decanting time; 0 for none.
+    description: Decanting time before the end of its peak; 0 for none. For a bottle on a given day see mart_drink_now.
   - name: glass
     data_type: VARCHAR
     description: Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style
@@ -682,7 +682,8 @@ models:
     description: Serving temperature, upper end, °F.
   - name: decant_minutes
     data_type: INTEGER
-    description: Decanting time; 0 for none.
+    description: 'Decanting time; 0 for none. Null for a red wine after its peak, unless somebody stated one: the
+      time of its style is for a young wine, and the guides do not agree on one for an old wine (ontology/serving.yaml).'
   - name: glass
     data_type: VARCHAR
     description: Glass to use (dim_wines.glass).
@@ -692,7 +693,8 @@ models:
       are those of the same clock as as_of.
   - name: serving_warning
     data_type: VARCHAR
-    description: What to watch for when opening it; it says so when it rests on an estimate.
+    description: What to watch for when opening it, called an estimate where it is one, and how to serve a red wine
+      after its peak (reason says whether that is an estimate). Null for an open bottle.
   - name: as_of
     data_type: DATE
     description: 'The day it is worked out for: today on the clock of the computer that builds the tables, in its

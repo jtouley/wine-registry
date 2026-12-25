@@ -1,3 +1,4 @@
+{% set after_peak = var("after_peak") %}
 with openings as (
     select bottle_id, max(occurred_at) as opened_at
     from {{ ref('int_bottle_states') }}
@@ -22,6 +23,8 @@ bottles as (
         w.serve_temp_min_c,
         w.serve_temp_max_c,
         w.decant_minutes,
+        w.decant_is_stated,
+        coalesce(year(c.as_of) > c.peak_end and list_contains({{ after_peak["colours"] }}, c.colour), false) as is_old,
         w.glass
     from {{ ref('mart_cellar_current') }} as c
     left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
@@ -62,7 +65,12 @@ select
     serve_temp_max_c,
     round(serve_temp_min_c * 9 / 5 + 32, 1) as serve_temp_min_f,
     round(serve_temp_max_c * 9 / 5 + 32, 1) as serve_temp_max_f,
-    decant_minutes,
+    -- The time of a style is for a young wine. What somebody stated of this one stands.
+    case
+        when is_old and not decant_is_stated
+            then {{ "null" if after_peak["decant_minutes"] is none else after_peak["decant_minutes"] }}
+        else decant_minutes
+    end as decant_minutes,
     glass,
     case
         when is_open then 'Open since ' || strftime({{ local('opened_at') }}, '%Y-%m-%d') || ': finish it first.'
@@ -86,12 +94,15 @@ select
         when is_sparkling then 'No drinking window: no ageing curve covers this sparkling wine.'
         else 'No drinking window: no ageing curve covers this wine.'
     end as reason,
-    case
-        when is_open then null
-        when at_risk then 'Watch for premature oxidation: taste it before you serve it, and have a backup bottle.'
-        when is_past and drink_by_is_estimate
-            then 'By the estimate it may have faded: taste it before you serve it, and have a backup bottle.'
-        when is_past then 'It may have faded: taste it before you serve it, and have a backup bottle.'
-    end as serving_warning,
+    case when not is_open then nullif(concat_ws(
+        ' ',
+        case
+            when at_risk then 'Watch for premature oxidation: taste it before you serve it, and have a backup bottle.'
+            when is_past and drink_by_is_estimate
+                then 'By the estimate it may have faded: taste it before you serve it, and have a backup bottle.'
+            when is_past then 'It may have faded: taste it before you serve it, and have a backup bottle.'
+        end,
+        case when is_old then {{ quoted(after_peak["advice"]) }} end
+    ), '') end as serving_warning,
     as_of
 from bottles

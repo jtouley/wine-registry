@@ -325,6 +325,10 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
     "undated": (hill("undated"), (None, None, None, None, "none")),
     "vivino-window": (vale("vivino-window", vintage=2021), (2024, 2024, 2030, 2030, "vivino")),
     "grape-window": (vale("grape-window", vintage=2021), (2023, 2024, 2025, 2027, "grape")),
+    "decant-stated": (
+        vale("decant-stated", vintage=2021, decant_minutes=20),
+        (2023, 2024, 2025, 2027, "grape"),
+    ),
 }
 CLAIMS = [
     *(claim for claim, _ in WINDOWS.values()),
@@ -1038,6 +1042,24 @@ def test_a_year_that_was_worked_out_is_called_an_estimate(built_cellar: BuiltCel
         "appellation",
         "vivino",
     )
+
+
+@dbt
+def test_a_red_wine_after_its_peak_is_served_as_an_old_one(built_cellar: BuiltCellar):
+    def served(built: Built, name: str) -> tuple[int | None, str | None]:
+        row = built.one("mart_drink_now", bottle_id=bottle(name))
+        return row["decant_minutes"], row["serving_warning"]
+
+    now, later = built_cellar.first, built_cellar.second
+    advice = settings.ontology("serving")["after_peak"]["advice"]
+    assert served(now, "grape-window") == (None, advice)  # its peak ended last year, its window has not
+    assert served(now, "decant-stated") == (20, advice)
+    assert served(now, "vivino-window") == (15, None)  # at its peak
+    assert served(now, "soon") == (15, None)  # after its peak, and white
+    time, warning = served(later, "grape-window")
+    assert time is None and warning is not None
+    assert warning.startswith("By the estimate it may have faded") and warning.endswith(f" {advice}")
+    assert now.one("dim_wines", wine_id="grape-window")["decant_minutes"] == 15
 
 
 @dbt

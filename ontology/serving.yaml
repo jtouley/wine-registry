@@ -1,0 +1,26 @@
+# How to serve a wine by its stage, where that differs from its style. The decanting time of a style (grapes.yaml,
+# regions_hierarchy.yaml) opens up a wine that is still young. An old one is decanted to leave its sediment behind.
+#
+# after_peak  A wine later than the last year of its peak: the stage in its own window, not an age. The sources name ages,
+#             and not the same ones: "fully mature" (The Wine Society), 10 years or more (Riedel), 15 (Wine Spectator).
+#
+# They agree to stand the bottle upright from the day before or earlier, to pour gently until the sediment comes, and that
+# air can harm an old wine. They do not agree how long it may stay in the decanter, so decant_minutes is null on purpose:
+#   none             "Decant fully mature reds just before serving"
+#                    The Wine Society, 2021, https://www.thewinesociety.com/decanting
+#   30 minutes       "a particularly fragile or old wine (especially one 15 or more years old)"
+#                    Wine Spectator, 2019, https://www.winespectator.com/articles/how-to-serve-wine-decanting
+#                    "around 30 minutes should suffice in most cases"
+#                    Riedel, https://riedel.com/en/blog/education/decanting-for-young-and-old-wines
+#   1 to 2 hours     for the best Barolo and Barbaresco of 30 years and more; old Burgundy, some say, never
+#                    The Rare Wine Co., https://www.rare.wine/old-wine-how-to-care-and-serve/
+#   not said         air "may be harmful to older ones": Château Margaux, https://chateau-margaux.com/en/mon-vin/service
+# A day upright: Wine Spectator (24 hours or more), The Wine Society (the day before), Château Lafite (a day or two before,
+# https://www.lafite.com/?p=9839). Only for red wine and Port: a white one rarely has sediment (Wine Spectator).
+
+after_peak:
+  colours: [red]
+  decant_minutes: null
+  advice: >-
+    Stand it upright from the day before. Pour it slowly, leaving the sediment in the bottle, just before you serve it: a
+    wine past its peak can fade in a decanter, and the guides do not agree how long it keeps there.

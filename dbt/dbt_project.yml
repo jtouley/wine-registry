@@ -4,6 +4,7 @@
 #   time_zone              the zone of the clock that day is read from; the lake's times are UTC
 #   name_steps             ontology/name_normalisation.yaml, for the normalise macro
 #   title_colours          titles in ontology/colour_words.yaml, for the colour_in_title macro
+#   after_peak             how a wine after its peak is served (ontology/serving.yaml)
 #   recommendations        config/recommendations.yaml with the owner's profile laid over it
 #   sources                sources of a wine record, strongest first (contracts/raw_wine_records)
 #   default_storage_temp_c assumed until the owner states another (contracts/raw_bottle_events)
