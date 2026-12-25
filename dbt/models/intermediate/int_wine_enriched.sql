@@ -101,6 +101,7 @@ select
     coalesce(c.serve_temp_min_c, least(s.serve_temp_min_c, c.serve_temp_max_c)) as serve_temp_min_c,
     coalesce(c.serve_temp_max_c, greatest(s.serve_temp_max_c, c.serve_temp_min_c)) as serve_temp_max_c,
     coalesce(c.decant_minutes, s.decant_minutes) as decant_minutes,
+    c.decant_minutes is not null as decant_is_stated,
     s.glass,
     s.text_sha as style_text_sha
 from claims as c
