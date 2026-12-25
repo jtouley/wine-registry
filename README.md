@@ -76,8 +76,9 @@ nothing is lost.
 
 ### Talk to it
 
-It is meant for the assistant you already use, on your phone or in the browser, through an online version for you alone, which
-comes with a later change. It relies on nothing that only one app can do. Developers can already connect it on a computer:
+It is meant for the assistant you already use, on your phone or in the browser, through an online version for you alone:
+[docs/ONLINE.md](docs/ONLINE.md) says what to click. It relies on nothing that only one app can do. On a computer you can also
+connect it without that:
 `claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp`.
 
 Then send a photo of a bottle and say "add this one", or ask in your own words: "what should I open next, a white and a red,
@@ -105,6 +106,7 @@ sentence.
 | `ingest_bottle_photo` | Adds the bottles of one photo; on a computer it keeps the photo too |
 | `update_bottle` | Places a bottle; corrects or fills in a detail |
 | `log_tasting_event` | Opened, drunk, given away or faulty |
+| `save_web_pages` | Keeps what the assistant read about a wine on the web, with the page and its words |
 | `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
 
 What you think of a wine, food pairings, similar wines and a judgement of a shop shelf come with the next changes.

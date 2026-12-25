@@ -114,6 +114,7 @@ schema:
             - {name: worked_out_from, logicalType: string, description: "The words the years were worked out from, for example \"good now, will keep 4-5 years\", counted from the day of the page, else from the day it was read. Null when the page prints the years.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
       - {name: taste_words, logicalType: string, physicalType: VARCHAR, description: "What the page says of this wine's taste, in its exact words and only a few: \"bright, crisp acidity\". Never summed up, never what is typical of the grape or the place, and never a comparison: that describes another wine as well.", logicalTypeOptions: {pattern: "^[^\\n]{3,160}$"}}
       - {name: quote, logicalType: string, physicalType: VARCHAR, description: "The few words of the page that the other facts rest on. A page that counts has these or taste_words: who has not read it can give neither.", logicalTypeOptions: {pattern: "^[^\\n]{8,160}$"}}
+      - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, description: "True for a reading that the person took back: it says nothing any more. Null otherwise."}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
     quality:
       - id: one_wine

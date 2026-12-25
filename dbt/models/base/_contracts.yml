@@ -569,6 +569,9 @@ models:
     data_type: VARCHAR
     description: 'The few words of the page that the other facts rest on. A page that counts has these or taste_words:
       who has not read it can give neither.'
+  - name: taken_back
+    data_type: BOOLEAN
+    description: 'True for a reading that the person took back: it says nothing any more. Null otherwise.'
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.

@@ -290,7 +290,7 @@ class Change:
             self.lake.put_blob(photo.data, photo.extension)
         for table, lines in self.lines.items():
             self.lake.append(table, lines)
-        said = [line["recorded_at"] for table in (WINES, EVENTS, NOTES) for line in self.lines[table]]
+        said = [line["recorded_at"] for table in (WINES, EVENTS, NOTES, WEB) for line in self.lines[table]]
         self.lake.last_change = as_kept(min(said)) if said else None
 
 

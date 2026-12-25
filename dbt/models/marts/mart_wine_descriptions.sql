@@ -8,7 +8,7 @@ with pages as (
             partition by finding_id order by recorded_at rows between unbounded preceding and unbounded following
         ) as about_at_last
     from {{ ref('raw_web_facts') }}
-    where read_as = 'page'
+    where read_as = 'page' and taken_back is not true
 ),
 
 described as (

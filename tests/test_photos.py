@@ -2,7 +2,9 @@ import base64
 import io
 import os
 import struct
+import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import pillow_heif
@@ -193,3 +195,19 @@ def test_base64_comes_with_or_without_a_data_url():
     for bad in ("not base64!", "", "abc"):
         with pytest.raises(photos.PhotoError):
             photos.from_base64(bad)
+
+
+def test_photos_are_worked_on_one_at_a_time(monkeypatch):
+    """One of 80 million pixels needs more than a gigabyte: four at once would end a small server."""
+    under_way, most = [], []
+
+    def read(_):
+        under_way.append(1)
+        most.append(len(under_way))
+        time.sleep(0.05)
+        under_way.pop()
+
+    monkeypatch.setattr(photos, "_read_image", read)
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(photos.read_image, [b""] * 4))
+    assert most == [1, 1, 1, 1]

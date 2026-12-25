@@ -51,14 +51,19 @@ class Renewal:
         finished.look_again(self._lake)
         self._begin()
 
-    def start(self) -> None:
-        """Finish what a process that ended left undone, here or on another computer; nothing when all is done."""
+    def start(self, *, by_the_rules_here: bool = False) -> None:
+        """Finish what a process that ended left undone, here or on another computer; nothing when all is done.
+
+        `by_the_rules_here`: also when another version of the program made the tables. For the one server that has nobody to
+        run a build; two computers with different versions would undo each other's work.
+        """
         if (
             time.monotonic() - self._failed_at < TRY_AGAIN_AFTER
             or self._left_here == self._lake.fingerprint()
         ):
             return
-        if self._trouble or finished.is_behind(self._lake):
+        other_rules = by_the_rules_here and finished.follow_other_rules(self._lake)
+        if self._trouble or other_rules or finished.is_behind(self._lake):
             self._begin()
 
     def wait(self, seconds: float) -> bool:
@@ -201,7 +206,7 @@ def in_no_table(lake: Lake, manifest: Mapping[str, Any]) -> list[str]:
 
     def called(line: Mapping[str, Any]) -> str:
         wine_id = line["wine_id"] or bottled.get(line.get("bottle_id"))
-        return wines.name(known.get(wine_id or "", {})) or "a wine without a name"
+        return wines.name(known.get(wine_id or "", {})) or line.get("wine_name") or "a wine without a name"
 
     said = Counter(f"{called(line)} ({did})" for line, did in _new_lines(lake, new, bottled))
     lines = [f"{count} x {what}" if count > 1 else what for what, count in said.items()]
@@ -223,8 +228,13 @@ def _new_lines(
     events = lines.get(lake.folder("raw_bottle_events"), [])
     yield from ((event, _DID[event["event_type"]]) for event in events)
     named = {event["wine_id"] or bottled.get(event["bottle_id"]) for event in events}
-    for table, did in (("raw_tasting_notes", "tasted"), ("raw_wine_records", "described")):
+    for table, did in (
+        ("raw_tasting_notes", "tasted"),
+        ("raw_wine_records", "described"),
+        ("raw_web_facts", "read about"),
+    ):
         for line in lines.get(lake.folder(table), []):
-            if line["wine_id"] not in named:
-                named.add(line["wine_id"])
+            wine = line["wine_id"] or line.get("wine_name")
+            if wine not in named:
+                named.add(wine)
                 yield line, did

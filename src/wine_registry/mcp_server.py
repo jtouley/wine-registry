@@ -29,6 +29,7 @@ from typing import Annotated, Any, Literal
 import anyio
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError, ValidationError
+from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.elicitation import handle_elicit_accept, parse_elicit_response_type
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.server.transforms import Transform
@@ -47,11 +48,11 @@ from mcp_types import (
     ToolAnnotations,
 )
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
-from pydantic import Field
+from pydantic import Field, WithJsonSchema
 from pydantic import ValidationError as WrongValues
 
 from . import confirmations, contracts, finished, provenance, queries, settings
-from .ingest import assistant, cellar, drinking, photos, undo, units, wines
+from .ingest import assistant, cellar, drinking, photos, undo, units, web, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
@@ -64,11 +65,23 @@ WAITS_FOR_THE_FIRST = (
     45.0  # seconds, when there are no tables at all; chat apps give up on a call after a minute
 )
 WAITS_FOR_THE_DATASET = 8.0  # seconds a change waits for what other computers added
+ONLY_HERE = (  # what the online server says of a change that the dataset does not have
+    "NOT SAVED YET. Only this server has it. It is sent again in a few minutes, and is lost if the server restarts before"
+    " that. Tell the person, and enter it again only when you have looked later and it is not there"
+)
+OUT_OF_REACH = (  # what it says of a change while it has not reached the dataset once since its start
+    "NOT SAVED. The wine server has just started and has not reached the cellar yet, so it does not know what is in it. Tell"
+    " the person, and try again in a few minutes"
+)
+UPDATED = (  # what the online server says until it has made the tables of the version before anew
+    "The wine server was updated and is working its tables out again. Nothing is lost. Ask again in a minute or two."
+)
 WAITS_TO_SEND = 15.0  # seconds until a change that is still on its way to the dataset is answered
 PULL_AFTER = 300.0  # seconds until what other computers added is fetched again before a change
 REPEAT_WITHIN = timedelta(minutes=15)  # the same bottle added twice within this is one call that came twice
 MAX_SHOWN = 2000  # characters of one field in a confirmation
 MOST_BOTTLES = 60  # in one call of add_bottle: five cases
+MOST_PAGES = 20  # in one call of save_web_pages: as many as a person reads through before a yes
 READ = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
 WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
@@ -102,7 +115,8 @@ mcp: FastMCP = FastMCP(
         " to know into one message, once; that they don't know is an answer. Days are theirs: pass on the date where"
         " they are.\n"
         f"{TASTE_LATER} {ORDERS_LATER}\n"
-        "Look here before you search the web, and say which facts come from the web. When they name a shop, search that"
+        "Look here before you search the web, and say which facts come from the web. What a page says of a wine is kept with"
+        " save_web_pages, so that nobody has to search for it again. When they name a shop, search that"
         " shop's own site. Show at most three wines with name, size, price and page, and ask which one it is, also when"
         " only one fits. Take the year from the bottle or the person, never from the shop, and call a price 'online, store"
         " not confirmed' unless the page names the store.\n"
@@ -303,15 +317,22 @@ def _read(question: Callable[[finished.Reading], dict[str, Any]]) -> dict[str, A
                 raise ToolError(" ".join([*notes, _for_the_chat(str(e))])) from e
         return {**({"notes": notes} if notes else {}), **answer, "about_texts": UNTRUSTED}
 
-    return _guarded(work)
+    try:
+        return _guarded(work)
+    except ToolError as e:
+        if _is_online() and isinstance(e.__cause__, finished.AnotherVersion):
+            raise ToolError(UPDATED) from e
+        raise
 
 
 def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]:
     """What an answer from these tables has to say first."""
-    lacks = in_no_table(lake, reading.manifest)
-    notes = [f"Recorded, but not in this answer yet: {'; '.join(lacks)}."] if lacks else []
+    unsent = in_no_table(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else []
+    notes = [f"{ONLY_HERE}: {'; '.join(unsent)}."] if unsent else []
+    if lacks := [line for line in in_no_table(lake, reading.manifest) if line not in unsent]:
+        notes.append(f"Recorded, but not in this answer yet: {'; '.join(lacks)}.")
     # That they are being worked out needs no advice to do it by hand.
-    notes += [note for note in reading.notes if not (lacks and finished.BEHIND in note)]
+    notes += [note for note in reading.notes if not ((lacks or unsent) and finished.BEHIND in note)]
     if by_others := [note for note in notes if finished.OTHER_DEFINITIONS in note]:
         _log.info(by_others[0])  # changes no answer here, and the person can do nothing about it
     # None of these tools compares tastes, so texts without a vector change no answer.
@@ -330,7 +351,7 @@ def _nothing_to_read(lake: Lake, renewal: Renewal) -> str:
 
 
 _COMMAND = re.compile(
-    r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login"
+    r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login|the next sync\b"
     r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+"
     r"|add_order|record_arrival|cancel_order)\b"
 )
@@ -366,6 +387,9 @@ def _lake_to_change() -> Lake:
             _fetches[lake.root] = began, fetch
     with contextlib.suppress(TimeoutError, LakeError):
         fetch.result(max(0, began + WAITS_FOR_THE_DATASET - time.monotonic()))
+        return lake
+    if _is_online() and not finished.was_seen(lake):  # its tables would be made of this one change
+        raise ToolError(OUT_OF_REACH)
     return lake
 
 
@@ -379,7 +403,7 @@ def _about_the_fetch(lake: Lake) -> list[str]:
         if not (failed := fetch.exception()):
             return [note for said in fetch.result().notes if (note := _for_the_chat(said))]
         why = _for_the_chat(str(failed))
-    return [f"What other computers added could not be fetched, so this was recorded without it: {why}"]
+    return [f"What other computers added could not be fetched, so this change was made without it: {why}"]
 
 
 SAID_AS = {
@@ -403,6 +427,16 @@ SAID_AS = {
     "photo_role": "it shows",
     "notes": "what you said",
     "paired_dish": "with",
+    "url": "page",
+    "publisher": "published by",
+    "taste_words": "how it tastes, in the page's words",
+    "quote": "the page's words",
+    "about_name": "the page is about",
+    "published_on": "page of",
+    "grape_shares": "their shares, percent",
+    "serve_temp_min_c": "serve from, °C",
+    "serve_temp_max_c": "serve to, °C",
+    "windows": "when to drink it",
 }
 
 
@@ -579,10 +613,13 @@ def _send(lake: Lake, what: str) -> dict[str, str]:
         if sync.arrived:  # without a commit when the renewal had just taken them along
             return {"recorded": ": ".join(filter(None, ["in the dataset", sync.commit_url]))}
         why = sync.detail
-    return {
-        "not_in_the_dataset_yet": "It is saved on this computer and is sent again in a few minutes, so don't enter it a"
-        f" second time: {_for_the_chat(why)}"
-    }
+    kept = "It is saved on this computer and is sent again in a few minutes, so don't enter it a second time"
+    return {"not_in_the_dataset_yet": f"{ONLY_HERE if _is_online() else kept}: {_for_the_chat(why)}"}
+
+
+def _is_online() -> bool:
+    """Whether this is the online server (online.py), whose disk is emptied when it restarts: only there an app signs in."""
+    return get_access_token() is not None
 
 
 def _pushed(lake: Lake, what: str) -> Sync:
@@ -1142,7 +1179,7 @@ async def take_back(
     confirmation: Confirmation = None,
 ) -> dict[str, Any] | InputRequiredResult:
     """Undo a change as a whole: a bottle added by mistake, a wrong place, price or year, a bottle that was not drunk
-    after all. Use it when they say that something just saved was wrong.
+    after all, web pages that were kept. Use it when they say that something just saved was wrong.
 
     It shows them what goes back to how it was and waits for a yes. It is saved only when the answer has `recorded`.
     Taking back that change in turn brings the first one back.
@@ -1165,6 +1202,93 @@ async def take_back(
         return {"taken_back": short}
 
     return await _write(record, f"Taken back: {'; '.join(short)}")
+
+
+@mcp.tool(title="Keep what web pages say", annotations=WRITE)
+async def save_web_pages(
+    ctx: Context,
+    pages: Annotated[
+        list[dict[str, Any]],
+        Field(min_length=1, max_length=MOST_PAGES),
+        WithJsonSchema(
+            {
+                "type": "array",
+                "items": web.page_schema(),
+                "minItems": 1,
+                "maxItems": MOST_PAGES,
+                "description": "One entry for each page and wine, with only what that page says of this wine.",
+            }
+        ),
+    ],
+    confirmation: Confirmation = None,
+) -> dict[str, Any] | InputRequiredResult:
+    """Keep what you read about wines on the web, each fact with its page, so that it is there the next time.
+
+    Search with your own tools, by the wine's name alone, and open the pages, the producer's own first; never vivino.com. Bring
+    all pages in one call. A wine of theirs goes by the wine_id that look_up_wine or explain_bottle gives, any other by its
+    wine_name. Copy a few exact words, never your summary. A page about another year is other_vintage, however well the rest
+    fits: its facts are not this wine's. What only a search result or an AI's answer says settles nothing: mark it so. If a page
+    did not open, say so, and never give a search result's words as the page's.
+
+    When it matters how wines taste, as with a crisp one to buy, open the page of each wine that is left to choose from and bring
+    its taste_words. Put a wine that is described so before one that nobody described, and say whose words they are: a shop
+    praises what it sells. A wine without a description is unknown, not worse.
+
+    It shows them what it saves and waits for a yes. It is saved only when the answer has `recorded`. When a page
+    turns out to be about something else, save it again with what it is about.
+    """
+
+    def look() -> list[dict[str, Any]]:
+        return web.add_pages(_lake_to_change(), pages, check=True)
+
+    kept = await anyio.to_thread.run_sync(partial(_guarded, look))
+    names = [one["wine"] or "a wine without a name" for one in kept]
+    asked = {
+        f"{number}. {name}": _what_a_page_says(page)
+        for number, (name, page) in enumerate(zip(names, pages, strict=True), 1)
+    }
+    also = json.dumps(pages, sort_keys=True, default=str)
+    if ask := await _confirm(
+        ctx,
+        "Keep what these web pages say. Of the wines, not of your bottles.",
+        asked,
+        confirmation,
+        also=also,
+    ):
+        return ask
+
+    def save(lake: Lake) -> dict[str, Any]:
+        return {"messages": [f"{one['wine']}: {one['message']}" for one in web.add_pages(lake, pages)]}
+
+    return await _write(save, f"Read on the web: {', '.join(dict.fromkeys(names))}")
+
+
+def _what_a_page_says(page: Mapping[str, Any]) -> str:
+    """One page as the person is shown it, with what it does not settle first."""
+    unsure = {
+        "search_extract": "NOT READ, only what a search result shows",
+        "ai_summary": "NOT READ, only what an AI says",
+    }.get(page.get("read_as", ""))
+    other = None if page.get("about") in web.COUNTS else "NOT ABOUT THIS VERY WINE"
+    said = {"year": page["page_vintage"]} if page.get("page_vintage") else {}
+    said |= {k: v for k, v in page.items() if k not in _TOLD_BEFORE and v not in (None, [], "")}
+    if windows := page.get("windows"):
+        said["windows"] = [_window_in_words(window) for window in windows]
+    return "; ".join(
+        [*filter(None, (unsure, other)), *(f"{SAID_AS.get(k, k)}: {_worded(v)}" for k, v in said.items())]
+    )
+
+
+_TOLD_BEFORE = {"wine_id", "wine_name", "read_as", "about", "publisher_kind", "page_vintage"}
+
+
+def _window_in_words(window: Mapping[str, Any]) -> str:
+    years = (
+        f"{window['first_year']} to {window['last_year']}"
+        if window.get("first_year")
+        else f"{window['first_after']} to {window['last_after']} years after the vintage"
+    )
+    return f"{years}, says {window['stated_by']}"
 
 
 def _as_it_is(lake: Lake, bottle_id: str) -> str:
@@ -1192,7 +1316,18 @@ def _what_goes_back(lake: Lake, plan: undo.TakenBack) -> tuple[dict[str, Any], l
             lines[f"wine {len(lines) + 1}"] = f"{_named(now or then)}: {changed}"
     if plan.notes:
         lines["what you said of the taste"] = "no longer kept"
+    lines |= _pages_go_back(plan.pages)
     return lines, [str(line) for line in lines.values()]
+
+
+def _pages_go_back(pages: Sequence[tuple[str, bool]]) -> dict[str, str]:
+    return {
+        f"page {n}"
+        if len(pages) > 1
+        else "page": f"what a web page says of {wine or 'a wine without a name'}:"
+        f" {'kept again' if counts_again else 'no longer kept'}"
+        for n, (wine, counts_again) in enumerate(pages, 1)
+    }
 
 
 def _goes_back(lake: Lake, now: Mapping[str, Any] | None, then: Mapping[str, Any] | None) -> str:
@@ -1382,11 +1517,11 @@ def read_photo(
     return ToolResult(content=[image, text])
 
 
-def get_ready() -> None:
+def get_ready(*, by_the_rules_here: bool = False) -> None:
     """Fetch what a first question or change needs, before anyone asks. What goes wrong is said to whoever asks."""
     with contextlib.suppress(LakeError, WarehouseError, OSError, ValueError):
         lake = _lake_to_change()
-        _renewal(lake).start()
+        _renewal(lake).start(by_the_rules_here=by_the_rules_here)
         with finished.tables(lake, build=False) as reading:
             queries.query_cellar(reading.con)
             queries.drink_now(reading.con)

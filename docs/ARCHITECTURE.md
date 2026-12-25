@@ -337,14 +337,16 @@ bottles. None of this changes the cellar.
 ## What the assistant reads on the web
 
 A server cannot search the web, only ask for it. The assistant searches with its own tools and brings back what it read
-(`ingest/web.py`), and this code opens no page itself.
+(`save_web_pages`, `ingest/web.py`), and this code opens no page itself. The person sees each page with its words and says yes once
+for all of them.
 
 - **A page is kept for one wine**: by its `wine_id` when it is on record, else by its name, so that a wine to buy can have one.
 - **Only a page that was read counts**, and only when it speaks of this wine and year, also after the year was put right. The extract
   of a search result and an AI's summary are kept apart and settle nothing. Each line has the address, the day, the year the page
   speaks of and the few words it rests on. Who could not open the page, a PDF for example, has no such words, and is told to say so.
 - **A page read again adds to what was read there before.** Every reading is a line of its own, and the table picks the words: the last
-  ones from the page itself, whatever came after them. A page that turns out to be about something else is brought again with that.
+  ones from the page itself, whatever came after them. A page that turns out to be about something else is brought again with that,
+  and `take_back` undoes the last call as it does any other change.
 - **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
   `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
   nobody described. `ontology.text_axes` reads the words. A seller praises what he sells, so the answer names who says it.
@@ -409,6 +411,38 @@ is not what they like, so the cellar itself is never read as a taste.
   answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
+
+## Online
+
+`online.py` serves the same tools over HTTP, for any app that speaks MCP. `space/` is its image, [ONLINE.md](ONLINE.md) says what
+the owner clicks.
+
+- **One person.** The owner signs in with Hugging Face. The account's fixed id is compared then, and with the connection of an app
+  at every request. Hugging Face's token answers that one question and is not kept.
+- **Any app, by one click of the owner** (`sign_in.py`). An app needs nothing but the address: it names itself by a document that it
+  publishes, or registers itself, as the MCP specification says. Neither gives it anything. The owner sees a page with the name of the
+  app, the whole address that the access goes to, a warning when that is new, and the choice between reading and saving. No answer
+  sends the browser on to an app without that click. An answer goes to an https address, to the owner's own device, or by a link that
+  belongs to one app (a name with a dot, or one in `config/online.yaml`): any other link could open an address that the page does
+  not show.
+- **Nothing for strangers.** Before the owner has signed in, the server keeps nothing for a caller and looks nothing up: a registration
+  is signed and handed back, and a sign-in that is under way is a signed cookie. So a stranger can neither fill its disk nor make it
+  fetch an address.
+- **Tokens** (`connections.py`) are random and good for an hour, their renewals are used once, except by an app that has a secret.
+  Only their hashes are kept, in one small file for each app. The owner can make one by hand for a script, with an end date.
+- **What an app may do** is looked up at every request, so a change on the owner's page counts at once. `config/online.yaml` names
+  the tools that are online. None takes the path of a file.
+- **No key leaves.** The key of the dataset is a secret of the Space. No other process can read the server's memory or environment,
+  also of the same user, and the programs it starts get no key.
+- **Nothing lives there.** The disk is empty at every start. Questions read the finished tables of the dataset, and a change is
+  `recorded` once the dataset has it; until then the answer says that it is not saved. Tables that a stopped server left behind the
+  lines are worked out after the next start. Only the connections outlast a restart, in a storage bucket, without which the server
+  does not start.
+- **No sessions.** Every request stands alone, so a chat goes on after a restart. The price: an app of the protocol before 2026-07-28
+  gets no question from the server, and goes the way of two calls (Safety, below). A yes is good once, and for the run of the server
+  that asked for it: its key and the list of used ones are in memory, side by side, so neither outlives the other.
+- **Limits** (`config/online.yaml`) on the size of a request, on how long a stranger's may take, and on open connections. One photo is
+  opened at a time, and its number of pixels is read before it is opened.
 
 ## Safety
 

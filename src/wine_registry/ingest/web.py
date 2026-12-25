@@ -16,24 +16,39 @@ from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from .. import contracts, ontology, settings
 from ..lake import Lake
+from . import wines
 from .change import WEB as TABLE
-from .change import changing
+from .change import Change, changing
 from .fields import given
 
-_SET_HERE = ("reading_id", "finding_id", "wine_id", "outcome", "recorded_at")
+_SET_HERE = ("reading_id", "finding_id", "wine_id", "outcome", "taken_back", "recorded_at")
 _ENDS = (("first_year", "last_year"), ("first_after", "last_after"))
 FIELDS = tuple(c for c in contracts.load(TABLE).columns if c not in _SET_HERE)
+# What an assistant is told of. The day it was read is that of the call, and nothing found is no page.
+_NOT_ASKED = ("read_on", "search_words", "wanted")
 _YEAR = re.compile(r"\b(?:19|20)\d\d\b")
-_COUNTS = ("this_wine", "any_vintage")  # what a page is about when its facts are this wine's
+COUNTS = ("this_wine", "any_vintage")  # what a page is about when its facts are this wine's
 
 
-def add_page(lake: Lake, wine_id: str | None = None, *, check: bool = False, **page: Any) -> dict[str, Any]:
-    """Keep what one page says about a wine: fields of raw_web_facts. The same page can be brought again: that adds to what
-    was read there before, and wipes out none of it.
+def add_pages(lake: Lake, pages: Sequence[Mapping[str, Any]], *, check: bool = False) -> list[dict[str, Any]]:
+    """Keep what each page says about a wine: fields of raw_web_facts. When one of them cannot be kept, none is. The same page
+    can be brought again: that adds to what was read there before, and wipes out none of it.
 
     A wine on record has its `wine_id`; any other is given as `wine_name`, producer and wine without the year. `check` only
     says what would be written.
     """
+    kept = []
+    with changing(lake, dry_run=check) as change:
+        for number, page in enumerate(pages, 1):
+            try:
+                kept.append(_add_page(change, **page))
+            except ValueError as e:
+                raise ValueError(f"Page {number}: {e}" if len(pages) > 1 else str(e)) from e
+        change.write()
+    return kept
+
+
+def _add_page(change: Change, wine_id: str | None = None, **page: Any) -> dict[str, Any]:
     line = _stated(page)
     if not line.get("url"):
         raise ValueError("Give the address of the page that was read.")
@@ -49,9 +64,19 @@ def add_page(lake: Lake, wine_id: str | None = None, *, check: bool = False, **p
         )
     _refuse_a_comparison(line)
     _refuse_wrong_shares(line)
-    messages = [_what_it_counts_for(line)]
     what = f"{_plain(line['url'])}\n{line.get('page_vintage') or ''}"
-    return _keep(lake, wine_id, "found", what, line, messages, check)
+    return _keep(change, wine_id, "found", what, line) | {"message": _what_it_counts_for(line)}
+
+
+def page_schema() -> dict[str, Any]:
+    """One entry of add_pages as JSON schema."""
+    columns = contracts.load(TABLE)
+    asked = ["wine_id", *(name for name in FIELDS if name not in _NOT_ASKED)]
+    return {
+        "type": "object",
+        "properties": {name: contracts.json_schema(columns.spec(name)) for name in asked},
+        "required": ["url", "publisher", "publisher_kind", "read_as", "about"],
+    }
 
 
 def add_nothing_found(
@@ -60,8 +85,10 @@ def add_nothing_found(
     """Keep that a search found nothing, so that it is not made again at once."""
     words = search_words.strip()
     line = {"wanted": list(wanted), "search_words": words, "read_on": settings.utcnow().date()}
-    messages = ["Kept with its words, so that the same search is not made again at once."]
-    return _keep(lake, wine_id, "nothing_found", words.lower(), line, messages, check)
+    with changing(lake, dry_run=check) as change:
+        kept = _keep(change, wine_id, "nothing_found", words.lower(), line)
+        change.write()
+    return kept | {"message": "Kept with its words, so that the same search is not made again at once."}
 
 
 def _stated(page: Mapping[str, Any]) -> dict[str, Any]:
@@ -186,7 +213,7 @@ def _refuse_another_year(line: Mapping[str, Any], wine: Mapping[str, Any]) -> No
 
 def _refuse_another_wine(line: Mapping[str, Any], own: str | None) -> None:
     """What the line itself gives away. `own` is the wine's producer, or its name when it is not on record."""
-    if line.get("about") not in _COUNTS:
+    if line.get("about") not in COUNTS:
         return
     if line.get("about_name"):
         raise ValueError("about_name is for a page about another wine or year. Say in about which it is.")
@@ -202,44 +229,36 @@ def _refuse_another_wine(line: Mapping[str, Any], own: str | None) -> None:
 
 
 def _counts(line: Mapping[str, Any]) -> bool:
-    return line.get("read_as") == "page" and line.get("about") in _COUNTS
+    return line.get("read_as") == "page" and line.get("about") in COUNTS
 
 
 def _what_it_counts_for(line: Mapping[str, Any]) -> str:
     if line.get("read_as") != "page":
         return "Kept, but it settles nothing: only a page that was read itself does. Open the page, and bring it again."
-    if line.get("about") not in _COUNTS:
+    if line.get("about") not in COUNTS:
         return "Kept as a neighbour. It is not used as a fact about this wine."
     return "Kept as read. What the owner or a label says goes before it."
 
 
 def _keep(
-    lake: Lake,
-    wine_id: str | None,
-    outcome: str,
-    what: str,
-    line: dict[str, Any],
-    messages: list[str],
-    check: bool,
+    change: Change, wine_id: str | None, outcome: str, what: str, line: dict[str, Any]
 ) -> dict[str, Any]:
     name = line.get("wine_name")
     if (wine_id is None) == (name is None):
         raise ValueError("Give the wine_id of a wine on record, or the wine_name of another: one of the two.")
     if name and _YEAR.search(name):
         raise ValueError("wine_name has no year in it: the year the page speaks of goes into page_vintage.")
-    with changing(lake) as change:
-        if wine_id is not None and wine_id not in change.wines:
-            raise ValueError(f"There is no wine {wine_id[:80]!r} on record. Give its wine_name instead.")
-        # A wine that is not on record is the one of the page, whatever its year.
-        wine = change.wines[wine_id] if wine_id else {"producer": name, "vintage": line.get("page_vintage")}
-        _refuse_another_year(line, wine)
-        _refuse_another_wine(line, wine.get("producer"))
-        finding = _finding_id(wine_id or ontology.normalise(str(name)), what)
-        row = change.add(TABLE, finding_id=finding, wine_id=wine_id, outcome=outcome, **line)
-        contracts.complete_row(TABLE, row)
-        if not check:
-            change.write()
-    return {"finding_id": finding, "wine_id": wine_id, "messages": messages}
+    if wine_id is not None and wine_id not in change.wines:
+        raise ValueError(f"There is no wine {wine_id[:80]!r} on record. Give its wine_name instead.")
+    # A wine that is not on record is the one of the page, whatever its year.
+    wine = change.wines[wine_id] if wine_id else {"producer": name, "vintage": line.get("page_vintage")}
+    _refuse_another_year(line, wine)
+    _refuse_another_wine(line, wine.get("producer"))
+    finding = _finding_id(wine_id or ontology.normalise(str(name)), what)
+    contracts.complete_row(
+        TABLE, change.add(TABLE, finding_id=finding, wine_id=wine_id, outcome=outcome, **line)
+    )
+    return {"finding_id": finding, "wine_id": wine_id, "wine": name or wines.name(wine)}
 
 
 def _finding_id(wine_id: str, what: str) -> str:

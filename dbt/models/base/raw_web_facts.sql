@@ -33,6 +33,7 @@ select
     cast(windows as JSON) as windows,
     cast(taste_words as VARCHAR) as taste_words,
     cast(quote as VARCHAR) as quote,
+    cast(taken_back as BOOLEAN) as taken_back,
     cast(recorded_at as TIMESTAMP) as recorded_at
 from {{ staged('raw_web_facts') }}
 qualify row_number() over (partition by reading_id order by recorded_at desc) = 1

@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from wine_registry import ontology, warehouse
-from wine_registry.ingest import web
+from wine_registry.ingest import undo, web
 from wine_registry.lake import Lake
 
 Row = dict[str, Any]
@@ -46,6 +46,11 @@ def recorded(lake: Lake) -> Lake:
     return lake
 
 
+def add_page(lake: Lake, wine_id: str | None = None, check: bool = False, **page: Any) -> Row:
+    [kept] = web.add_pages(lake, [{"wine_id": wine_id, **page}], check=check)
+    return kept
+
+
 def lines(lake: Lake) -> list[Row]:
     return list(lake.rows(web.TABLE))
 
@@ -61,21 +66,19 @@ def lines(lake: Lake) -> list[Row]:
     ],
 )
 def test_a_page_is_one_finding_by_whatever_link_it_was_reached(recorded: Lake, url: str, is_the_same: bool):
-    first, second = (
-        web.add_page(recorded, "parallax", **PAGE | {"url": link}) for link in (PAGE["url"], url)
-    )
+    first, second = (add_page(recorded, "parallax", **PAGE | {"url": link}) for link in (PAGE["url"], url))
     assert (first["finding_id"] == second["finding_id"]) is is_the_same
     assert len(lines(recorded)) == 2
 
 
 def test_a_page_with_two_vintages_is_a_finding_for_each(recorded: Lake):
     named = {"wine_name": "Mas Essai Ouest"}
-    both = [web.add_page(recorded, **PAGE | named | {"page_vintage": year}) for year in (2020, 2021)]
+    both = [add_page(recorded, **PAGE | named | {"page_vintage": year}) for year in (2020, 2021)]
     assert both[0]["finding_id"] != both[1]["finding_id"]
 
 
 def test_a_check_writes_nothing(recorded: Lake):
-    assert web.add_page(recorded, "parallax", check=True, **PAGE)["messages"]
+    assert add_page(recorded, "parallax", check=True, **PAGE)["message"]
     assert lines(recorded) == []
 
 
@@ -93,7 +96,7 @@ def test_a_check_writes_nothing(recorded: Lake):
     ],
 )
 def test_the_answer_says_what_a_page_counts_for(recorded: Lake, change: Row, message: str):
-    assert message in web.add_page(recorded, "parallax", **PAGE | change)["messages"][0]
+    assert message in add_page(recorded, "parallax", **PAGE | change)["message"]
 
 
 @pytest.mark.parametrize(
@@ -139,25 +142,46 @@ def test_the_answer_says_what_a_page_counts_for(recorded: Lake, change: Row, mes
 )
 def test_what_cannot_be_kept_is_refused(recorded: Lake, change: Row, message: str):
     with pytest.raises(ValueError, match=message):
-        web.add_page(recorded, "parallax", **PAGE | change)
+        add_page(recorded, "parallax", **PAGE | change)
     assert lines(recorded) == []
 
 
 def test_a_wine_id_that_is_not_on_record_is_refused(recorded: Lake):
     with pytest.raises(ValueError, match="Give its wine_name instead"):
-        web.add_page(recorded, "elsewhere", **PAGE)
+        add_page(recorded, "elsewhere", **PAGE)
 
 
 def test_a_search_that_found_nothing_is_kept_with_its_words(recorded: Lake):
     answer = web.add_nothing_found(recorded, "parallax", ["abv"], "Rodell Stone Parallax 2020")
-    assert answer["messages"] == ["Kept with its words, so that the same search is not made again at once."]
+    assert answer["message"].startswith("Kept with its words")
     [line] = lines(recorded)
     assert (line["outcome"], line["wanted"], line["url"]) == ("nothing_found", ["abv"], None)
 
 
+def test_several_pages_are_kept_together_or_not_at_all(recorded: Lake):
+    good, silent = PAGE | {"wine_id": "parallax"}, SHOP | {"wine_name": "Mas Essai Ouest", "quote": None}
+    with pytest.raises(ValueError, match="Page 2: There are no words of the page"):
+        web.add_pages(recorded, [good, silent])
+    assert lines(recorded) == []
+    kept = web.add_pages(recorded, [good, silent | {"taste_words": CRISP}])
+    assert [one["wine"] for one in kept] == ["2020 Rodell Stone", "Mas Essai Ouest"] and len(
+        lines(recorded)
+    ) == 2
+
+
+def test_pages_are_taken_back_together_and_brought_back(recorded: Lake):
+    web.add_pages(recorded, [SHOP | {"wine_name": f"Mas Essai {n}"} for n in range(2)])
+    made = recorded.last_change
+    for counts_again in (False, True):
+        plan = undo.take_back(recorded, confirmed=True)
+        assert plan.pages == [("Mas Essai 0", counts_again), ("Mas Essai 1", counts_again)]
+    with pytest.raises(undo.ChangedSince):
+        undo.take_back(recorded, made)
+
+
 def test_an_assistant_sends_days_as_text(recorded: Lake):
     said = window("A. Critic", 2024, 2036, stated_on="2023-05-01")
-    web.add_page(recorded, "parallax", **PAGE | {"read_on": "2026-06-02", "windows": [said]})
+    add_page(recorded, "parallax", **PAGE | {"read_on": "2026-06-02", "windows": [said]})
     [line] = lines(recorded)
     assert (line["read_on"], line["windows"][0]["stated_on"]) == ("2026-06-02", "2023-05-01")
 
@@ -172,7 +196,7 @@ OFFER = SHOP | {
 
 def test_of_the_wines_a_shop_offers_only_the_one_the_person_chose_is_kept(recorded: Lake):
     offered = [OFFER | {"url": f"https://harbour.example/wine/{n}"} for n in (21, 22, 23)]
-    web.add_page(recorded, "parallax", **offered[1])
+    add_page(recorded, "parallax", **offered[1])
     [line] = lines(recorded)
     kept = (line["url"], line["publisher"], line["read_on"])
     assert kept == ("https://harbour.example/wine/22", "Harbour Cellars", "2026-06-02")
@@ -181,7 +205,7 @@ def test_of_the_wines_a_shop_offers_only_the_one_the_person_chose_is_kept(record
 @pytest.mark.parametrize("fact", ["vintage", "price", "price_usd"])
 def test_a_shop_gives_neither_the_year_nor_a_price(recorded: Lake, fact: str):
     with pytest.raises(ValueError, match=f"Unknown: {fact}"):
-        web.add_page(recorded, "parallax", **OFFER, **{fact: 2019})
+        add_page(recorded, "parallax", **OFFER, **{fact: 2019})
 
 
 # --- a wine that is not on record -------------------------------------------------------------------------------------
@@ -190,8 +214,8 @@ CRISP = "bright, crisp acidity"
 
 
 def test_a_wine_to_buy_is_kept_by_its_name(recorded: Lake):
-    first = web.add_page(recorded, **PAGE, wine_name="Mas Essai Ouest", taste_words=CRISP)
-    again = web.add_page(recorded, **PAGE, wine_name="MAS ESSAI, Ouest", taste_words="crisp")
+    first = add_page(recorded, **PAGE, wine_name="Mas Essai Ouest", taste_words=CRISP)
+    again = add_page(recorded, **PAGE, wine_name="MAS ESSAI, Ouest", taste_words="crisp")
     assert (first["finding_id"], first["wine_id"]) == (again["finding_id"], None)
     assert [(li["wine_name"], li["wine_id"]) for li in lines(recorded)] == [
         ("Mas Essai Ouest", None),
@@ -200,7 +224,7 @@ def test_a_wine_to_buy_is_kept_by_its_name(recorded: Lake):
 
 
 def test_the_words_on_the_taste_are_enough_to_rest_on(recorded: Lake):
-    web.add_page(recorded, **PAGE | {"quote": None}, wine_name="Mas Essai Ouest", taste_words=CRISP)
+    add_page(recorded, **PAGE | {"quote": None}, wine_name="Mas Essai Ouest", taste_words=CRISP)
     [line] = lines(recorded)
     assert (line["taste_words"], line["quote"]) == (CRISP, None)
 
@@ -215,19 +239,17 @@ def test_the_words_on_the_taste_are_enough_to_rest_on(recorded: Lake):
 )
 def test_a_page_is_of_a_wine_on_record_or_of_a_named_one(recorded: Lake, wine: Row, message: str):
     with pytest.raises(ValueError, match=message):
-        web.add_page(recorded, **PAGE | wine)
+        add_page(recorded, **PAGE | wine)
 
 
 def test_a_house_is_known_by_part_of_its_name(recorded: Lake):
-    web.add_page(
-        recorded, "parallax", **PAGE, producer="Rodell-Stone Winery", taste_words="the 2020 is crisp"
-    )
+    add_page(recorded, "parallax", **PAGE, producer="Rodell-Stone Winery", taste_words="the 2020 is crisp")
     assert lines(recorded)[0]["producer"] == "Rodell-Stone Winery"
 
 
 def test_a_search_result_may_have_the_address_of_the_search(recorded: Lake):
     found = {"url": "https://search.example/search?q=Rodell+Stone", "read_as": "ai_summary"}
-    assert "settles nothing" in web.add_page(recorded, "parallax", **PAGE | found)["messages"][0]
+    assert "settles nothing" in add_page(recorded, "parallax", **PAGE | found)["message"]
 
 
 # --- which pages describe a wine --------------------------------------------------------------------------------------
@@ -253,7 +275,7 @@ def described(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Row]:
 
     def page(name: str, wine: str | None = None, **change: Any) -> None:
         to_buy = {} if wine else {"wine_name": "Mas Essai Ouest"}
-        web.add_page(lake, wine, **SHOP | {"url": f"https://shop.example/{name}"} | to_buy | change)
+        add_page(lake, wine, **SHOP | {"url": f"https://shop.example/{name}"} | to_buy | change)
 
     page("mine", "parallax", taste_words=CRISP)
     page("silent", "parallax")
@@ -276,6 +298,10 @@ def described(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Row]:
     page("twice", read_as="search_extract", taste_words="flabby")
     page("mistaken", taste_words=CRISP)
     page("mistaken", about="unclear")
+    page("read-wrongly", taste_words=CRISP)
+    for wrong in ("read-wrongly", "never-read"):
+        page(wrong, taste_words="flat")
+        undo.take_back(lake, confirmed=True)
     page("before-the-year-was-put-right", "corrected", taste_words=CRISP)
     page("of-any-year", "corrected", about="any_vintage", page_vintage=None, taste_words=CRISP)
     right = says("corrected", "owner", vintage=2021)
@@ -288,12 +314,17 @@ def described(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Row]:
 
 @pytest.mark.dbt
 def test_only_a_page_that_was_read_about_this_very_wine_describes_it(described: dict[str, Row]):
-    assert set(described) == {"mine", "to-buy", "every-year", "twice", "of-any-year"}
+    assert set(described) == {"mine", "to-buy", "every-year", "twice", "of-any-year", "read-wrongly"}
 
 
 @pytest.mark.dbt
 def test_a_later_reading_adds_to_what_a_page_said_and_wipes_out_nothing(described: dict[str, Row]):
     assert described["twice"]["taste_words"] == CRISP
+
+
+@pytest.mark.dbt
+def test_a_reading_that_was_taken_back_says_nothing_and_leaves_the_one_before(described: dict[str, Row]):
+    assert described["read-wrongly"]["taste_words"] == CRISP and "never-read" not in described
 
 
 @pytest.mark.dbt
