@@ -463,7 +463,7 @@ def test_words_that_one_of_two_evenings_has_can_be_of_the_other(lake, send, cloc
     clock("2026-08-22T20:00")
     asked = say(lake, send, notes="Lovely.")
     listed = asked.get("tastings") or asked["open_labels"][0]["tastings"]
-    assert [t["drunk_on"] for t in listed] == ["2026-08-20", "2026-06-03"] and words(lake) == [
+    assert [t["opened_on"] for t in listed] == ["2026-08-20", "2026-06-03"] and words(lake) == [
         "Lovely.",
         None,
     ]
@@ -559,7 +559,7 @@ def test_an_evening_is_of_the_day_it_was_where_they_live(lake, send, clock):
     clock("2026-10-09T10:00")
     asked = send(quality=60, tasting={"notes": "Lovely."})
     assert f"bottle {bottle_id}, consumed on 2026-10-02 (without a note)" in text(asked)
-    assert asked["open_labels"][0]["tastings"][0]["drunk_on"] == "2026-10-02" and "2026-10-03" not in text(
+    assert asked["open_labels"][0]["tastings"][0]["opened_on"] == "2026-10-02" and "2026-10-03" not in text(
         asked
     )
     send(quality=60, tasting={"notes": "Lovely.", "occurred_at": "2026-10-02"}, answers={1: bottle_id})
@@ -572,7 +572,9 @@ def test_the_back_of_the_bottle_on_the_table_is_asked_about_after_seven_too(lake
     send("drinking")
     clock(f"{evening}T19:15")
     asked = send("drinking", quality=60, role="back_label", wine=ESSAI | {"vintage": None})
-    assert [t["drunk_on"] for t in asked["open_labels"][0]["tastings"]] == [evening] and words(lake) == [None]
+    assert [t["opened_on"] for t in asked["open_labels"][0]["tastings"]] == [evening] and words(lake) == [
+        None
+    ]
 
 
 def test_an_evening_does_not_end_at_midnight(lake, send, clock):

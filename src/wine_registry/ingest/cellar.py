@@ -228,6 +228,13 @@ def _maybe_here(change: Change, facts: Facts, taken: str | None = None) -> list[
     ]
 
 
+def _taken_at(photo: Mapping[str, Any]) -> datetime:
+    """When a photo was taken, as the lake keeps the other times. What a camera wrote is on its own clock, which is taken
+    for the owner's."""
+    taken = datetime.fromisoformat(as_kept(photo["captured_at"]))
+    return settings.from_the_clock(taken) if photo.get("captured_at_source") == "exif" else taken
+
+
 def _maybe_ordered(change: Change, facts: Facts) -> list[dict[str, Any]]:
     """The bottles on order that this may be, now that it has come."""
     return [b for b in change.bottles.values() if b["status"] == "on_order" and may_hold(change, facts, b)]
@@ -1517,9 +1524,7 @@ def _may_be_of(
     if purpose == "past":
         times = occasions.on_record(change, _wine_of(change, row, number, label))
         taken = taken | {time.bottle["bottle_id"] for time in times if time.bottle}
-    fitting = [
-        b for b in _maybe_here(change, label, as_kept(row["captured_at"])) if b["bottle_id"] not in taken
-    ]
+    fitting = [b for b in _maybe_here(change, label, as_kept(_taken_at(row))) if b["bottle_id"] not in taken]
     known = {b["bottle_id"] for b in fitting} | taken
     fitting += [change.bottles[b] for b in linked if b not in known]
     return fitting + (_maybe_ordered(change, label) if purpose in ("cellar", "drinking") else [])
@@ -2051,7 +2056,7 @@ def _say_when_nobody_said(
     """A past wine has no day unless one was given. Of one drunk elsewhere they may know it, or its photo may tell."""
     if tasting.occurred_at or tasting.own_bottle or change.dry_run:
         return
-    day = as_kept(row["captured_at"])[:10]
+    day = settings.day_of(_taken_at(row))
     photo = (
         f" The photo was taken on {day}: was it that day?" if row.get("captured_at_source") == "exif" else ""
     )
@@ -2309,7 +2314,7 @@ def _pick_up(change: Change, loose: Mapping[str, Any], new: list[str], outcome: 
     labels = _wines_on(change, loose, other)
     change.messages[:] = said  # what there was to say about its reading was said when it came
     [label] = labels.values() if len(labels) == 1 else [{}]
-    which = f"A {_OF_A_BOTTLE_HERE[loose['photo_role']]} photographed on {loose['captured_at'][:10]}"
+    which = f"A {_OF_A_BOTTLE_HERE[loose['photo_role']]} photographed on {settings.day_of(_taken_at(loose))}"
     fitting = [b for b in change.bottles.values() if b["status"] in HERE and _fits(change, label, b)]
     if len(fitting) == 1 and fitting[0]["bottle_id"] in new:
         [bottle] = fitting
@@ -2766,7 +2771,9 @@ def log_tasting(
         if bottle["status"] == status == "opened":
             if image is None and not drinking.says_more(change, bottle, status, tasting):
                 since = (
-                    f"since {bottle['opened_at'][:10]}" if bottle["opened_at"] else "nobody said since when"
+                    f"since {settings.day_of(bottle['opened_at'])}"
+                    if bottle["opened_at"]
+                    else "nobody said since when"
                 )
                 raise ValueError(f"The bottle is already open, {since}.")
             if tasting.taste or image:

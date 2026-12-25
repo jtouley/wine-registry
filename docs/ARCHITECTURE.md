@@ -126,6 +126,12 @@ writes nothing.
 ### What day it is
 
 The lake's times are in UTC. A day is the owner's: `WINE_REGISTRY_TIME_ZONE`, else the clock of the computer that runs the server.
+Nine in the evening in New York is the next day in UTC, so no date is cut out of a stored time: every one that an answer shows, or
+that two events are compared by, comes from `settings.day_of`, and in the models from the macro `local`. `tests/test_days.py`
+notices a new one that doesn't. The one time in the lake that isn't UTC is the one a camera wrote into its photo
+(`captured_at_source` is `exif`): that is the owner's clock already. A day that somebody named is stored as the moment at which it
+began for the computer that wrote it down, so the day of an order is told from `purchase_date`, which is the day itself. The tables
+name some days too: made under another zone, they are not fresh.
 A day to come is refused. A bottle cannot have been drunk before the day it was bought, by the purchase date as it was last stated.
 Where nobody stated one, any earlier day is accepted.
 
@@ -278,8 +284,8 @@ When it is in doubt, no word is lost and no day is moved: it is asked, or noted 
   what was written down in June was not drunk in October, so that is another time.
 - **Words** are on record already when each remark of them is there as a remark of its own. "Flat" is not in "Not flat".
 - **An evening** does not end at midnight. What they are drinking now is of the tasting that began some hours ago
-  (`occasions` in `config/extraction.yaml`).
-- **The same call twice** is one that comes again within minutes (also there). Later, the same words with `again` or `new` are of
+  (`one_evening_hours` in `config/extraction.yaml`).
+- **The same call twice** is one that comes again within minutes (`occasions` there). Later, the same words with `again` or `new` are of
   another time: a wine can be as good as it was. This holds for a label that was read in the chat, without its photo, too.
 - **By hand**, a wine that may be one on record, such as one without its year, is asked about before anything is written.
 - **The server** takes no words with a photo. Its answer says so in `what_they_said`, and gives the `wine_id` for a tool that does.
@@ -298,10 +304,15 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   which. The day is the one they name, or none. Where the bottles were put is asked once, after they are recorded, and
   `place_bottles` takes the answer for all of them. What came otherwise than ordered, such as another vintage, is a `corrected`
   event beside `acquired`. The rest stays on order.
-- **The same said twice** adds nothing. When as many bottles are on record for that day already, or without a day when none is
-  named, the answer asks whether it is about those, however many deliveries they came in. That it is about more is said with the
-  number on record (`besides`), so a call that is sent again counts too few and is asked about, not added. An order works alike.
+- **The same said twice** adds nothing. When as many bottles are on record already, for that day or where one of the two has no
+  day, the answer asks whether it is about those, however many deliveries they came in, and says how many are still to come. That
+  it is about more is said with the number on record (`besides`), so a call that is sent again counts too few and is asked about,
+  not added. An order works alike. What is on record of an order that all came is meant only on the day it was written down.
 - **Told first:** each step has a `dry_run`, which returns the same answer with nothing written. `take_back` has `confirmed`.
+- **In a chat** `add_order` and `update_order` try a step that way, say in words what would be saved (`order_words.py`), and write
+  after a yes. A detail that the question would not show is refused, and the yes is for the bottles it was about and no others.
+  `get_orders` tells what is on order, and what the bottles still to come cost, when asked. `update_bottle` puts a whole case away
+  at once. `query_cellar` and `look_up_wine` name what is on order beside what is here, so that nobody buys it again.
 - **An order that is late** is in the review queue, one line for the order, once the day, month or year by which it was said to come
   has passed. Of an order without such a day nobody is reminded.
 - **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked

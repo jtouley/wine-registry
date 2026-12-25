@@ -397,7 +397,12 @@ models:
     description: 0 to 5.
   - name: structure_basis
     data_type: VARCHAR
-    description: Strongest source of the seven structure axes.
+    description: Strongest source of any of the seven structure axes, not of all of them. stated_axes names those
+      that were stated.
+  - name: stated_axes
+    data_type: VARCHAR[]
+    description: The axes somebody stated for this wine, and oak_level when they stated that it saw no oak. Every
+      other one is typical of such a wine, or Vivino's, whatever structure_basis says.
   - name: drink_from
     data_type: INTEGER
     description: First year it is ready to drink.
@@ -428,10 +433,11 @@ models:
     description: The same for drink_by.
   - name: computed_peak_start
     data_type: INTEGER
-    description: What the curve and vintage chart give, kept beside an owner's override.
+    description: 'The peak worked out without the owner''s years: from the curve and the vintage chart, or from
+      Vivino. The same as peak_start when the owner set none.'
   - name: computed_peak_end
     data_type: INTEGER
-    description: What the curve and vintage chart give, kept beside an owner's override.
+    description: The same for the last peak year.
   - name: vintage_shift_years
     data_type: INTEGER
     description: Years the vintage chart moves the window; 0 when it moves nothing, also where it has a note.
@@ -443,8 +449,9 @@ models:
       years.'
   - name: window_override_reason
     data_type: VARCHAR
-    description: The owner's reason alone. Null when they gave none, also where window_note then holds the chart's
-      note.
+    description: The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for
+      the years only when window_source is owner_override. Null when they gave none, also where window_note then
+      holds the chart's note.
   - name: serve_temp_min_c
     data_type: DOUBLE
     description: Serving temperature, lower end, °C.
@@ -790,7 +797,10 @@ models:
     description: Country.
   - name: region
     data_type: VARCHAR
-    description: Region.
+    description: Region of the resolved appellation, else as stated.
+  - name: region_label
+    data_type: VARCHAR
+    description: Region as stated. Null when nobody stated one.
   - name: appellation
     data_type: VARCHAR
     description: Resolved appellation name, else as stated.
@@ -804,6 +814,14 @@ models:
     data_type: VARCHAR[]
     description: Grapes usual in the place, when nobody stated any (dim_wines.usual_grapes). For finding a bottle
       under a likely grape, never for saying what it is made of.
+  - name: grapes_basis
+    data_type: VARCHAR
+    description: 'What is known of its grapes: stated, appellation when only the rules of the place name some (usual_grapes),
+      or unknown (dim_wines.grapes_basis).'
+  - name: unknown_grapes
+    data_type: VARCHAR[]
+    description: Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and
+      this list are both empty.
   - name: status
     data_type: VARCHAR
     description: In the cellar or open.
@@ -877,6 +895,17 @@ models:
   - name: drink_by_is_estimate
     data_type: BOOLEAN
     description: The same for drink_by.
+  - name: computed_peak_start
+    data_type: INTEGER
+    description: 'The peak worked out without the owner''s years: from the curve and the vintage chart, or from
+      Vivino. The same as peak_start when the owner set none.'
+  - name: computed_peak_end
+    data_type: INTEGER
+    description: The same for the last peak year.
+  - name: window_override_reason
+    data_type: VARCHAR
+    description: What the owner gave as a reason for the window or for the bottle. It is a reason for the years
+      only when window_source is owner_override. Null when they gave none.
   - name: drink_status
     data_type: VARCHAR
     description: Where the bottle stands on as_of. Null when it has no window and no storage risk.
@@ -901,6 +930,15 @@ models:
   - name: aromatic_spice
     data_type: DOUBLE
     description: 0 to 5.
+  - name: structure_basis
+    data_type: VARCHAR
+    description: 'Strongest source of any of the seven axes above, not of all of them: stated when at least one
+      was (stated_axes), vivino, appellation, grape, label for the kind of blend that its name gives, or colour;
+      unknown when they are null (dim_wines.structure_basis).'
+  - name: stated_axes
+    data_type: VARCHAR[]
+    description: The axes somebody stated for this wine, and oak_level when they stated that it saw no oak. Every
+      other one is typical of such a wine, or Vivino's, whatever structure_basis says.
   - name: needs_review
     data_type: BOOLEAN
     description: 'True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour,

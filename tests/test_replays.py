@@ -200,7 +200,7 @@ def any_call(r, so_far):
 def a_random_cellar(lake, monkeypatch):
     """A lake that random calls have written, and how often each of them did what. The clock and the ids are of the
     test too, so that every run writes the same."""
-    r, now, did = random.Random(3), [datetime(2026, 5, 1)], Counter()
+    r, now, did = random.Random(9), [datetime(2026, 5, 1)], Counter()
 
     def ticking():
         now[0] += timedelta(minutes=7)
@@ -217,6 +217,9 @@ def a_random_cellar(lake, monkeypatch):
             except ValueError:
                 did["refused"] += 1
                 assert every_line(lake) == written, "a call that was refused wrote something"
+        # The calls may leave none open, which depends on the seed and on each of them.
+        here = next(b for b, bottle in cellar.bottles(lake).items() if bottle["status"] == "in_cellar")
+        cellar.log_tasting(lake, here, "opened")
     return lake, did
 
 

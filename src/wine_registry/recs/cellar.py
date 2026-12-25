@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 import duckdb
@@ -21,9 +22,9 @@ UNDATED_WINES = "SELECT wine_id FROM mart_review_queue WHERE kind = 'unknown_vin
 # dim_wines leaves out a wine whose appellation is not resolved; the queue has every bottle. The cellar's own columns come
 # last, so that they win over one of the same name.
 _BOTTLES = f"""
-SELECT w.sweetness, w.abv, w.structure_basis, w.appellation_id, w.classification, q.*, q.reason AS queue_reason, c.*,
+SELECT w.sweetness, w.abv, w.appellation_id, w.classification, q.*, q.reason AS queue_reason, c.*,
     c.wine_id IN ({UNDATED_WINES}) AS is_undated,
-    date_diff('day', o.opened_at::DATE, c.as_of) AS days_open
+    o.opened_at AS opened_at
 FROM mart_cellar_current AS c
 LEFT JOIN dim_wines AS w USING (wine_id)
 LEFT JOIN mart_drink_now AS q USING (bottle_id)
@@ -39,6 +40,10 @@ def bottles(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     found = rows(con, _BOTTLES)
     for bottle in found:
         bottle["sweetness"] = bottle["sweetness"] or said_sweetness(names_of(bottle))
+        opened = bottle.pop("opened_at")
+        bottle["days_open"] = (
+            (date.fromisoformat(bottle["as_of"]) - settings.day_of(opened)).days if opened else None
+        )
     return found
 
 

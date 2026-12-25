@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_cellar_current
 name: "The cellar now"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -27,11 +27,14 @@ schema:
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour; null when nothing tells it. dim_wines.colour_basis says where it comes from."}
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for a sparkling or lightly sparkling wine (dim_wines.is_sparkling)."}
       - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country."}
-      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region of the resolved appellation, else as stated."}
+      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated. Null when nobody stated one."}
       - {name: appellation, logicalType: string, physicalType: VARCHAR, description: "Resolved appellation name, else as stated."}
       - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Path from the country to the appellation."}
       - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes, as in dim_wines. Empty when nobody stated one.", items: {logicalType: string}}
       - {name: usual_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grapes usual in the place, when nobody stated any (dim_wines.usual_grapes). For finding a bottle under a likely grape, never for saying what it is made of.", items: {logicalType: string}}
+      - {name: grapes_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "What is known of its grapes: stated, appellation when only the rules of the place name some (usual_grapes), or unknown (dim_wines.grapes_basis)."}
+      - {name: unknown_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and this list are both empty.", items: {logicalType: string}}
       - name: status
         logicalType: string
         physicalType: VARCHAR
@@ -61,6 +64,9 @@ schema:
       - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
       - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end."}
       - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by."}
+      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "The peak worked out without the owner's years: from the curve and the vintage chart, or from Vivino. The same as peak_start when the owner set none."}
+      - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year."}
+      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "What the owner gave as a reason for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none."}
       - name: drink_status
         logicalType: string
         physicalType: VARCHAR
@@ -78,6 +84,8 @@ schema:
       - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: structure_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "Strongest source of any of the seven axes above, not of all of them: stated when at least one was (stated_axes), vivino, appellation, grape, label for the kind of blend that its name gives, or colour; unknown when they are null (dim_wines.structure_basis)."}
+      - {name: stated_axes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The axes somebody stated for this wine, and oak_level when they stated that it saw no oak. Every other one is typical of such a wine, or Vivino's, whatever structure_basis says.", items: {logicalType: string}}
       - {name: needs_review, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour, the vintage, the grape, a peak year or an ageing curve is missing."}
       - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day drink_status is worked out for: today on the clock of the computer that builds the tables, in its own time zone."}
     quality:

@@ -116,13 +116,14 @@ def refuse_unless_it_arrived(bottle: Mapping[str, Any]) -> None:
     """Nothing can be done with a bottle that is on order, was cancelled or came broken."""
     if bottle["status"] not in NEVER_HERE:
         return
-    since = bottle["status_since"]
-    day = (
-        f"{'since' if bottle['status'] == 'on_order' else 'on'} {since[:10]}" if since else "nobody said when"
-    )
+    if bottle["status"] == "on_order":
+        day = f"since {bottle['purchase_date']}" if bottle["purchase_date"] else ""
+    else:
+        since = bottle["status_since"]
+        day = f"on {settings.day_of(since)}" if since else ""
     then = "Record its arrival first, with record_arrival." if bottle["status"] == "on_order" else ""
     raise ValueError(
-        f"The bottle {bottle['bottle_id']} is not here: {bottle['status'].replace('_', ' ')}, {day}."
+        f"The bottle {bottle['bottle_id']} is not here: {bottle['status'].replace('_', ' ')}, {day or 'nobody said when'}."
         f" {then or 'If that is wrong, take it back with take_back.'}"
     )
 
