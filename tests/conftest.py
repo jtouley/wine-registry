@@ -380,8 +380,8 @@ def rebuilds(tables, monkeypatch):
 # place: country, grapes, colour, usual price, and what a review of its wines says
 KINDS_OF_WINE: dict[str, tuple[str, list[str], str, int, str]] = {
     "Chablis": ("France", ["chardonnay"], "white", 40, "crisp"),
-    "Saint-Romain": ("France", ["chardonnay"], "white", 45, "crisp"),
-    "Sancerre": ("France", ["sauvignon_blanc"], "white", 32, "crisp"),
+    "Montagny": ("France", ["chardonnay"], "white", 45, "crisp"),
+    "Quincy": ("France", ["sauvignon_blanc"], "white", 32, "crisp"),
     "Muscadet Sèvre et Maine": ("France", ["melon"], "white", 18, "crisp"),
     "Condrieu": ("France", ["viognier"], "white", 70, "rich"),
     "Beaujolais": ("France", ["gamay"], "red", 18, "juicy"),

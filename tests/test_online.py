@@ -1330,7 +1330,7 @@ def test_an_app_that_may_only_read_gets_a_case_to_buy(online_server, hub, rebuil
     ask_it = partial(ask, online_server, App(online_server).connect("Only read")["access_token"])
     few = {"case": {"min_wines": 3, "min_makers": 3}}  # the outside wines here are few
     (mcp_server.Lake().root / "profile.yaml").write_text(json.dumps(few), encoding="utf-8")
-    answer = ask_it("suggest_what_to_buy", {"only_from": ["France", "Italy", "Spain"], "likes": "Chablis"})
+    answer = ask_it("suggest_what_to_buy", {"only_from": ["France", "Germany"], "likes": "Chablis"})
     assert answer["bottles"] == sum(line["bottles"] for line in answer["case"]) == 12
     assert all(line["why"] and line["search_for"] for line in answer["case"])
     assert "Chablis" in json.dumps(answer["case"])

@@ -88,7 +88,7 @@ class Namer:
         return [*single, *self._of_a_maker_alone(words, known, said)], many
 
     def _stands_for_many(self, target: Target, is_turned_down: bool) -> bool:
-        """ "I'm off Chablis" is said of all of it, "a flat Chablis" of one."""
+        """ "I'm off Soave" is said of all of it, "a dull Soave" of one."""
         return not (target.is_one or is_an_appellation(self._places, target.place) and not is_turned_down)
 
     def _of_name(
@@ -114,7 +114,7 @@ class Namer:
         return single, many
 
     def _narrowest(self, named: Iterable[Named]) -> Iterator[Named]:
-        """ "Saint-Romain in Burgundy" is one place."""
+        """ "Volnay in Burgundy" is one place."""
         found = list(named)
         around = {p for n in found if n.place for p in self._places.above(n.place)[1:]}
         yield from (n for n in found if n.place not in around)

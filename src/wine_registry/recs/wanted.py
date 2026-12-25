@@ -1,4 +1,4 @@
-"""A kind of wine by its short name, as somebody fills it in for the person: "Spain", "Willamette Valley Pinot Noir", "3 red".
+"""A kind of wine by its short name, as somebody fills it in for the person: "Spain", "Mosel Riesling", "3 red".
 
 A name is taken whole or refused: a word that is passed over would allow more than they said."""
 

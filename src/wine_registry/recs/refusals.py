@@ -388,7 +388,7 @@ class _Sentence:
         item, other, said = self.items[i], self.items[i - 1], self.found[i - 1]
         if (said.is_degree and item.is_a_kind) or _is_any(self.words[other.start - 1], "prefixes"):
             return self._stance(WANTED, i)
-        if said.is_a_way_out and item.is_a_kind and other.is_a_kind:  # "no reds except Willamette Pinot Noir"
+        if said.is_a_way_out and item.is_a_kind and other.is_a_kind:  # "no reds except Rioja Tempranillo"
             self.found[i - 1] = replace(said, meaning=IN_PASSING)
             return replace(said, end=item.end, only_with=(*said.only_with, i - 1))
         if said.meaning != REFUSED or "like" in self.words[said.start : other.start]:

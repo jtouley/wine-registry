@@ -1520,8 +1520,8 @@ def suggest_what_to_buy(
         list[str] | None,
         Field(
             description="The kinds of wine they buy, as alternatives: a place, a grape, a colour, or these together, one short"
-            " name for each. 'At home only Willamette Pinot Noir, everything else from France, Italy or Spain' is"
-            ' ["Willamette Valley Pinot Noir", "France", "Italy", "Spain"]. "Only French reds" is ["French red"].'
+            " name for each. 'From the US only Finger Lakes Riesling, otherwise Germany or Austria' is"
+            ' ["Finger Lakes Riesling", "Germany", "Austria"]. "Only French reds" is ["French red"].'
             " Leave it out when they name no limit. Rules they had saved apply by themselves."
         ),
     ] = None,

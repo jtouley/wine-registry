@@ -526,7 +526,7 @@ def _key(target: Target) -> tuple[object, ...]:
 
 
 def _narrowest(some: Sequence[Target]) -> list[Target]:
-    """ "Saint-Romain, above all the one by Dupont" is one wine. Each wine once."""
+    """ "Volnay, above all the one by Dupont" is one wine. Each wine once."""
     single = {(t.place, t.colours[:1]) for t in some if t.is_one}
     kept = [t for t in some if t.is_one or (t.place, t.colours[:1]) not in single]
     return list({_key(t): t for t in reversed(kept)}.values())[::-1]

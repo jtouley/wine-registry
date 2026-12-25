@@ -16,7 +16,7 @@ from wine_registry.recs import AXES, config
 from wine_registry.recs.enjoying import beside_the_list
 from wine_registry.recs.mixed_case import suggest
 
-ALLOWED = ["France", "Italy", "Spain", "Willamette Valley Pinot Noir"]
+ALLOWED = ["France", "Germany", "Napa Valley Cabernet Sauvignon"]
 
 
 @pytest.fixture
@@ -128,15 +128,15 @@ def countries(answer):
 @pytest.mark.parametrize("bottles", [1, 5, 12, 18])
 def test_exactly_so_many_bottles_from_the_kinds_they_buy_each_with_a_reason(person, bottles):
     con = person((2, "consumed", "Domaine Loriot", "Chablis", 2022, 30))
-    answer = suggest(con, bottles=bottles, only_from=ALLOWED, likes="crisp Chablis, and earthy Bierzo")
+    answer = suggest(con, bottles=bottles, only_from=ALLOWED, likes="crisp Chablis, and juicy Beaujolais")
     assert answer["bottles"] == bottles == sum(line["bottles"] for line in answer["case"])
-    assert countries(answer) <= {"France", "Italy", "Spain", "Oregon", "United States"}
-    assert not of(answer, "Napa") and not of(answer, "Mosel") and not of(answer, "Champagne")
+    assert countries(answer) <= {"France", "Germany", "California", "United States"}
+    assert not of(answer, "Willamette") and not of(answer, "Soave") and not of(answer, "Champagne")
     assert all(line["why"] and line["search_for"] for line in answer["case"])
     if bottles == 12:
         assert max(line["bottles"] for line in answer["case"]) <= config()["case"]["most"]
-        assert countries(answer) == {"France", "Italy", "Spain", "United States"}
-        assert of(answer, "Willamette Valley") and answer["next_step"].startswith("Search the web")
+        assert countries(answer) == {"France", "Germany", "United States"}
+        assert of(answer, "Napa Valley") and answer["next_step"].startswith("Search the web")
     assert not re.search(r"\b(points?|scores?|ratings?|stars?)\b", json.dumps(answer))
 
 
@@ -144,31 +144,31 @@ def test_the_reasons_are_true_of_the_cellar(person):
     con = person(
         (2, "in_cellar", "Maison Vole", "Chablis", 2022, 30),
         (1, "in_cellar", "Merle", "Soave", 2024, 15),
-        (6, "on_order", "Maison Vole", "Sancerre", 2024, None),
-        said=[loved("w0", "2022 Maison Vole Chablis"), loved("w2", "2024 Maison Vole Sancerre")],
+        (6, "on_order", "Maison Vole", "Quincy", 2024, None),
+        said=[loved("w0", "2022 Maison Vole Chablis"), loved("w2", "2024 Maison Vole Quincy")],
     )
     answer = suggest(con, likes="crisp whites", bottles=6)
     again = of(answer, "Maison Vole Chablis")
     assert again["part"] == "again" and again["bottles"] == 1, "filled up to three"
     assert "You said of it on 1 March 2026" in again["why"] and "you have 2 at home" in again["why"]
     assert (again["usual_price_usd"], again["price_basis"]) == (30, "What you paid for it in 2025.")
-    assert any("Sancerre" in x and "you have 6 on order" in x for x in answer["left_out"])
-    assert not of(answer, "Sancerre")
+    assert any("Quincy" in x and "you have 6 on order" in x for x in answer["left_out"])
+    assert not of(answer, "Quincy")
     if soave := of(answer, "Soave"):
         assert "You have 1 at home" in soave["why"]
     assert all("Nothing is on record" in x["why"] for x in answer["case"] if x["part"] == "new")
 
 
 def test_owning_a_lot_of_it_moves_nothing_towards_it(person):
-    """40 bottles of one maker, all against what they say, and most of what there is stays put."""
+    """40 bottles of one maker, all against what they say."""
     said = [
         {"aspect_kind": "word", "term": "oaky", "feeling": "disliked", "subject": None},
         loved("w0", "2021 Weingut Lerche Mosel"),
     ]
     drunk = (4, "consumed", "Weingut Lerche", "Mosel", 2021, 20)
-    forty = (40, "in_cellar", "Copper Gulch", "Napa Valley", 2018, 60)
+    forty = (40, "in_cellar", "Bodegas Gorrion", "Rioja", 2018, 25)
     plain, plenty = (suggest(person(*b, said=said)) for b in ([drunk], [drunk, forty]))
-    assert not of(plenty, "Napa") and not any("Copper Gulch" in json.dumps(x) for x in plenty["case"])
+    assert not of(plenty, "Rioja") and not any("Gorrion" in json.dumps(x) for x in plenty["case"])
     assert [x["kind"] for x in plenty["case"]] == [x["kind"] for x in plain["case"]]
 
 
@@ -208,15 +208,15 @@ def test_what_comes_and_goes_is_bought_again_and_what_stays_put_is_not(person):
 
 
 def test_a_wine_that_let_them_down_and_its_like_are_not_bought_without_saying_so(person):
-    down = loved("w0", "2019 Copper Gulch Napa Valley", "so flat", feeling="disliked", strength="plain")
+    down = loved("w0", "2019 Tenuta Fringuello Barolo", "so dull", feeling="disliked", strength="plain")
     answer = suggest(
-        person((1, "consumed", "Copper Gulch", "Napa Valley", 2019, 60), said=[down]), bottles=12
+        person((1, "consumed", "Tenuta Fringuello", "Barolo", 2019, 60), said=[down]), bottles=12
     )
-    assert not of(answer, "Napa")
+    assert not of(answer, "Barolo")
     again = suggest(
-        person((1, "consumed", "Copper Gulch", "Napa Valley", 2019, 60), said=[down]), likes="Napa Valley"
+        person((1, "consumed", "Tenuta Fringuello", "Barolo", 2019, 60), said=[down]), likes="Barolo"
     )
-    assert of(again, "Napa"), "what they say now goes before what they said earlier"
+    assert of(again, "Barolo"), "what they say now goes before what they said earlier"
 
 
 def test_what_somebody_else_said_or_a_dish_asked_for_is_not_their_taste(person):
@@ -274,7 +274,7 @@ def test_a_case_is_changed_without_making_it_anew(person):
     con = person()
     first = suggest(con, likes="crisp whites", only_from=ALLOWED)
     assert suggest(con, likes="crisp whites", only_from=ALLOWED) == first
-    had = of(first, "Chablis") or of(first, "Sancerre")
+    had = of(first, "Chablis") or of(first, "Quincy")
     changed = suggest(
         con,
         likes="crisp whites",
@@ -291,7 +291,7 @@ def test_nothing_that_they_ever_had(person):
     con = person((1, "consumed", "Maison Vole", "Chablis", 2022, 30))
     answer = suggest(con, only_new=True, bottles=6, only_from=["France"])
     assert answer["bottles"] == 6 and not any("Chardonnay" in x["kind"] for x in answer["case"])
-    assert not of(answer, "Chablis") and not of(answer, "Saint-Romain")
+    assert not of(answer, "Chablis") and not of(answer, "Montagny")
 
 
 def test_an_empty_cellar_and_nothing_said_still_gives_a_case_and_asks(person):
@@ -322,7 +322,7 @@ def test_what_can_not_be_followed_is_said(person, asked, wrong):
 
 
 def test_a_slip_in_the_name_of_a_kind_they_buy_is_understood_or_asked_about(person):
-    allowed = ["Williamette pinot noir"]  # this one is so frequent that it is on record
+    allowed = ["Williamette pinot noir"]
     assert [x["kind"] for x in suggest(person(), only_from=allowed, bottles=2)["case"]] == [
         "Willamette Valley, red, Pinot Noir"
     ]
@@ -362,30 +362,30 @@ def test_a_rule_that_leaves_nothing_is_named_and_asked_about(person):
 
 @pytest.fixture
 def with_bottles(person):
-    """A case with crisp whites, and the bottles that were found for the line of Chablis."""
+    """A case with crisp whites, and the bottles that were found for the line of Montagny."""
 
-    def fill(*found, likes="crisp Chablis", said=(), pages=(), **more):
-        con = person((1, "consumed", "Trister", "Chablis", 2020, 40), said=said, pages=pages)
+    def fill(*found, likes="crisp Montagny", said=(), pages=(), **more):
+        con = person((1, "consumed", "Trister", "Montagny", 2020, 40), said=said, pages=pages)
         first = suggest(con, likes=likes, **more)
-        line = of(first, "Chablis")["kind"]
+        line = of(first, "Montagny")["kind"]
         put = suggest(con, likes=likes, keep=kept(first), found=[f"{line} | {f}" for f in found], **more)
         assert kept(put) == kept(first)
-        return first, put, of(put, "Chablis")
+        return first, put, of(put, "Montagny")
 
     return fill
 
 
 def test_a_bottle_whose_description_says_it_goes_before_one_of_which_only_the_kind_is_known(with_bottles):
     first, put, line = with_bottles(
-        "Merle Chablis 2022 | $35 | A shop",
-        "Loriot Chablis 2023 | $38 | The winery | Crisp and saline.",
-        "Vole Chablis 2023 | $30 | A shop | Rich, round and soft.",
+        "Merle Montagny 2022 | $35 | A shop",
+        "Loriot Montagny 2023 | $38 | The winery | Crisp and saline.",
+        "Vole Montagny 2023 | $30 | A shop | Rich, round and soft.",
     )
     assert "bottle" not in first["case"][0], "no empty fields before anybody looked for bottles"
-    assert line["bottle"] == "Loriot Chablis 2023" and line["bottle_price_usd"] == 38
+    assert line["bottle"] == "Loriot Montagny 2023" and line["bottle_price_usd"] == 38
     assert line["bottle_notes"].startswith("By its description it is crisp.")
     assert sum("suits you better" in x for x in put["remarks"]) == 2
-    _, _, alone = with_bottles("Merle Chablis 2022 | $35 | A shop")
+    _, _, alone = with_bottles("Merle Montagny 2022 | $35 | A shop")
     assert (
         "No description says that this very bottle is crisp: that is only usual of its kind."
         in alone["bottle_notes"]
@@ -393,22 +393,22 @@ def test_a_bottle_whose_description_says_it_goes_before_one_of_which_only_the_ki
 
 
 def test_a_page_that_was_kept_describes_the_very_wine_and_year_and_no_other(with_bottles):
-    page = {"finding_id": "1", "wine_name": "Loriot, Chablis", "vintage": 2023, "publisher": "Loriot"}
+    page = {"finding_id": "1", "wine_name": "Loriot, Montagny", "vintage": 2023, "publisher": "Loriot"}
     page |= {
-        "url": "https://loriot.example/chablis",
+        "url": "https://loriot.example/montagny",
         "publisher_kind": "producer",
         "read_on": date(2026, 6, 1),
     }
     page |= {"taste_words": "bright, crisp acidity"}
-    _, put, line = with_bottles("Merle Chablis 2022 | $35", "Loriot Chablis 2023 | $38", pages=[page])
-    assert line["bottle"] == "Loriot Chablis 2023"
+    _, put, line = with_bottles("Merle Montagny 2022 | $35", "Loriot Montagny 2023 | $38", pages=[page])
+    assert line["bottle"] == "Loriot Montagny 2023"
     assert 'By what Loriot says of it it is crisp: "bright, crisp acidity".' in line["bottle_notes"]
-    for other in ("Loriot Chablis 2022", "Loriot Chablis Vieilles Vignes 2023"):
+    for other in ("Loriot Montagny 2022", "Loriot Montagny Vieilles Vignes 2023"):
         assert "No description says" in with_bottles(f"{other} | $38", pages=[page])[2]["bottle_notes"]
 
 
 def test_what_to_look_up_is_named_wine_by_wine(with_bottles):
-    first, _, line = with_bottles("Merle Chablis 2022 | $35 | A shop | crisp")
+    first, _, line = with_bottles("Merle Montagny 2022 | $35 | A shop | crisp")
     assert "says nothing of a single bottle" in first["next_step"]
     assert all(m in first["next_step"] for m in line["makers_to_look_for"])
 
@@ -416,8 +416,8 @@ def test_what_to_look_up_is_named_wine_by_wine(with_bottles):
 @pytest.mark.parametrize(
     ("bottle", "why"),
     [
-        ("Merle Sancerre 2022 | $30", "its name says Sancerre"),
-        ("Merle Chablis 2022 | $90", "$90 is more than the $60 a bottle may cost"),
+        ("Merle Quincy 2022 | $30", "its name says Quincy"),
+        ("Merle Montagny 2022 | $90", "$90 is more than the $60 a bottle may cost"),
     ],
 )
 def test_a_bottle_that_is_not_what_the_line_asks_for_is_not_taken(with_bottles, bottle, why):
@@ -426,9 +426,9 @@ def test_a_bottle_that_is_not_what_the_line_asks_for_is_not_taken(with_bottles, 
 
 
 def test_a_maker_that_let_them_down_and_a_soft_year_are_told(with_bottles):
-    down = loved("w0", "2020 Trister Chablis", "so flat", feeling="disliked")
+    down = loved("w0", "2020 Trister Montagny", "so dull", feeling="disliked")
     first, _, line = with_bottles(
-        "Trister Chablis 2018 | $30", said=[down], likes="crisp whites like Chablis"
+        "Trister Montagny 2018 | $30", said=[down], likes="crisp whites like Montagny"
     )
     assert "Trister" not in json.dumps([x["makers_to_look_for"] for x in first["case"]])
     assert "It is by Trister" in line["bottle_notes"] and "let you down" in line["bottle_notes"]
@@ -474,9 +474,9 @@ def test_no_bottle_of_what_they_refuse_even_if_they_loved_one_earlier(lover, sai
         ("no Italian reds", "Barolo", "Bierzo"),
         ("Italian reds aren't for me", "Barolo", "Bierzo"),
         ("no whites from Burgundy, crisp", "Chablis", "Rías Baixas"),
-        ("no reds except Willamette pinot noir", "Barolo", "Willamette"),
-        ("no Chardonnay but Chablis", "Saint-Romain", "Chablis"),
-        ("no Californian wine", "Napa", "Willamette"),
+        ("no reds except Rioja tempranillo", "Barolo", "Rioja"),
+        ("no Chardonnay but Chablis", "Montagny", "Chablis"),
+        ("no Californian wine", "Napa", "Barolo"),
         ("nothing sparkling", "Champagne", "Chablis"),
     ],
 )
@@ -544,19 +544,19 @@ def which(con, limit=2, **asked):
 
 def test_a_bottle_that_is_due_but_goes_against_their_words_comes_with_the_next_that_suits(person):
     here = [
-        (1, "in_cellar", "Vole", "Napa Valley", 2016, 80),
+        (1, "in_cellar", "Vole", "Barolo", 2016, 80),
         (1, "in_cellar", "Loriot", "Rioja", 2017, 28),
-        (1, "in_cellar", "Merle", "Chablis", 2022, 40),
+        (1, "in_cellar", "Merle", "Soave", 2022, 40),
     ]
     said = [
-        {"aspect_kind": "place", "term": place_id("Napa Valley"), "feeling": "disliked"},
-        {"aspect_kind": "place", "term": place_id("Chablis"), "feeling": "liked"},
+        {"aspect_kind": "place", "term": place_id("Barolo"), "feeling": "disliked"},
+        {"aspect_kind": "place", "term": place_id("Soave"), "feeling": "liked"},
     ]
     found = which(person(*here, said=said))
-    assert found["against"] == {"b0-0": "You said you don't like Napa Valley."}
+    assert found["against"] == {"b0-0": "You said you don't like Barolo."}
     assert (found["next_that_suits"]["bottle_id"], found["why_it_suits"]) == (
         "b2-0",
-        "You said you like Chablis.",
+        "You said you like Soave.",
     )
     assert "none_suits" in which(person(here[0], said=said))
     first_suits = person(here[2], here[0], said=said)
@@ -565,23 +565,23 @@ def test_a_bottle_that_is_due_but_goes_against_their_words_comes_with_the_next_t
 
 
 def test_their_own_words_of_that_wine_go_before_all_else(person):
-    here = (1, "in_cellar", "Vole", "Napa Valley", 2016, 80)
+    here = (1, "in_cellar", "Vole", "Barolo", 2016, 80)
     against = {"aspect_kind": "style", "term": "red", "feeling": "disliked"}
     assert which(person(here, said=[against]))["against"] == {"b0-0": "You said you don't like red wine."}
-    assert which(person(here, said=[against, loved("w0", "Vole Napa Valley")])) == {}
-    flat = loved("w0", "Vole Napa Valley", "so flat", feeling="disliked", strength="plain")
-    assert "“so flat”" in which(person(here, said=[flat]))["against"]["b0-0"]
+    assert which(person(here, said=[against, loved("w0", "Vole Barolo")])) == {}
+    dull = loved("w0", "Vole Barolo", "so dull", feeling="disliked", strength="plain")
+    assert "“so dull”" in which(person(here, said=[dull]))["against"]["b0-0"]
 
 
 def test_a_bottle_that_stays_put_is_spoken_of_once_when_its_best_years_end(person):
-    here = [(1, "in_cellar", "Merle", "Chablis", 2022, 40), (3, "in_cellar", "Vole", "Napa Valley", 2016, 80)]
-    stays = habit("The Napa bottles stay put", stays=[("Napa Valley",)])
+    here = [(1, "in_cellar", "Merle", "Soave", 2022, 40), (3, "in_cellar", "Vole", "Barolo", 2016, 80)]
+    stays = habit("The Barolo stays in its box", stays=[("Barolo",)])
 
     def told(**years):
         window = {"peak_end": 2026, "window_source": "appellation", "peak_end_is_estimate": True}
         return which(person(*here, habits=stays, known={1: window | years}), limit=1).get("stays_put", "")
 
-    assert "2016 Vole Napa Valley has its best years until 2026, by the estimate. 2 more" in told()
+    assert "2016 Vole Barolo has its best years until 2026, by the estimate. 2 more" in told()
     assert "by the estimate" not in told(window_source="owner_override", peak_end_is_estimate=False)
     assert not told(window_source="grape"), "the usual years of a grape are a guess for one bottle"
     assert not told(peak_end=2031) and not told(peak_end=2020)
