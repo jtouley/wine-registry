@@ -444,6 +444,28 @@ def listed(con, **asked):
     return "".join(sorted(r["reference_id"].removeprefix("winemag:") for r in found))
 
 
+@pytest.mark.parametrize("text", ["I wouldn't want a red, crisp acidity", "crisp acidity, red isn't for me"])
+def test_what_the_words_refuse_is_left_out_and_not_looked_for(similar_cellar, text):
+    con = similar_cellar([reference("a", "Alpha", colour="white", grape="riesling"), reference("b", "Beta")])
+    assert listed(con, tasting_notes=text) == "a"
+
+
+def test_not_dry_leaves_the_sweet_wines(similar_cellar):
+    sweet = reference(
+        "a", "Alpha", colour="white", grape="riesling", title="Alpha 2019 Late Harvest Sweet Riesling"
+    )
+    con = similar_cellar([sweet, reference("b", "Beta", colour="white", grape="riesling")])
+    answer = recommend(con, tasting_notes="a white that's not dry, crisp acidity")
+    assert [r["producer"] for r in answer["recommendations"]] == ["Alpha"]
+    assert "Only off-dry and sweet wines, as your words say." in answer["limits"]
+
+
+def test_words_that_may_be_a_refusal_get_a_question_and_no_wine(similar_cellar):
+    con = similar_cellar([reference("a", "Alpha"), reference("b", "Beta")])
+    answer = recommend(con, tasting_notes="crisp acidity, I don't hate reds")
+    assert answer["recommendations"] == [] and "whether you want reds or not" in " ".join(answer["remarks"])
+
+
 def test_a_wine_whose_name_says_the_other_colour_is_not_among_only_white_wines(similar_cellar):
     white = {"colour": "white", "axes": (4, 3, 2, 0, 0, 2, 1)}
     references = [

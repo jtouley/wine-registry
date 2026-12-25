@@ -322,11 +322,12 @@ is not what they like, so the cellar itself is never read as a taste.
   and `ontology/wine_wishes.yaml` for what is asked of the wine (`recs/wishes.py`), and compares every bottle by the rules beside the
   first. No model is involved, so the same question gets the same answer, with its reasons. "No red", "something sparkling" or "under
   $30" is a limit that is kept to and repeated; "not too heavy" is weighed. Of a trait of the wine one thing is said, for it or against
-  it. Two dishes get one wine that does for both, or one for each. What the person says they like, and whether a bottle is at its peak,
+  it. A "not" counts wherever it stands ("I wouldn't want a red", "red is out"); `recs/refusals.py` tells for every engine whether a wish
+  is wanted, refused or left open, and when the words don't say it for sure, the answer is a question and no wine. Two dishes get one wine that does for both, or one for each. What the person says they like, and whether a bottle is at its peak,
   decides between bottles that suit about equally. One whose window has ended is not counted on. One whose taste is not on record, as when
   its grape is not known, is judged by the average of the outside wines of its colour and place (`recs/likely.py`), and the answer says so.
   A close spelling is read as the food it is near, and said; a word that stays unknown is asked about when nothing else named could be
-  what the dish is about, so that no wine is picked for the garlic.
+  what the dish is about, so that no wine is picked for the garlic. Whose dish it is, or where it comes from, is no ingredient.
 - **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
   which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
 - **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,

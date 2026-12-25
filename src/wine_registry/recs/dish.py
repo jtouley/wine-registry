@@ -4,6 +4,7 @@ left out, and what is not known. Two main ingredients that want different wines 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache
@@ -14,11 +15,14 @@ from rapidfuzz.distance import OSA
 
 from .. import ontology, settings
 from . import clean, wishes
+from .refusals import REFUSED
 from .wishes import BREAK, VINTAGE, Wishes, words_of
 
 CATEGORIES = ("protein", "cooking_method", "sauce_base")
 _HALFWAY = ("fat", "umami", "weight")
 _PARTING = frozenset({BREAK, "and", "or", "with", "in", "on", "then", "but", "for"})
+
+_WHOSE = re.compile(r"\w+['\u2019]s\b")
 
 type _Phrase = tuple[str, ...]
 
@@ -144,7 +148,7 @@ def _plurals(known: Collection[_Phrase]) -> dict[str, str]:
     forms: dict[str, str] = {}
     for word in words:
         plurals = [
-            word + "s",
+            *([] if word.endswith("s") else [word + "s"]),
             *([word + "es"] if word.endswith(("s", "x", "z", "ch", "sh", "o", "i")) else []),
         ]
         plurals += [word[:-1] + "ies"] if word.endswith("y") else []
@@ -185,7 +189,7 @@ def _respelled(word: str) -> str | None:
     if len(word) < rule["alike"]["letters"]:
         return None
     found = process.extractOne(word, known, scorer=fuzz.ratio, score_cutoff=rule["alike"]["likeness"])
-    return found[0] if found else None
+    return found[0] if found and not word.endswith(found[0]) else None  # "unsalted" is not "salted"
 
 
 def _slip(word: str, meant: str) -> str | None:
@@ -208,18 +212,24 @@ def _slip(word: str, meant: str) -> str | None:
 # --- reading --------------------------------------------------------------------------------------------------------
 
 
-def read(description: str) -> Reading:
+def read(description: str, names: Collection[str] = ()) -> Reading:
+    """`names` are the words in the names of the wines at home: none of them is a slip of the pen for a food."""
     lexicon = _lexicon()
     written = words_of(description)
     for phrase, meant in lexicon.read_as.items():
         written = _replaced(written, phrase, meant)
     known = {w for p in (*lexicon.phrases, *lexicon.ignored, *lexicon.before, *lexicon.after) for w in p}
-    respelled = {w: r for w in written if w not in known and w not in lexicon.forms and (r := _respelled(w))}
+    known |= {*lexicon.forms, *names}
+    respelled = {w: r for w in written if w not in known and (r := _respelled(w))}
     words = [lexicon.forms.get(w, w) for w in (respelled.get(w, w) for w in written)]
     spans = list(_split(words, lexicon))
     asked = wishes.read(
         written,
         {p for start, end in spans if _is_a_food(words[start:end], lexicon) for p in range(start, end)},
+        is_a_wine=lambda name: bool(ontology.grape_id(name) or ontology.resolve(name)),
+        all_food={
+            p for start, end in spans if tuple(words[start:end]) in lexicon.phrases for p in range(start, end)
+        },
     )
     shown = [respelled.get(w, w) for w in written]
     found, left_out, unknown = _sorted(shown, words, spans, asked.used, lexicon)
@@ -231,11 +241,21 @@ def read(description: str) -> Reading:
         tuple(f.shown for f in found),
         tuple(f.shown for f in left_out),
         tuple(tuple(written[p] for p in run) for run in runs),
-        frozenset(i for i, run in enumerate(runs) if unknown[run[0]]),
+        frozenset(i for i, run in enumerate(runs) if _is_refused(run, unknown, asked)),
         {w: respelled[w] for i, w in enumerate(written) if w in respelled and i in named},
         asked,
-        _has_a_main(found, [p for p, is_refused in unknown.items() if not is_refused]),
+        _has_a_main(
+            found,
+            words,
+            [r for r in runs if not unknown[r[0]] and not _is_no_food(r, words, found, description)],
+        ),
     )
+
+
+def _is_refused(run: Sequence[int], unknown: Mapping[int, bool], asked: Wishes) -> bool:
+    """The name of a wine by what was made of it (see refusals.py), anything else by the word right before it."""
+    named = {asked.places[p] for p in run if p in asked.places}
+    return REFUSED in named if named else unknown[run[0]]
 
 
 def _replaced(words: list[str], phrase: _Phrase, meant: _Phrase) -> list[str]:
@@ -383,21 +403,48 @@ def _is_main(entry: Mapping[str, Any]) -> bool:
     return bool(entry.get("main")) or entry.get("protein") in (*(p for g in groups for p in g), "plant")
 
 
-def _has_a_main(found: Sequence[_Found], unknown: Collection[int]) -> bool:
-    return not unknown or any(_may_be_all(f, is_first=f.start < min(unknown)) for f in found)
+def _is_no_food(run: Sequence[int], words: Sequence[str], found: Sequence[_Found], description: str) -> bool:
+    """Somebody or somewhere: "Emma's lasagna", "barbecue at Dave's", "grilled asparagus for Bob"."""
+    rule, last = settings.ontology("food_pairing_rules")["no_food"], words[run[-1]]
+    before, behind = words[run[0] - 1] if run[0] else "", words[run[-1] + 1 : run[-1] + 2]
+    is_for_somebody = before == "for" and any(f.end < run[0] and not _is_a_side(f) for f in found)
+    is_whose = last.endswith("s") and (
+        any(f.start == run[-1] + 1 for f in found) or last in words_of(" ".join(_WHOSE.findall(description)))
+    )
+    return is_whose or is_for_somebody or before in rule["behind"] or bool({*behind} & {*rule["before"]})
 
 
-def _may_be_all(one: _Found, *, is_first: bool) -> bool:
-    """Whether a dish can be about this. Of what goes on top of others, only when no unknown word stands before it."""
-    sides, entry = settings.ontology("food_pairing_rules")["sides"], one.entry
-    if one.group in sides["groups"] or entry.get("side"):
+def _has_a_main(found: Sequence[_Found], words: Sequence[str], unknown: Sequence[Sequence[int]]) -> bool:
+    """`unknown` has the unknown words that may be food, those side by side together."""
+    return not unknown or any(_may_be_all(f, words, unknown) for f in found)
+
+
+def _is_a_side(one: _Found) -> bool:
+    return one.group in settings.ontology("food_pairing_rules")["sides"]["groups"] or bool(
+        one.entry.get("side")
+    )
+
+
+def _may_be_all(one: _Found, words: Sequence[str], unknown: Sequence[Sequence[int]]) -> bool:
+    """Whether a dish can be about this. Of what goes on top of others, only when no unknown word stands before it but as
+    what kind it is: "zlorp cheese", and not "zlorp with cheese". The "zlorp" of "zlorp chops" may be their meat."""
+    described_by = [
+        words[run[-1]]
+        for run in unknown
+        if run[-1] < one.start and not _PARTING.intersection(words[run[-1] : one.start])
+    ]
+    qualities = tuple(settings.ontology("food_pairing_rules")["no_food"]["endings"])
+    is_described = bool(described_by)
+    if _is_a_side(one) or (
+        one.entry.get("usual") == "any" and not all(w.endswith(qualities) for w in described_by)
+    ):
         return False
     if one.group in ("dishes", "desserts"):
         return True
-    on_top = sides["on_top"]
+    on_top, entry = settings.ontology("food_pairing_rules")["sides"]["on_top"], one.entry
     if one.group in on_top["groups"] or entry.get("protein") in on_top["proteins"] or entry.get("minor"):
-        return is_first
-    return one.group != "eggs_and_plants" or _is_main(entry)
+        return is_described or one.start < unknown[0][0]
+    return is_described or one.group != "eggs_and_plants" or _is_main(entry)
 
 
 def _made_with(usual: Mapping[str, Any], real: Mapping[str, Any]) -> dict[str, Any]:

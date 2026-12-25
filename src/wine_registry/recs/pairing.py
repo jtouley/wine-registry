@@ -3,7 +3,7 @@ the wine that came with it. No model is called."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -21,8 +21,8 @@ from . import (
     reminders,
     why_no_style,
 )
-from .advice import advice, past_it, which_dish
-from .cellar import Choice, choose, is_open_too_long, is_over, kinds_said, names_of, said_open
+from .advice import advice, as_read, past_it, which_dish
+from .cellar import Choice, choose, is_open_too_long, is_over, kinds_said, names_of, said_open, words_in_names
 from .dish import Dish, Reading, nothing
 from .dish import read as read_dish
 from .likely import Likely, by_colour_and_place
@@ -31,7 +31,7 @@ from .liking import read as read_liking
 from .reference import may_be_sweet
 from .rules import Score, for_all, score_of, tells_nothing
 from .serving import fahrenheit, lead_time, serving_text, stored_at
-from .wishes import Limits, Taste, checked, split_price
+from .wishes import Limits, Taste, checked, split_price, to_ask_first
 
 # --- the cellar -----------------------------------------------------------------------------------------------------
 
@@ -45,16 +45,17 @@ class _Question:
     remarks: list[str]
 
 
-def _asked(description: str, given: Limits) -> _Question:
+def _asked(description: str, given: Limits, names: Collection[str]) -> _Question:
     """The words of the question. A trait that was given besides them wins over the same one in the words."""
     rest, price, remarks = split_price(description)
-    reading = read_dish(rest)
+    reading = read_dish(rest, names)
     said = reading.wishes.limits
     colour = given.colour or said.colour
     limits = Limits(
         colour=colour,
         sparkling=said.sparkling if given.sparkling is None else given.sparkling,
         sweetness=given.sweetness or said.sweetness,
+        not_dry=said.not_dry and not given.sweetness,
         only=given.only or said.only,
         leave_out=(*given.leave_out, *said.leave_out),
         max_price_usd=price if given.max_price_usd is None else given.max_price_usd,
@@ -85,8 +86,12 @@ def pair(
     photo of a bottle without a known vintage. Raises ValueError for a colour or a sweetness that dim_wines doesn't have.
     """
     check_limit(limit)
-    question = _asked(description, checked(asked or Limits()))
+    question = _asked(description, checked(asked or Limits()), words_in_names(con))
     reading, tastes = question.reading, question.reading.wishes.tastes
+    places = Places(con)
+    liking, _ = read_liking(places, likes, liked_less, question.limits.colour)
+    unclear = (*reading.wishes.unclear, *liking.unclear)
+    first = to_ask_first(unclear, asked or Limits())
     unknown = [" ".join(run) for run in reading.unknown]
     choice = choose(
         con,
@@ -110,15 +115,19 @@ def pair(
         "pairings": [],
         "past_their_window": [],
         "not_judged": [],
-        "remarks": [*question.remarks, *choice.remarks],
+        "remarks": [
+            *question.remarks,
+            *choice.remarks,
+            *(u.question for u in unclear if not u.is_a_must),
+        ],
         "reminders": [],
         "advice": "",
     } | ({} if in_cellar_only else {"to_buy": []})
+    if first:
+        return answer | {"advice": " ".join([*as_read(reading), *choice.limits, *first])}
     if not reading.dishes and (no_food or not _is_about_wine_alone(question, choice)):
         return answer | {"advice": which_dish(reading, no_food, choice.unknown)}
 
-    places = Places(con)
-    liking, _ = read_liking(places, likes, liked_less, question.limits.colour)
     judged, unjudged = _bottles(con, choice, reading.dishes, tastes, liking, places)
     ranked = _one_per_wine(judged)
     sound = [b for b in ranked if not b["_is_over"]]
@@ -335,7 +344,9 @@ def _one_per_wine(judged: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _not_kept_to_in_a_shop(limits: Limits) -> list[str]:
-    asked = kinds_said(Limits(sparkling=limits.sparkling, sweetness=limits.sweetness))
+    asked = kinds_said(
+        replace(Limits(), **{t: getattr(limits, t) for t in ("sparkling", "sweetness", "not_dry")})
+    )
     if limits.only or limits.leave_out:
         asked.append("The names of wines.")
     return [f"The grapes to buy are not kept to this: {' '.join(asked)}"] if asked else []

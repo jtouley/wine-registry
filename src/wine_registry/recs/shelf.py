@@ -20,7 +20,7 @@ from .labels import Bottle, bottles, made_in, same_words
 from .liking import Fit, Liking, Places
 from .liking import read as read_liking
 from .reference import allows_sweetness, said_sweetness
-from .wishes import VINTAGE, Limits, checked
+from .wishes import VINTAGE, Limits, checked, to_ask_first
 
 _NO_PRICE = "No price in US dollars is known."
 _NO_COMPARISON = "There is no fair price to compare it with here: look it up."
@@ -62,22 +62,23 @@ def judge(
             "None of these wines can be compared with that: name a wine, a place, a grape or a taste."
         )
         liking = Liking()
-    said_nothing = not liking and limits == Limits()
+    first = to_ask_first(liking.unclear, asked or Limits())
+    said_nothing = not liking and limits == Limits() and not first
     picked = judged[:limit] if limit else the_few(judged)
     verdicts, shared = _said_once([j.verdict for j in picked])
     return {
-        "question": QUESTION if said_nothing else None,
+        "question": QUESTION if said_nothing else " ".join(first) or None,
         "verdicts": [
             contracts.complete_row("shelf_verdicts", {"rank": i, **v}) for i, v in enumerate(verdicts, 1)
         ],
-        "best_buy": best_buy(judged),
+        "best_buy": None if first else best_buy(judged),
         "already_yours": [
             f"{quoted(b.line)}: {known}" for b, known in zip(found, at_home, strict=True) if known
         ],
         "to_skip": to_skip(judged, picked),
         "remarks": [
             *_what_it_goes_by(judged, said_nothing=said_nothing),
-            *remarks,
+            *(r for r in remarks if r not in first),
             *shared,
             *_the_rest(judged, picked),
             *_not_judged(labels),
@@ -91,6 +92,7 @@ def _both(asked: Limits, said: Limits) -> Limits:
         colour=asked.colour or said.colour,
         sparkling=said.sparkling if asked.sparkling is None else asked.sparkling,
         sweetness=asked.sweetness or said.sweetness,
+        not_dry=said.not_dry and not asked.sweetness,
         only=asked.only,
         leave_out=(*asked.leave_out, *said.leave_out),
         max_price_usd=said.max_price_usd if asked.max_price_usd is None else asked.max_price_usd,
@@ -166,8 +168,8 @@ def _against_the_limits(bottle: Bottle, limits: Limits, places: Places) -> str |
             else "It is not sparkling, as far as the label says."
         )
     sweetness = bottle.label.get("sweetness") or said_sweetness(bottle.line)
-    if sweetness and not allows_sweetness(limits.sweetness, sweetness):
-        return f"It is {sweetness.replace('_', '-')}, not {str(limits.sweetness).replace('_', '-')}."
+    if sweetness and not allows_sweetness(limits, sweetness):
+        return f"It is {sweetness.replace('_', '-')}, which is not what you asked for."
     if limits.only and not any(_is_a(bottle, name, places) for name in limits.only):
         return "It is none of those you wanted to keep to."
     if left_out := next((n for n in limits.leave_out if _is_a(bottle, n, places)), None):
@@ -240,10 +242,10 @@ def _beside_its_place(bottle: Bottle) -> tuple[list[str], bool]:
     limits, prices = config()["shelf"]["of_the_place"], bottle.of_the_place
     if len(prices) < limits["min_prices"]:
         return [], False
-    low, high = (prices[int(share * (len(prices) - 1))] for share in limits["usual"])
+    low, high = (round(prices[int(share * (len(prices) - 1))]) for share in limits["usual"])
     kind = f"{colour_name(bottle.colour).capitalize()} wines" if bottle.colour else "Wines"
     said = (
-        f"{kind} from {bottle.path[0]['name']} mostly cost ${low:.0f} to ${high:.0f}, by {len(prices)} old reviews at"
+        f"{kind} from {bottle.path[0]['name']} mostly cost ${low} to ${high}, by {len(prices)} old reviews at"
         " today's price level"
     )
     if bottle.tag is None:

@@ -286,6 +286,41 @@ def test_what_wines_of_the_place_cost_is_told_of_the_same_kind_and_of_enough(sho
     assert "mostly cost" not in said(only(judge(shop(reviews), [label(colour="white")])))
 
 
+def test_a_price_is_compared_as_it_is_shown(shop):
+    con = shop(of_the_place(*(p + 0.4 for p in range(22, 43, 2))))  # most cost 26.40 to 36.40
+    for tag in (26.0, 36.0):
+        assert (
+            f"mostly cost $26 to $36, by 11 old reviews at today's price level: ${tag:.2f} is within that."
+            in said(only(judge(con, [label(shelf_price_usd=tag, colour="white")])))
+        )
+
+
+def test_the_dearer_wines_of_a_higher_level_are_not_among_those_of_the_place(shop):
+    """The label of both says Chablis, and only the name of the wine that it is a premier cru."""
+    dear = [
+        r | {"reference_id": f"x{i}", "title": f"{r['title']} Premier Cru"}
+        for i, r in enumerate(of_the_place(*range(82, 103, 2)))
+    ]
+    verdict = only(judge(shop([*of_the_place(*range(22, 43, 2)), *dear]), [label(colour="white")]))
+    assert "mostly cost $26 to $36, by 11 old reviews" in said(verdict)
+
+
+@pytest.mark.parametrize(
+    "likes", ["I wouldn't want a red, crisp", "crisp, red isn't for me", "neither red nor sparkling"]
+)
+def test_a_colour_they_refuse_is_no_buy_wherever_the_not_stands(shop, likes):
+    by_label = {
+        v["label"]: v["verdict"] for v in judge(shop(), [pauillac(), label()], likes=likes)["verdicts"]
+    }
+    assert [v for k, v in by_label.items() if "Pauillac" in k] == ["PASS"]
+    assert [v for k, v in by_label.items() if "Chablis" in k] != ["PASS"]
+
+
+def test_a_wish_that_may_be_a_refusal_is_asked_about_before_anything_is_recommended(shop):
+    answer = judge(shop(), [pauillac(), label()], likes="crisp, I don't hate reds")
+    assert "whether you want reds or not" in answer["question"] and answer["best_buy"] is None
+
+
 def test_among_equals_the_one_far_above_its_place_comes_last(shop):
     con = shop(of_the_place(*range(22, 43, 2)))
     dear, fair = label(producer="Domaine Songe", shelf_price_usd=90.0), label(producer="Domaine Veille")

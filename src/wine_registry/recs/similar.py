@@ -40,7 +40,8 @@ from .likely import by_colour_and_place
 from .liking import Named, Places
 from .liking import read as read_liking
 from .reference import Atlas, colours_from, said_sweetness, styles, wines_sql
-from .wishes import Limits, Wishes, checked, split_price, words_of
+from .refusals import BREAK, REFUSED
+from .wishes import Limits, Wishes, checked, split_price, to_ask_first, words_of
 from .wishes import read as read_wishes
 
 _SEPARATOR = "\x1f"
@@ -65,6 +66,7 @@ class _Seed:
     sparkling: bool | None = False
     sweetness: str | None = "dry"
     is_told_dry: bool = False  # and not only taken for it, as most wines are
+    not_dry: bool = False
     max_price_usd: float | None = None
     not_colours: tuple[str, ...] = ()
     only: tuple[str, ...] = ()  # countries, which are too large to be a taste
@@ -73,6 +75,7 @@ class _Seed:
     why: dict[str, str] = field(
         default_factory=dict
     )  # a trait, to where its value comes from or why it is open
+    to_ask: list[str] = field(default_factory=list)  # before any wine is named
 
 
 def recommend(
@@ -95,7 +98,7 @@ def recommend(
     """
     check_limit(limit)
     asked = checked(asked or Limits())
-    seed = _seed(con, seed_wine_id, tasting_notes, asked.colour)
+    seed = _seed(con, seed_wine_id, tasting_notes, asked)
     everywhere, said = _limits(seed, asked)
     answer: dict[str, Any] = {
         "seed": {"kind": seed.kind, "name": seed.name, "taste": explain(seed.axes, seed.axes)[0]},
@@ -103,9 +106,9 @@ def recommend(
         "recommendations": [],
         "kinds_of_wine": [],
         "kinds_note": kinds.NOTE,
-        "remarks": seed.remarks,
+        "remarks": seed.to_ask or seed.remarks,
     }
-    if seed.structure is None and seed.notes is None and not seed.keywords:
+    if seed.to_ask or seed.structure is None and seed.notes is None and not seed.keywords:
         return answer | {"limits": []}  # nothing was looked up, so nothing was kept to
     atlas, limits = Atlas(con, everywhere), everywhere
     if seed.place and not everywhere.only and not atlas.leaves_out(seed.place):
@@ -120,7 +123,9 @@ def recommend(
     found = styles(con, atlas.nodes, seed.notes, seed.keywords)
     is_dry_for_sure = limits.sweetness == "dry" and (asked.sweetness == "dry" or seed.is_told_dry)
     if is_dry_for_sure:
-        said.append("Left out: wines made dry as well as sweet, where the name doesn't say which.")
+        said.append(
+            "Left out, if there are any: wines made dry as well as sweet, where the name doesn't say which."
+        )
     wines_there = wines_sql(limits, atlas, found, is_dry_for_sure=is_dry_for_sure)
     wines, counts = _nearest(con, seed, limits, wines_there, exclude_owned, limit)
     said += _counted(counts, limits, exclude_owned)
@@ -139,17 +144,7 @@ def recommend(
 
 def _limits(seed: _Seed, asked: Limits) -> tuple[Limits, list[str]]:
     """What was asked for, else the seed's own, and the same in words."""
-    said: list[str] = []
-    traits: dict[str, Any] = {}
-    for trait in ("colour", "sparkling", "sweetness"):
-        value, why = getattr(asked, trait), "as asked"
-        if value is None:
-            value, why = getattr(seed, trait), seed.why.get(trait, "")
-        traits[trait] = value
-        if value is not None:
-            said.append(f"Only {_trait_name(trait, value)} wines, {why}.")
-        elif why:
-            said.append(why)
+    traits, said = _kind_of_wine(seed, asked)
     traits["max_price_usd"] = seed.max_price_usd if asked.max_price_usd is None else asked.max_price_usd
     traits["not_colours"] = asked.not_colours or (() if asked.colour else seed.not_colours)
     if traits["not_colours"]:
@@ -164,6 +159,24 @@ def _limits(seed: _Seed, asked: Limits) -> tuple[Limits, list[str]]:
             f"At most ${traits['max_price_usd']:g}, against the price in the review brought to today's level: an estimate."
         )
     return replace(asked, **traits), said
+
+
+def _kind_of_wine(seed: _Seed, asked: Limits) -> tuple[dict[str, Any], list[str]]:
+    said: list[str] = []
+    traits: dict[str, Any] = {}
+    for trait in ("colour", "sparkling", "sweetness"):
+        value, why = getattr(asked, trait), "as asked"
+        if value is None:
+            value, why = getattr(seed, trait), seed.why.get(trait, "")
+        traits[trait] = value
+        if value is not None:
+            said.append(f"Only {_trait_name(trait, value)} wines, {why}.")
+        elif why:
+            said.append(why)
+    traits["not_dry"] = seed.not_dry and not asked.sweetness
+    if traits["not_dry"]:
+        said.append(f"Only off-dry and sweet wines, {_AS_SAID}.")
+    return traits, said
 
 
 def _trait_name(trait: str, value: str | bool) -> str:
@@ -196,13 +209,13 @@ def _counted(counts: Mapping[str, int], limits: Limits, exclude_owned: bool) -> 
 # --- where to start from --------------------------------------------------------------------------------------------
 
 
-def _seed(con: duckdb.DuckDBPyConnection, wine_id: str | None, text: str | None, colour: str | None) -> _Seed:
+def _seed(con: duckdb.DuckDBPyConnection, wine_id: str | None, text: str | None, asked: Limits) -> _Seed:
     if wine_id and text:
         raise ValueError("give a wine or a taste in words, not both")
     if wine_id:
         return _from_wine(con, wine_id)
     if text and text.strip():
-        return _from_text(con, text, colour)
+        return _from_text(con, text, asked)
     nowhere = f"{NO_PALATE}, so there is nothing to start from: give a wine or a taste in words."
     return _Seed("nothing", "nothing yet", remarks=[nowhere])
 
@@ -280,25 +293,28 @@ def _traits_of_wine(seed: _Seed, wine: Mapping[str, Any]) -> None:
     }
 
 
-def _from_text(con: duckdb.DuckDBPyConnection, text: str, colour: str | None) -> _Seed:
+def _from_text(con: duckdb.DuckDBPyConnection, text: str, asked: Limits) -> _Seed:
     taste, price, remarks = split_price(text)
-    axes = ontology.text_axes(taste)
     places = Places(con)
-    liking, _ = read_liking(places, taste, colour=colour)
+    liking, _ = read_liking(places, taste, colour=asked.colour)
+    wishes = liking.likes.wishes
+    if first := to_ask_first(wishes.unclear, asked):
+        return _Seed("text", clean(text), to_ask=first)
+    remarks += [u.question for u in wishes.unclear]
+    axes, wanted = _axes_of(taste, wishes)
     only = tuple(n.name for n in liking.likes.named if n.place and not n.styles)
     if named := next((n for n in liking.likes.named if n.styles), None):
         seed = _like_a(con, named, places, axes, clean(text))
         seed.max_price_usd, seed.remarks = price, [*remarks, *seed.remarks]
         seed.only, seed.leave_out = only, liking.limits.leave_out
-        if said := liking.limits.sweetness:
-            seed.sweetness, seed.is_told_dry, seed.why["sweetness"] = said, said == "dry", _AS_SAID
+        _sweetness_as_said(seed, wishes.limits)
         return seed
     known = [a for a in AXES if axes.get(a) is not None]
-    seed = _Seed("text", clean(text), {a: axes.get(a) for a in AXES}, notes=_vector(con, taste))
+    seed = _Seed("text", clean(text), {a: axes.get(a) for a in AXES}, notes=_vector(con, wanted))
     seed.max_price_usd, seed.remarks = price, remarks
     seed.only, seed.leave_out = only, liking.limits.leave_out
     if seed.notes is None:
-        seed.keywords = _keywords(taste)
+        seed.keywords = _keywords(wanted)
         said = f": {', '.join(clean(k, 40) for k in seed.keywords)}" if seed.keywords else ""
         seed.remarks.append(
             f"{_NO_MODEL}, so your words are looked for in the reviews as they are, not by their meaning{said}. {_GET_MODEL}"
@@ -313,8 +329,26 @@ def _from_text(con: duckdb.DuckDBPyConnection, text: str, colour: str | None) ->
         seed.remarks.append(
             "The words say nothing about acidity, body, tannin or oak: only the wording is compared."
         )
-    _traits_of_words(seed, taste, read_wishes(words_of(taste)))
+    _traits_of_words(seed, wanted, read_wishes(words_of(taste)).limits)
     return seed
+
+
+def _axes_of(text: str, wishes: Wishes) -> tuple[dict[str, float], str]:
+    """How the wine that the text asks for tastes, and the text without what it refuses or leaves open. A taste that is
+    refused counts the other way, wherever its "not" stands."""
+    if not wishes.not_wanted:
+        return ontology.text_axes(text), text
+    words, no = words_of(text), wishes.not_wanted
+    axes = ontology.text_axes(
+        " ".join(BREAK if no.get(i, REFUSED) != REFUSED else w for i, w in enumerate(words))
+    )
+    for taste in wishes.tastes:
+        is_low = axes.get(taste.axis, MIDDLE) < MIDDLE
+        if taste.said.startswith(("not ", "no ")) and (
+            axes.get(taste.axis, MIDDLE) == MIDDLE or is_low != (taste.end == "low")
+        ):
+            axes |= ontology.text_axes(taste.said)
+    return axes, " ".join(BREAK if i in no else w for i, w in enumerate(words))
 
 
 def _like_a(
@@ -383,9 +417,9 @@ def _keywords(text: str) -> list[str]:
     return [w for w in dict.fromkeys(plain_words(text)) if len(w) > 2 and w not in passed_over]
 
 
-def _traits_of_words(seed: _Seed, text: str, wishes: Wishes) -> None:
-    """The colour, the bubbles and the sweetness that the words ask for or refuse."""
-    as_said, colours, limits = _AS_SAID, stated_colours(text), wishes.limits
+def _traits_of_words(seed: _Seed, text: str, limits: Limits) -> None:
+    """The colour, the bubbles and the sweetness that the words ask for or refuse. `text` has only what they ask for."""
+    as_said, colours = _AS_SAID, stated_colours(text)
     if len(colours) == 1:
         seed.colour, seed.why["colour"] = colours[0], as_said
     elif colours:
@@ -394,19 +428,29 @@ def _traits_of_words(seed: _Seed, text: str, wishes: Wishes) -> None:
         seed.not_colours = limits.not_colours
     if limits.sparkling is not None:
         seed.sparkling = limits.sparkling
-    sweetness = limits.sweetness or said_sweetness(text)
-    if limits.sweetness or sweetness == "dry":
-        seed.sweetness, seed.is_told_dry = sweetness, sweetness == "dry"
-    elif sweetness:  # a Port, an Auslese: a wine that is sweet, named for its taste
-        seed.sweetness = None
     seed.why["sparkling"] = as_said if limits.sparkling is not None else "as your words ask for no other"
-    seed.why["sweetness"] = (
-        "Dry and sweet wines are listed: give sweetness to keep to one of them."
-        if seed.sweetness is None
-        else as_said
-        if sweetness
-        else "as your words ask for no other"
-    )
+    seed.why["sweetness"] = "as your words ask for no other"
+    _sweetness_as_said(seed, limits)
+    said = said_sweetness(text)
+    if limits.sweetness or limits.not_dry or said is None:
+        return
+    if said == "dry":
+        seed.is_told_dry, seed.why["sweetness"] = True, as_said
+    else:  # a Port, an Auslese: a wine that is sweet, named for its taste
+        seed.sweetness = None
+        seed.why["sweetness"] = "Dry and sweet wines are listed: give sweetness to keep to one of them."
+
+
+def _sweetness_as_said(seed: _Seed, limits: Limits) -> None:
+    if limits.sweetness:
+        seed.sweetness, seed.is_told_dry, seed.why["sweetness"] = (
+            limits.sweetness,
+            limits.sweetness == "dry",
+            _AS_SAID,
+        )
+    elif limits.not_dry:
+        seed.sweetness, seed.not_dry = None, True
+        seed.why["sweetness"] = ""
 
 
 # --- the search -----------------------------------------------------------------------------------------------------

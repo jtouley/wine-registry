@@ -177,6 +177,10 @@ def test_a_slip_of_the_pen_is_read_and_said():
         ("grilled shirmp", {"shirmp": "shrimp"}),
         ("dukc brest with plums", {"dukc": "duck", "brest": "breast"}),
         ("a stake with fries", {"stake": "steak"}),
+        ("cepes on toast", {}),
+        ("a pasty", {}),
+        ("crawfish etouffee", {}),
+        ("anchoa on toast with chitlins", {}),
         ("salmonn and leaks", {"salmonn": "salmon", "leaks": "leeks"}),
     ],
 )
@@ -185,7 +189,10 @@ def test_the_main_ingredient_is_known_by_a_close_spelling(text, respelled):
     assert found.respelled == respelled and found.has_a_main and not found.unknown
 
 
-@pytest.mark.parametrize("word", ["sole", "bass", "hare", "beach", "drill", "choir", "clamp", "noir"])
+@pytest.mark.parametrize(
+    "word",
+    ["sole", "bass", "hare", "beach", "drill", "choir", "clamp", "noir", "sweetness", "unsalted", "sloe"],
+)
 def test_a_real_word_near_another_is_taken_at_its_word(word):
     found = dish.read(f"{word} with garlic")
     assert not found.respelled
@@ -201,6 +208,19 @@ def test_a_real_word_near_another_is_taken_at_its_word(word):
         ("lasagna with zlorp", True),
         ("zlorp with salmon", True),
         ("garlic and cream", True),  # every word is known, so that is all there is
+        ("stuffed peppers from Emma", True),
+        ("Dave's barbecue", True),
+        ("barbecue at Dave's", True),
+        ("Emmas cheese plate", True),
+        ("grilled asparagus for Bob", True),
+        ("wine for zlorp and rice", False),
+        ("roasted broccoli, Emma style", True),
+        ("zlorp cheese", True),
+        ("asparagus with zlorp", False),
+        ("zlorp chops", False),
+        ("lam chops with mint", False),
+        ("glorious chops", True),
+        ("zlorp lasagna", True),
     ],
 )
 def test_what_goes_with_a_dish_does_not_stand_in_for_an_unknown_main_ingredient(text, has_a_main):
@@ -234,7 +254,8 @@ def test_a_blue_cheese_wants_a_sweet_wine_only_by_itself(text, gains):
 def test_every_negation_of_a_wine_is_one_of_a_dish():
     """Else "a steak, not a Cabernet" is understood and "a steak that isn't a Cabernet" is kept to Cabernet."""
     of_wine, of_food = settings.ontology("wine_wishes"), settings.ontology("food_pairing_rules")
-    assert {*of_wine["negations"]} <= {*of_food["negations"]["before"]}
+    refusals = of_wine["refusals"]
+    assert {*refusals["contractions"]} <= {*of_food["negations"]["before"]}
 
 
 @pytest.mark.parametrize(

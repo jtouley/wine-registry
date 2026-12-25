@@ -57,9 +57,10 @@ def may_be_sweet(name: str) -> bool:
     return re.search(_any_of(_words()["dry_or_sweet"]), ontology.normalise(name)) is not None
 
 
-def allows_sweetness(wanted: str | None, found: str | None) -> bool:
+def allows_sweetness(limits: Limits, found: str | None) -> bool:
     """A wine that doesn't say how sweet it is passes for dry."""
-    return wanted is None or (found or "dry") == wanted
+    is_dry = (found or "dry") == "dry"
+    return limits.sweetness in (None, found or "dry") and not (limits.not_dry and is_dry)
 
 
 # --- places ---------------------------------------------------------------------------------------------------------
@@ -344,4 +345,6 @@ def _of_kind(limits: Limits) -> str:
         wanted.append(f"t.is_sparkling = {contracts.literal(limits.sparkling)}")
     if limits.sweetness:
         wanted.append(f"coalesce(t.sweetness, 'dry') = {contracts.literal(limits.sweetness)}")
+    if limits.not_dry:
+        wanted.append("coalesce(t.sweetness, 'dry') <> 'dry'")
     return " AND ".join(wanted) or "true"
