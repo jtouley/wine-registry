@@ -15,7 +15,7 @@ flowchart TD
     contracts[contracts/ ODCS] -->|generate base models and tests| dbt
     raw --> dbt[dbt on DuckDB]
     dbt -->|only if every contract holds| marts[(warehouse: Parquet)]
-    marts --> tools[MCP tools: drink now, pairing, similar wines, shelf]
+    marts --> tools[MCP tools: search, drink now, changes, orders, shops]
     raw <-->|sync| hf[(private Hugging Face dataset)]
     marts --> hf
 ```

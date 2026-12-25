@@ -40,12 +40,18 @@ Without `--purpose` the photo is only stored.
 uv run wine-registry ingest label.jpg --role front_label --purpose cellar --reading reading.json
 ```
 
-`reading.json` is what an assistant or you read on the label, for one photo. It is easier in a chat: the assistant reads the
+`reading.json` is what an assistant or you read on the label, for one photo. It follows the schema that the `read_photo` tool
+gives: written by hand, it needs `legibility` on each label and `unread_bottles`. It is easier in a chat: the assistant reads the
 label with the subscription you have, and no API key is needed. To read many photos without an assistant, `--read-with-api` asks
 the Claude API, which is paid for separately and never used unless you add that flag. It needs `ant auth login`
 ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or `ANTHROPIC_API_KEY`. The API gets a
 smaller copy without location or other metadata. It may keep that copy for up to 30 days, and longer if it is flagged as a
 breach of the usage policy.
+
+## Your settings
+
+Your own taste (oak and alcohol limits, thresholds, room temperature) goes in `profile.yaml` in the lake. It lies over
+[`config/recommendations.yaml`](../config/recommendations.yaml) and stays private.
 
 ## A private copy, or another computer
 

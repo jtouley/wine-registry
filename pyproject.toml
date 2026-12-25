@@ -1,7 +1,7 @@
 [project]
 name = "wine-registry"
 version = "0.1.0"
-description = "A personal wine cellar as a contract-governed lakehouse, with an MCP server for drink-now, pairing and recommendations."
+description = "A personal wine cellar as a contract-governed lakehouse, with an MCP server to ask it and keep it up to date."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.13,<3.14"  # what covenant and health-data-registry need

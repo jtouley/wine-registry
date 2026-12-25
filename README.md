@@ -33,7 +33,8 @@ It is for one person. It works [from your phone](#from-your-phone) through a ser
 2. [Make the server](docs/ONLINE.md#making-the-server). There is no tap-by-tap guide for this step yet.
 3. [Give the server its key](docs/ONLINE.md#once-a-key-for-the-server-7-taps).
 
-Then add it to your app, in the **phone's browser**, not in the app. `<you>` is your Hugging Face name.
+Then add it to your app, in the **phone's browser**, not in the app. `<you>` is your Hugging Face name. Your server asks
+before it lets an app in: tap **Don't connect** if you did not just start this yourself, since the address alone does not tell.
 
 ### Claude
 
@@ -59,7 +60,8 @@ Your plan has to allow it. The names in step 2 are from
 [Google asks](https://support.google.com/gemini/answer/17209137) that you are 18 or over and in the US, use a personal
 account in English, and have History on.
 
-1. Open <https://gemini.google.com/apps>, then **Connectors**, **Add a custom app**.
+1. Open <https://gemini.google.com/apps>, then **Connectors** (Google's help page says Settings, Connected Apps), **Add a
+   custom app**.
 2. Paste the address `https://<you>-wine-registry-online.hf.space/mcp` and tap **Next**.
 3. Agree to link the account. Your server asks "Connect a tool?". Check that the address begins with
    `https://oauth-redirect.googleusercontent.com/`, then tap **Read and save**.
@@ -67,9 +69,9 @@ account in English, and have History on.
 
 If you ask Gemini in a chat whether it can do this, it says no. That is wrong.
 
-**How far this is tried** (25 December 2026, Android): ChatGPT and Gemini were added from the phone's browser. For Claude,
-its window and the server's question were reached; the finish is not confirmed. No app's answers on the phone are confirmed
-yet, and OpenAI's guide speaks only of the web. [Other apps, and what your server's page does](docs/ONLINE.md).
+**How far this is tried** (25 December 2026): all three are added, ChatGPT and Gemini from an Android phone's browser; Claude
+lists the server's tools. Answers in the phone apps are not confirmed yet, and OpenAI's guide speaks only of the web.
+[Other apps, and what your server's page does](docs/ONLINE.md).
 
 ## On a computer
 
@@ -96,18 +98,25 @@ twelve of these", "They came, one was broken".
 |---|---|
 | Finding and choosing | `query_cellar`, `get_drink_now_queue`, `look_up_wine`, `explain_bottle` (where each fact is from) |
 | Adding and changing | `read_photo`, `add_bottle`, `ingest_bottle_photo`, `update_bottle`, `log_tasting_event`, `take_back` |
-| Orders and shops | `add_order`, `update_order`, `get_orders`, `find_wine_shops` (United States, [needs a listing](docs/CLI.md#start-from-a-file-of-bottles)) |
+| Orders and shops | `add_order`, `update_order`, `get_orders`, `find_wine_shops` (United States, [needs a listing](docs/DATA_SOURCES.md#wine-shops)) |
 | What you think, and the web | `note_taste`, `what_they_said`, `save_web_pages` |
 
 A tool that changes your cellar first shows what it would save and waits for your yes. Where your app can't show the
-server's own question, that wait is up to the assistant. Before noting what you think of a wine, it asks. To skip that question, put `taste: {note_without_asking: true}` in `lake/profile.yaml`.
+server's own question, that wait is up to the assistant. What was saved can be taken back in one sentence; something you
+said, taken back by its id, goes at once.
+
+Before noting what you think of a wine, the assistant asks. To skip that question, put
+`taste: {note_without_asking: true}` in `profile.yaml`: in `lake/` on a computer; for the online server, at the top of your
+private dataset (edit it on Hugging Face, then restart the Space). It also holds your
+[other settings](docs/CLI.md#your-settings).
 
 ## What it can't do yet
 
 - **No food pairing tool.** The assistant may choose from your bottles, by its own judgement.
 - **No similar wines, and no advice on what to buy**, a mixed case included.
 - **No judging a shop shelf.** It can say which wine each label in a photo is.
-- **A photo you drop into the chat is not kept.** The bottle is recorded from what the assistant read.
+- **A photo you drop into the chat is not kept.** The bottle is recorded from what the assistant read. On a computer you can
+  add the file later.
 - **A wine needs a producer's name.** Without one, the bottle is not added.
 - **One person only.** The online server lets in one account. After two quiet days its first answer is slow.
 
@@ -122,10 +131,13 @@ server's own question, that wait is up to the assistant. Before noting what you 
 
 ## Privacy
 
-- Your cellar is on your computer and, if you want, in a **private** Hugging Face dataset. A public one is refused.
+- Your cellar is on your computer and, if you want, in a **private** Hugging Face dataset. A public one is refused. The
+  online server needs that dataset, and holds a copy while it runs.
 - What you say, and what the tools answer, passes through the assistant app you chose.
-- A photo stored from a file is kept as it was, with its location if the camera wrote one. The assistant gets a smaller copy
-  without it. `--read-with-api` sends such a copy to the Claude API, only when you add that flag.
+- A photo you send in the chat goes to that app as your phone sends it. A photo stored from a file is kept as it was, with
+  its location if the camera wrote one; the assistant then gets a smaller copy without it. `--read-with-api` sends such a
+  copy to the Claude API, only when you add that flag.
+- An order keeps no order number, address or payment.
 - A barcode read from a label is looked up at Open Food Facts, which gets the number only.
 - Nothing is deleted. What you add, or take back, stays on record.
 
