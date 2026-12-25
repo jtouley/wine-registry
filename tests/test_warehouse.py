@@ -308,7 +308,8 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
     ),
     "owner-end": (hill("owner-end", vintage=2021, peak_end=2024), (2023, 2024, 2024, 2033, "owner_override")),
     "owner-inside": (
-        hill("owner-inside", vintage=2021, peak_start=2026, peak_end=2028),
+        hill("owner-inside", vintage=2021, peak_start=2026, peak_end=2028)
+        | {"window_override_reason": "Tasted it"},
         (2023, 2026, 2028, 2033, "owner_override"),
     ),
     "nv": (hill("nv", is_nv=True), (None, None, None, None, "none")),
@@ -1018,6 +1019,9 @@ def test_an_override_keeps_what_the_curve_gives_beside_it(built_cellar: BuiltCel
     owner = built_cellar.first.one("dim_wines", wine_id="owner")
     assert (owner["computed_peak_start"], owner["computed_peak_end"]) == (2026, 2030)
     assert (owner["vintage_shift_years"], owner["window_note"]) == (2, "A cold year.")
+    assert owner["window_override_reason"] is None, "the chart said that, not the owner"
+    reasoned = built_cellar.first.one("dim_wines", wine_id="owner-inside")
+    assert (reasoned["window_override_reason"], reasoned["window_note"]) == ("Tasted it", "Tasted it")
     assert built_cellar.first.one("dim_wines", wine_id="vivino-window")["vintage_shift_years"] == 0
 
 
