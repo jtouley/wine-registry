@@ -75,7 +75,7 @@ listed_as:
 generic_words: [the, a, an, and, of, at, "on", in, wine, wines, liquor, liquors, spirit, spirits, beer, beers, ale, shop, shoppe,
   shops, store, stores, market, mart, merchant, merchants, company, co, inc, llc, ltd, corp, fine, beverage, beverages,
   package, discount, bottle, bottles, warehouse, outlet, cellar, cellars, com, www, s] # the s of "Dunmore's"
-# Of those, the ones that say what kind of shop it is, without a plural s. When both names have some, and they differ, it is asked.
+# Of those, the ones that say what kind of shop it is, without a plural s. When the noted name has another than the listed one, it is asked.
 kind_words: [wine, liquor, spirit, beer, ale, market, mart, beverage, package, bottle, warehouse, outlet, cellar]
 name_likeness: 80 # 0 to 100, set on one half of evals/shops and measured on the other
 

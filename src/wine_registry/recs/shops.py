@@ -421,18 +421,17 @@ def same_shop(on_record: str, listed: str, town: str | None = None) -> Bought:
     return "maybe" if alike else "no name like it on record"
 
 
-def _agree(one: str, other: str) -> bool:
-    """Not when both say what kind of shop they are, or which branch, and these differ: "Quill Liquors" is not "Quill
-    Market", but it can be "Quill Wine & Liquor"."""
-    kinds = config()["kind_words"]
-    said = [
-        (
-            {w for word in plain_words(name) if (w := word.removesuffix("s")) in kinds},
-            set(_BRANCH.findall(name)),
-        )
-        for name in (one, other)
-    ]
-    return all(not a or not b or a <= b or b <= a for a, b in zip(*said, strict=True))
+def _agree(on_record: str, listed: str) -> bool:
+    """Not when what they noted says another kind of shop, or another branch: "Quill Liquors" is not "Quill Market", but it
+    can be "Quill Wine & Liquor". Every listed shop sells wine, so that word says nothing against one that has no kind."""
+    mine, theirs = _kinds(on_record), _kinds(listed)
+    same_kind = mine <= theirs or theirs <= mine if theirs else mine <= {"wine"}
+    branch, other = _branch(on_record), _branch(listed)
+    return same_kind and (not branch or not other or branch == other)
+
+
+def _kinds(name: str) -> set[str]:
+    return {word.removesuffix("s") for word in plain_words(name)} & set(config()["kind_words"])
 
 
 def _by_common_words(on_record: str, listed: str, town: str | None) -> Bought:
@@ -445,7 +444,7 @@ def _by_common_words(on_record: str, listed: str, town: str | None) -> Bought:
 
 @lru_cache(maxsize=2**16)  # each noted name is compared with thousands of shops around a city
 def _telling(name: str, town: str | None) -> tuple[str, ...]:
-    common = {*config()["generic_words"], *plain_words(town or "")}
+    common = {*config()["generic_words"], *(plain_words(town or "") if _names_town(name, town) else [])}
     return tuple(w for w in plain_words(_BRANCH.sub(" ", name)) if w not in common)
 
 
