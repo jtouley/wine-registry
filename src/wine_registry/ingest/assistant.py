@@ -57,9 +57,7 @@ def to_read(
 def handed_in(answer: Mapping[str, Any], role: str, version: str | None = None) -> Reading:
     """The reading an assistant hands in, checked. `version` is the prompt_version it was given, if it was given one.
 
-    What is left out counts as not read. A shelf handed in without a version may be a list that the person typed: there
-    was nothing to misread, and no bottle that could not be. Raises ValueError naming every value that the contract does
-    not allow.
+    What is left out counts as not read. Raises ValueError naming every value that the contract does not allow.
     """
     prompt(role)
     config = settings.config("extraction")
@@ -72,9 +70,7 @@ def handed_in(answer: Mapping[str, Any], role: str, version: str | None = None) 
     spec = contracts.load("raw_bottle_photos").spec("extracted_json")
     try:
         whole = _whole(spec, answer)
-        parsed = model().model_validate(
-            _as_typed(whole) if role == "shelf_scan" and version is None else whole
-        )
+        parsed = model().model_validate(whole)
     except ValidationError as e:
         problems = "; ".join(f"{_place(error['loc'])}: {error['msg']}" for error in e.errors()[:_NAMED])
         if e.error_count() > _NAMED:
@@ -101,26 +97,23 @@ def _whole(spec: Mapping[str, Any], value: Any) -> Any:
     return full
 
 
-def _as_typed(answer: Any) -> Any:
-    if not isinstance(answer, Mapping) or not isinstance(answer.get("labels"), list):
-        return answer
-    labels = [{"legibility": "clear", **v} if isinstance(v, Mapping) else v for v in answer["labels"]]
-    return {"unread_bottles": 0, **answer, "labels": labels}
-
-
-def shelf_handed_in(
-    readings: Sequence[Mapping[str, Any]], version: str | None = None
-) -> tuple[list[dict[str, Any]], int]:
-    """The labels of every photo of one shop, or of a typed list, and how many bottles could not be read."""
-    labels, unread = [], 0
-    for number, answer in enumerate(readings, 1):
+def shelf_labels(given: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The wines of a shelf as an assistant read them, or the person typed them, checked against contracts/shelf_labels. Raises
+    ValueError naming the label and every value that the contract doesn't allow."""
+    checked = []
+    for number, label in enumerate(given, 1):
+        said = {name: value for name, value in label.items() if value not in (None, "", [])}
         try:
-            data = handed_in(answer, "shelf_scan", version).data or {}
-        except ValueError as e:
-            raise ValueError(f"Reading {number} of {len(readings)}: {e}") from e
-        labels += data["labels"]
-        unread += data["unread_bottles"]
-    return labels, unread
+            checked.append(contracts.complete_row("shelf_labels", said))
+        except contracts.ContractError as e:
+            raise ValueError(f"Label {number} of {len(given)}: {e}") from e
+    return checked
+
+
+def shelf_schema() -> dict[str, Any]:
+    """The entries of `shelf_labels` as JSON schema."""
+    columns = contracts.load("shelf_labels").properties
+    return {"type": "object", "properties": {c["name"]: contracts.json_schema(c) for c in columns}}
 
 
 def _place(path: tuple[int | str, ...]) -> str:

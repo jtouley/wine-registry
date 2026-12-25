@@ -31,7 +31,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import httpx
 import pytest
 import uvicorn
-from conftest import export, wine_shop
+from conftest import export, taste_aspect, wine_shop
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.cimd import CIMDDocument, CIMDFetchError
@@ -1326,6 +1326,20 @@ def test_shops_are_looked_for_near_a_town_that_the_person_names(
     )
     found = ask_it({"place": "Quillhaven, VT", "looking_for": "a Pinot Noir, 2019, for $40"})
     assert [shop["search_words"] for shop in found["shops"]] == ['"Quill Wines" Quillhaven VT Pinot Noir']
+
+
+def test_an_app_that_may_only_read_can_have_a_shelf_judged(online_server, hub, rebuilds, tables, tmp_path):
+    lake = a_cellar(tmp_path / "before")
+    export(lake, tables, "a bottle", taste=[taste_aspect("so crisp", subject="Domaine Imaginaire")])
+    lake.push("With a remark")
+    online.start(online_server)
+    until_ready()
+    had = dict(hub.files)
+    ask_it = partial(ask, online_server, App(online_server).connect("Only read")["access_token"])
+    label = {"producer": "Domaine Imaginaire", "appellation_label": "Chablis", "shelf_price_usd": 30}
+    answer = ask_it("scan_wine_shelf", {"labels": [label], "dish": "oysters"})
+    assert answer["best_buy"]["label"] == "Domaine Imaginaire Chablis" and answer["question"] is None
+    assert "“so crisp”" in json.dumps(answer, ensure_ascii=False) and hub.files == had
 
 
 def test_after_an_update_the_server_says_that_it_is_at_work_and_then_answers(

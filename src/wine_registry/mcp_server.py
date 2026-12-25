@@ -19,7 +19,7 @@ import re
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from contextvars import ContextVar
 from dataclasses import replace
@@ -58,7 +58,8 @@ from .ingest import assistant, cellar, drinking, orders, photos, undo, units, we
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
-from .recs import shops
+from .recs import said_before, shelf, shops
+from .recs.wishes import Limits
 from .renewal import Renewal, by_a_newer_version, in_no_table, new_lines
 from .waiting import in_the_background
 from .warehouse import NO_VECTORS, WarehouseError
@@ -110,6 +111,7 @@ mcp: FastMCP = FastMCP(
         "One person's wine cellar.\n"
         "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
         " Where a fact comes from: explain_bottle. How to read a photo: read_photo."
+        " In a shop, which of the bottles there to take: scan_wine_shelf."
         " What they ordered, and when it comes: get_orders. Where to buy near a place, and any shop they name:"
         " find_wine_shops.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
@@ -1890,7 +1892,7 @@ def look_up_wine(
             min_length=1,
             max_length=settings.config("search")["labels_at_once"],
             description="One entry for each wine: the words of its label with the producer and the wine's name, and its year"
-            " and colour when they are known. All labels of a photo go in one call, or in several for a whole shelf.",
+            " and colour when they are known. All labels of a photo go in one call.",
         ),
     ],
     limit: Annotated[int, Field(ge=1, le=20, description="How many wines at most for each entry.")] = 3,
@@ -1907,7 +1909,8 @@ def look_up_wine(
     a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
     with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. Not
     so when they want something like a bottle of theirs from a shop: then its name stays out of every search, so go by what is on
-    record, and ask them for the rest. For bottles of a place or a grape use query_cellar.
+    record, and ask them for the rest. For bottles of a place or a grape use query_cellar, and for a shelf in a shop that they
+    choose from scan_wine_shelf.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
@@ -1915,6 +1918,115 @@ def look_up_wine(
         return {"labels": found, "outside_data": provenance.outside(reading.manifest)}
 
     return _read(find)
+
+
+@mcp.tool(title="Which bottle in a shop to take", annotations=READ)
+def scan_wine_shelf(
+    labels: Annotated[
+        list[dict[str, Any]],
+        Field(min_length=1, max_length=settings.config("recommendations")["shelf"]["labels_at_once"]),
+        WithJsonSchema(
+            {
+                "type": "array",
+                "items": assistant.shelf_schema(),
+                "minItems": 1,
+                "maxItems": settings.config("recommendations")["shelf"]["labels_at_once"],
+                "description": "One entry for each wine whose name can be read, also for those you wouldn't take, with its tag. Leave"
+                " out what can't be read; never guess it, and never fill it in from what you know of the wine.",
+            }
+        ),
+    ],
+    likes: Annotated[
+        str | None,
+        Field(
+            description="What they say now of what they like or feel like: wines, places, grapes, how it should taste. In their words,"
+            " a few names or adjectives. Not what they own or bought, and not what earlier talks or notes hold: that is looked up."
+        ),
+    ] = None,
+    liked_less: Annotated[
+        str | None, Field(description="What they say now that they didn't like, in their words.")
+    ] = None,
+    dish: Annotated[
+        str | None, Field(description="What they will eat with it, when they say so: 'grilled halibut'.")
+    ] = None,
+    for_someone_else: Annotated[
+        bool,
+        Field(
+            description="True when it is for another person's taste, such as a present: `likes` is then what that person likes, and"
+            " what is on record of theirs is left out."
+        ),
+    ] = False,
+    max_price_usd: Annotated[
+        float | None, Field(gt=0, description="What a bottle may cost at most, when they name a limit.")
+    ] = None,
+    colours: Annotated[
+        list[Annotated[str, _OneOf("dim_wines", "colour")]] | None,
+        Field(description="The colours it may have, when they name a limit. 'No reds' is all the others."),
+    ] = None,
+    sparkling: Annotated[
+        bool | None, Field(description="True when it must sparkle, false when it must not.")
+    ] = None,
+    only_from: Annotated[
+        list[str] | None,
+        Field(description="Places or grapes, when they want nothing else: 'only Italy' is [\"Italy\"]."),
+    ] = None,
+    leave_out: Annotated[
+        list[str] | None, Field(description="Places or grapes that they don't want.")
+    ] = None,
+    unread_bottles: Annotated[
+        int, Field(ge=0, description="How many bottles are in the photo whose name can't be read.")
+    ] = 0,
+    limit: Annotated[
+        int | None, Field(ge=1, le=50, description="How many wines, when they want more than the best few.")
+    ] = None,
+) -> dict[str, Any]:
+    """Which of the bottles in a shop to take: from a photo of a shelf, or names and prices that they type. For "which one should I
+    buy", "anything good here?", "what goes with tonight's fish?" before a shelf. It saves nothing.
+
+    Read the photo yourself and call this at once, with all its wines. Don't ask first what they like: what they said before of
+    their taste and their rules for buying is looked up here. For a further photo of the same shop call it again, and put the best
+    two or three of the photos before in as well, so that one answer compares them. When they ask about one bottle, send that one
+    alone.
+
+    They stand in the shop, so answer in fewer than 100 words: best_buy first, with its price and the reason, then at most two more
+    BUYs. Then what is already_yours, and what is to_skip or to look_at_the_label, where there is any. Of the remarks pass on what
+    changes the choice. UNSURE is no advice to buy: say what isn't known. Without a best_buy say so, and name what comes nearest.
+    A usual price comes from old reviews: call it an estimate. Give no points and no ratings, not even a critic's. When there is a
+    `question`, ask it at the end, in one sentence; ask nothing else, and never how good a wine was from 1 to 10.
+    """
+
+    def judge(reading: finished.Reading) -> dict[str, Any]:
+        found = shelf.judge(
+            reading.con,
+            assistant.shelf_labels(labels),
+            likes=likes,
+            liked_less=liked_less,
+            dish=dish,
+            asked=Limits(
+                **_colours_allowed(colours or ()),
+                sparkling=sparkling,
+                only=tuple(only_from or ()),
+                leave_out=tuple(leave_out or ()),
+                max_price_usd=max_price_usd,
+            ),
+            before=said_before.said_before(reading.con),
+            is_for_another=for_someone_else,
+            limit=limit,
+        )
+        if unread_bottles:
+            found["remarks"].append(
+                f"{unread_bottles} more could not be read: a photo from nearer would show {'them' if unread_bottles > 1 else 'it'}."
+            )
+        return found | {"outside_data": provenance.outside(reading.manifest)}
+
+    return _read(judge)
+
+
+def _colours_allowed(colours: Collection[str]) -> dict[str, Any]:
+    """One colour is what they want; of several, the others are what they don't."""
+    if len(colours) < 2:
+        return {"colour": next(iter(colours), None)}
+    return {"not_colours": tuple(c for c in contracts.enum("dim_wines", "colour") if c not in colours)}
 
 
 @mcp.tool(title="Wine shops near a place", annotations=READ)

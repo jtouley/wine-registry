@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: shelf_verdicts
 name: "Verdict on each bottle of a shop shelf"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
-  purpose: "The shape of what scan_wine_shelf answers for each bottle it can read in a shelf photo."
+  purpose: "The shape of what scan_wine_shelf answers for each wine it is told of (shelf_labels)."
   usage: "An interface, not a stored table: the scan writes nothing."
-  limitations: "A verdict goes by what the person says they like and by the tag. Without the first only a fair comparison of the price can give one. The place or the grape alone makes no fair comparison. Where they limit the colour, a wine that may be of another colour, since nobody knows it, gets none, unless something else speaks against it: the answer names it apart."
+  limitations: "A verdict goes by what the person says they like or will eat, by what they said before (fct_taste_aspects, fct_buying_habits) and by the tag. When nothing is known of their taste, only a fair comparison of the price can give one. The place or the grape alone makes no fair comparison. Where they limit the colour, a wine that may be of another colour, since nobody knows it, gets none, unless something else speaks against it: the answer names it apart."
 schema:
   - name: shelf_verdicts
     physicalName: shelf_verdicts
@@ -26,11 +26,11 @@ schema:
         required: true
         description: "What to do."
         enum:
-          - {value: BUY, description: "A good match for what they like with nothing against its price; when they said nothing, a tag below the usual price of this wine."}
-          - {value: PASS, description: "Not what they asked for, over their budget, or far from what they like."}
+          - {value: BUY, description: "A good match for what they like, or for the dish, with nothing against its price; when nothing is known of their taste, a tag below the usual price of this wine."}
+          - {value: PASS, description: "Not what they asked for, over their budget, far from what they like, one that let them down, or one that a rule of theirs for buying leaves out."}
           - {value: OVERPRICED, description: "Costs clearly more than this wine does elsewhere, or than its maker's other wines of the same place and level."}
-          - {value: UNSURE, description: "Nothing decides it: no fair price to compare with, a tag somewhat above it or far above what wines of its place cost, or a wine only half like what they like."}
-      - {name: fit, logicalType: string, physicalType: VARCHAR, description: "How near it comes to what the person says they like, in words; null when they said nothing or too little is known of the wine."}
+          - {value: UNSURE, description: "Nothing decides it: no fair price to compare with, a tag somewhat above it or far above what wines of its place cost, a wine only half like what they like, or one for tonight that isn't ready to drink."}
+      - {name: fit, logicalType: string, physicalType: VARCHAR, description: "How near it comes to what the person likes, and to the dish, in words; null when nothing of that is known or too little of the wine."}
       - {name: shelf_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price on the tag. Null when it is not known, or is in another currency."}
       - {name: typical_price_usd, logicalType: number, physicalType: DOUBLE, description: "Usual price of this wine. Null when there is no fair comparison."}
       - name: price_basis

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from typing import Any
 
 import duckdb
@@ -12,7 +13,7 @@ from rapidfuzz import fuzz
 
 from .. import ontology, settings
 from ..queries import rows
-from . import AXES, clean, config, explain, fit_of, plain_words, typical_style
+from . import AXES, MIDDLE, clean, config, explain, fit_of, plain_words, typical_style
 from .colour import colours_named
 from .dish import nothing
 from .refusals import REFUSED, Item, stances
@@ -69,6 +70,18 @@ class Places:
             for colour, found in by_colour.items()
         ]
 
+    def akin(self, place: str) -> frozenset[str]:
+        """The places beside it that have its name with something added, and its main grape: Chianti Classico for Chianti.
+        In law they are two, but who says "Chianti" may mean either."""
+        node, name = self.nodes[place], ontology.normalise(self.nodes[place]["name"])
+        return frozenset(
+            other
+            for other, beside in self.nodes.items()
+            if beside["parent_id"] == node["parent_id"]
+            and ontology.normalise(beside["name"]).startswith(f"{name} ")
+            and (beside["grapes"] or [None])[0] == (node["grapes"] or [""])[0]
+        )
+
     def called(self, name: str) -> str | None:
         return self._by_name.get(ontology.normalise(name)) or ontology.resolve(name)
 
@@ -88,15 +101,16 @@ class Wine:
 
 @dataclass(frozen=True)
 class Named:
-    """A place or a grape by the name they gave it, and how such wines taste, once for each colour."""
+    """A place, a grape or a grape of a place by the name they gave it, and how such wines taste, once for each colour."""
 
     name: str
     place: str | None
     grape: str | None
     styles: tuple[Mapping[str, Any], ...]
+    akin: frozenset[str] = frozenset()  # places of nearly the same name
 
     def holds(self, wine: Wine) -> bool:
-        return self.place in wine.places if self.place else self.grape in wine.grapes
+        return self.place in (None, *wine.places) and self.grape in (None, *wine.grapes)
 
 
 @dataclass(frozen=True)
@@ -129,6 +143,7 @@ class Fit:
 class Liking:
     likes: _Said = _Said()
     less: _Said = _Said()
+    known: str = "you named"  # how a wine, a place or a grape in `likes` is known, for the reasons
 
     @property
     def limits(self) -> Limits:
@@ -192,18 +207,25 @@ class Liking:
 
     def _by_name(self, wine: Wine) -> Fit | None:
         """By the maker, the place or the grape they named, else by how much it is like such wines."""
+        return self._as_named(wine) or self._by_likeness(wine)
+
+    def _as_named(self, wine: Wine) -> Fit | None:
         points = config()["liking"]
-        if wine.producer and _names_maker(self.likes.words, wine.producer):
-            return Fit(points["maker"], [f"By {clean(wine.producer, 60)}, whom you named."], [])
+        if wine.producer and names_maker(self.likes.words, wine.producer):
+            return Fit(points["maker"], [f"By {clean(wine.producer, 60)}, whom {self.known}."], [])
         for named in self.likes.named:
             if named.holds(wine):
-                if named.place:
-                    return Fit(points["place"], [f"From {named.name}, which you named."], [])
+                if named.place and not named.grape:
+                    return Fit(points["place"], [f"From {named.name}, which {self.known}."], [])
                 return Fit(
-                    points["grape"],
-                    [f"{_a(named.name)[0].upper()}{_a(named.name)[1:]}, which you named."],
+                    points["place" if named.place else "grape"],
+                    [f"{_a(named.name)[0].upper()}{_a(named.name)[1:]}, which {self.known}."],
                     [],
                 )
+        akin = next((n for n in self.likes.named if not n.akin.isdisjoint(wine.places)), None)
+        return Fit(points["akin"], [f"Much like the {akin.name} that {self.known}."], []) if akin else None
+
+    def _by_likeness(self, wine: Wine) -> Fit | None:
         near = [(self._likeness(wine, s), n, s) for n in self.likes.named for s in n.styles]
         best = max(((p, n, s) for p, n, s in near if p is not None), key=lambda x: x[0], default=None)
         if best is None:
@@ -239,7 +261,7 @@ class Liking:
         if score is None:
             return None
         met, least = (
-            [(how_met(t, wine.axes), t.said) for t in self.tastes],
+            [(how_met(t, wine.axes), t.said) for t in self.tastes if wine.axes.get(t.axis) != MIDDLE],
             config()["pairing"]["reason_from"],
         )
         yes, no = [said for m, said in met if m >= least], [said for m, said in met if m <= -least]
@@ -251,7 +273,7 @@ class Liking:
 
     def _liked_less(self, wine: Wine) -> str | None:
         said = self.less
-        by_maker = bool(wine.producer) and _names_maker(said.words, wine.producer or "")
+        by_maker = bool(wine.producer) and names_maker(said.words, wine.producer or "")
         places = [n for n in said.named if n.holds(wine)]
         if said.years and wine.vintage not in said.years:
             return None
@@ -304,7 +326,7 @@ def _read(text: str, places: Places, *, is_complaint: bool = False) -> tuple[_Sa
     not_by = {i for i in makers if _is_refused(words, i, wishes.items)}
     named = dict.fromkeys((*wishes.limits.only, *wishes.wines, *wishes.names))
     said = _Said(
-        tuple(_named(name, places) for name in named),
+        _joined([_named(name, places) for name in named], words, wishes.items, places),
         tuple(
             _named(n, places).name
             for n in (*wishes.limits.leave_out, *wishes.refused_names, *wishes.refused_wines)
@@ -334,9 +356,31 @@ def _small_words() -> Iterable[str]:
 def _named(name: str, places: Places) -> Named:
     place, grape = places.called(name), ontology.grape_id(name)
     if place:
-        return Named(places.nodes[place]["name"], place, None, tuple(places.styles(place)))
+        return Named(
+            places.nodes[place]["name"], place, None, tuple(places.styles(place)), places.akin(place)
+        )
     style = typical_style(None, [grape] if grape else [], None, None)
     return Named(called(name).title(), None, grape, (style,) if style else ())
+
+
+def _joined(
+    named: Sequence[Named], words: Sequence[str], items: Sequence[Item], places: Places
+) -> tuple[Named, ...]:
+    """A "Napa Cabernet" and a "Pinot Noir from Oregon" are one kind of wine each. Read as a place and a grape, any wine of
+    the place would do, and the grape from anywhere."""
+    found = [
+        (_named(called(" ".join(words[i.start : i.end])), places), i) for i in items if i.trait == "name"
+    ]
+    for (one, a), (other, b) in pairwise(found):
+        place, grape = (one, other) if one.place else (other, one)
+        between = [] if one.place else ["from"]
+        if place.place and grape.grape and place in named and list(words[a.end : b.start]) == between:
+            style = typical_style(place.place, [grape.grape], None, None)
+            both = Named(
+                f"{place.name} {grape.name}", place.place, grape.grape, (style,) if style else grape.styles
+            )
+            named = [both if n == place else n for n in named if n.grape != grape.grape or n.place]
+    return tuple(named)
 
 
 def _of_one_colour(named: Sequence[Named], said: str | None) -> tuple[tuple[Named, ...], list[str]]:
@@ -358,7 +402,7 @@ def _a(name: str) -> str:
     return f"{'an' if name[0] in 'AEIOUÉ' else 'a'} {name}"
 
 
-def _names_maker(words: Iterable[str], producer: str) -> bool:
+def names_maker(words: Iterable[str], producer: str) -> bool:
     """Whether every word that tells this maker from others is among the words of the text."""
     matching = config()["matching"]
     telling = [w for w in plain_words(producer) if w not in matching["generic_words"]]

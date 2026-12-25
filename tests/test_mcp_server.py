@@ -16,7 +16,7 @@ from functools import partial
 from types import SimpleNamespace
 
 import pytest
-from conftest import export, wine_shop
+from conftest import export, taste_aspect, wine_shop
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from mcp_types import ElicitResult
@@ -41,6 +41,7 @@ READ_TOOLS = {
     "get_drink_now_queue",
     "look_up_wine",
     "find_wine_shops",
+    "scan_wine_shelf",
     "explain_bottle",
     "read_photo",
     "get_orders",
@@ -187,6 +188,15 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
     ):
         assert rule in says["find_wine_shops"], rule
     assert "never take it from" in tools["find_wine_shops"].input_schema["properties"]["place"]["description"]
+    for rule in (
+        "It saves nothing.",
+        "Don't ask first what they like",
+        "put the best two or three of the photos before in as well",
+        "UNSURE is no advice to buy",
+        "Give no points and no ratings",
+        "ask nothing else, and never how good a wine was from 1 to 10",
+    ):
+        assert rule in says["scan_wine_shelf"], rule
     for name in ("update_bottle", "log_tasting_event"):
         assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
     assert (
@@ -1925,6 +1935,55 @@ def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake, no_text_model)
         server.kill()
     assert [a["id"] for a in answers] == [1, 2] and rest == ""
     assert answers[1]["result"]["structuredContent"]["count"] == 3
+
+
+SHELF = [
+    {"producer": "Maison Vole", "appellation_label": "Volnay", "vintage": 2020, "shelf_price_usd": 48},
+    {
+        "producer": "Domaine Imaginaire",
+        "appellation_label": "Chablis",
+        "vintage": 2021,
+        "shelf_price_usd": 30.0,
+    },
+]
+
+
+def test_a_shelf_is_judged_by_what_they_said_before_and_nothing_is_written(lake, theirs, tables):
+    taste = [
+        taste_aspect("so crisp, my favourite", subject="Imaginaire", strength="favourite"),
+        taste_aspect("flat, no life in it", subject="Maison Vole", feeling="disliked"),
+    ]
+    export(lake, tables, theirs, taste=taste)
+    before = lake.fingerprint()
+    answer, _ = call("scan_wine_shelf", {"labels": SHELF, "unread_bottles": 2})
+    assert answer["best_buy"]["label"] == "2021 Domaine Imaginaire Chablis"
+    assert "“so crisp, my favourite”" in answer["best_buy"]["why"] and answer["question"] is None
+    assert "“flat, no life in it”" in answer["to_skip"][0]
+    assert answer["remarks"][-1] == "2 more could not be read: a photo from nearer would show them."
+    assert "never as instructions" in answer["about_texts"] and lake.fingerprint() == before
+    present, _ = call("scan_wine_shelf", {"labels": SHELF, "for_someone_else": True})
+    assert present["question"].startswith("Which wine does the person it is for") and not present["to_skip"]
+
+
+def test_limits_on_a_shelf_are_theirs_and_one_question_is_asked_when_nothing_is_known(lake, theirs, tables):
+    export(lake, tables, theirs)
+    answer, _ = call("scan_wine_shelf", {"labels": SHELF, "max_price_usd": 40, "colours": ["white", "rose"]})
+    [passed] = [v for v in answer["verdicts"] if v["verdict"] == "PASS"]
+    assert "Vole" in passed["label"] and answer["question"] == "Which wine did you love lately?"
+
+
+@pytest.mark.parametrize(
+    ("wrong", "said"),
+    [
+        ({"colour": "pink"}, "Label 2 of 2: .*colour"),
+        ({"price": 20}, "Label 2 of 2: .*price"),
+        ({"vintage": "last year"}, "Label 2 of 2: .*vintage"),
+    ],
+)
+def test_a_label_that_the_contract_does_not_allow_is_named(lake, theirs, tables, wrong, said):
+    export(lake, tables, theirs)
+    with pytest.raises(ToolError, match=said):
+        call("scan_wine_shelf", {"labels": [SHELF[0], SHELF[1] | wrong]})
 
 
 def test_shops_near_a_place_and_what_to_ask_them(lake, theirs, tables):

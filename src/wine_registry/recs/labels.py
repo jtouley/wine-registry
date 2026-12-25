@@ -15,10 +15,11 @@ from .. import ontology, settings
 from ..queries import rows
 from . import AXES, clean, config, known_producers, plain_words, price_today_sql, typical_style
 from .liking import Places, Wine
-from .reference import says_sparkling
+from .reference import may_be_sweet, said_sweetness, says_sparkling
 from .wishes import VINTAGE
 
 _IN_THE_NAME = ("cuvee", "classification")  # beside the place
+_USUAL_ML = 750  # the size that prices are for
 
 
 @dataclass
@@ -53,6 +54,17 @@ class Bottle:
         return min(self.tags, default=None)
 
     @property
+    def price_for_750(self) -> float | None:
+        """What its cheapest tag comes to for a bottle of the usual size, so that a half bottle isn't the cheaper one."""
+        return self.tag and self.tag * _USUAL_ML / (self.other_size or _USUAL_ML)
+
+    @property
+    def other_size(self) -> int | None:
+        """In ml, when it is no bottle of the size that prices are for."""
+        size = self.label.get("bottle_ml")
+        return int(size) if size and size != _USUAL_ML else None
+
+    @property
     def producer(self) -> str | None:
         return self.label.get("producer")
 
@@ -66,6 +78,15 @@ class Bottle:
     @property
     def is_sparkling(self) -> bool:
         return bool(self.sparkling or (self.style and self.style["is_sparkling"]))
+
+    @property
+    def sweetness(self) -> str | None:
+        return self.label.get("sweetness") or said_sweetness(self.line)
+
+    @property
+    def is_dry_or_sweet(self) -> bool:
+        """Whether such wines are made both ways, and nothing on the label tells which this is."""
+        return self.sweetness is None and may_be_sweet(self.line)
 
     @property
     def is_readable(self) -> bool:
@@ -107,7 +128,7 @@ def _is_same_wine(a: Bottle, b: Bottle, kin: Mapping[str, Sequence[str]]) -> boo
     """The same maker, place, wine and vintage, however each is spelled."""
     if not a.producer or not b.producer or b.producer not in kin.get(a.producer, ()):
         return False
-    if a.vintage != b.vintage or len({a.colour, b.colour} - {None}) > 1:
+    if (a.vintage, a.other_size) != (b.vintage, b.other_size) or len({a.colour, b.colour} - {None}) > 1:
         return False
     if same_grapes(a.stated_grapes, b.stated_grapes) is False:
         return False
@@ -127,8 +148,10 @@ def _identified(label: Mapping[str, Any], places: Places) -> Bottle:
     above = places.above(appellation_id)
     path = _up_to_the_appellation([places.nodes[p] for p in above])
     grapes = _grapes(label, path)
-    price = label.get("shelf_price_usd")
-    return Bottle(
+    price, before = label.get("shelf_price_usd"), label.get("regular_price_usd")
+    if price and before and before > price:
+        remarks.append(f"On sale, from ${before:.2f}.")
+    found = Bottle(
         label=label,
         line=_line(label, vintage),
         appellation_id=appellation_id,
@@ -141,6 +164,9 @@ def _identified(label: Mapping[str, Any], places: Places) -> Bottle:
         tags=[] if price is None else [float(price)],
         remarks=remarks,
     )
+    if found.other_size:
+        found.line += f" ({found.other_size} ml)"
+    return found
 
 
 def _vintage(label: Mapping[str, Any], remarks: list[str]) -> int | None:
@@ -446,13 +472,23 @@ def _find_structure(bottle: Bottle) -> None:
     # A row without words has the structure of its grape and nothing of its own.
     described = [r for r in bottle.reviews if r["note_text"] and r["structure_vector"] is not None]
     if described and len(colours) < 2 and not (bottle.sparkling and _is_of_a_still_grape(described)):
-        bottle.axes = {a: sum(r[a] for r in described) / len(described) for a in AXES}
+        moved = [_as_made_here(r, style) for r in described]
+        bottle.axes = {a: sum(m[a] for m in moved) / len(moved) for a in AXES}
         bottle.is_tasted = True
         return
     if style:
         bottle.axes = {a: style[a] for a in AXES}
         profile = next((o for o in bottle.offers if o["acidity"] is not None), {})
         bottle.axes |= {a: profile[a] for a in ("acidity", "body", "tannin") if profile.get(a) is not None}
+
+
+def _as_made_here(review: Mapping[str, Any], style: Mapping[str, Any] | None) -> dict[str, float]:
+    """The table has the structure of the grape, moved by the words of the review: a Chablis starts from a Chardonnay of
+    anywhere. What the place changes in that comes on top, as in reference.wines_sql."""
+    grape = ontology.style(None, [review["grape_id"]], review["colour"]) if review["grape_id"] else None
+    if style is None or grape is None or review["structure_basis"] != "grape":
+        return {a: review[a] for a in AXES}
+    return {a: min(max(review[a] + style[a] - grape[a], 0), 5) for a in AXES}
 
 
 def _is_of_a_still_grape(reviews: Iterable[Mapping[str, Any]]) -> bool:

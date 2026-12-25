@@ -809,7 +809,7 @@ nodes:
   - {id: us-california-central-coast-sta-rita-hills, name: Sta. Rita Hills, level: appellation, parent: us-california-central-coast, aliases: [Santa Rita Hills], colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
 
   - {id: us-oregon, name: Oregon, level: region, parent: us, colours: [white, red, rose], grapes: [pinot_noir, pinot_gris, chardonnay]}
-  - {id: us-oregon-willamette-valley, name: Willamette Valley, level: subregion, parent: us-oregon, colours: [white, red, rose], grapes: [pinot_noir, pinot_gris, chardonnay]}
+  - {id: us-oregon-willamette-valley, name: Willamette Valley, aliases: [Willamette], level: subregion, parent: us-oregon, colours: [white, red, rose], grapes: [pinot_noir, pinot_gris, chardonnay]}
   - {id: us-oregon-willamette-valley-dundee-hills, name: Dundee Hills, level: appellation, parent: us-oregon-willamette-valley, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: us-oregon-willamette-valley-eola-amity-hills, name: Eola-Amity Hills, level: appellation, parent: us-oregon-willamette-valley, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}
   - {id: us-oregon-willamette-valley-chehalem-mountains, name: Chehalem Mountains, level: appellation, parent: us-oregon-willamette-valley, colours: [white, red, rose], grapes: [pinot_noir, chardonnay]}

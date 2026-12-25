@@ -518,15 +518,20 @@ is not what they like, so the cellar itself is never read as a taste.
   named as what they are, with the reason, and without their facts. It reads the finished tables through the connection it is
   given, and nothing else; on a computer that has built none, the first search fetches about 46 MB from the dataset. The tool is
   `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
-- **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
-  grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
-  before one that only tastes like it. When they want no red, or only white, a wine that may be of another colour, since nobody knows
-  it, gets no verdict, unless something else speaks against it: it stands apart, with the advice to look at the label. A tag is only
-  compared with prices of the
-  same wine, or of its maker's other wines of the same
-  place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
-  wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
-  taste, it has the one question to ask first.
+- **Shelf** (`recs/shelf.py`), the tool `scan_wine_shelf`, judges the wines of a shop. The assistant reads the photo and hands in each
+  label with its tag (`contracts/shelf_labels`), or what the person types; no photo comes here and nothing is written. Which wines to
+  take is decided (`recs/suits.py`) by the dish and by what the person says now (`recs/liking.py`: makers, places, grapes, taste, a
+  colour, a highest price, and what they liked less); a wine from a place they named goes before one that only tastes like it. Where
+  they say nothing of that, it goes by what is on record of their taste (`recs/said_before.py`), and quotes it; else the record only
+  settles near ties. A wine that let them down and one that a rule of theirs for buying leaves out are passed by, unless they ask for
+  it by name. For somebody else's taste nothing on record counts. When nothing is known of the taste, only the price can speak for a
+  wine, and the answer has the one question to ask.
+  When they want no red, or only white, a wine that may be of another colour, since nobody knows it, gets no verdict, unless something
+  else speaks against it: it stands apart, with the advice to look at the label. A tag is only compared with prices of the same wine, or
+  of its maker's other wines of the same place, level and colour, and only when there are several that are about the same; a half bottle
+  with none. Otherwise there is no fair price: it says so, and what wines of the place mostly cost, which decides nothing, since the
+  maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of
+  the rest.
 - **Shops near a place** (`recs/shops.py`) finds a town with its state, or a ZIP code, among the addresses of the shops in
   `dim_wine_shops`; one that is unknown or could be two is asked about. It knows shops, not their stock, which is always `unknown`. The
   assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of

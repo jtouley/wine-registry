@@ -174,11 +174,16 @@ def tables() -> Tables:
 
 
 def export(
-    lake: Lake, tables: Tables, *bottles: str, shops: Iterable[Mapping[str, Any]] = (), **manifest: Any
+    lake: Lake,
+    tables: Tables,
+    *bottles: str,
+    shops: Iterable[Mapping[str, Any]] = (),
+    taste: Iterable[Mapping[str, Any]] = (),
+    **manifest: Any,
 ) -> None:
     """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now."""
     cellar = [{"bottle_id": b, "display_name": b} for b in bottles]
-    con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops])
+    con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops], fct_taste_aspects=[*taste])
     (lake.root / "manifest.json").unlink(missing_ok=True)
     (lake.root / "warehouse").mkdir(exist_ok=True)
     known = {}
@@ -301,6 +306,29 @@ def wine_shop(
         "is_open_stated": True,
         "confidence": 0.9,
         "release": SHOPS_RELEASE,
+        **more,
+    }
+
+
+def taste_aspect(words: str, *, said_on: str = "2026-08-14", **more: Any) -> dict[str, Any]:
+    """A row of fct_taste_aspects: the owner's own words about a wine they liked, unless `more` says otherwise."""
+    return {
+        "aspect_id": f"{words}{sorted(more.items())}",
+        "remark_id": words,
+        "said_on": said_on,
+        "noted_at": f"{said_on} 18:00:00",
+        "words": words,
+        "quote": words,
+        "is_own": True,
+        "kind": "opinion",
+        "meant_for": "themselves",
+        "about_kind": "wine",
+        "wineries": [],
+        "wine_ids": [],
+        "aspect_kind": "whole",
+        "feeling": "liked",
+        "strength": "plain",
+        "sureness": "clear",
         **more,
     }
 

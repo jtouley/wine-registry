@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -10,8 +11,10 @@ import pytest
 from wine_registry import contracts, ontology
 from wine_registry.recs import AXES, MIDDLE, config, labels
 from wine_registry.recs.liking import Places
+from wine_registry.recs.said_before import Before, OfAWine
 from wine_registry.recs.shelf import QUESTION, judge
 from wine_registry.recs.wishes import Limits
+from wine_registry.taste import buying
 
 pytestmark = pytest.mark.usefixtures(
     "lake"
@@ -767,8 +770,217 @@ def test_a_sparkling_wine_of_a_sparkling_style_is_judged(shop):
     assert only(judge(shop(), [prosecco], likes="crisp"))["fit"] is not None
 
 
-def test_several_colours_of_a_named_place_get_the_question_which(shop):
+def test_several_colours_of_a_named_place_are_no_reason_to_ask(shop):
     answer = judge(shop(), [label()], likes="Sancerre")
-    assert "Sancerre is made in white, red and rosé: which do you mean?" in answer["remarks"]
-    answer = judge(shop(), [label()], likes="Sancerre", asked=Limits(colour="white"))
-    assert "which do you mean" not in " ".join(answer["remarks"]) and only(answer)["fit"] is not None
+    assert answer["question"] is None and "?" not in " ".join(answer["remarks"])
+    assert only(answer)["fit"] is not None
+
+
+# --- what they said before ------------------------------------------------------------------------------------------
+
+
+def of_a_wine(name, words, colour="white"):
+    return OfAWine(name, colour, words, date(2026, 8, 14))
+
+
+LOVED = Before(
+    liked=[of_a_wine("Durand Chablis", "my favourite, so crisp")],
+    wishes=["crisp"],
+    remarks=["“my favourite, so crisp” on 14 August 2026"],
+)
+ONLY_SANCERRE = buying.Rule(
+    "of France I only buy Sancerre",
+    only=(buying.Kind(ontology.resolve("Sancerre")),),
+    within=(buying.Kind("fr"),),
+)
+
+
+def test_a_wine_they_loved_before_is_taken_in_their_own_words(shop):
+    answer = judge(shop(), [pauillac(), label()], before=LOVED)
+    first, last = answer["verdicts"]
+    assert first["verdict"] == "BUY" and last["verdict"] == "PASS"
+    assert first["reasons"][0] == "You said of Durand Chablis on 14 August 2026: “my favourite, so crisp”."
+    assert answer["question"] is None and "whom" not in said(first)
+    assert LOVED.remarks[0] in answer["remarks"][0]
+    another_year = judge(shop(), [label(vintage=THIS_YEAR - 5)], before=LOVED)
+    assert said(only(another_year)).startswith("You said of Durand Chablis")
+
+
+def test_the_words_of_now_go_before_those_of_before(shop):
+    first, last = judge(shop(), [label(), pauillac()], likes="Pauillac", before=LOVED)["verdicts"]
+    assert "Songe" in first["label"] and first["verdict"] == "BUY" and "You said of" in said(last)
+    # Of two that suit alike now, the one that is nearer to what they said before comes first.
+    others = [
+        label(producer=maker, appellation_label=place, colour="white", grapes=[])
+        for maker, place in (("Maison Vole", "Sancerre"), ("Domaine Durand", "Chablis"))
+    ]
+    first, _ = judge(shop(), others, likes="Sancerre, Chablis", before=LOVED)["verdicts"]
+    assert "Durand" in first["label"]
+
+
+@pytest.mark.parametrize("whose", ["let_down", "makers_less"])
+def test_what_let_them_down_is_skipped_unless_they_ask_for_it(shop, whose):
+    before = Before(**{whose: [of_a_wine("Durand", "flat, no life in it", None)]})
+    answer = judge(shop(), [label(), pauillac()], likes="Chablis, Pauillac", before=before)
+    [skipped] = answer["to_skip"]
+    assert "“flat, no life in it”" in skipped and "Songe" in answer["best_buy"]["label"]
+    assert only(judge(shop(), [label()], likes="a Durand again", before=before))["verdict"] == "BUY"
+
+
+def test_a_rule_for_buying_leaves_out_and_speaks_for(shop):
+    before = Before(rules=[ONLY_SANCERRE])
+    sancerre = label(appellation_label="Sancerre", colour="white")
+    answer = judge(shop(), [label(), pauillac(), sancerre], before=before)
+    first, *others = answer["verdicts"]
+    assert (first["verdict"], "Sancerre" in first["label"]) == ("BUY", True) and answer["question"] is None
+    assert first["reasons"][0] == "You said of what you buy: “of France I only buy Sancerre”."
+    assert {v["verdict"] for v in others} == {"PASS"}
+    assert any("leaves out 2 of these wines" in r for r in answer["remarks"])
+
+
+def test_a_rule_gives_way_to_a_wine_they_ask_for_by_name(shop):
+    before = Before(rules=[ONLY_SANCERRE])
+    for asked in (
+        {"likes": "a Chablis this time"},
+        {"asked": Limits(only=("Chablis",))},
+        {"likes": "Durand"},
+    ):
+        answer = judge(shop(), [label()], before=before, **asked)
+        assert only(answer)["verdict"] != "PASS", asked
+    assert only(judge(shop(), [label()], likes="crisp", before=before))["verdict"] == "PASS"
+
+
+def test_a_rule_that_nobody_can_check_is_told(shop):
+    of_a_grape = buying.Rule("no Chardonnay", never=(buying.Kind(grape="chardonnay"),))
+    unknown = label(appellation_label="Burgundy", colour="white")
+    verdict = only(judge(shop(), [unknown], likes="Burgundy", before=Before(rules=[of_a_grape])))
+    assert "Your rule “no Chardonnay” may rule it out: its grapes aren't on record" in said(verdict)
+
+
+def test_the_country_of_a_place_that_is_not_on_record_is_that_of_the_makers_other_wines(shop):
+    before, wine = Before(rules=[ONLY_SANCERRE]), label(appellation_label="Valley", cuvee="Les Tests")
+    known = shop(reviews_of(20.0, place="Valley", country="France"))
+    assert only(judge(known, [wine], before=before))["verdict"] == "UNSURE"
+    in_the_table = {"dim_appellations": [*nodes()]}
+    assert in_the_table and "its place isn't on record" in said(only(judge(shop(), [wine], before=before)))
+
+
+def test_a_look_they_did_not_care_for_goes_behind_unless_they_ask_for_it(shop):
+    before = Before(liked=LOVED.liked, looks_less=["white"])
+    verdict = only(judge(shop(), [label()], before=before))
+    assert "You said before that white wine is not for you." in verdict["reasons"]
+    asked = only(judge(shop(), [label()], before=before, asked=Limits(colour="white")))
+    assert "not for you" not in said(asked)
+
+
+def test_for_somebody_else_nothing_of_theirs_counts(shop):
+    before = replace(LOVED, rules=[ONLY_SANCERRE])
+    answer = judge(shop(), [label()], before=before, is_for_another=True)
+    assert answer["question"] == "Which wine does the person it is for like to drink?"
+    assert "crisp" not in json.dumps(answer) and "leaves out" not in " ".join(answer["remarks"])
+    asked = judge(shop(), [label()], likes="Chablis", before=before, is_for_another=True)
+    assert asked["question"] is None and only(asked)["verdict"] == "BUY"
+
+
+def test_the_question_leaves_out_a_price_they_have_named(shop):
+    answer = judge(shop(), [label()], asked=Limits(max_price_usd=40))
+    assert answer["question"] == "Which wine did you love lately?"
+
+
+# --- a dish ---------------------------------------------------------------------------------------------------------
+
+
+def test_the_dish_decides_and_not_what_they_usually_like(shop):
+    answer = judge(shop(), [label(), pauillac(vintage=THIS_YEAR - 9)], dish="grilled steak", before=LOVED)
+    assert "Songe" in answer["verdicts"][0]["label"] and answer["question"] is None
+    assert "Tannin to grip the steak" in said(answer["verdicts"][0])
+
+
+def test_what_was_too_much_before_counts_beside_the_dish_but_not_against_their_words(shop):
+    napa = label(appellation_label="Nowhere", grapes=["Cabernet Sauvignon"], vintage=THIS_YEAR - 6)
+    before = Before(let_down=[of_a_wine("Vole Chardonnay", "far too oaky")], wishes_less=["oaky"])
+    plain, wary = (only(judge(shop(), [napa], dish="grilled steak", before=b)) for b in (Before(), before))
+    assert (
+        plain["verdict"] == "BUY" and "Likely oaky, which you said before you liked less." in wary["reasons"]
+    )
+    assert wary["verdict"] != "BUY"
+    asked = only(judge(shop(), [napa], dish="grilled steak", likes="Cabernet Sauvignon", before=before))
+    assert asked["verdict"] == "BUY" and "liked less" not in said(asked)
+
+
+def test_a_wine_for_tonight_is_not_one_to_keep(shop):
+    young, ready = pauillac(vintage=THIS_YEAR), pauillac(vintage=THIS_YEAR - 9)
+    first, last = judge(shop(), [young, ready], dish="grilled steak", likes="Pauillac")["verdicts"]
+    assert (first["verdict"], last["verdict"]) == ("BUY", "UNSURE")
+    assert str(THIS_YEAR) in last["label"] and "Not ready before" in said(last)
+
+
+def test_a_dish_that_nobody_knows_is_said_and_not_guessed(shop):
+    answer = judge(shop(), [label()], dish="Sunday surprise", likes="Chablis")
+    assert any("is no dish that is known here" in r for r in answer["remarks"])
+    assert answer["best_buy"] and answer["question"] is None
+
+
+# --- sizes and sales ------------------------------------------------------------------------------------------------
+
+
+def test_a_half_bottle_is_not_held_against_the_price_of_a_whole_one(shop):
+    con, half = shop(reviews_of(20.0)), label(bottle_ml=375, shelf_price_usd=16.0)
+    first, last = judge(con, [half, label(shelf_price_usd=27.0)], likes="Chablis")["verdicts"]
+    assert "375 ml" in last["label"] and last["typical_price_usd"] is None  # $32 for 750 ml
+    assert "$16.00 for 375 ml comes to $32.00 for 750 ml." in said(last)
+    assert first["typical_price_usd"] is not None and "Les" not in first["label"]
+    best = judge(con, [half, label(shelf_price_usd=27.0)], likes="Chablis")["best_buy"]
+    assert best["label"] == first["label"] and "cheaper" not in best["why"]
+
+
+def test_a_sale_is_told_with_the_price_before(shop):
+    verdict = only(judge(shop(), [label(regular_price_usd=36.0)], likes="Chablis"))
+    assert "On sale, from $36.00." in verdict["reasons"]
+
+
+def test_what_the_place_changes_is_added_to_reviews_that_start_from_the_grape(shop):
+    """The table gives every Chardonnay the oak of a Chardonnay of anywhere."""
+    of_anywhere = ontology.style(None, ["chardonnay"], "white")
+    told = [of_anywhere[a] + (0.5 if a == "body" else 0) for a in AXES]
+    con = shop(reviews_of(20.0, axes=told))
+    [bottle] = labels.bottles(con, [label()], Places(con))
+    chablis = ontology.style(ontology.resolve("Chablis"), ["chardonnay"], "white")
+    assert bottle.is_tasted and bottle.axes == pytest.approx(
+        {a: chablis[a] for a in AXES} | {"body": chablis["body"] + 0.5}
+    )
+
+
+# --- sweetness ------------------------------------------------------------------------------------------------------
+
+
+def test_who_wants_a_sweet_wine_gets_one_that_is_and_no_question(shop):
+    port = label(producer="Quinta Inventada", appellation_label="Port", cuvee="Tawny", grapes=[])
+    vouvray = label(appellation_label="Vouvray", grapes=["Chenin Blanc"])
+    answer = judge(shop(), [label(), vouvray, port], likes="sweet wine")
+    first, second, third = answer["verdicts"]
+    assert (first["verdict"], first["reasons"][0]) == ("BUY", "It is sweet, as you asked.")
+    assert second["verdict"] == "UNSURE" and "the label doesn't say which this is" in said(second)
+    assert (
+        third["reasons"] == ["It is dry, as far as the label says, which is not what you asked for."]
+        and answer["question"] is None
+    )
+
+
+def test_a_wine_that_may_be_sweet_is_in_doubt_only_for_who_wants_none(shop):
+    vouvray = label(appellation_label="Vouvray", grapes=["Chenin Blanc"])
+    assert only(judge(shop(), [vouvray], likes="Chenin Blanc"))["verdict"] == "BUY"
+    for asked in ({"likes": "Chenin Blanc, not sweet"}, {"likes": "a dry Chenin Blanc"}):
+        assert only(judge(shop(), [vouvray], **asked))["verdict"] == "UNSURE", asked
+
+
+def test_a_shelf_without_what_they_asked_for_says_so(shop):
+    shelf = [label(cuvee=f"Parcelle {i}", colour="white") for i in range(config()["shelf"]["few"] + 1)]
+    answer = judge(shop(), shelf, asked=Limits(colour="red"))
+    assert answer["verdicts"] == [] and "are not what you asked for" in answer["remarks"][-1]
+
+
+def test_oak_that_nobody_knows_of_is_not_called_what_they_like(shop):
+    anywhere = label(appellation_label=None, grapes=["Chardonnay"])
+    verdict = only(judge(shop(), [anywhere], likes="crisp, not oaky"))
+    assert "crisp" in said(verdict) and "not oaky" not in said(verdict)
