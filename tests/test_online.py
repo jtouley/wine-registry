@@ -1127,7 +1127,7 @@ def test_an_order_is_noted_and_comes_through_an_app_that_shows_no_question(onlin
         done = ask(online_server, token, tool, said | {"confirmation": shown["confirmation"]})
         assert "commit/" in done["recorded"] and lines(sent_to.files) > before
     again = ask(online_server, token, "update_order", {"what": "arrived", "bottles": 10})
-    assert again["on_record"] == 10 and "about more?" in again["ask"]
+    assert again["on_record"] == 10 and "did more come?" in again["ask"]
 
 
 # In the older protocol a question of the server needs a session, and none is kept here: then it is asked in the chat.
@@ -1280,10 +1280,14 @@ def a_cellar(folder):
     return lake
 
 
-def test_what_is_not_saved_is_called_that_in_the_next_answers_too(online_server, hub, rebuilds, tmp_path):
-    a_cellar(tmp_path / "before").push("The start")
+def start_with_a_cellar(online_server, folder):
+    a_cellar(folder).push("The start")
     online.start(online_server)
     until_ready()
+
+
+def test_what_is_not_saved_is_called_that_in_the_next_answers_too(online_server, hub, rebuilds, tmp_path):
+    start_with_a_cellar(online_server, tmp_path / "before")
     ask_it = partial(ask, online_server, App(online_server).connect()["access_token"], answer=YES)
     rebuilds.wait.clear()
     ask_it("add_bottle", BOTTLE | {"vintage": 2020})
@@ -1313,6 +1317,16 @@ def test_after_an_update_the_server_says_that_it_is_at_work_and_then_answers(
     rebuilds.wait.set()
     until_ready()
     assert ask_it()["count"] == 1
+
+
+def test_an_app_that_may_only_read_can_look_up_the_labels_of_a_photo(online_server, hub, rebuilds, tmp_path):
+    start_with_a_cellar(online_server, tmp_path / "before")
+    ask_it = partial(ask, online_server, App(online_server).connect("Only read")["access_token"])
+    looked_up = ask_it("look_up_wine", {"labels": ["Weingut Erfunden Testlage 2020", "2019"]})
+    first, second = (answer["said"] for answer in looked_up["labels"])
+    assert "Search the web yourself next" in first and "name no wine" in second
+    with pytest.raises(ToolError, match="labels: .* at most 40"):
+        ask_it("look_up_wine", {"labels": ["Weingut Erfunden"] * 41})
 
 
 @pytest.mark.parametrize("left", ["lines in no table", "tables of an older version"])

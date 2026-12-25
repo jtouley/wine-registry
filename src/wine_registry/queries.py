@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import threading
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime
-from functools import partial, reduce
+from functools import partial
 from typing import Any
 
 import duckdb
@@ -44,32 +44,11 @@ _QUEUED = (
     ),
     *("serve_temp_basis", "glass", "serving_warning", "no_year_on_record"),
 )
-_OUTSIDE = (
-    *("title", "producer", "vintage", "variety", "colour", "country", "region", "appellation_label"),
-    *("price_usd", "rating", "abv", "note_text", "corpus"),
-)
 _SHARED = ("shipping_usd", "duties_usd")  # costs of a whole order, which each bottle has a share of
-# What asked.folded does to a name, near enough: all of its steps on every outside wine would take seconds.
-_SPELLED = {
-    "-": " ",
-    ".": " ",
-    "/": " ",
-    ",": " ",
-    "''": "",
-    "’": "",
-    "saint": "st",
-    "premier cru": "1er cru",
-}
-_OUTSIDE_NAMES = reduce(
-    lambda sql, step: f"replace({sql}, '{step[0]}', '{step[1]}')",
-    _SPELLED.items(),
-    "strip_accents(lower(concat_ws(' ', '', title, producer, variety, country, region, appellation_label, '')))",
-)
 # A wine that has no vintage says so in its name, and dim_wines, which would say it too, lacks wines of unknown places.
 _NO_YEAR = "(vintage IS NULL AND NOT starts_with(display_name, 'NV '))"
 ONE_BY_ONE = 10  # bottles an answer shows one by one; more come as a short list
 _MOST_LINES = 200  # of a short list: chat apps cut a long answer off, or refuse it
-_NOTE_SHOWN = 300  # characters of an outside review
 
 
 class FilterError(ValueError):
@@ -107,7 +86,7 @@ def query_cellar(
     words: str | None = None,
     sql_filter: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Bottles in the cellar or open that meet every filter given. `words` are those of a wine, as in look_up."""
+    """Bottles in the cellar or open that meet every filter given. `words` are those of a wine: its name, place or grape."""
     _known("mart_cellar_current", "drink_status", drink_status)
     _known("fct_cellar_inventory", "storage_unit", storage_unit)
     tests = _tests(
@@ -175,6 +154,7 @@ def listed(found: Sequence[Mapping[str, Any]], *, in_full: bool = False) -> dict
     if len(found) <= ONE_BY_ONE:
         return {"count": len(found), "bottles": [for_people(b, full=in_full) for b in found]}
     lines, room, left = in_short(found), _MOST_LINES, 0
+    of_one_wine = len({b["wine_id"] for b in found}) == 1 and len(found) <= _MOST_LINES
     for place, about in lines.items():
         lines[place], left = about[:room], left + len(about[room:])
         room -= len(lines[place])
@@ -183,9 +163,23 @@ def listed(found: Sequence[Mapping[str, Any]], *, in_full: bool = False) -> dict
         "count": len(found),
         "bottles_with_no_year_on_record": sum(b["no_year_on_record"] for b in found),
         "wines": {place: about for place, about in lines.items() if about},
+        **({"bottle_ids": _by_place(found)} if of_one_wine else {}),
         **({"lines_left_out": f"{left}: {narrow}"} if left else {}),
         **({"not_in_full": f"only up to {ONE_BY_ONE} bottles are: {narrow}"} if in_full else {}),
     }
+
+
+def _by_place(bottles: Iterable[Mapping[str, Any]]) -> dict[str, list[str]]:
+    """The ids of bottles that are alike, so that some of a case can be drunk or put away."""
+    ids: dict[str, list[str]] = {}
+    for b in bottles:
+        place = f"{_place(b)}{', open' if b['status'] == 'opened' else ''}"
+        ids.setdefault(place, []).append(b["bottle_id"])
+    return ids
+
+
+def _place(bottle: Mapping[str, Any]) -> str:
+    return str(bottle["storage_name"] or bottle["storage_unit"] or "no place on record")
 
 
 def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
@@ -193,7 +187,7 @@ def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
     lines: dict[str, list[str]] = {}
     alike = Counter(
         (
-            b["storage_name"] or b["storage_unit"] or "no place on record",
+            _place(b),
             b["display_name"],
             b["colour"] or "colour unknown",
             "drink by " + f"{b['drink_by']}{' (estimate)' if b['drink_by_is_estimate'] else ''}"
@@ -208,46 +202,6 @@ def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
         line = " | ".join(filter(None, [*about, f"{count} bottles" if count > 1 else ""]))
         lines.setdefault(str(place), []).append(line)
     return lines
-
-
-def look_up(
-    con: duckdb.DuckDBPyConnection,
-    words: str,
-    *,
-    vintage: int | None = None,
-    colour: str | None = None,
-    limit: int = 10,
-) -> dict[str, Any]:
-    """Wines whose name, place or grape has every one of these words: the owner's bottles, and wines of outside data.
-
-    Their spelling does not count (asked.py), and a word may be a part of one. An outside wine of the year asked for comes first,
-    then the one whose name says the least beside the words.
-    """
-    _known("dim_wines", "colour", colour)
-    mine = [b for b in query_cellar(con, words=words) if colour in (None, b["colour"])]
-    asked = [f" {word} " if len(word) < 3 else word for word in asked_for.words_of(words)]
-    where = [*("contains(names, ?)" for _ in asked), *(["colour = ?"] if colour else [])]
-    params = [*asked, *([colour] if colour else [])]
-    found = rows(
-        con,
-        f"WITH wines AS (SELECT *, {_OUTSIDE_NAMES} AS names FROM dim_reference_wines)"
-        f" SELECT {', '.join(_OUTSIDE)}, count(*) OVER () AS of FROM wines WHERE {' AND '.join(where)}"
-        " ORDER BY coalesce(vintage = ?, false) DESC, length(title), title, vintage DESC LIMIT ?",
-        [*params, vintage, limit],
-    )
-    outside = [{k: v for k, v in wine.items() if k != "of" and v is not None} for wine in found]
-    for wine in outside:
-        if "rating" in wine:
-            wine["rating"] = _of_scale(wine["corpus"], wine["rating"])
-        if "note_text" in wine:
-            wine["note_text"] = wine["note_text"][:_NOTE_SHOWN]
-    lacks = {} if mine else {"nothing_in_the_cellar": nothing_found(con, words=words, colour=colour)}
-    return {
-        "in_the_cellar": [for_people(b) for b in mine] if len(mine) <= ONE_BY_ONE else listed(mine),
-        **lacks,
-        "outside_wines": outside,
-        "outside_wines_found": found[0]["of"] if found else 0,
-    }
 
 
 def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str]:
@@ -347,6 +301,24 @@ def on_order(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     )
 
 
+def also_on_order(con: duckdb.DuckDBPyConnection, **asked: str | None) -> dict[str, list[str]]:
+    """What fits and is not here yet, so that nobody takes it for theirs to open or buys it again. Asked only where a
+    bottle is kept or how far it is, there is nothing to say: that is known of one that is here."""
+    of_the_wine = {k: v for k, v in asked.items() if k in ("words", "region", "grape", "style")}
+    tests = _tests(**of_the_wine).values()
+    if not tests and any(asked.values()):
+        return {}
+    waiting = rows(
+        con,
+        "SELECT o.*, a.hierarchy, w.is_sparkling, w.usual_grapes FROM mart_on_order AS o"
+        " LEFT JOIN dim_wines AS w USING (wine_id) LEFT JOIN dim_appellations AS a USING (appellation_id)"
+        " ORDER BY o.display_name",
+    )
+    count = Counter(b["display_name"] for b in waiting if all(test(b) for test in tests))
+    lines = [f"{name} | {n} bottle{'' if n == 1 else 's'}" for name, n in count.items()]
+    return {"on_order": lines[:_MOST_LINES]} if lines else {}
+
+
 def orders(con: duckdb.DuckDBPyConnection, *, with_costs: bool = False) -> list[dict[str, Any]]:
     """The orders with bottles that are still to come, the oldest first. What nobody said is left out; `is_late` is there
     when the time by which one was to come has passed. The costs are those of the bottles still to come."""
@@ -354,13 +326,13 @@ def orders(con: duckdb.DuckDBPyConnection, *, with_costs: bool = False) -> list[
         con,
         "SELECT order_id, wine_id, any_value(merchant) AS merchant, min(ordered_on) AS ordered_on,"
         " any_value(expected_arrival) AS expected_arrival, any_value(display_name) AS name, count(*) AS bottles,"
-        " round(sum(purchase_price_usd), 2) AS price_for_all_usd, round(sum(shipping_usd), 2) AS shipping_usd,"
+        " round(sum(purchase_price_usd), 2) AS price_of_these_usd, round(sum(shipping_usd), 2) AS shipping_usd,"
         " round(sum(duties_usd), 2) AS duties_usd,"
         " order_id IN (SELECT order_id FROM mart_review_queue WHERE kind = 'overdue_order') AS is_late"
         " FROM mart_on_order GROUP BY order_id, wine_id ORDER BY ordered_on NULLS LAST, order_id, name",
     )
     of_the_order = ("order_id", "merchant", "ordered_on", "expected_arrival", "is_late")
-    of_a_wine = ("wine_id", "name", "bottles", *(("price_for_all_usd", *_SHARED) if with_costs else ()))
+    of_a_wine = ("wine_id", "name", "bottles", *(("price_of_these_usd", *_SHARED) if with_costs else ()))
     listed: dict[str, dict[str, Any]] = {}
     for line in found:
         about = {k: line[k] for k in of_the_order if line[k]}

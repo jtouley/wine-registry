@@ -158,6 +158,8 @@ def _recorded(lines: Lake, bottle_id: str) -> Iterator[dict[str, Any]]:
         # Of a bottle that was not ordered, "acquired" has the time at which it was entered.
         named = (event["event_type"] in _HAS_ITS_DAY or event["order_id"]) and event["occurred_at"]
         on = {"on": _day(event["occurred_at"])} if named else {}
+        if event["event_type"] == "ordered" and event["purchase_date"]:
+            on = {"on": event["purchase_date"]}  # the day as it was said, wherever that was
         yield {"what": event["event_type"], **on, "recorded_on": _day(event["recorded_at"]), **said}
 
 

@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import contracts
-from .ingest import cellar, wines
+from .ingest import cellar, orders, wines
+from .ingest.change import HERE
 from .lake import Lake
 
 _OF_THE_WINE = (
@@ -54,6 +55,25 @@ def _parameter(spec: Mapping[str, Any]) -> dict[str, Any]:
     return about
 
 
+def as_said(fields: Mapping[str, Any], *, ordered: bool, where: str) -> dict[str, Any]:
+    """What was said of one wine, when the question shows all of it: any other field is refused, since nobody would have
+    said yes to it. A number may be written as text."""
+    kinds = {name: about["type"] for name, about in wine_schema(ordered=ordered)["properties"].items()}
+    return {
+        name: _number(value, kinds[name], f"{where}{name}") if isinstance(value, str) else value
+        for name, value in orders.known_fields(fields, [*kinds], where).items()
+    }
+
+
+def _number(said: str, kind: str, name: str) -> str | float:
+    if kind not in ("integer", "number"):
+        return said
+    try:
+        return int(said) if kind == "integer" else float(said)
+    except ValueError:
+        raise ValueError(f"{name} must be a {'whole ' if kind == 'integer' else ''}number.") from None
+
+
 # --- before it is saved ---------------------------------------------------------------------------------------------
 
 
@@ -73,8 +93,14 @@ def to_ask(plan: Mapping[str, Any]) -> dict[str, Any] | None:
         return None
     if plan["question"] is None:
         there = " ".join(plan["messages"]) or "All of it is on record."
-        return {"already_recorded": there, "next": "Nothing was written. Tell the person what is on record."}
-    if known := plan.get("on_record"):
+        then = "Nothing was written. Tell the person what is on record."
+        return _known({"already_recorded": there, "bottle_ids": _here(plan), "next": then})
+    if "bottles" in plan and plan.get("on_record"):
+        then = (
+            "Ask the person. If it is about those on record, nothing is to be done. If it is about more, call this again with the"
+            f" same values and besides={plan['on_record']}."
+        )
+    elif known := plan.get("on_record"):
         then = (
             "Ask the person whether it is that one. If it is, nothing is to be done. If they say that it is one more, call this"
             f" again with the same values and besides={known}."
@@ -83,8 +109,19 @@ def to_ask(plan: Mapping[str, Any]) -> dict[str, Any] | None:
         then = (
             "Ask the person which it is, then call this again with the order_id or the wine_id of that one."
         )
-    asked = {"ask": plan["question"], "orders": in_short(plan["orders"]), "on_record": known}
+    asked = {
+        "ask": plan["question"],
+        "orders": in_short(plan["orders"]),
+        "on_record": plan.get("on_record"),
+        "if_it_is_about_those": plan.get("not_recorded"),
+        "bottle_ids": _here(plan),
+    }
     return _known(asked) | {"next": f"Nothing was written. {then}"}
+
+
+def _here(plan: Mapping[str, Any]) -> list[str]:
+    """The bottles of an arrival that are in the cellar: to put them away, it takes their ids."""
+    return [bottle_id for bottle_id, status in plan.get("bottles", {}).items() if status in HERE]
 
 
 def of_an_order(
@@ -109,12 +146,18 @@ def _one_wine(wine: Mapping[str, Any], fields: Mapping[str, Any]) -> str:
 
 def _traits(fields: Mapping[str, Any]) -> list[str]:
     """What was said of a wine that its name does not show."""
-    shown = (*wines.NAMES, "vintage")
-    return [
-        f"{field.replace('_', ' ')} {wines.worded(field, fields[field])}"
-        for field in _OF_THE_WINE
-        if field not in shown and fields.get(field) not in (None, [])
-    ]
+    in_its_name = (*wines.NAMES, "vintage")
+    said = {field: fields.get(field) for field in _OF_THE_WINE if field not in in_its_name}
+    return [_trait(field, value) for field, value in said.items() if value not in (None, [])]
+
+
+def _trait(field: str, value: Any) -> str:
+    words = {
+        "is_nv": "without a year" if value else "of one year",
+        "is_sparkling": wines.worded(field, value),
+        "abv": f"alcohol {value} percent",
+    }
+    return words.get(field, f"{field} {wines.worded(field, value)}")
 
 
 def of_what_became(plan: Mapping[str, Any], what: str, said: Mapping[str, Any]) -> Asked:
@@ -126,7 +169,9 @@ def of_what_became(plan: Mapping[str, Any], what: str, said: Mapping[str, Any]) 
     named = _all_of(wine for order in plan["orders"] for wine in order["wines"])
     lines = {
         "wine": named,
+        "what came": ", ".join(_traits(said.get("came_instead") or {})) or None,
         "order": "; ".join(map(_which_order, plan["orders"])),
+        "came before": f"{bottles(plan['came_before'])} of it" if plan.get("came_before") else None,
         "came broken": f"{broken}, not added to your cellar" if broken else None,
         "day": said.get("day") or "you did not say",
     }
@@ -141,7 +186,7 @@ def of_a_change(plan: Mapping[str, Any], before: Mapping[str, Any], said: Mappin
     }
     question = f"Change this for the whole order of {bottles(len(plan['bottles']))}?"
     named = before["called"]
-    return Asked(question, {"order": named} | lines, f"Order changed: {named}")
+    return Asked(question, {"wine": named, "order": _which_order(before)} | lines, f"Order changed: {named}")
 
 
 def of_a_place(wine_names: Sequence[str], place: str) -> Asked:
