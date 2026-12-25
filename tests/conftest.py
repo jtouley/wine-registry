@@ -15,12 +15,13 @@ from typing import Any
 
 import duckdb
 import httpx2
+import jinja2
 import pytest
 import yaml
 from huggingface_hub.errors import RemoteEntryNotFoundError
 from PIL import Image
 
-from wine_registry import contracts, finished, renewal, settings, warehouse
+from wine_registry import contracts, finished, ontology, renewal, settings, warehouse
 from wine_registry import lake as lake_module
 from wine_registry.enrichment import embeddings, outside
 from wine_registry.ingest import cellar
@@ -100,6 +101,28 @@ def script() -> Callable[[str], ModuleType]:
         return module
 
     return load
+
+
+@pytest.fixture
+def rendered() -> Callable[[str], str]:
+    """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
+    variables = {
+        "name_steps": settings.ontology("name_normalisation")["steps"],
+        "same_wine_without": settings.config("search")["same_wine_without"],
+        "main_grape_from": settings.ontology("grapes")["main_grape_from"],
+        "sources": list(contracts.enum("raw_wine_records", "source")),
+    }
+    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
+
+    def render(sql: str) -> str:
+        macros = (settings.DBT / "macros" / "text.sql").read_text()
+        # An HTML file would be escaped. This is SQL from a string, in which a < has to stay one.
+        of_sql = jinja2.Environment(
+            autoescape=jinja2.select_autoescape(default_for_string=False, default=False)
+        )
+        return of_sql.from_string(macros + sql).render(names)
+
+    return render
 
 
 @pytest.fixture
