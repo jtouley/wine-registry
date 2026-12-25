@@ -127,8 +127,6 @@ photos as (
 recorded_of_photos as (
     select photo_sha256, photo_label, recorded_at, photo_label is null as is_of_the_whole from {{ ref('raw_bottle_events') }}
     union all
-    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_tasting_notes') }}
-    union all
     select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_wine_records') }}
 ),
 
@@ -138,7 +136,7 @@ nameless as (
     select
         l.photo_sha256,
         string_agg(nullif(concat_ws(' ', l.vintage, l.appellation_label, l.cuvee), ''), '; ' order by l.label_number) as labels
-    from (select *, count(*) over (partition by photo_sha256) as labels_on_it from {{ ref('stg_extractions') }}) as l
+    from {{ ref('stg_extractions') }} as l
     inner join {{ ref('raw_bottle_photos') }} as f on f.photo_sha256 = l.photo_sha256
     inner join {{ ref('raw_label_purposes') }} as p
         on p.photo_sha256 = l.photo_sha256 and p.photo_label = l.label_number and p.purpose not in ('looking', 'ordered')
@@ -149,11 +147,7 @@ nameless as (
             from recorded_of_photos as r
             where
                 r.photo_sha256 = l.photo_sha256
-                and (
-                    r.is_of_the_whole
-                    or (r.photo_label = l.label_number and r.recorded_at > f.ingested_at)
-                    or (l.labels_on_it = 1 and f.photo_role <> 'haul_group')
-                )
+                and (r.is_of_the_whole or (r.photo_label = l.label_number and r.recorded_at > f.ingested_at))
         )
     group by l.photo_sha256
 ),

@@ -244,6 +244,92 @@ def test_the_makers_other_wines_of_the_place_and_level_are_a_fair_comparison(sho
     assert only(judge(shop(same), [label()]))["price_basis"] == "none", "three years of one wine are one wine"
 
 
+def of_the_place(*prices, place="Chablis", **more):
+    return [review(i, f"Maker {i}", place, p / FACTOR, **more) for i, p in enumerate(prices)]
+
+
+@pytest.mark.parametrize(
+    ("tag", "says"),
+    [
+        (24.0, "$24.00 is below that."),
+        (30.0, "$30.00 is within that."),
+        (45.0, "$45.00 is above that."),
+        (90.0, "$90.00 is far above that: the maker may be the reason, so ask or look it up."),
+        (None, "at today's price level."),
+    ],
+)
+def test_without_a_fair_comparison_it_says_what_wines_of_the_place_cost_and_is_no_verdict(shop, tag, says):
+    con = shop(of_the_place(*range(22, 43, 2)))
+    verdict = only(judge(con, [label(shelf_price_usd=tag, colour="white")]))
+    [line] = [r for r in verdict["reasons"] if "mostly cost" in r]
+    assert line.startswith(
+        "White wines from Chablis mostly cost $26 to $36, by 11 old reviews"
+    ) and line.endswith(says)
+    assert (verdict["verdict"], verdict["typical_price_usd"], verdict["price_basis"]) == (
+        "UNSURE",
+        None,
+        "none",
+    )
+
+
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        of_the_place(*range(22, 34, 2)),
+        of_the_place(*range(22, 43, 2), colour="red"),
+        of_the_place(*range(22, 43, 2), place="Chablis Premier Cru"),
+        of_the_place(*range(22, 43, 2), place="Sancerre"),
+    ],
+    ids=["too few", "another colour", "another level", "another place"],
+)
+def test_what_wines_of_the_place_cost_is_told_of_the_same_kind_and_of_enough(shop, reviews):
+    assert "mostly cost" not in said(only(judge(shop(reviews), [label(colour="white")])))
+
+
+def test_a_price_is_compared_as_it_is_shown(shop):
+    con = shop(of_the_place(*(p + 0.4 for p in range(22, 43, 2))))  # most cost 26.40 to 36.40
+    for tag in (26.0, 36.0):
+        assert (
+            f"mostly cost $26 to $36, by 11 old reviews at today's price level: ${tag:.2f} is within that."
+            in said(only(judge(con, [label(shelf_price_usd=tag, colour="white")])))
+        )
+
+
+def test_the_dearer_wines_of_a_higher_level_are_not_among_those_of_the_place(shop):
+    """The label of both says Chablis, and only the name of the wine that it is a premier cru."""
+    dear = [
+        r | {"reference_id": f"x{i}", "title": f"{r['title']} Premier Cru"}
+        for i, r in enumerate(of_the_place(*range(82, 103, 2)))
+    ]
+    verdict = only(judge(shop([*of_the_place(*range(22, 43, 2)), *dear]), [label(colour="white")]))
+    assert "mostly cost $26 to $36, by 11 old reviews" in said(verdict)
+
+
+@pytest.mark.parametrize(
+    "likes", ["I wouldn't want a red, crisp", "crisp, red isn't for me", "neither red nor sparkling"]
+)
+def test_a_colour_they_refuse_is_no_buy_wherever_the_not_stands(shop, likes):
+    by_label = {
+        v["label"]: v["verdict"] for v in judge(shop(), [pauillac(), label()], likes=likes)["verdicts"]
+    }
+    assert [v for k, v in by_label.items() if "Pauillac" in k] == ["PASS"]
+    assert [v for k, v in by_label.items() if "Chablis" in k] != ["PASS"]
+
+
+def test_a_wish_that_may_be_a_refusal_is_asked_about_before_anything_is_recommended(shop):
+    answer = judge(shop(), [pauillac(), label()], likes="crisp, I don't hate reds")
+    assert "whether you want reds or not" in answer["question"] and answer["best_buy"] is None
+
+
+def test_among_equals_the_one_far_above_its_place_comes_last(shop):
+    con = shop(of_the_place(*range(22, 43, 2)))
+    dear, fair = label(producer="Domaine Songe", shelf_price_usd=90.0), label(producer="Domaine Veille")
+    for shelf in ([dear, fair], [fair, dear]):
+        first, last = judge(con, shelf, likes="Chablis")["verdicts"]
+        assert (first["shelf_price_usd"], last["shelf_price_usd"]) == (30.0, 90.0)
+        assert (first["verdict"], last["verdict"]) == ("BUY", "UNSURE")
+
+
 def test_a_label_without_a_grape_is_not_compared_with_several(shop):
     """A maker's plain "Valley" wines are of many grapes, and cost what each costs."""
     red = {"variety": "Merlot", "grape_id": "merlot"}

@@ -162,10 +162,12 @@ def _sync(args: argparse.Namespace) -> int:
         for note in pulled.notes:
             print(note, file=sys.stderr)
         return _build(args)
-    return _send(lake, args.message, replace_settings=args.replace_settings)
+    return _send(
+        lake, args.message, replace_settings=args.replace_settings, replace_tables=args.replace_tables
+    )
 
 
-def _send(lake: Lake, message: str, *, replace_settings: bool = False) -> int:
+def _send(lake: Lake, message: str, *, replace_settings: bool = False, replace_tables: bool = False) -> int:
     from . import warehouse
 
     if lake.remote:
@@ -174,7 +176,7 @@ def _send(lake: Lake, message: str, *, replace_settings: bool = False) -> int:
             warehouse.ensure_fresh(lake)
         except (ValueError, OSError, warehouse.WarehouseError, duckdb.Error) as e:
             print(f"the tables could not be rebuilt: {e}", file=sys.stderr)
-    sync = lake.push(message, replace_settings=replace_settings)
+    sync = lake.push(message, replace_settings=replace_settings, replace_tables=replace_tables)
     print(f"{sync.commit_url}: {sync.detail}" if sync.commit_url else sync.detail)
     return 0 if sync.complete else 1
 
@@ -382,6 +384,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--message", default="Sync")
     p.add_argument(
         "--replace-settings", action="store_true", help="send profile.yaml although the dataset holds another"
+    )
+    p.add_argument(
+        "--replace-tables",
+        action="store_true",
+        help="send the tables although the dataset's were made with more, or by a newer version",
     )
     p = command("fetch", _fetch, "Bring the outside data from your dataset, and the public text model.")
     p.add_argument("what", nargs="?", default="all", choices=("all", "data", "model"))

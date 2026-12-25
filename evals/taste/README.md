@@ -67,7 +67,8 @@ The two keys have the same thing in 76 of 91, 84% (75% to 90%).
 - `second_key.json`: the labels of a second labeller, who worked from the same description and didn't see the first ones. Feelings are
   counted on the 76 things that both labelled in the same way.
 - `readings_large.json`, `readings_small.json`: what two assistants made of the remarks, a large and a small one. They saw the instructions
-  and the fields, and none of the labels.
+  and the fields, and none of the labels. The instructions have three lines more since then, on text that the person only passes on and
+  on two wines in one breath; the readers weren't measured again with them.
 - `names.json`: 180 grapes and places drawn at random from the ontology, spoken in a sentence by one or two of three synthetic voices and
   written down by two open speech recognisers. `heard` is what was written where the name should stand. A hash of the name puts it in
   one half; three names seen too early were moved to the half the limits were set on.

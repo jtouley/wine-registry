@@ -22,7 +22,7 @@ import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,7 @@ from typing import Any
 import duckdb
 
 from . import contracts, ontology, settings
-from .enrichment import SnapshotWarning, corpora, embeddings, outside, vivino
+from .enrichment import SnapshotWarning, corpora, embeddings, outside, shops, vivino
 from .lake import Lake, LakeError, fingerprint_of
 
 LOCK_SECONDS = 300.0
@@ -38,7 +38,13 @@ DBT_SECONDS = 600.0
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
 # The marts that are kept, with the models that make them and the staged files those read.
 _OUTSIDE_WINES = (
-    ("int_reference_words", "dim_reference_wines", "mart_wine_names", "mart_wine_words"),
+    (
+        "int_reference_words",
+        "int_review_colours",
+        "dim_reference_wines",
+        "mart_wine_names",
+        "mart_wine_words",
+    ),
     (
         "corpus",
         "ontology_appellations",
@@ -57,10 +63,10 @@ KEPT = {
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
 # What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
-SETTINGS = ("corpora", "recommendations", "search", "vivino")
+SETTINGS = ("corpora", "recommendations", "search", "shops", "vivino")
 MODULES = (
     *("contracts", "lake", "ontology", "settings", "warehouse"),
-    *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "vivino")),
+    *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "shops", "vivino")),
 )
 NO_VECTORS = "new tasting texts have no vector"
 _TEST = "_keeps_its_contract"
@@ -167,6 +173,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
 
     ontology.stage(lake, staged)
     vivino.stage(lake, staged)
+    shops.stage(lake, staged)
     tables = [path for source in outside.sources() if (path := outside.table(lake, source))]
     unless_same("corpus", [*tables, staged / "vivino_wines.parquet"], corpora.stage)
     for table in contracts.names("raw"):
@@ -202,6 +209,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         # Staging a corpus is skipped when nothing changed, so what it would warn about is asked for again.
         said = dict.fromkeys([*(str(w.message) for w in caught), *_left_out(lake)])
         sources, left_out = _sources(staged), list(said)
+        all_vectors = not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught)
         came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
     except (ValueError, OSError, LakeError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
@@ -227,9 +235,11 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "raw_files": [*read],
         "sha256": combined,
         "sources": sources,
+        "code_date": _code_date(),
+        "all_vectors": all_vectors,
+        "columns": {name: [*contracts.load(name).columns] for name in tables},
         "outside": came_from,
         "warnings": left_out,
-        "all_vectors": not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught),
         "tables": tables,
     }
     _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
@@ -254,7 +264,9 @@ def _sources(staged: Path) -> dict[str, int | None]:
 
         # A register adds the nodes that are not written by hand.
         found = {
-            name: rows("ontology_appellations", "source <> 'ontology'")
+            name: rows("wine_shops")
+            if name == settings.config("shops")["source"]
+            else rows("ontology_appellations", "source <> 'ontology'")
             for name in outside.sources()
             if name not in mapped
         }
@@ -295,6 +307,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
+        "review_colours": settings.ontology("colour_words")["reviews"],
         "same_wine_without": settings.config("search")["same_wine_without"],
         "after_peak": settings.ontology("serving")["after_peak"],
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
@@ -440,6 +453,29 @@ def definitions(lake: Lake) -> str:
         files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql")]
     files += [Path(__file__).parent / f"{name}.py" for name in MODULES]
     return _key("", [p for p in files if p.exists()])
+
+
+def _code_date() -> str | None:
+    """When the commit of this code was made, in UTC: of two versions the later is the newer one.
+
+    A copy without git, such as an image, can bring it along in the file CODE_DATE, as `git log -1 --format=%cI` says it.
+    """
+    git = ["git", "-C", str(settings.ROOT)]
+    try:
+        # A copy of the code can lie in the folder of another project, whose commits say nothing about it.
+        top = subprocess.run(
+            [*git, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=10
+        )
+        ours = top.returncode == 0 and Path(top.stdout.strip()).resolve() == settings.ROOT
+        log = [*git, "log", "-1", "--format=%cI"]
+        said = subprocess.run(log, capture_output=True, text=True, timeout=10).stdout if ours else ""
+    except (OSError, subprocess.TimeoutExpired):
+        said = ""
+    try:
+        said = said or (settings.ROOT / "CODE_DATE").read_text(encoding="utf-8")
+        return datetime.fromisoformat(said.strip()).astimezone(UTC).isoformat(timespec="seconds")
+    except (OSError, ValueError):
+        return None
 
 
 def _key(start: str, files: Iterable[Path]) -> str:

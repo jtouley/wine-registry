@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
-from . import finished, warehouse
+from . import finished, settings, warehouse
 from .enrichment import outside
 from .ingest import wines
 from .lake import HubError, Lake, Sync
@@ -116,11 +116,7 @@ class Renewal:
             if lost := finished.would_lose(self._lake):
                 return self._left_as_they_are(lost, unreachable)
             warehouse.ensure_fresh(self._lake)
-            sync = (
-                None
-                if unreachable or not self._lake.remote
-                else self._lake.push("The tables, worked out again")
-            )
+            sync = self._sent(unreachable)
             finished.look_again(self._lake)
             with self._state:
                 self._changes -= held
@@ -132,7 +128,21 @@ class Renewal:
                 return None
             # Refused when another computer sent lines meanwhile, so tables never replace those made from more lines.
             detail = "more changes came" if more or sync is None else sync.detail
+            if self._waits_for_somebody(sync) and not more:
+                break
         return f"the tables are not in the dataset yet: {detail}"
+
+    def _sent(self, unreachable: str | None) -> Sync | None:
+        if unreachable or not self._lake.remote:
+            return None
+        sync = self._lake.push("The tables, worked out again", replace_tables=settings.owns_tables())
+        if sync.overruled:
+            _log.warning("the tables in the dataset were replaced, although %s", sync.overruled)
+        return sync
+
+    def _waits_for_somebody(self, sync: Sync | None) -> bool:
+        """Whether another push would end the same way until somebody has put something right."""
+        return sync is not None and sync.tables_stay is not None
 
     def _settled(self) -> int:
         """Wait until no change has come for a moment. How many are waiting then."""

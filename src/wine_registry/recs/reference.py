@@ -47,7 +47,7 @@ def says_sparkling(name: str) -> bool:
 
 def said_sweetness(name: str) -> str | None:
     """dry, off_dry or sweet; None when no word of the name tells."""
-    plain = ontology.normalise(name)
+    plain = re.sub(_any_of(_words()["not_these"]), "", ontology.normalise(name))
     groups = _words()["sweetness"]
     return next((g["is"] for g in groups if re.search(_any_of(g["words"]), plain)), None)
 
@@ -57,9 +57,10 @@ def may_be_sweet(name: str) -> bool:
     return re.search(_any_of(_words()["dry_or_sweet"]), ontology.normalise(name)) is not None
 
 
-def allows_sweetness(wanted: str | None, found: str | None) -> bool:
+def allows_sweetness(limits: Limits, found: str | None) -> bool:
     """A wine that doesn't say how sweet it is passes for dry."""
-    return wanted is None or (found or "dry") == wanted
+    is_dry = (found or "dry") == "dry"
+    return limits.sweetness in (None, found or "dry") and not (limits.not_dry and is_dry)
 
 
 # --- places ---------------------------------------------------------------------------------------------------------
@@ -230,8 +231,11 @@ def _only_sparkling(found: Iterable[Mapping[str, Any]], scope: str) -> set[str]:
 # --- the wines ------------------------------------------------------------------------------------------------------
 
 
-def wines_sql(limits: Limits, atlas: Atlas, found: Sequence[Mapping[str, Any]]) -> tuple[str, dict[str, Any]]:
-    """The table expression `wines`, with its parameters: the outside wines within the limits but for the price.
+def wines_sql(
+    limits: Limits, atlas: Atlas, found: Sequence[Mapping[str, Any]], *, is_dry_for_sure: bool = False
+) -> tuple[str, dict[str, Any]]:
+    """The table expression `wines`, with its parameters: the outside wines within the limits but for the price. With
+    `is_dry_for_sure`, not the ones made dry as well as sweet that don't say which.
 
     To dim_reference_wines it adds place, is_sparkling, sweetness (null: nothing says), price_today and `typical`, the
     likeness of the words typical of its place and grape. The structure is that of the grape moved by the review, as in
@@ -270,7 +274,7 @@ told AS (
         OR coalesce(grape_id IN ({", ".join(grapes) or "NULL"}), false) AS is_sparkling,
         CASE {sweetness} WHEN regexp_matches(note_text, '{_in_a_review(words["off_dry_in_a_review"])}') THEN 'off_dry' END AS sweetness
     FROM named
-    WHERE NOT regexp_matches(name, '{_any_of(config()["not_sold"])}')
+    WHERE NOT regexp_matches(name, '{_any_of(config()["not_sold"])}') {_not_at_odds(limits)}
 ),
 wines AS (
     SELECT
@@ -280,7 +284,7 @@ wines AS (
     LEFT JOIN styles AS a
         ON a.scope = 'appellation' AND a.id = t.place AND a.colour = t.colour AND a.is_sparkling = t.is_sparkling
     LEFT JOIN styles AS g ON g.scope = 'grape' AND g.id = t.grape_id AND g.colour = t.colour
-    WHERE {_of_kind(limits)}
+    WHERE {_of_kind(limits)}{_dry_for_sure() if is_dry_for_sure else ""}
 )"""
     places = [{**row, "is_sparkling": row["place"] in fizz} for row in atlas.labels]
     return sql, {"places": _rows(places, _PLACE), "styles": _rows(found, _STYLE)}
@@ -310,6 +314,25 @@ def _of_colour(limits: Limits) -> str:
     return (f"AND r.colour = {contracts.literal(limits.colour)}" if limits.colour else "") + refused
 
 
+def _not_at_odds(limits: Limits) -> str:
+    """Without the wines whose name says the other colour than the table, when one is asked for."""
+    words = settings.ontology("colour_words")["at_odds"]
+    if limits.colour not in words:
+        return ""
+    own, other = words[limits.colour], [w for c, ws in words.items() if c != limits.colour for w in ws]
+    place = _plain("coalesce(appellation_label, '')")  # it may be a Red Mountain
+    title = f"replace({_plain(_UNNAMED)}, trim({place}), '')"
+    return (
+        f"AND (regexp_matches({title}, '{_any_of(own)}') OR NOT regexp_matches({title}, '{_any_of(other)}'))"
+    )
+
+
+def _dry_for_sure() -> str:
+    return (
+        f" AND (t.sweetness IS NOT NULL OR NOT regexp_matches(t.name, '{_any_of(_words()['dry_or_sweet'])}'))"
+    )
+
+
 def _of_grape(only: Sequence[str], leave_out: Sequence[str]) -> str:
     wanted = f"AND r.grape_id IN ({', '.join(map(contracts.literal, only))})" if only else ""
     others = f"AND coalesce(r.grape_id NOT IN ({', '.join(map(contracts.literal, leave_out))}), true)"
@@ -322,4 +345,6 @@ def _of_kind(limits: Limits) -> str:
         wanted.append(f"t.is_sparkling = {contracts.literal(limits.sparkling)}")
     if limits.sweetness:
         wanted.append(f"coalesce(t.sweetness, 'dry') = {contracts.literal(limits.sweetness)}")
+    if limits.not_dry:
+        wanted.append("coalesce(t.sweetness, 'dry') <> 'dry'")
     return " AND ".join(wanted) or "true"
