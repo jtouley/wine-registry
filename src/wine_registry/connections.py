@@ -25,7 +25,8 @@ class Connection:
     """One tool that the owner let in."""
 
     name: str
-    where: str = ""  # who got its first token; empty for a token that the owner made
+    where: str = ""  # who got its first token, in words; empty for a token that the owner made
+    address: str = ""  # and the whole address that it went to
     saves: bool = False  # whether it may save, or only read
     client_id: str = ""
     scope: str = ""  # what it asked for, said back to it. It means nothing here: `saves` does
@@ -36,7 +37,6 @@ class Connection:
     id: str = field(default_factory=lambda: secrets.token_hex(8))
     tokens: dict[str, float] = field(default_factory=dict)  # the hash of each, and until when it is good
     renewal: str = ""
-    renewal_before: str = ""
 
 
 def _hash(token: str) -> str:
@@ -98,15 +98,15 @@ class Connections:
         return found
 
     def by_renewal(self, token: str) -> Connection | None:
-        """Whose renewal this is. One that was replaced a while ago is in two hands: its tool is thrown out."""
+        """Whose renewal this is. One that was replaced, however long ago, is in two hands: its tool is thrown out."""
         found, hashed = self._named_in(token), _hash(token)
         if found is None:
             return None
         if secrets.compare_digest(hashed, found.renewal) or self._answer_to(hashed):
             return found
-        if secrets.compare_digest(hashed, found.renewal_before):
-            logger.warning("Disconnected a tool: its renewal was used twice")
-            self.disconnect(found.id)
+        # The name of a connection stands in its tokens and nowhere else, so this was one of them.
+        logger.warning("Disconnected a tool: an old renewal of it was used")
+        self.disconnect(found.id)
         return None
 
     def renew(self, connection: Connection, token: str, once: bool) -> tuple[str, str]:
@@ -118,7 +118,6 @@ class Connections:
             return again
         if not once:
             return self._issue(connection)[0], token
-        connection.renewal_before = connection.renewal
         given = self._issue(connection, renewal=True)
         self._answers[_hash(token)] = (time.time() + AGAIN_WITHIN, given)
         return given

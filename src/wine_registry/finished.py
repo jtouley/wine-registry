@@ -43,11 +43,17 @@ LOCK_SECONDS = 60.0
 MANIFEST = "manifest.json"
 BEHIND = "newer entries exist"  # in the note of tables that are older than the lines
 OTHER_DEFINITIONS = "made with other settings, or with another version of wine-registry"
-_ANOTHER_VERSION = (
-    "the tables in the dataset were made by another version of wine-registry. Update the older one; if it is the"
-    " tables that are older, run `wine-registry sync --pull` and `wine-registry sync` here"
-)
 _WORK_OUT = "`wine-registry sync --pull`, `wine-registry build` and `wine-registry sync`"
+
+
+class AnotherVersion(WarehouseError):
+    """The tables of the dataset have other columns than this program asks for."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "the tables in the dataset were made by another version of wine-registry. Update the older one; if it is the"
+            " tables that are older, run `wine-registry sync --pull` and `wine-registry sync` here"
+        )
 
 
 @dataclass(frozen=True)
@@ -146,6 +152,18 @@ def is_behind(lake: Lake) -> bool:
     return state.outdated or bool(here - {*state.held.files}) or _of_another_year(state.manifest)
 
 
+def in_the_dataset(lake: Lake) -> list[str]:
+    """Its files, as last seen. A line in any other file is on this computer alone."""
+    state, _ = _seen(lake)
+    return [*state.held.files] if state else []
+
+
+def follow_other_rules(lake: Lake) -> bool:
+    """Whether the dataset's tables were worked out by another version of the program, or with other settings."""
+    state, _ = _seen(lake)
+    return state is not None and state.manifest["definitions_sha256"] != warehouse.definitions(lake)
+
+
 def _lines(lake: Lake, held: Held | None, tables: Sequence[str]) -> Lake:
     return lake if held is None else lake.lines_of(held, tables, _folder(lake) / "lines")
 
@@ -238,7 +256,7 @@ class _Connection:
     def _fetch(self, query: str) -> None:
         for name in [name for name in self._waiting if name in query.lower()]:
             if not warehouse.add_view(self._con, name, self._waiting[name]()):
-                raise WarehouseError(_ANOTHER_VERSION)
+                raise AnotherVersion
             del self._waiting[name]
 
     def __enter__(self) -> _Connection:
@@ -421,7 +439,7 @@ def _mine(lake: Lake) -> Mapping[str, Any] | None:
 def _table(lake: Lake, manifest: Mapping[str, Any], name: str, held: Held | None) -> Path:
     """The file of a table under its checksum: here already, or fetched from the dataset, and checked either way."""
     if name not in manifest["tables"]:
-        raise WarehouseError(_ANOTHER_VERSION)
+        raise AnotherVersion
     if here := _file_here(lake, manifest, name):
         return here
     if held is None:

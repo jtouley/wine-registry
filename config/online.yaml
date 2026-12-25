@@ -7,6 +7,19 @@ sign_in:
   owner_page_minutes: 60  # then the owner signs in again
   token_days: [30, 90, 365]  # the choices for a token that the owner makes
 
+# Connections at one time; more are told to come back later. With the limit for a form that is 13 MB for all strangers.
+connections: 200
+form_seconds: 30  # a sign-in or a registration that takes longer is broken off, so that none is held open
+
+# The largest request that is read.
+request_bytes:
+  form: 65536  # a sign-in or a registration: anyone may send one
+  tool_call: 41943040  # 40 MiB, with a token only: a photo of 50 megapixels as base64, 4 characters for 3 bytes
+
+# Kinds of link that an app opens, such as `someapp:`, each with the page where its maker states it. None so far: the apps in
+# docs/ONLINE.md are answered at an https address or on the person's own device. One with a dot in it needs no entry.
+app_schemes: {}
+
 # Buttons on the owner's page, for apps that can be sent there with the address filled in.
 add_links:
   # Opens Claude's own window for adding a connector, filled in. The owner still checks it and clicks Add.
@@ -23,3 +36,4 @@ tools:
   - ingest_bottle_photo
   - update_bottle
   - log_tasting_event
+  - take_back

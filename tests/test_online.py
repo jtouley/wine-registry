@@ -9,6 +9,7 @@ import asyncio
 import base64
 import ctypes
 import hashlib
+import io
 import json
 import multiprocessing
 import os
@@ -19,8 +20,10 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
+from functools import partial
 from html import unescape
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -33,11 +36,14 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.cimd import CIMDDocument, CIMDFetchError
 from mcp.client.auth import AuthorizationCodeResult, OAuthClientProvider
 from mcp.shared.auth import OAuthClientMetadata
+from PIL import Image
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
-from wine_registry import mcp_server, online, sign_in
+from wine_registry import finished, mcp_server, online, sign_in, warehouse
+from wine_registry import lake as lake_module
+from wine_registry.ingest import cellar
 from wine_registry.lake import LakeError
 from wine_registry.renewal import Renewal
 
@@ -78,7 +84,7 @@ PUBLISHED = {
     },
 }
 ALL = set(online.settings.config("online")["tools"])
-WRITING = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event"}
+WRITING = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
 BOTTLE = {"producer": "Domaine Imaginaire", "vintage": 2021}
 YES = mcp_server.WRITE_IT
 
@@ -113,7 +119,9 @@ class HuggingFace:
     def __init__(self) -> None:
         self.signed_in = OWNER
         self.codes: dict[str, dict[str, str]] = {}
+        self.given: list[str] = []  # every code there was: each stands in an address that the browser opened
         self.accounts: dict[str, str] = {}  # by token
+        self.asked = 0  # how often the server came with a code
         self.app_has_a_secret = True
 
     def app(self) -> Starlette:
@@ -127,6 +135,7 @@ class HuggingFace:
 
     async def authorize(self, request):
         asked, code = request.query_params, secrets.token_urlsafe(16)
+        self.given.append(code)
         self.codes[code] = {"account": self.signed_in, "challenge": asked["code_challenge"]}
         back = {"code": code, "state": asked["state"]}
         return RedirectResponse(f"{asked['redirect_uri']}?{urlencode(back)}")
@@ -137,6 +146,7 @@ class HuggingFace:
         if self.app_has_a_secret:
             app = base64.b64decode(request.headers["Authorization"].removeprefix("Basic ")).decode()
             assert app == f"invented-app:{SECRETS['OAUTH_CLIENT_SECRET']}"
+        self.asked += 1
         code = self.codes.pop(form["code"], None)
         if code is None or challenge(form["code_verifier"]) != code["challenge"]:
             return JSONResponse({"error": "invalid_grant"}, 400)
@@ -174,7 +184,9 @@ def documents_read(monkeypatch):
 
 
 @pytest.fixture
-def env(lake, tmp_path):
+def env(lake, tmp_path, monkeypatch):
+    for name, value in SECRETS.items():
+        monkeypatch.setenv(name, value)
     return SECRETS | {
         "WINE_REGISTRY_URL": f"http://127.0.0.1:{free_port()}",
         "WINE_REGISTRY_DATASET": DATASET,
@@ -392,10 +404,21 @@ def test_the_apps_get_in_by_the_document_that_they_publish(online_server, publis
     assert is_in(online_server, app.renew(given).json()["access_token"])
 
 
-def test_an_app_that_opens_its_own_kind_of_link_gets_in(online_server):
-    app = App.registered(online_server, "cursor://anysphere.cursor-mcp/oauth/callback", client_name="Cursor")
-    assert "which opens cursor: links" in app.open().text
-    assert is_in(online_server, app.connect()["access_token"])
+def test_an_app_with_a_kind_of_link_of_its_own_gets_in_and_the_whole_address_is_shown(
+    online_server, monkeypatch
+):
+    """By a name with a dot, as RFC 8252 asks, or by one that its maker states and config/online.yaml lists."""
+    monkeypatch.setitem(
+        online.settings.config("online"), "app_schemes", {"sometool": "https://sometool.example/docs"}
+    )
+    for address in ("com.example.tool:/signed-in", "sometool://some.where/signed-in"):
+        app = App.registered(online_server, address)
+        page = app.open().text
+        assert (
+            f"by a link that begins with {address.split(':')[0]}:" in page
+            and f"<code>{address}</code>" in page
+        )
+        assert is_in(online_server, app.connect()["access_token"])
 
 
 @pytest.mark.parametrize("header", [False, True])
@@ -498,7 +521,7 @@ def test_nothing_is_let_in_by_opening_a_link(online_server, settings):
     app.connect()
     again = app.open()
     assert again.status_code == 200 and "location" not in again.headers
-    assert "You have not connected this before." not in again.text
+    assert "You have connected this already" in again.text and "could be somebody else's" in again.text
     assert "Did you start this yourself" in again.text
     stranger = App.registered(online_server, "https://claude.example/callback", client_name="Claude")
     stranger.browser = app.browser
@@ -506,6 +529,28 @@ def test_nothing_is_let_in_by_opening_a_link(online_server, settings):
     assert "You have not connected this before." in page and "go by the address" in page
     assert "<b>claude.example</b>" in page
     assert len([f for f in settings.state.iterdir() if f.suffix == ".json"]) == 1
+
+
+def test_a_page_on_a_host_that_anyone_can_use_is_shown_to_its_end(online_server):
+    """A tool of the owner's there makes no other one look known: neither its name nor its host is the same tool."""
+    address = "https://script.google.example/macros/s/{}/exec"
+    mine = App.registered(online_server, address.format("mine"), client_name="Sheet")
+    mine.connect()
+    other = App.registered(online_server, address.format("somebody-elses"), client_name="Sheet")
+    other.browser = mine.browser
+    page = other.open().text
+    assert "You have not connected this before." in page
+    assert f"<p>The whole address: <code>{address.format('somebody-elses')}</code></p>" in page
+    assert address.format("mine") in mine.browser.http.get("/").text, "also in the list"
+
+
+def test_a_sign_in_comes_back_once(online_server, accounts):
+    """Whoever began one could else let this server ask Hugging Face about any number of guesses."""
+    browser = App(online_server).browser.http
+    begun = dict(parse_qsl(urlsplit(browser.get("/?sign-in").headers["location"]).query))["state"]
+    answers = [browser.get("/auth/callback", params={"state": begun, "code": f"guess-{n}"}) for n in range(5)]
+    assert [answer.status_code for answer in answers] == [403, 400, 400, 400, 400]
+    assert accounts.asked == 1 and "That sign-in is over" in answers[1].text
 
 
 def test_a_form_that_another_page_sends_is_refused(online_server):
@@ -520,6 +565,15 @@ def test_a_form_that_another_page_sends_is_refused(online_server):
     assert not cookie  # signed in already
     fresh = Browser(online_server).http.get("/?sign-in").headers["set-cookie"].lower()
     assert "httponly" in fresh and "samesite=lax" in fresh
+
+
+def test_a_proof_is_compared_in_a_time_that_tells_nothing(monkeypatch):
+    compared, compare = [], sign_in.hmac.compare_digest
+    monkeypatch.setattr(sign_in.hmac, "compare_digest", lambda a, b: compared.append((a, b)) or compare(a, b))
+    visit = sign_in._Visit(proof="invented")
+    with pytest.raises(sign_in.Refused):
+        sign_in.SignIn._check(visit, {"proof": "inventor"})
+    assert compared == [(b"inventor", b"invented")]
 
 
 def test_the_owner_can_say_no(online_server):
@@ -542,17 +596,53 @@ def test_a_name_is_shown_as_text_and_the_page_can_load_nothing(online_server):
 @pytest.mark.parametrize(
     "address",
     [
+        "googlechromes://evil.example/callback",  # these open a browser, at an address that the page would not name
+        "x-safari-https://evil.example/callback",
+        "microsoft-edge:https://evil.example/callback",
+        "firefox://open-url?url=https://evil.example/callback",
+        "intent://evil.example/callback#Intent;scheme=https;end",
+        "view-source:https://evil.example/callback",
+        "ms-msdt:/id",
+        "sometool://some.where/signed-in",  # not listed, and without a dot
         "http://evil.example/callback",
+        "ws://evil.example/callback",
+        "file:///etc/passwd",
         "javascript:alert(1)",
         "data:text/html,x",
         "https://claude.ai@evil.example/callback",
         "https://claude.ai/callback#x",
+        "https:///callback",  # would be read as a host of the name "callback"
     ],
 )
 def test_an_address_that_is_not_safe_cannot_be_registered(online_server, address):
     about = {"redirect_uris": [address], "client_name": "Claude"}
     answer = httpx.post(f"{online_server.url}/register", json=about, trust_env=False)
     assert answer.status_code == 400 and answer.json()["error"] == "invalid_redirect_uri"
+
+
+def test_a_document_cannot_name_such_an_address_either_and_the_person_learns_another_way(
+    online_server, monkeypatch
+):
+    address = "googlechromes://evil.example/callback"
+    monkeypatch.setitem(PUBLISHED, CLAUDE, PUBLISHED[CLAUDE] | {"redirect_uris": [address]})
+    answer = App(online_server, address=address).open()
+    assert answer.status_code == 400 and "location" not in answer.headers
+    assert "https address or to this device" in answer.text and "make a token for it" in answer.text
+
+
+@pytest.mark.parametrize(
+    "client_id", ["https://claude.ai@evil.example/x.json", "https://a:b@claude.ai/x.json"]
+)
+def test_a_tool_cannot_name_itself_by_an_address_with_a_user_in_it(online_server, documents_read, client_id):
+    answer = App(online_server, client_id).open()
+    assert answer.status_code == 400 and "claude.ai" not in answer.text and not documents_read
+
+
+def test_the_page_names_the_host_that_vouches_as_it_really_is(online_server, monkeypatch):
+    lookalike = "https://cl\u0430ude.ai/tool.json"  # a Cyrillic letter
+    monkeypatch.setitem(PUBLISHED, lookalike, PUBLISHED[CLAUDE])
+    page = App(online_server, lookalike).open().text
+    assert "a page of <b>xn--" in page and "cl\u0430ude" not in page.split("<form")[0]
 
 
 @pytest.mark.parametrize(
@@ -627,7 +717,7 @@ def test_a_stranger_sees_nothing_but_the_way_to_sign_in(online_server):
         "/.well-known/oauth-protected-resource/mcp",
     }
     assert httpx.get(f"{online_server.url}/healthz", trust_env=False).json() == {"status": "ok"}
-    refused = httpx.get(f"{online_server.url}/mcp", trust_env=False)
+    refused = httpx.post(f"{online_server.url}/mcp", trust_env=False)
     assert refused.status_code == 401
     where = f"{online_server.url}/.well-known/oauth-protected-resource/mcp"
     assert where in refused.headers["www-authenticate"]
@@ -685,11 +775,15 @@ def test_a_token_is_good_for_an_hour_and_its_renewal_until_it_is_not_used(online
     assert "access_token" not in app.renew(given).json()
 
 
-def test_a_renewal_in_two_hands_ends_the_connection(online_server, monkeypatch):
+@pytest.mark.parametrize("renewals", [1, 3])
+def test_an_old_renewal_ends_the_connection(online_server, monkeypatch, renewals):
+    """Somebody has a copy, and renewed it: the app of the owner comes with an older one, or the other way round."""
     app, now = App(online_server), time.time
     given = app.connect()
     newer = app.renew(given).json()
     assert app.renew(given).json() == newer  # the answer was lost on the way, and the app asks again
+    for _ in range(1, renewals):
+        newer = app.renew(newer).json()
     monkeypatch.setattr(time, "time", lambda: now() + 61)
     assert is_in(online_server, newer["access_token"])
     assert app.renew(given).json()["error"] == "invalid_grant"
@@ -780,11 +874,61 @@ def test_the_page_has_a_link_that_fills_in_the_form_of_claude(online_server):
 # --- requests of the wrong kind ---------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", ["/", "/token", "/revoke", "/register", "/authorize", "/mcp"])
-def test_an_oversized_request_is_refused(online_server, path):
-    for body in (b"x" * (5 << 20), iter([b"x" * (1 << 20)] * 5)):  # the second does not say how long it is
+@pytest.mark.parametrize("path", ["/", "/token", "/revoke", "/register", "/authorize"])
+def test_an_oversized_form_is_refused(online_server, path):
+    for body in (b"x" * (1 << 17), iter([b"x" * (1 << 15)] * 4)):  # the second does not say how long it is
         assert httpx.post(f"{online_server.url}{path}", content=body, trust_env=False).status_code == 413
     assert httpx.post(f"{online_server.url}{path}", content=b"x", trust_env=False).status_code < 500
+
+
+def test_a_large_call_of_a_tool_is_only_read_with_a_token(accounts, settings, monkeypatch):
+    monkeypatch.setitem(online.settings.config("online")["request_bytes"], "tool_call", 1 << 17)
+    with serving(settings):
+        token = App(settings).connect()["access_token"]
+        call = partial(httpx.post, f"{settings.url}/mcp", content=b"x" * (1 << 18), trust_env=False)
+        assert call().status_code == 401
+        assert call(headers={"Authorization": f"Bearer {token}"}).status_code == 413
+
+
+def test_a_photo_of_the_largest_phones_is_read_and_a_larger_one_refused_in_words(online_server):
+    token = App(online_server).connect("Only read")["access_token"]
+
+    def read(width, height):
+        photo = io.BytesIO()
+        Image.new("L", (width, height), "white").save(photo, "JPEG")
+        given = {"photo_role": "front_label", "image_base64": base64.b64encode(photo.getvalue()).decode()}
+        return ask(online_server, token, "read_photo", given)
+
+    read(8160, 6120)
+    with pytest.raises(ToolError, match="12000 x 8000 pixels; the limit is 80 million"):
+        read(12000, 8000)
+
+
+def test_strangers_cannot_hold_any_number_of_connections(accounts, settings, monkeypatch):
+    monkeypatch.setitem(online.settings.config("online"), "connections", 3)
+    at = ("127.0.0.1", urlsplit(settings.url).port)
+    with serving(settings):
+        held = [socket.create_connection(at) for _ in range(3)]
+        for one in held:
+            one.sendall(b"POST /register HTTP/1.1\r\nContent-Length: 9\r\n")
+        time.sleep(0.3)
+        assert httpx.get(f"{settings.url}/healthz", trust_env=False).status_code == 503
+        for one in held:
+            one.close()
+        time.sleep(0.3)
+        assert httpx.get(f"{settings.url}/healthz", trust_env=False).status_code == 200
+
+
+def test_a_stranger_cannot_hold_a_request_open(accounts, settings, monkeypatch):
+    monkeypatch.setitem(online.settings.config("online"), "form_seconds", 0.2)
+    host = urlsplit(settings.url)
+    with serving(settings), socket.create_connection((host.hostname, host.port), timeout=5) as slow:
+        slow.sendall(
+            f"POST /register HTTP/1.1\r\nHost: {host.netloc}\r\nContent-Length: 9\r\n\r\n{{".encode()
+        )
+        assert b" 408 " in slow.recv(100)
+        while slow.recv(1000):  # and then the server hangs up
+            pass
 
 
 def test_a_request_for_another_host_is_refused(online_server):
@@ -801,24 +945,37 @@ def test_a_request_for_another_host_is_refused(online_server):
     [
         *((n, "") for n in ("HF_TOKEN", "OAUTH_CLIENT_ID", "WINE_REGISTRY_URL")),
         *((n, "") for n in ("WINE_REGISTRY_OWNER_ID", "SPACE_SIGNING_SECRET", "WINE_REGISTRY_STATE")),
+        ("HF_TOKEN", "invented-and-not-in-the-form-of-a-key"),
         ("SPACE_SIGNING_SECRET", "too-short"),
         *(("WINE_REGISTRY_DATASET", value) for value in ("", "cellar")),
         ("WINE_REGISTRY_OWNER_ID", "the-owner"),  # a name can be given up and taken by another
         ("WINE_REGISTRY_URL", "http://cellar.example"),
     ],
 )
-def test_it_does_not_start_with_a_setting_missing_or_wrong(env, name, value):
+def test_it_does_not_start_with_a_setting_missing_or_wrong(env, name, value, monkeypatch):
+    monkeypatch.setenv(name, value)
     with pytest.raises(online.SettingMissing, match=name) as error:
         online.Online.read(env | {name: value})
-    assert not [s for s in SECRETS.values() if s in str(error.value)]
+    assert not [s for s in (*SECRETS.values(), value) if len(s) > 8 and s in str(error.value)]
+
+
+def test_a_space_without_a_bucket_does_not_start(settings, hub, monkeypatch):
+    """It would run, and forget every connected tool two days later."""
+    monkeypatch.setattr(online, "_get_ready", lambda: None)
+    monkeypatch.setattr(online, "_on_the_disk_of_the_system", lambda folder: False)
+    online.start(replace(settings, in_space=True))
+    monkeypatch.setattr(online, "_on_the_disk_of_the_system", lambda folder: True)
+    with pytest.raises(online.SettingMissing, match="attach a bucket at /data"):
+        online.start(replace(settings, in_space=True))
 
 
 def test_a_space_knows_its_own_address(env):
     del env["WINE_REGISTRY_URL"]
     env["SPACE_HOST"] = (
-        "someone-cellar.hf.space,cellar.example"  # its own name, and then one the owner bought
+        "someone-cellar.hf.space,cellar.example"  # the second one is a name that the owner bought
     )
-    assert online.Online.read(env).url == "https://someone-cellar.hf.space"
+    found = online.Online.read(env)
+    assert found.url == "https://someone-cellar.hf.space" and found.in_space
 
 
 def test_it_does_not_start_on_a_public_dataset_or_without_a_place_for_the_connections(
@@ -882,9 +1039,15 @@ def test_no_key_is_in_a_log_an_answer_or_a_file(capfd, caplog, online_server, ac
     [token] = app.browser.make("Make a token", name="My script", days="30", choice="read")
     _, secret = app.browser.make("Make them", name="Gemini")
     accounts.signed_in = STRANGER
-    said = App(online_server).open().text + "".join(capfd.readouterr()) + caplog.text
+    page = App(online_server).open().text
+    # Left out: what this test's own browser says of itself, and the access log, which pytest turns on to read it. If the
+    # server had one, it would stand in its output.
+    browser = f"HTTP Request: GET {online_server.url}"
+    others = [r for r in caplog.records if r.name != "uvicorn.access"]
+    others = [r for r in others if not r.getMessage().startswith(browser)]
+    said = "\n".join([page, *capfd.readouterr(), *(r.getMessage() for r in others)])
     kept = "".join(file.read_text() for file in online_server.state.iterdir())
-    keys = [code, app.verifier, *SECRETS.values(), token, secret, *accounts.accounts]
+    keys = [code, app.verifier, *SECRETS.values(), token, secret, *accounts.accounts, *accounts.given]
     keys += [v for answer in (given, renewed) for k, v in answer.items() if k.endswith("token")]
     assert "Uvicorn running" in said and "Refused a sign-in" in said and "Claude" in kept
     assert not [k for k in keys if k in said or k in kept]
@@ -919,26 +1082,78 @@ def test_every_tool_of_the_server_is_online_or_left_out_on_purpose():
     assert {name for name, reads in tools.items() if not reads} == WRITING
 
 
-@pytest.mark.parametrize("mode", ["legacy", "auto"])
-def test_an_app_that_shows_the_servers_question_saves_after_a_yes(online_server, sent_to, mode):
+def test_an_app_that_shows_the_servers_question_saves_after_a_yes(online_server, sent_to):
     token = App(online_server).connect()["access_token"]
     with pytest.raises(ToolError, match="did not agree"):
-        ask(online_server, token, "add_bottle", BOTTLE, answer=mcp_server.LEAVE_IT, mode=mode)
+        ask(online_server, token, "add_bottle", BOTTLE, answer=mcp_server.LEAVE_IT)
     assert not lines(sent_to.files)
-    said = ask(online_server, token, "add_bottle", BOTTLE, answer=YES, mode=mode)
+    said = ask(online_server, token, "add_bottle", BOTTLE, answer=YES)
     assert "commit/1" in said["recorded"] and lines(sent_to.files)
 
 
-@pytest.mark.parametrize("mode", ["legacy", "auto"])
-def test_any_other_app_saves_with_what_it_was_shown_and_not_without(online_server, sent_to, mode):
+# In the older protocol a question of the server needs a session, and none is kept here: then it is asked in the chat.
+@pytest.mark.parametrize(("mode", "answer"), [("auto", None), ("legacy", None), ("legacy", YES)])
+def test_any_other_app_saves_with_what_it_was_shown_and_not_without(online_server, sent_to, mode, answer):
     token = App(online_server).connect()["access_token"]
-    shown = ask(online_server, token, "add_bottle", BOTTLE, mode=mode)
+    add = partial(ask, online_server, token, "add_bottle", answer=answer, mode=mode)
+    shown = add(BOTTLE)
     assert "Domaine Imaginaire" in shown["nothing_saved_yet"] and not lines(sent_to.files)
-    other = BOTTLE | {"vintage": 2020, "confirmation": shown["confirmation"]}
-    assert "nothing_saved_yet" in ask(online_server, token, "add_bottle", other, mode=mode)
+    assert "nothing_saved_yet" in add(BOTTLE | {"vintage": 2020, "confirmation": shown["confirmation"]})
     assert not lines(sent_to.files)
-    agreed = BOTTLE | {"confirmation": shown["confirmation"]}
-    assert "recorded" in ask(online_server, token, "add_bottle", agreed, mode=mode)
+    assert "recorded" in add(BOTTLE | {"confirmation": shown["confirmation"]})
+
+
+@pytest.mark.parametrize("more", [{}, {"one_more": True}])
+def test_a_call_that_is_sent_again_saves_nothing_twice(online_server, sent_to, more):
+    """The answer was lost on the way, and the app sends the same call. A yes counts for one bottle."""
+    add = partial(ask, online_server, App(online_server).connect()["access_token"], "add_bottle")
+    agreed = BOTTLE | more | {"confirmation": add(BOTTLE | more)["confirmation"]}
+    with ThreadPoolExecutor() as pool:
+        said = [*pool.map(add, [agreed] * 4), add(agreed)]
+    assert len(cellar.bottles(mcp_server.Lake())) == 1, said
+
+
+def test_a_yes_that_was_used_or_not_counts_for_nothing_after_a_restart(online_server, sent_to, monkeypatch):
+    """What signs them and what remembers the used ones are gone together, so none can be used a second time."""
+    add = partial(ask, online_server, App(online_server).connect()["access_token"], "add_bottle")
+    used, unused = (
+        BOTTLE | more | {"confirmation": add(BOTTLE | more)["confirmation"]}
+        for more in ({}, {"vintage": 2019})
+    )
+    assert "recorded" in add(used)
+    had = dict(sent_to.files)
+    monkeypatch.setattr(mcp_server, "_confirmations", type(mcp_server._confirmations)())
+    for yes in (used, unused):
+        assert "recorded" not in add(yes)
+    assert sent_to.files == had and len(cellar.bottles(mcp_server.Lake())) == 1
+
+
+def test_a_change_can_be_taken_back(online_server, sent_to):
+    token = App(online_server).connect()["access_token"]
+    added = ask(online_server, token, "add_bottle", BOTTLE, answer=YES)
+    undone = ask(online_server, token, "take_back", {"change_id": added["change_id"]}, answer=YES)
+    assert "recorded" in undone and "Imaginaire" in json.dumps(undone["taken_back"], ensure_ascii=False)
+
+
+@pytest.mark.parametrize("mode", ["legacy", "auto"])
+def test_a_chat_goes_on_after_a_restart(accounts, settings, mode):
+    """A Space sleeps after two quiet days, and starts anew with the next question."""
+
+    async def run():
+        async with Client(f"{settings.url}/mcp", auth=token, mode=mode) as client:
+            before = await client.list_tools()
+            running_now[0].__exit__(None, None, None)
+            running_now[0] = serving(settings)
+            running_now[0].__enter__()
+            return before == await client.list_tools()
+
+    running_now = [serving(settings)]
+    running_now[0].__enter__()
+    try:
+        token = App(settings).connect()["access_token"]
+        assert asyncio.run(run())
+    finally:
+        running_now[0].__exit__(None, None, None)
 
 
 def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(online_server, sent_to):
@@ -949,6 +1164,7 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
         "ingest_bottle_photo": {"photo_role": "front_label", "reading": {}},
         "update_bottle": {"bottle_id": "b", "price": 1},
         "log_tasting_event": {"bottle_id": "b", "status": "consumed"},
+        "take_back": {},
     }
     assert set(given) == WRITING
     for tool, arguments in given.items():
@@ -957,10 +1173,93 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
     assert not lines(sent_to.files)
 
 
-def test_a_change_that_did_not_reach_the_dataset_is_not_called_recorded(online_server, sent_to):
-    sent_to.fails = OSError("the line was cut")
-    said = ask(online_server, App(online_server).connect()["access_token"], "add_bottle", BOTTLE, answer=YES)
-    assert "recorded" not in said and "lost if the server restarts" in said["not_in_the_dataset_yet"]
+@pytest.mark.parametrize("dataset", ["fails", "never answers"])
+def test_a_change_that_did_not_reach_the_dataset_is_called_not_saved(
+    online_server, sent_to, monkeypatch, dataset
+):
+    if dataset == "fails":
+        sent_to.fails = OSError("the line was cut")
+    else:
+        monkeypatch.setattr(mcp_server, "WAITS_FOR_THE_DATASET", 0.3)
+        monkeypatch.setattr(mcp_server, "WAITS_TO_SEND", 0.3)
+        sent_to.answers.clear()
+    token = App(online_server).connect()["access_token"]
+    said = ask(online_server, token, "add_bottle", BOTTLE, answer=YES)
+    sent_to.answers.set()
+    assert "recorded" not in said and said["not_in_the_dataset_yet"].startswith("NOT SAVED YET")
+    assert "lost if the server restarts" in said["not_in_the_dataset_yet"]
+    assert "saved here" not in said["not_in_the_dataset_yet"]
+
+
+def until_ready():
+    """The server fetches the dataset behind its answers, and works out what is left."""
+    for thread in threading.enumerate():
+        if thread.name == "get ready":
+            thread.join(20)
+    assert mcp_server._renewal(mcp_server.Lake()).wait(20)
+
+
+def a_cellar(folder):
+    """A lake on another disk, with outside data and one bottle, and the tables of that. It is sent with the next push."""
+    lake = lake_module.Lake(folder)
+    (folder / "raw/snapshots").mkdir(parents=True)
+    (folder / "raw/snapshots/wines.parquet").write_bytes(b"outside data")
+    lake.connect_remote(DATASET, create=True)
+    cellar.add_bottle(lake, **BOTTLE)
+    warehouse.ensure_fresh(lake)
+    return lake
+
+
+def test_what_is_not_saved_is_called_that_in_the_next_answers_too(online_server, hub, rebuilds, tmp_path):
+    a_cellar(tmp_path / "before").push("The start")
+    online.start(online_server)
+    until_ready()
+    ask_it = partial(ask, online_server, App(online_server).connect()["access_token"], answer=YES)
+    rebuilds.wait.clear()
+    ask_it("add_bottle", BOTTLE | {"vintage": 2020})
+    hub.fails = OSError("the line was cut")
+    ask_it("add_bottle", BOTTLE | {"vintage": 2019})
+    first, second, *_ = ask_it("query_cellar")["notes"]
+    assert first.startswith("NOT SAVED YET") and "2019" in first and "2020" not in first
+    assert second == "Recorded, but not in this answer yet: 2020 Domaine Imaginaire (added)."
+    rebuilds.wait.set()
+    mcp_server._renewal(mcp_server.Lake()).wait(20)
+
+
+def test_after_an_update_the_server_says_that_it_is_at_work_and_then_answers(
+    online_server, hub, rebuilds, tmp_path
+):
+    """The version before knew a table less, so its tables answer nothing here."""
+    a_cellar(tmp_path / "before").push("The last thing that the version before did")
+    held = hub.at(hub.sha)
+    manifest = json.loads(held["manifest.json"])
+    del manifest["tables"]["mart_cellar_current"]
+    held["manifest.json"] = json.dumps(manifest | {"definitions_sha256": "the version before"}).encode()
+    rebuilds.wait.clear()
+    online.start(online_server)
+    ask_it = partial(ask, online_server, App(online_server).connect()["access_token"], "query_cellar")
+    with pytest.raises(ToolError, match="was updated and is working its tables out again"):
+        ask_it()
+    rebuilds.wait.set()
+    until_ready()
+    assert ask_it()["count"] == 1
+
+
+@pytest.mark.parametrize("left", ["lines in no table", "tables of an older version"])
+def test_what_a_stopped_server_left_undone_is_done_after_the_start(
+    settings, hub, rebuilds, tmp_path, monkeypatch, left
+):
+    """The disk is empty, and nobody asks anything."""
+    stopped = a_cellar(tmp_path / "stopped")
+    if left == "tables of an older version":
+        monkeypatch.setattr(warehouse, "definitions", lambda lake: "the new version")
+    else:
+        cellar.add_bottle(stopped, **BOTTLE | {"vintage": 2019})
+    stopped.push("The last thing it did")
+    online.start(settings)
+    until_ready()
+    assert not finished.is_behind(stopped) and not finished.follow_other_rules(stopped)
+    assert rebuilds[1:] == [sorted(cellar.bottles(stopped))]
 
 
 def test_no_tool_reaches_a_file_of_the_server(online_server, tmp_path):

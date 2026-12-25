@@ -66,9 +66,15 @@ def sign_in() -> HTMLResponse:
 
 
 def let_in(
-    tool: Connection, fields: Mapping[str, str], *, vouched_by: str, known: bool, address: str | None
+    tool: Connection,
+    fields: Mapping[str, str],
+    *,
+    vouched_by: str,
+    before: Connection | None,
+    server: str | None,
 ) -> HTMLResponse:
-    """The question to the owner. `address` is this server's, when the tool did not say that it wants to come here."""
+    """The question to the owner. `before` is a connection of the same tool or to the same address; `server` is this one's
+    address, when the tool did not say that it wants to come here."""
     name = escape(tool.name)
     if vouched_by:
         source = f"The name comes from a page of <b>{escape(vouched_by)}</b>."
@@ -76,17 +82,24 @@ def let_in(
         source = (
             "The tool gave itself this name, and anyone can use any name: go by the address, not by the name."
         )
-    doubts = [] if known else ["You have not connected this before."]
-    if address:
+    doubts = ["You have not connected this before."]
+    if before:
+        doubts = [
+            f"You have connected this already, on {before.made}. This adds one more, and that one could be somebody else's:"
+            " their own account there looks just the same."
+        ]
+    if server:
         doubts.append(
             "The tool does not say which server it is for. Go on only if you gave it this address:"
-            f" <code>{escape(address)}</code>"
+            f" <code>{escape(server)}</code>"
         )
     return _html(
         "Connect a tool?",
         f'<div class="card"><p><b>{name}</b> wants to use your wine cellar.</p>'
-        f"<p>The access goes to: <b>{escape(tool.where)}</b></p><p><small>{source}</small></p></div>"
-        f'<div class="card{" warn" if doubts else ""}">{"".join(f"<p>{doubt}</p>" for doubt in doubts)}'
+        f"<p>The access goes to: <b>{escape(tool.where)}</b></p><p>The whole address:"
+        f" <code>{escape(tool.address)}</code></p><p><small>Read it to its end: on some sites anyone can have a page."
+        f" {source}</small></p></div>"
+        f'<div class="card warn">{"".join(f"<p>{doubt}</p>" for doubt in doubts)}'
         f"<p><b>Did you start this yourself, just now, in {name}?</b> If not, or if a message or a page sent you here:"
         " don't connect.</p></div>"
         f'<form method="post" action="/authorize">{_hidden(fields)}'
@@ -127,12 +140,13 @@ def overview(
 def _card(tool: Connection, proof: str) -> str:
     ends = datetime.fromtimestamp(tool.ends, UTC).date().isoformat()
     where = escape(tool.where) if tool.where else f"a token, good until {ends}"
+    address = f"<small><code>{escape(tool.address)}</code></small><br>" if tool.address else ""
     used = f"last used {tool.used}" if tool.used else "not used yet"
     other = ("Let it only read", "read") if tool.saves else ("Let it save too", "save")
     fields = {"proof": proof, "id": tool.id}
     form = '<form class="in" method="post" action="/">'
     return (
-        f'<div class="card"><b>{escape(tool.name)}</b><br>{where}<br><small>Since {tool.made}, {used}. '
+        f'<div class="card"><b>{escape(tool.name)}</b><br>{where}<br>{address}<small>Since {tool.made}, {used}. '
         f"{'It may read and save.' if tool.saves else 'It may only read.'}</small><br>"
         f"{form}{_hidden(fields | {'do': 'change'})}{_button(*other)}</form>"
         f"{form}{_hidden(fields)}{_button('Disconnect', 'disconnect', 'do')}</form></div>"

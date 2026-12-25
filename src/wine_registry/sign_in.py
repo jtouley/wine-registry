@@ -16,7 +16,6 @@ import hashlib
 import hmac
 import json
 import logging
-import re
 import secrets
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -42,7 +41,7 @@ from mcp.server.auth.provider import (
 from mcp.server.auth.routes import build_metadata, cors_middleware
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from mcp.shared.auth import InvalidRedirectUriError, OAuthClientInformationFull, OAuthMetadata, OAuthToken
-from pydantic import AnyUrl, ValidationError
+from pydantic import AnyHttpUrl, AnyUrl, ValidationError
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
@@ -61,6 +60,7 @@ THIS_DEVICE = "a program on the device you are using now"
 SIGN_IN_WITHIN = 600  # seconds
 _LONGEST_NAME, _LONGEST_ID = 60, 1500
 _LONGEST_REQUEST = 3500  # a browser keeps a cookie of up to 4096
+_REGISTRATION, _REVOCATION = ClientRegistrationOptions(enabled=True), RevocationOptions(enabled=True)
 logger = logging.getLogger(__name__)
 
 
@@ -101,22 +101,28 @@ def _signed(online: Online, what: str) -> str:
 
 
 def where(address: str) -> str:
-    """Who gets what is sent to this address, in words for the owner. Raises Refused for one that is never used."""
+    """Who gets what is sent to this address, in words for the owner. Raises Refused for one that is never used.
+
+    A link of an app's own kind is only taken when its name has a dot, as RFC 8252 (7.1) asks of every such app, or when
+    the maker of the app states it. Others may open a browser at any address: `googlechromes://anywhere.example` does.
+    """
     parts = urlsplit(address)
-    if parts.username or parts.password or parts.fragment or "\\" in address:
+    host = parts.hostname or ""
+    # `https:///x` is read as a host of the name x, here and in a browser. No host out there is named by one word.
+    nowhere = parts.scheme == "https" and "." not in host and not is_loopback_host(host)
+    if nowhere or "@" in parts.netloc or parts.fragment or "\\" in address:
         raise Refused("This tool wants its answer at an address that is not written as it should be.")
-    if parts.scheme == "https" and parts.hostname:
+    if parts.scheme == "https":
         return parts.netloc
-    if parts.scheme == "http" and is_loopback_host(parts.hostname):
+    if parts.scheme == "http" and is_loopback_host(host):
         return THIS_DEVICE
-    if re.fullmatch(r"[a-z][a-z0-9.+-]+", parts.scheme) and parts.scheme not in _NOT_AN_APP:
-        return f"{THIS_DEVICE}, which opens {parts.scheme}: links"
-    raise Refused("This tool wants its answer at an address that is not safe.")
-
-
-_NOT_AN_APP = {
-    *("http", "https", "ws", "wss", "ftp", "file", "data", "javascript", "vbscript", "blob", "about")
-}
+    if "." in parts.scheme or parts.scheme in settings.config("online")["app_schemes"]:
+        return f"{THIS_DEVICE}, by a link that begins with {parts.scheme}:"
+    raise Refused(
+        "This tool wants its answer by a kind of link that could lead anywhere. It can connect if you can set it to an"
+        " https address or to this device (localhost). If not, make a token for it on the first page of this server, and"
+        " enter that in the tool."
+    )
 
 
 def _same(asked: str, registered: str) -> bool:
@@ -175,6 +181,7 @@ class OwnersBrowser:
         self._prefix = "__Host-" if self._secure else ""
         self._back = online.url + CALLBACK
         self._seconds = int(minutes * 60)
+        self._ended: dict[str, float] = {}  # sign-ins that came back, the oldest first, and when they run out
 
     def visit(self, request: Request) -> _Visit | None:
         return self._visits.get(request.cookies.get(f"{self._prefix}owner"))
@@ -213,6 +220,7 @@ class OwnersBrowser:
         state, code = (request.query_params.get(name, "") for name in ("state", "code"))
         if (begun := self._begun(request, state)) is None or not code:
             raise Refused("That sign-in ran out, or was begun in another browser. Begin again.")
+        self._end(state)
         verifier, then = begun
         if not await self._is_the_owner(code, verifier):
             logger.warning("Refused a sign-in: not the owner's account")
@@ -221,6 +229,15 @@ class OwnersBrowser:
         self._set(answer, f"began-{state}", "", 0)
         self._set(answer, "owner", self._visits.add(_Visit()), self._seconds)
         return answer
+
+    def _end(self, state: str) -> None:
+        """A sign-in comes back once, so that nobody can make this server ask Hugging Face about one guess after another."""
+        now = time.time()
+        while self._ended and next(iter(self._ended.values())) < now:
+            del self._ended[next(iter(self._ended))]
+        if state in self._ended:
+            raise Refused("That sign-in is over. Go to the first page, and sign in again if it asks you to.")
+        self._ended[state] = now + SIGN_IN_WITHIN
 
     async def _is_the_owner(self, code: str, verifier: str) -> bool:
         """Asks Hugging Face whose sign-in this was. Its token is used for that one question, and not kept."""
@@ -261,9 +278,7 @@ class SignIn(OAuthProvider):
     def __init__(self, online: Online) -> None:
         rules = settings.config("online")["sign_in"]
         super().__init__(
-            base_url=online.url,
-            client_registration_options=ClientRegistrationOptions(enabled=True),
-            revocation_options=RevocationOptions(enabled=True),
+            base_url=online.url, client_registration_options=_REGISTRATION, revocation_options=_REVOCATION
         )
         self._online, self._rules = online, rules
         self._owner = OwnersBrowser(online, rules["owner_page_minutes"])
@@ -316,7 +331,7 @@ class SignIn(OAuthProvider):
             )
         let_in = [*(g.connection for g in self._granted.all()), *self.connections.all()]
         if any(c.client_id == client_id for c in let_in):
-            return Tool(client_id=client_id, token_endpoint_auth_method="none")
+            return Tool(client_id=client_id, token_endpoint_auth_method="none")  # noqa: S106 - the word for "it has no secret"
         return None
 
     async def _who_asks(self, client_id: str) -> Tool:
@@ -327,19 +342,21 @@ class SignIn(OAuthProvider):
                     "This tool is not registered here. In the tool, remove the server and add it again."
                 )
             return known
+        host = urlsplit(str(AnyUrl(client_id))).hostname or ""
+        if "@" in urlsplit(client_id).netloc:
+            raise Refused("The address by which this tool names itself is not written as it should be.")
         try:
             about = await self._published.fetch(client_id)
         except (CIMDFetchError, CIMDValidationError):
             raise Refused(
                 "What this tool says about itself could not be read. Try again in a minute."
             ) from None
-        host = urlsplit(client_id).netloc
         return Tool(
             client_id=client_id,
             client_name=" ".join((about.client_name or host).split())[:_LONGEST_NAME],
             # On the person's own device any port will do, with or without ":*".
             redirect_uris=[AnyUrl(uri.replace(":*", "")) for uri in about.redirect_uris],
-            token_endpoint_auth_method="none",
+            token_endpoint_auth_method="none",  # noqa: S106 - the word for "it has no secret"
             vouched_by=host,
         )
 
@@ -371,16 +388,20 @@ class SignIn(OAuthProvider):
         new = Connection(
             name=str(tool.client_name),
             where=where(str(address)),
+            address=str(address),
             client_id=wants.client_id,
             scope=wants.scope or "",
         )
         if request.method == "GET":
+            same = (
+                c for c in self.connections.all() if c.client_id == new.client_id or c.address == new.address
+            )
             return pages.let_in(
                 new,
                 asked | {"proof": visit.proof},
                 vouched_by=tool.vouched_by,
-                known=any((c.name, c.where) == (new.name, new.where) for c in self.connections.all()),
-                address=None if wants.resource else self._online.url + MCP,
+                before=next(same, None),
+                server=None if wants.resource else self._online.url + MCP,
             )
         self._check(visit, given)
         return self._answer(new, wants, address, str(given.get("choice")))
@@ -528,9 +549,9 @@ class SignIn(OAuthProvider):
 
     def _metadata(self) -> OAuthMetadata:
         """What a tool reads before it connects."""
-        assert self.base_url and self.client_registration_options and self.revocation_options
-        about = build_metadata(self.base_url, None, self.client_registration_options, self.revocation_options)
-        about.issuer = self.issuer_url or self.base_url
+        address = AnyHttpUrl(self._online.url)
+        about = build_metadata(address, None, _REGISTRATION, _REVOCATION)
+        about.issuer = self.issuer_url or address
         about.client_id_metadata_document_supported = True
         about.authorization_response_iss_parameter_supported = True
         return about

@@ -394,8 +394,10 @@ the owner clicks.
   at every request. Hugging Face's token answers that one question and is not kept.
 - **Any app, by one click of the owner** (`sign_in.py`). An app needs nothing but the address: it names itself by a document that it
   publishes, or registers itself, as the MCP specification says. Neither gives it anything. The owner sees a page with the name of the
-  app and the host that the access goes to, a warning when that is new, and the choice between reading and saving. No answer sends the
-  browser on to an app without that click.
+  app, the whole address that the access goes to, a warning when that is new, and the choice between reading and saving. No answer
+  sends the browser on to an app without that click. An answer goes to an https address, to the owner's own device, or by a link that
+  belongs to one app (a name with a dot, or one in `config/online.yaml`): any other link could open an address that the page does
+  not show.
 - **Nothing for strangers.** Before the owner has signed in, the server keeps nothing for a caller and looks nothing up: a registration
   is signed and handed back, and a sign-in that is under way is a signed cookie. So a stranger can neither fill its disk nor make it
   fetch an address.
@@ -406,7 +408,14 @@ the owner clicks.
 - **No key leaves.** The key of the dataset is a secret of the Space. No other process can read the server's memory or environment,
   also of the same user, and the programs it starts get no key.
 - **Nothing lives there.** The disk is empty at every start. Questions read the finished tables of the dataset, and a change is
-  `recorded` once the dataset has it. Only the connections outlast a restart, in a storage bucket.
+  `recorded` once the dataset has it; until then the answer says that it is not saved. Tables that a stopped server left behind the
+  lines are worked out after the next start. Only the connections outlast a restart, in a storage bucket, without which the server
+  does not start.
+- **No sessions.** Every request stands alone, so a chat goes on after a restart. The price: an app of the protocol before 2026-07-28
+  gets no question from the server, and goes the way of two calls (Safety, below). A yes is good once, and for the run of the server
+  that asked for it: its key and the list of used ones are in memory, side by side, so neither outlives the other.
+- **Limits** (`config/online.yaml`) on the size of a request, on how long a stranger's may take, and on open connections. One photo is
+  opened at a time, and its number of pixels is read before it is opened.
 
 ## Safety
 
