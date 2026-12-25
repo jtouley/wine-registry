@@ -389,8 +389,8 @@ def _export(
 def _definitions(lake: Lake) -> str:
     """One hash of everything besides the raw files that shapes the tables, this package's code included."""
     files = [lake.root / "profile.yaml"]
-    folders = (settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT, Path(__file__).parent)
-    for folder in folders:
+    named = (settings.CATALOG, settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT)
+    for folder in (*named, Path(__file__).parent):
         files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql", ".py")]
     return _key("", [p for p in files if p.exists()])
 
