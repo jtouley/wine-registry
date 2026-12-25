@@ -209,7 +209,7 @@ def test_the_answer_says_whether_it_is_the_same_wine_and_year(find: Find, text: 
 def test_a_wine_that_is_only_alike_comes_with_what_to_ask(find: Find, text: str, check: str):
     answer = find(text)
     assert answer["wines"][0]["how_sure"] == "only alike"
-    assert answer["wines"][0]["check"] == f"Compare with the label, or ask the person: {check}."
+    assert answer["wines"][0]["check"] == check
     assert answer["said"].startswith("Only wines that are alike")
 
 
@@ -238,6 +238,19 @@ def test_two_wines_of_one_name_are_told_apart_by_the_person(find: Find):
     assert (first["place"], first["how_sure"]) == ("Sorrel Valley", "same wine and year")
 
 
+def test_the_labels_of_a_shelf_are_answered_each_as_if_alone(names: duckdb.DuckDBPyConnection, find: Find):
+    labels: list[Row] = [
+        {"text": "rodell stone parallax meritage 2016"},
+        {"text": "newts rest merlot", "vintage": 2014},
+        {"text": "750 ml"},
+        {"text": "Domaine Quillon Val-Tessin Sous la Tour", "colour": "white"},
+    ]
+    together = search.find_each(names, labels, limit=2)
+    assert together == [find(**label, limit=2) for label in labels]
+    assert [len(answer["wines"]) for answer in together] == [1, 1, 0, 0]
+    assert search.find_each(names, []) == []
+
+
 # --- not finding ----------------------------------------------------------------------------------------------------
 
 
@@ -248,6 +261,7 @@ def test_nothing_is_said_to_be_found_when_nothing_fits(find: Find, text: str):
     answer = find(text)
     assert (answer["wines"], answer["in_the_cellar"], answer["other_wines_like_it"]) == ([], [], [])
     assert answer["said"].startswith("No stored wine fits.")
+    assert "Search the web next, by the wine's name and year only, and ask the person last." in answer["said"]
 
 
 @pytest.mark.parametrize(

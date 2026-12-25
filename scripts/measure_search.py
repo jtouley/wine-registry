@@ -70,7 +70,8 @@ def measured(
     for kind, asked in questions.items():
         for question in asked:
             start = time.perf_counter()
-            found = search.hits(search.outside(con, search.understood(question["query"], known), known))
+            [near] = search.outside(con, [search.understood(question["query"], known)], known)
+            found = search.hits(near)
             right = [bool(set(f.wine["reference_ids"]) & set(question["ids"])) for f in found]
             sure = bool(found) and not search.doubts(found[0], found)
             rows.append(

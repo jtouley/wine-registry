@@ -22,7 +22,7 @@ import numpy as np
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
 
-from . import ontology, queries, settings
+from . import contracts, ontology, queries, settings
 from .ingest import wines
 
 Wine = Mapping[str, Any]  # a row of mart_wine_names, or a wine of the cellar in its shape
@@ -84,6 +84,7 @@ class Fit:
         return self.names_house and not (self.unstated_name or self.left_over or self.read_as)
 
 
+@cache
 def _rules() -> dict[str, Any]:
     return settings.config("search")
 
@@ -205,9 +206,14 @@ def _grapes(words: Sequence[str]) -> dict[str, tuple[int, ...]]:
 # --- the wines ------------------------------------------------------------------------------------------------------
 
 
-def outside(con: duckdb.DuckDBPyConnection, question: Question, known: Mapping[str, int]) -> list[Fit]:
-    """The outside wines that come nearest, the best fit first. Which of them count as found, `is_it` says."""
-    return sorted((fit(question, w, known) for w in _candidates(con, question)), key=lambda f: -f.rank)
+def outside(
+    con: duckdb.DuckDBPyConnection, questions: Sequence[Question], known: Mapping[str, int]
+) -> list[list[Fit]]:
+    """For each question the outside wines that come nearest, the best fit first. Which count as found, `is_it` says."""
+    return [
+        sorted((fit(question, w, known) for w in near), key=lambda f: -f.rank)
+        for question, near in zip(questions, _candidates(con, questions), strict=True)
+    ]
 
 
 def known_words(con: duckdb.DuckDBPyConnection) -> dict[str, int]:
@@ -215,26 +221,37 @@ def known_words(con: duckdb.DuckDBPyConnection) -> dict[str, int]:
     return dict(con.execute("SELECT word, producers FROM mart_wine_words ORDER BY word").fetchall())
 
 
-def _candidates(con: duckdb.DuckDBPyConnection, question: Question) -> list[Wine]:
-    """The wines that share the most telling words with the question."""
+def _candidates(con: duckdb.DuckDBPyConnection, questions: Sequence[Question]) -> list[list[Wine]]:
+    """For each question the wines that share the most telling words with it. The tables are read once for all of them."""
     readings = [
-        (i, other, max(word.worth - cost, 0.0))
+        (n, i, other, max(word.worth - cost, 0.0))
+        for n, question in enumerate(questions)
         for i, word in enumerate(question.words)
         for other, cost in word.readings.items()
     ]
     if not readings:
-        return []
+        return [[] for _ in questions]
     best = con.execute(
         """
-        WITH readings AS (SELECT unnest(?::INTEGER[]) AS asked, unnest(?::VARCHAR[]) AS word, unnest(?::DOUBLE[]) AS gain),
-        hits AS (SELECT asked, gain, unnest(wine_numbers) AS wine_number FROM mart_wine_words JOIN readings USING (word)),
-        words AS (SELECT wine_number, asked, max(gain) AS gain FROM hits GROUP BY wine_number, asked)
-        SELECT wine_number FROM words GROUP BY wine_number ORDER BY sum(gain) DESC, wine_number LIMIT ?
+        WITH readings AS (
+            SELECT unnest(?::INTEGER[]) AS question, unnest(?::INTEGER[]) AS asked, unnest(?::VARCHAR[]) AS word,
+                unnest(?::DOUBLE[]) AS gain
+        ),
+        hits AS (
+            SELECT question, asked, gain, unnest(wine_numbers) AS wine_number FROM mart_wine_words JOIN readings USING (word)
+        ),
+        words AS (SELECT question, wine_number, asked, max(gain) AS gain FROM hits GROUP BY ALL)
+        SELECT question, wine_number FROM words GROUP BY question, wine_number
+        QUALIFY row_number() OVER (PARTITION BY question ORDER BY sum(gain) DESC, wine_number) <= ?
         """,
         [*map(list, zip(*readings, strict=True)), _rules()["candidates"]],
     ).fetchall()
-    numbers = ", ".join(str(n) for (n,) in best)
-    return [*queries.rows(con, f"SELECT * FROM mart_wine_names WHERE wine_number IN ({numbers or 'NULL'})")]
+    numbers = ", ".join(str(n) for n in sorted({n for _, n in best})) or "NULL"
+    rows = queries.rows(con, f"SELECT * FROM mart_wine_names WHERE wine_number IN ({numbers})")
+    wines = {row["wine_number"]: row for row in rows}
+    return [
+        [wines[number] for n, number in sorted(best) if n == question] for question in range(len(questions))
+    ]
 
 
 def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
@@ -288,6 +305,7 @@ def _is_used(word: str, used: Iterable[str]) -> bool:
     return any(word == u or word + "s" == u or u.endswith(word) and len(u) == len(word) + 1 for u in used)
 
 
+@cache
 def _colour(word: str) -> str | None:
     colours = settings.config("extraction")["matching"]["colour_words"]
     return next((colour for colour, names in colours.items() if word in names), None)
@@ -305,14 +323,20 @@ def _against(question: Question, wine: Wine, every: set[str]) -> Iterator[str]:
     of_one = wine["grape_ids"] and not any(map(_is_blend, wine["grape_ids"]))
     for grape, places in grapes.items():
         named = grape in wine["grape_ids"] or all(set(question.words[i].readings) & every for i in places)
-        white_in_red = wine["colour"] == "red" and ontology.grape(grape)["colour"] == "white"
+        white_in_red = wine["colour"] == "red" and _colour_of(grape) == "white"
         if not named and (of_one or white_in_red):
             yield "grape"
 
 
+@cache
 def _is_blend(grape: str) -> bool:
     """Whether an id of the grape list names a blend, whose grapes nobody says."""
     return bool(ontology.grape(grape).get("is_blend"))
+
+
+@cache
+def _colour_of(grape: str) -> str | None:
+    return ontology.grape(grape).get("colour")
 
 
 # --- the answer -----------------------------------------------------------------------------------------------------
@@ -331,12 +355,37 @@ def find(
     `wines` and `in_the_cellar` hold what fits. `other_wines_like_it` has names alone, each with why it is not the wine
     asked for, or what to ask the person first.
     """
+    return find_each(con, [{"text": text, "vintage": vintage, "colour": colour}], limit=limit)[0]
+
+
+def find_each(
+    con: duckdb.DuckDBPyConnection, labels: Sequence[Mapping[str, Any]], *, limit: int = 5
+) -> list[dict[str, Any]]:
+    """`find` for several labels at once, as on a photo of a shelf: each with `text`, and `vintage` and `colour` if known.
+    The tables are read once for all of them."""
     own = _own_wines(con)
     known = {w: 1 for wine in own for w in _every(wine)} | known_words(con)
-    asked = understood(text, known, vintage, colour)
+    asked = [understood(x["text"], known, x.get("vintage"), x.get("colour")) for x in labels]
     others = outside(con, asked, known)
+    found = [hits(fits) for fits in others]
+    about = _references(con, [f for fits in found for f in fits[:limit]])
+    return [
+        _answer(question, own, fits, there, known, about, limit)
+        for question, fits, there in zip(asked, others, found, strict=True)
+    ]
+
+
+def _answer(
+    asked: Question,
+    own: Sequence[Wine],
+    others: Sequence[Fit],
+    found: Sequence[Fit],
+    known: Mapping[str, int],
+    about: Mapping[str, Mapping[str, Any]],
+    limit: int,
+) -> dict[str, Any]:
     mine = sorted((fit(asked, w, known) for w in own), key=lambda f: -f.rank)
-    found, found_mine = hits(others), [f for f in mine if is_it(f)]
+    found_mine = [f for f in mine if is_it(f)]
     near = [] if found or found_mine else [f for f in (*mine, *others) if is_near(f)]
     return {
         "asked": {
@@ -346,7 +395,7 @@ def find(
         },
         "said": _said(found, found_mine, near, general=not found and any(map(is_it, others))),
         "in_the_cellar": [_described_own(f, found_mine, asked) for f in found_mine[:limit]],
-        "wines": _described(con, found, asked, limit),
+        "wines": [_described(f, found, asked, about) for f in found[:limit]],
         "more_wines_fit": max(len(found) - limit, 0),
         "other_wines_like_it": [_told_apart(f) for f in near[:limit]],
     }
@@ -379,41 +428,49 @@ def is_near(fit: Fit) -> bool:
 
 
 def _said(found: Sequence[Fit], mine: Sequence[Fit], near: Sequence[Fit], general: bool) -> str:
+    """What to make of the answer, and where to look next: the label, then the web, and the person last."""
     if general and not mine:
-        return "These words fit wines of many producers, so they name none: ask for the producer or the wine's name."
+        return "These words fit wines of many producers, so they name none. Look on the label for the producer or the wine's name."
     if any(not doubts(f, fits) for fits in (found, mine) for f in fits):
         return "A wine here has the maker and the name asked for: `how_sure` says which, and whether its year is here too."
     if found or mine:
-        return "Only wines that are alike, and it may be another one: do what `check` says before taking their facts."
-    nothing = "No stored wine fits. The stored data has gaps, so that says nothing about the wine itself."
+        return (
+            "Only wines that are alike, and it may be another one. Settle what `check` names before taking their facts: from"
+            " the label, else with your own web search, and only then by asking the person."
+        )
+    nothing = (
+        "No stored wine fits. The stored data has gaps, so that says nothing about the wine itself. Search the web next, by the"
+        " wine's name and year only, and ask the person last."
+    )
     warning = " What is in other_wines_like_it is not this wine: don't take its facts."
     return nothing + warning if near else nothing
 
 
+def _references(con: duckdb.DuckDBPyConnection, fits: Sequence[Fit]) -> dict[str, Mapping[str, Any]]:
+    """The rows of the sources that these wines were made of. Only the columns that are shown: the texts are long."""
+    ids = ", ".join(contracts.literal(i) for f in fits for i in f.wine["reference_ids"]) or "NULL"
+    columns = "reference_id, corpus, vintage, grapes, variety, region, country, abv, price_usd"
+    rows = queries.rows(con, f"SELECT {columns} FROM dim_reference_wines WHERE reference_id IN ({ids})")
+    return {row["reference_id"]: row for row in rows}
+
+
 def _described(
-    con: duckdb.DuckDBPyConnection, found: Sequence[Fit], asked: Question, limit: int
-) -> list[dict[str, Any]]:
-    """What the sources know of each wine, source by source."""
-    fits = found[:limit]
-    ids = [i for f in fits for i in f.wine["reference_ids"]]
-    said = queries.rows(con, "SELECT * FROM dim_reference_wines WHERE list_contains(?, reference_id)", [ids])
-    rows = {row["reference_id"]: row for row in said}
-    return [
-        {
-            "producer": f.wine["producer"],
-            "name": f.wine["name"],
-            "colour": f.wine["colour"],
-            "place": f.wine["place"],
-            **_how_well(f, found, asked),
-            "vintages": _spans(f.wine["vintages"]),
-            "sources": _sources([rows[i] for i in f.wine["reference_ids"]], asked.vintage),
-        }
-        for f in fits
-    ]
+    fit: Fit, found: Sequence[Fit], asked: Question, about: Mapping[str, Mapping[str, Any]]
+) -> dict[str, Any]:
+    """What the sources know of a wine, source by source."""
+    return {
+        "producer": fit.wine["producer"],
+        "name": fit.wine["name"],
+        "colour": fit.wine["colour"],
+        "place": fit.wine["place"],
+        **_how_well(fit, found, asked),
+        "vintages": _spans(fit.wine["vintages"]),
+        "sources": _sources([about[i] for i in fit.wine["reference_ids"]], asked.vintage),
+    }
 
 
 def _how_well(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]:
-    """How sure it is that this is the wine, with what to compare with the label before its facts are taken."""
+    """How sure it is that this is the wine, with what to settle before its facts are taken."""
     ask = doubts(fit, found)
     if ask:
         sure = "only alike"
@@ -423,7 +480,7 @@ def _how_well(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]
         sure = "same wine and year" if asked.vintage in fit.wine["vintages"] else "same wine, other years"
     return {
         "how_sure": sure,
-        "check": f"Compare with the label, or ask the person: {'; '.join(ask)}." if ask else None,
+        "check": "; ".join(ask) or None,
         "fit": round(fit.explained, 2),
     }
 
