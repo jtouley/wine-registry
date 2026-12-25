@@ -342,6 +342,24 @@ def test_a_new_dataset_and_a_sync_carry_the_key(lake: Lake, dataset, signed_in):
     assert dataset.keys == {f"Bearer {signed_in}"}
 
 
+def test_one_file_is_fetched_without_touching_the_lake(lake: Lake, dataset, signed_in, tmp_path):
+    before, state = held(lake), lake.look()
+    assert (state.commit, state.private, set(state.files)) == (
+        "1" * 40,
+        True,
+        {LINE, BLOB, SNAPSHOT, "profile.yaml"},
+    )
+    assert lake.fetch("manifest.json", state, tmp_path / "aside").read_bytes() == b"{}"
+    assert held(lake) == before
+    assert dataset.keys == {f"Bearer {signed_in}"}
+
+
+def test_what_only_one_side_has_is_named(lake: Lake, dataset):
+    line = note(lake, "one")
+    assert lake.apart(lake.look().files) == ([line], [LINE, BLOB, SNAPSHOT, "profile.yaml"])
+    assert lake.apart({line: None}) == ([], [])
+
+
 def test_a_pull_says_that_the_dataset_became_public(lake: Lake, dataset):
     dataset.private = False
     pulled = lake.pull()

@@ -1697,7 +1697,7 @@ def test_the_manifest_says_what_was_built(built_cellar: BuiltCellar):
         path = built_cellar.copy.root / "warehouse" / f"{name}.parquet"
         assert table == {
             "rows": len(built_cellar.second.tables[name]),
-            "sha256": warehouse._file_sha256(path),
+            "sha256": warehouse.file_sha256(path),
         }
 
 

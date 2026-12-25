@@ -21,7 +21,7 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -69,6 +69,16 @@ class Pull:
 
     new_raw_files: int
     notes: Sequence[str] = ()
+
+
+@dataclass(frozen=True)
+class Held:
+    """The dataset as it was when it was looked at: one commit of it, and its photos, raw files and settings."""
+
+    dataset: str
+    commit: str
+    private: bool
+    files: Mapping[str, Any]
 
 
 def _encode(value: Any) -> Any:
@@ -298,19 +308,37 @@ class Lake:
         replaced = [name for name in held if _is_regular(self.root / name)]
         return added, replaced, [name for name in (*found, *held) if name not in {*added, *replaced}]
 
-    def pull(self) -> Pull:
-        """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
-
-        The tables are not fetched: they are rebuilt from the raw files. Raises, with nothing here changed, when a file
-        here is not the one of that name in the dataset.
-        """
+    def look(self) -> Held:
+        """What the dataset holds now. Raises when none is set, and HubError when it cannot be reached."""
         dataset = self.remote
         if not dataset:
             raise LakeError(f"no dataset is set: wine-registry init --remote {UNSET_REMOTE}")
         with _hub(dataset):
             api = _api()
             info = api.repo_info(dataset, repo_type="dataset")
-            there = _listed(api, dataset, info.sha)
+            return Held(dataset, info.sha, info.private, _listed(api, dataset, info.sha))
+
+    def apart(self, there: Collection[str]) -> tuple[list[str], list[str]]:
+        """What this computer has that is not among these files of the dataset, and what is there but not here."""
+        return sorted({*self._to_send()[0]} - {*there}), self._missing(there)
+
+    def fetch(self, name: str, held: Held, folder: Path) -> Path:
+        """One file of the dataset at that commit, downloaded into the folder. The lake itself is not touched."""
+        with _hub(held.dataset):
+            return Path(
+                _api().hf_hub_download(
+                    held.dataset, name, repo_type="dataset", revision=held.commit, local_dir=folder
+                )
+            )
+
+    def pull(self) -> Pull:
+        """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
+
+        The tables are not fetched: they are rebuilt from the raw files. Raises, with nothing here changed, when a file
+        here is not the one of that name in the dataset.
+        """
+        held = self.look()
+        dataset, there = held.dataset, held.files
         missing = self._missing(there)
         here = [name for name in there if name not in missing and name != PROFILE]
         if other := [name for name in here if not _is_copy(self.root / name, there[name])]:
@@ -318,15 +346,15 @@ class Lake:
                 f"not pulled: {_few(other)} here and in {dataset} differ, though no file of the lake is ever changed."
                 " Find out which one is right, move the other away, and pull again."
             )
-        notes = [] if info.private else [f"{dataset} is public: {_WHY_PRIVATE}"]
+        notes = [] if held.private else [f"{dataset} is public: {_WHY_PRIVATE}"]
         if self._other_settings(there):
             notes.append(f"{PROFILE} here is not the one in the dataset. Yours was kept: {_WHICH}")
         if missing:
             with _hub(dataset):
-                api.snapshot_download(
+                _api().snapshot_download(
                     dataset,
                     repo_type="dataset",
-                    revision=info.sha,
+                    revision=held.commit,
                     local_dir=self.root,
                     allow_patterns=missing,
                 )
