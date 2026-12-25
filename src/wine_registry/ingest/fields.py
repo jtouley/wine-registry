@@ -12,7 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from .. import contracts, settings
-from . import wines
+from . import blend, wines
 from .temperature import celsius
 from .wines import Facts
 
@@ -54,6 +54,7 @@ def split(fields: Mapping[str, Any]) -> tuple[Facts, dict[str, Any]]:
     contracts.complete_row("raw_bottle_events", event | {"recorded_at": now} | details)
     record = {"record_id": "-", "wine_id": "x", "source": "owner", "recorded_at": now}
     contracts.complete_row(wines.RECORDS, record | facts)
+    facts = blend.apart(facts)
 
     if facts.get("vintage", 0) > now.year:
         raise ValueError(f"vintage must not be later than {now.year}")

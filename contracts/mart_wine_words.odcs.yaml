@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_wine_words
+name: "Words of the outside wines' names"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The index behind the search by name: for each word, which wines have it and how many producers use it."
+  usage: "A word few producers use tells more than one that many use. Join wine_numbers with mart_wine_names of the same build."
+  limitations: "Words are normalised (ontology/name_normalisation.yaml), so names in another alphabet are not in it. A name with an apostrophe is in it both ways: D'Or as 'or' and as 'dor'."
+schema:
+  - name: mart_wine_words
+    physicalName: mart_wine_words
+    physicalType: table
+    logicalType: object
+    description: "One row per word."
+    dataGranularityDescription: "One row per word."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: word, logicalType: string, physicalType: VARCHAR, description: "The word, of two characters or more.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: producers, logicalType: integer, physicalType: INTEGER, required: true, description: "How many producers have a wine with it.", logicalTypeOptions: {minimum: 1}}
+      - {name: wine_numbers, logicalType: array, physicalType: "INTEGER[]", required: true, description: "The wines that have it, in order.", items: {logicalType: integer}}
