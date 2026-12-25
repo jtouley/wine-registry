@@ -908,6 +908,9 @@ models:
   - name: photo_sha256
     data_type: VARCHAR
     description: The photo concerned.
+  - name: order_id
+    data_type: VARCHAR
+    description: The order concerned.
   - name: detail
     data_type: VARCHAR
     description: What to look at, in words.

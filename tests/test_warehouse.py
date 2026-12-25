@@ -427,6 +427,7 @@ EVENTS = [
     event("tasted", "consumed", -7),
     *(event(wine, "ordered", -8, wine, order_id=bottle("order")) for wine in ("awaited", "called-off")),
     event("called-off", "cancelled", -7),
+    event("awaited", "corrected", -7, expected_arrival="2026-05"),
 ]
 
 

@@ -1109,7 +1109,7 @@ def _ask(
     if ordered := {b["bottle_id"] for n in asked for b in maybe[n] if b["status"] == "on_order"}:
         change.say(
             f"{len(ordered)} of the candidates are on order. If it is one of those, it has arrived: record that with"
-            " record_arrival first, for all that came, then answer with its bottle_id."
+            " record_arrival first, for all that came, then send the photo again and answer with one of them."
         )
 
 

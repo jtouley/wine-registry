@@ -110,8 +110,15 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   said. There is no field for the shop's order number, an address or a payment detail, and an unknown field is refused by name.
 - **Shipping and duties** are for the whole order. They are shared out evenly in whole cents, and the cents left over go to the first
   bottles, so the shares add up to the amount. They stay apart from the price, on each bottle, also when it is cancelled.
-- **It arrives** bottle by bottle, as `acquired`, on the day the person names or on none. What came otherwise than ordered, such as
-  another vintage, is a `corrected` event beside it. A bottle that nobody names stays on order.
+- **It arrives** as a person says it: the case, or six of them (`record_arrival`, by the order or the wine and a number). Which
+  bottles these are does not matter, so the package picks them, and each keeps its share of the costs. If two orders fit, it asks
+  which. The day is the one they name, or none. Where the bottles were put is asked once, after they are recorded, and
+  `place_bottles` takes the answer for all of them. What came otherwise than ordered, such as another vintage, is a `corrected`
+  event beside `acquired`. The rest stays on order.
+- **The same said twice** adds nothing: as many bottles, on the same day, are on record already. While more are on order, the
+  answer asks whether these are more.
+- **An order that is late** is in the review queue, one line for the order, once the day, month or year by which it was said to come
+  has passed. Of an order without such a day nobody is reminded.
 - **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked for its
   place, photo, price or year. It cannot be opened, placed or photographed. Recommendations take it for bought, so they do not
   offer it again. A cancelled bottle and one that came broken are only in the history (`fct_cellar_inventory`).

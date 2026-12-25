@@ -100,7 +100,7 @@ contradictions as (
         e.bottle_id,
         any_value(coalesce(b.wine_id, e.wine_id)) as wine_id,
         bool_or(e.contradiction = 'never_acquired') as was_never_acquired,
-        any_value(e.settled_type) filter (where e.contradiction = 'settled_otherwise') as disputed,
+        any_value(e.settled_type) filter (where e.contradiction = 'settled_otherwise' and e.event_type <> e.settled_type) as disputed,
         bool_or(e.contradiction = 'before_it_arrived') as has_not_arrived,
         bool_and(e.is_possible) as counts,
         string_agg(
@@ -127,6 +127,21 @@ contradictions as (
     group by e.bottle_id
 ),
 
+-- The last day on which an order may still come, as exactly as somebody said it: of a year or a month its end.
+awaited as (
+    select
+        b.*,
+        w.display_name,
+        case length(b.expected_arrival)
+            when 4 then last_day(try_cast(b.expected_arrival || '-12-01' as date))
+            when 7 then last_day(try_cast(b.expected_arrival || '-01' as date))
+            else try_cast(b.expected_arrival as date)
+        end as expected_by
+    from {{ ref('int_bottle_states') }} as b
+    left join {{ ref('int_wine_enriched') }} as w on w.wine_id = b.wine_id
+    where b.is_current and b.status = 'on_order'
+),
+
 items as (
     select
         'unmatched_appellation' as kind,
@@ -134,6 +149,7 @@ items as (
         wine_id,
         null as bottle_id,
         null as photo_sha256,
+        null as order_id,
         case
             when appellation_label is null then display_name || ' has no appellation on record.'
             else '"' || appellation_label || '" (' || display_name || ') is not an appellation the ontology knows.'
@@ -330,14 +346,27 @@ items as (
     where
         (extraction_status <> 'read' and not is_of_the_gone)
         or (extraction_status = 'read' and photo_role = 'haul_group' and coalesce(unread_bottles, 1) > 0)
+    union all by name
+    select
+        'overdue_order' as kind,
+        'check' as severity,
+        order_id,
+        count(*) || case when count(*) = 1 then ' bottle' else ' bottles' end || ' on order'
+        || coalesce(' from ' || any_value(merchant), '') || coalesce(' since ' || min(purchase_date), '') || ' ('
+        || string_agg(distinct display_name, '; ' order by display_name) || ') should have come by ' || max(expected_by)
+        || '. Did they? Record the arrival, a cancellation, or when it is expected now.' as detail
+    from awaited
+    group by order_id
+    having max(expected_by) < date '{{ var("as_of") }}'
 )
 
 select
-    kind || ':' || coalesce(photo_sha256, bottle_id, wine_id) as item_id,
+    kind || ':' || coalesce(photo_sha256, bottle_id, order_id, wine_id) as item_id,
     kind,
     severity,
     wine_id,
     bottle_id,
     photo_sha256,
+    order_id,
     detail
 from items

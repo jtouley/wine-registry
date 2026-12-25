@@ -5,7 +5,7 @@ import json
 import random
 import shutil
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -117,7 +117,7 @@ class Told:
     def _orders(self, root):
         lake = self.lake
         self.named["own"] = cellar.add_bottle(lake, **RIDGE, price=21)["bottle_id"]
-        stated = (RIDGE | {"bottles": 9, "price": 20}, SHORE | {"bottles": 2, "price_for_all": 33.33})
+        stated = (RIDGE | {"bottles": 7, "price": 20}, SHORE | {"bottles": 2, "price_for_all": 33.33})
         said = {
             "merchant": "Example Wine Shop",
             "expected_arrival": "2099-03",
@@ -125,39 +125,48 @@ class Told:
             "duties": 4.99,
         }
         done = orders.add_order(lake, stated, ordered_on=DAY, **said)
-        ridge, self.shore = (wine["bottle_ids"] for wine in done["wines"])
-        names = (
-            "waiting",
-            "came",
-            "came_as_another",
-            "broken",
-            "cancelled",
-            "disputed",
-            "settled",
-            "corrected",
-            "moved",
-        )
-        self.named |= dict(zip(names, ridge, strict=True))
-        cellar.update_bottle(lake, self.named["corrected"], price=19)
-        orders.record_arrival(
-            lake, [self.named["came"]], storage_unit="walk_in_cellar", arrived_on=settings.today()
-        )
-        orders.record_arrival(lake, [self.named["corrected"]], arrived_on=settings.today())
-        orders.record_arrival(lake, [self.named["came_as_another"]], instead={"vintage": 2022})
-        orders.record_arrival(lake, [], broken=[self.named["broken"]], arrived_on=DAY)
-        orders.cancel_order(lake, done["order_id"], bottle_ids=[self.named["cancelled"]])
+        ridge, shore = done["wines"]
+        self.shore = shore["bottle_ids"]
+        meant = {"order_id": done["order_id"], "wine_id": ridge["wine_id"], "bottles": 1, "another": True}
+
+        def one_of_them(step, **said):
+            [bottle_id] = step(lake, **meant, **said)["bottles"]
+            return bottle_id
+
+        came, today = orders.record_arrival, {"arrived_on": settings.today()}
+        cellar.update_bottle(lake, min(ridge["bottle_ids"]), price=19)
+        self.named["corrected"] = one_of_them(came, **today)
+        self.named["came"] = one_of_them(came, **today, storage_unit="walk_in_cellar")
+        self.named["came_as_another"] = one_of_them(came, instead={"vintage": 2022})
+        self.named["broken"] = one_of_them(came, broken=1, arrived_on=DAY)
+        self.named["cancelled"] = one_of_them(orders.cancel_order)
+        self.named["moved"], self.named["waiting"] = {*ridge["bottle_ids"]} - {*self.named.values()}
         called_off = {"producer": "Weingut Erfunden", "appellation_label": "Planet of Nowhere", "bottles": 1}
-        orders.cancel_order(lake, orders.add_order(lake, [called_off], ordered_on=DAY)["order_id"])
-        # Two computers: it arrived on this one, and was cancelled on the other.
-        disputed = [self.named["disputed"], self.named["settled"]]
+        off = orders.add_order(lake, [called_off], ordered_on=DAY)["order_id"]
+        orders.cancel_order(lake, order_id=off)
+        self._two_computers(root)
+        # When it is to arrive was said of each of these, and has passed for two of them.
+        for name, day, expected in (
+            ("late", DAY, (DAY + timedelta(days=2)).isoformat()),
+            ("years_late", date(2020, 2, 1), "2020"),
+            ("this_month", DAY, f"{settings.today():%Y-%m}"),
+        ):
+            wine = {"producer": f"Bodega {name}", "appellation_label": "Rioja", "bottles": 2}
+            answer = orders.add_order(lake, [wine], ordered_on=day, expected_arrival=expected)
+            self.named[name] = answer["order_id"]
+
+    def _two_computers(self, root):
+        """Two bottles arrived on this one, and were cancelled on the other."""
+        done = orders.add_order(self.lake, [RIDGE | {"bottles": 2}], ordered_on=DAY - timedelta(days=1))
         other = Lake(root / "other")
-        shutil.copytree(lake.root, other.root)
-        orders.record_arrival(lake, disputed, arrived_on=DAY + timedelta(days=9))
-        orders.cancel_order(
-            other, done["order_id"], bottle_ids=disputed, cancelled_on=DAY + timedelta(days=3)
+        shutil.copytree(self.lake.root, other.root)
+        arrived = orders.record_arrival(
+            self.lake, order_id=done["order_id"], arrived_on=DAY + timedelta(days=9)
         )
-        shutil.copytree(other.root / "raw", lake.root / "raw", dirs_exist_ok=True)
-        orders.take_back(lake, [self.named["settled"]], "cancelled", confirmed=True)
+        orders.cancel_order(other, order_id=done["order_id"], cancelled_on=DAY + timedelta(days=3))
+        shutil.copytree(other.root / "raw", self.lake.root / "raw", dirs_exist_ok=True)
+        self.named["disputed"], self.named["settled"] = arrived["bottles"]
+        orders.take_back(self.lake, [self.named["settled"]], "cancelled", confirmed=True)
 
     def _by_hand(self):
         """Lines that no function here writes: a bottle moved while on order, days that cross, and a line of before."""
@@ -246,7 +255,8 @@ def test_what_is_on_order_is_listed_with_its_wine_and_since_when(told):
         "2099-03",
         "Example Wine Shop",
     )
-    assert (row["purchase_price_usd"], row["shipping_usd"], row["duties_usd"]) == (20, 2.28, 0.46)
+    assert row["purchase_price_usd"] == 20
+    assert row["shipping_usd"] in (2.77, 2.78) and row["duties_usd"] in (0.55, 0.56)
     whole = [
         r
         for r in told.tables["fct_cellar_inventory"]
@@ -317,6 +327,20 @@ def test_days_that_cross_are_asked_about_and_what_was_corrected_on_order_is_not(
     assert "opened on 2026-03-04" in said and ", before it was acquired on 2026-03-05" in said
     assert ", though it arrived on a day nobody named" in told.asked("undated")["contradictory_event"]
     assert "contradictory_event" not in told.asked("patient")
+
+
+def test_an_order_that_was_due_is_asked_about_once_and_no_other(told):
+    asked = {r["order_id"]: r for r in told.rows("mart_review_queue", kind="overdue_order")}
+    ours = {told.named[name] for name in ("late", "years_late")}
+    assert ours <= {*asked} and told.named["this_month"] not in asked
+    [waiting] = told.rows("mart_on_order", bottle_id=told.named["waiting"])
+    assert waiting["order_id"] not in asked
+    row = asked[told.named["years_late"]]
+    assert row["item_id"] == f"overdue_order:{row['order_id']}" and row["severity"] == "check"
+    assert row["detail"].startswith(
+        "2 bottles on order since 2020-02-01 (Bodega years_late Rioja) should have come by 2020-12-31."
+    )
+    assert f"by {DAY + timedelta(days=2)}. Did they?" in asked[told.named["late"]]["detail"]
 
 
 def test_a_line_that_is_older_than_orders_is_read_as_a_bottle_that_was_not_ordered(told):

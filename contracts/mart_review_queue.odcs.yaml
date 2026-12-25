@@ -40,6 +40,7 @@ schema:
           - {value: no_photo, description: "No photo linked to the bottle."}
           - {value: near_duplicate_photo, description: "The photo looks like an earlier one: the same bottle twice?"}
           - {value: unread_photo, description: "The photo was refused, failed, illegible or not read."}
+          - {value: overdue_order, description: "What is still on order was to arrive by now, as it was said. An order of which nobody said when it is to arrive is not asked about."}
       - name: severity
         logicalType: string
         physicalType: VARCHAR
@@ -49,4 +50,5 @@ schema:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine concerned."}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle concerned."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo concerned."}
+      - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order concerned."}
       - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "What to look at, in words."}
