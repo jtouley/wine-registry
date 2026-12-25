@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_appellations
 name: Appellations and the regions above them
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:

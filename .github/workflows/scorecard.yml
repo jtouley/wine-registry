@@ -1,0 +1,39 @@
+# OpenSSF Scorecard: how this repository protects its code and builds. The results go to code scanning, and in public to
+# scorecard.dev, where the README's badge comes from. Runs on main only: Scorecard looks at the default branch.
+# The publishing API refuses results unless the workflow has no env, defaults or write permission of its own, only this
+# job has id-token: write, and this job has no env, defaults, container or `run`, runs on ubuntu-latest and uses only
+# these four actions (or harden-runner): https://github.com/ossf/scorecard-action#workflow-restrictions
+name: scorecard
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 7 * * 1"
+  branch_protection_rule:
+permissions: {}
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scorecard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write  # the results, to code scanning
+      id-token: write  # proves to scorecard.dev which workflow the results come from
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+          fail_on_publish_error: true  # else a refusal is only a warning, and the badge goes stale unseen
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: {name: scorecard, path: results.sarif, retention-days: 5}
+      - if: always()
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with: {sarif_file: results.sarif}
