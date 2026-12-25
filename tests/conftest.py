@@ -108,7 +108,8 @@ def rendered() -> Callable[[str], str]:
 
     def render(sql: str) -> str:
         macros = (settings.DBT / "macros" / "text.sql").read_text()
-        return jinja2.Environment().from_string(macros + sql).render(names)
+        sql_only = jinja2.Environment()  # noqa: S701 - renders SQL, not HTML
+        return sql_only.from_string(macros + sql).render(names)
 
     return render
 

@@ -23,7 +23,7 @@ import numpy as np
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
 
-from . import contracts, ontology, queries, settings
+from . import ontology, queries, settings
 from .ingest import wines
 
 Wine = Mapping[str, Any]  # a row of mart_wine_names, or a wine of the cellar in its shape
@@ -266,8 +266,11 @@ def _candidates(con: duckdb.DuckDBPyConnection, questions: Sequence[Question]) -
         """,
         [*map(list, zip(*readings, strict=True)), _rules()["candidates"]],
     ).fetchall()
-    numbers = ", ".join(str(n) for n in sorted({n for _, n in best})) or "NULL"
-    rows = queries.rows(con, f"SELECT * FROM mart_wine_names WHERE wine_number IN ({numbers})")
+    rows = queries.rows(
+        con,
+        "SELECT * FROM mart_wine_names WHERE wine_number IN (SELECT unnest(?::INTEGER[]))",
+        [sorted({n for _, n in best})],
+    )
     wines = {row["wine_number"]: row for row in rows}
     near: list[list[Wine]] = [[] for _ in questions]
     for question, number in sorted(best):
@@ -538,9 +541,14 @@ def _names_nothing(asked: Question) -> str:
 
 def _references(con: duckdb.DuckDBPyConnection, fits: Sequence[Fit]) -> dict[str, Mapping[str, Any]]:
     """The rows of the sources that these wines were made of. Only the columns that are shown: the texts are long."""
-    ids = ", ".join(contracts.literal(i) for f in fits for i in f.wine["reference_ids"]) or "NULL"
-    columns = "reference_id, corpus, vintage, grapes, variety, region, country, abv, price_usd"
-    rows = queries.rows(con, f"SELECT {columns} FROM dim_reference_wines WHERE reference_id IN ({ids})")
+    rows = queries.rows(
+        con,
+        """
+        SELECT reference_id, corpus, vintage, grapes, variety, region, country, abv, price_usd
+        FROM dim_reference_wines WHERE reference_id IN (SELECT unnest(?::VARCHAR[]))
+        """,
+        [[i for f in fits for i in f.wine["reference_ids"]]],
+    )
     return {row["reference_id"]: row for row in rows}
 
 

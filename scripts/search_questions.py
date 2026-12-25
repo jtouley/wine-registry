@@ -256,7 +256,8 @@ class Pool:
 
     def picked(self, maker: str) -> tuple[str, Wine, list[Wine]] | None:
         """A kind of question, a wine to ask about, and the rows that are the right answer or that are taken out."""
-        own, rng, number = self.of[maker], random.Random(share("pick", maker)), share("kind", maker)
+        own, number = self.of[maker], share("kind", maker)
+        rng = random.Random(share("pick", maker))  # noqa: S311 - a seeded draw, to repeat it
         numbered, coloured = with_sibling(own), [w for w in own if self.bare(w)]
         if numbered and number < SPECIAL["absent_number"]:
             wine = rng.choice(numbered)
@@ -300,7 +301,7 @@ def questions(wines: list[Wine], each: int, left_out: set[str]) -> dict[str, Any
             found[side, picked[0]].append(picked[1:])
     out: dict[str, Any] = {}
     for (side, what), some in sorted(found.items()):
-        rng = random.Random(f"{SALT} {side} {what}")
+        rng = random.Random(f"{SALT} {side} {what}")  # noqa: S311 - a seeded draw, to repeat it
         chosen = rng.sample(some, min(each if what == "present" else each // 2, len(some)))
         asked = []
         for wine, rows in chosen:
