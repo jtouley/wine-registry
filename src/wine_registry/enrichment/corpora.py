@@ -1,7 +1,7 @@
-"""The outside wines the recommendations search: pinned open datasets, brought to one shape.
+"""The outside wines the recommendations search: open datasets and stored Vivino answers, brought to one shape.
 
-What each source is, its licence and how its columns map is in config/corpora.yaml; docs/DATA_SOURCES.md explains the
-choice. The text of a review is data: it is embedded and shown, never acted on.
+How the columns of each map is in config/corpora.yaml; what the datasets are and their licences, in catalog/. The text
+of a review is data: it is embedded and shown, never acted on.
 """
 
 from __future__ import annotations
@@ -14,17 +14,9 @@ import duckdb
 
 from .. import contracts, settings
 from ..lake import Lake
-from . import EnrichmentError, fetch_snapshot, stored_snapshot
+from . import outside
 
 TARGET = "dim_reference_wines"
-
-
-def fetch(lake: Lake, name: str | None = None) -> dict[str, int]:
-    """Store the pinned files of one corpus, or of all, as snapshots in the lake; returns the rows of each."""
-    pinned = [n for n, spec in settings.config("corpora")["corpora"].items() if "tables" in spec]
-    if name is not None and name not in pinned:
-        raise EnrichmentError(f"no corpus called {name!r}: {', '.join(pinned)}")
-    return {n: fetch_snapshot(lake, n) for n in pinned if name in (None, n)}
 
 
 def stage(lake: Lake, staged: Path) -> None:
@@ -42,7 +34,7 @@ def stage(lake: Lake, staged: Path) -> None:
             r"CREATE MACRO tidy(t) AS nullif(trim(regexp_replace(t, '[\x00-\x20\x7f-\x{a0}]+', ' ', 'g')), '')"
         )
         for name, spec in config["corpora"].items():
-            path = staged / f"{spec['staged']}.parquet" if "staged" in spec else stored_snapshot(lake, name)
+            path = staged / f"{spec['staged']}.parquet" if "staged" in spec else outside.table(lake, name)
             if path and path.exists():
                 con.execute(
                     f"CREATE OR REPLACE TEMP VIEW source AS SELECT * FROM read_parquet({contracts.literal(str(path))})"

@@ -6,7 +6,7 @@ from conftest import export
 from PIL import Image
 
 from wine_registry import cli, settings, warehouse
-from wine_registry.enrichment import corpora, embeddings, pdo, vivino
+from wine_registry.enrichment import embeddings, outside, vivino
 from wine_registry.ingest import api_reader, cellar, extract, wines
 from wine_registry.lake import Lake, Pull, Sync
 
@@ -154,18 +154,22 @@ def test_a_reading_that_cannot_be_taken_is_refused(
     assert problem in capsys.readouterr().err and not list(lake.rows("raw_bottle_photos")) and builds == []
 
 
-def test_fetch_gets_the_datasets_even_when_the_text_model_does_not_arrive(lake, monkeypatch, capsys):
-    monkeypatch.setattr(pdo, "fetch", lambda lake: "register")
-    monkeypatch.setattr(corpora, "fetch", lambda lake: "reviews")
+def test_fetch_brings_the_data_even_when_the_text_model_does_not_arrive(lake, monkeypatch, capsys):
+    here = {"reviews": True, "register": True}
+    monkeypatch.setattr(outside, "fetch", lambda lake: here)
     monkeypatch.setattr(embeddings, "fetch", lambda: "invented/model@1")
     assert cli.main(["fetch"]) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "pdo: register",
-        "corpora: reviews",
+        "reviews: here",
+        "register: here",
         "text model: invented/model@1",
     ]
     assert cli.main(["fetch", "model"]) == 0
     assert capsys.readouterr().out == "text model: invented/model@1\n"
+
+    here["register"] = False
+    assert cli.main(["fetch", "data"]) == 1
+    assert "register: not stored yet: `wine-registry refresh register`" in capsys.readouterr().out
 
     def fails():
         raise embeddings.ModelMissing("the text model could not be downloaded")
@@ -173,7 +177,28 @@ def test_fetch_gets_the_datasets_even_when_the_text_model_does_not_arrive(lake, 
     monkeypatch.setattr(embeddings, "fetch", fails)
     assert cli.main(["fetch"]) == 1
     out, err = capsys.readouterr()
-    assert "corpora: reviews" in out and "could not be downloaded" in err
+    assert "reviews: here" in out and "could not be downloaded" in err
+
+
+def test_a_refresh_sends_what_it_stored(lake, hub, monkeypatch, capsys, tmp_path):
+    def refresh(lake, source, folder):
+        lake.put_outside(f"{source} from {folder}".encode())
+        return {"wines": "stored"}
+
+    monkeypatch.setattr(outside, "refresh", refresh)
+    monkeypatch.setattr(outside, "check", lambda sources: None)
+    monkeypatch.setattr(warehouse, "ensure_fresh", lambda lake: None)
+    assert cli.main(["refresh", "reviews", "--from", str(tmp_path)]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "reviews, wines: stored",
+        "on this computer only: no dataset is set",
+    ]
+    lake.connect_remote("someone/cellar")
+    assert cli.main(["refresh", "reviews", "register"]) == 0
+    assert "register, wines: stored" in capsys.readouterr().out
+    assert set(hub.files.values()) == {
+        f"{name}".encode() for name in (f"reviews from {tmp_path}", "reviews from None", "register from None")
+    }
 
 
 def test_nothing_is_built_when_no_photo_was_taken_in(lake, builds, capsys):

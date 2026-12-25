@@ -264,17 +264,19 @@ def test_a_bottle_does_not_vanish_once_it_is_sent(
     assert home.reads() == here.reads() == (["alpha", "beta", "first"], [])
 
 
-@pytest.mark.parametrize("lacks", ["the lines", "the outside data"])
+@pytest.mark.parametrize("lacks", ["the lines", "the outside data", "the outside files"])
 def test_a_line_recorded_where_the_cellar_is_not_does_not_hide_the_cellar(
     home: Computer, here: Computer, hub: FakeHub, lacks: str
 ) -> None:
-    if lacks == "the outside data":
-        shutil.copytree(home.lake.root / "raw/tasting_notes", here.lake.root / "raw/tasting_notes")
-    else:  # this owner uses none
+    if lacks != "the outside data":  # there is none, or it is there as it was sent
         (home.lake.root / SNAPSHOTS / "wines.parquet").unlink()
+        if lacks == "the outside files":
+            home.lake.put_outside(b"outside data")
         hub.files.clear()
         home.builds()
         home.syncs()
+    if lacks != "the lines":
+        shutil.copytree(home.lake.root / "raw/tasting_notes", here.lake.root / "raw/tasting_notes")
     here.records("second")
     bottles, [note] = here.reads()
     assert bottles == ["first"]
