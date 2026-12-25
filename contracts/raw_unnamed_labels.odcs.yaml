@@ -1,0 +1,77 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_unnamed_labels
+name: Labels of a chat that nobody could name yet
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What was read in a chat on a label that names no producer, and what the owner said the wine is to them, kept until somebody says who made it. The picture itself did not come here, so there is no row in raw_bottle_photos."
+  usage: "Append a line when they don't know who made the wine and agree that it is kept. When they say who made it, the wine, its bottle or its tasting are recorded as if the producer had stood on the label, and a line with the same label_id names the wine. A label of a photo that came as a file is not here: its photo is on record."
+  limitations: "Private. A reading without its picture cannot be checked or read again. No bottle counts for it until it has a producer: a wine without one cannot be told from others."
+schema:
+  - name: raw_unnamed_labels
+    physicalName: raw_unnamed_labels
+    physicalType: table
+    logicalType: object
+    description: "One row per label."
+    dataGranularityDescription: "One row per label_id."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/unnamed_labels}
+      - {property: latestBy, value: recorded_at}
+      - {property: sameIdAgain, value: expected, description: "Two computers that were handed the same reading give it one id."}
+    properties:
+      - {name: label_id, logicalType: string, physicalType: VARCHAR, description: "UUID made of the whole reading, the role of the picture and the number of the label in it: the same reading handed in twice is one.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - name: photo_role
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the picture showed, as in raw_bottle_photos."
+        enum:
+          - {value: front_label, description: "The front label of one bottle."}
+          - {value: back_label, description: "The back label of one bottle."}
+          - {value: close_up, description: "The neck label, capsule or cork of one bottle."}
+          - {value: haul_group, description: "Several bottles of the owner's."}
+      - name: label_read
+        logicalType: object
+        physicalType: JSON
+        required: true
+        description: "What was read on this label: one entry of raw_bottle_photos.extracted_json.labels, without a producer."
+        customProperties: [{property: sameFieldsAs, value: raw_bottle_photos.extracted_json.labels}]
+      - {name: extraction_model, logicalType: string, physicalType: VARCHAR, description: "Who read it, as in raw_bottle_photos: 'assistant@<prompt version>', or 'assistant' alone."}
+      - name: purpose
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the wine is to them, as in raw_label_purposes. One that was only looked at or is on order is not kept."
+        enum:
+          - {value: cellar, description: "A bottle of theirs to keep."}
+          - {value: drinking, description: "A bottle of theirs that they were drinking."}
+          - {value: elsewhere, description: "Drunk in a restaurant, in a bar or at friends'."}
+          - {value: past, description: "A bottle of theirs that they had once."}
+      - name: bottle_details
+        logicalType: object
+        physicalType: JSON
+        description: "Place, price, shop and day of purchase that they said with it, for the bottle that it adds later."
+        customProperties: [{property: sameFieldsAs, value: raw_bottle_photos.bottle_details}]
+      - {name: drunk_on, logicalType: date, physicalType: DATE, description: "The day they said they drank it, by the owner's calendar. Null when they named none. Then a wine that they were drinking counts for the day of said_at in the owner's time zone, and any other has no day."}
+      - {name: said_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When they said what the wine is to them, UTC. Later lines keep it, whenever the wine gets its name."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine it turned out to be. Null until they said who made it. When nothing is on record under that wine any more, the question is open again."}
+      - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True in the line that takes it back: nobody is asked about it any more."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+    quality:
+      - id: names_no_producer
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "A label that names its producer leads to a wine at once and is not here."
+        query: "SELECT COUNT(*) FROM {object} WHERE trim(coalesce(label_read ->> '$.producer', '')) <> ''"
+        mustBe: 0
+      - id: a_day_only_of_a_drink
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Only a wine that was drunk has a day on which it was."
+        query: "SELECT COUNT(*) FROM {object} WHERE purpose = 'cellar' AND drunk_on IS NOT NULL"
+        mustBe: 0
