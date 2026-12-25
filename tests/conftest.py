@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import socket
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -16,8 +17,9 @@ import httpx2
 import pytest
 from huggingface_hub.errors import RemoteEntryNotFoundError
 
-from wine_registry import contracts, settings, warehouse
+from wine_registry import contracts, finished, renewal, settings, warehouse
 from wine_registry import lake as lake_module
+from wine_registry.ingest import cellar
 from wine_registry.lake import Lake
 
 Tables = Callable[..., duckdb.DuckDBPyConnection]
@@ -196,3 +198,30 @@ def hub(monkeypatch):
     hub = FakeHub()
     monkeypatch.setattr(lake_module, "_api", lambda: hub)
     return hub
+
+
+@pytest.fixture
+def rebuilds(tables, monkeypatch):
+    """The bottles in each build, in order. `rebuilds.wait` holds one back until it is set."""
+
+    class Builds(list):
+        wait = threading.Event()
+        fails = None
+
+    rebuilds = Builds()
+    rebuilds.wait.set()
+
+    def ensure_fresh(lake, *, download=False):
+        made_of = {"raw_sha256": lake.fingerprint(), "raw_files": [*lake.sources()]}
+        bottles = sorted(cellar.bottles(lake))
+        assert rebuilds.wait.wait(20)
+        if rebuilds.fails:
+            raise rebuilds.fails
+        rebuilds.append(bottles)
+        export(lake, tables, *bottles, **made_of)
+
+    monkeypatch.setattr(warehouse, "ensure_fresh", ensure_fresh)
+    monkeypatch.setattr(renewal, "SETTLES_AFTER", 0.2)
+    monkeypatch.setattr(renewal.Renewal, "_try_again", lambda self: None)
+    monkeypatch.setattr(finished, "LOOK_AGAIN_AFTER", -1.0)
+    return rebuilds

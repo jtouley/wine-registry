@@ -56,11 +56,15 @@ class HubError(LakeError):
 
 @dataclass(frozen=True)
 class Sync:
-    """How a push ended: the commit's URL, if there was one, and whether all that belongs in the dataset is there."""
+    """How a push ended: the commit's URL, if there was one, and whether all that belongs in the dataset is there.
+
+    `arrived`: every raw file is, also when another push had sent them already. The tables may be missing.
+    """
 
     commit_url: str | None
     detail: str
     complete: bool = False
+    arrived: bool = False
 
 
 @dataclass(frozen=True)
@@ -296,7 +300,12 @@ class Lake:
             sent = [*new, *(name for name in replaced if name not in kept)]
             said = [*why, *([f"left out, not files of the lake: {_few(strays)}"] if strays else [])]
             if not sent:
-                return Sync(None, "; ".join([*([] if why else ["nothing to sync"]), *said]), complete=not why)
+                return Sync(
+                    None,
+                    "; ".join([*([] if why else ["nothing to sync"]), *said]),
+                    complete=not why,
+                    arrived=True,
+                )
             # On the state just looked at: if another computer syncs in between, this one is refused.
             commit = api.create_commit(
                 dataset,
@@ -305,7 +314,8 @@ class Lake:
                 repo_type="dataset",
                 parent_commit=state,
             )
-        return Sync(commit.commit_url, "; ".join([f"{len(new)} new files", *said]), complete=not why)
+        detail = "; ".join([f"{len(new)} new files", *said])
+        return Sync(commit.commit_url, detail, complete=not why, arrived=True)
 
     def _kept_here(
         self, there: Mapping[str, Any], replaceable: Sequence[str], replace_settings: bool
@@ -380,14 +390,36 @@ class Lake:
                 )
             )
 
-    def pull(self) -> Pull:
+    def lines_of(self, held: Held, tables: Iterable[str], folder: Path) -> Lake:
+        """A lake in that folder with the lines the dataset has of these tables. Files fetched before are kept."""
+        here = Lake(folder)
+        starts = tuple(f"{self.folder(table)}/dt=" for table in tables)
+        lines = [name for name in held.sources() if name.startswith(starts)]
+        if missing := here._missing(lines):
+            with _hub(held.dataset):
+                _api().snapshot_download(
+                    held.dataset,
+                    repo_type="dataset",
+                    revision=held.commit,
+                    local_dir=folder,
+                    allow_patterns=missing,
+                )
+        if lost := here._missing(lines):
+            raise HubError(f"{held.dataset}: {_few(lost)} did not arrive; ask again")
+        return here
+
+    def pull(self, *, only_lines: bool = False) -> Pull:
         """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
+
+        `only_lines` leaves out photos and outside data: what somebody recorded is small, and enough to add to it.
 
         The tables are not fetched: they are rebuilt from the raw files. Raises, with nothing here changed, when a file
         here is not the one of that name in the dataset.
         """
         held = self.look()
         dataset, there = held.dataset, held.files
+        if only_lines:
+            there = {name: entry for name, entry in there.items() if name.endswith((".jsonl", PROFILE))}
         missing = self._missing(there)
         here = [name for name in there if name not in missing and name != PROFILE]
         if other := [name for name in here if not _is_copy(self.root / name, there[name])]:
