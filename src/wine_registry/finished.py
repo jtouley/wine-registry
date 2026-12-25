@@ -33,7 +33,7 @@ import duckdb
 
 from . import contracts, settings, warehouse
 from .enrichment import outside
-from .lake import OUTSIDE, PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
+from .lake import MANIFEST, OUTSIDE, PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
 from .waiting import in_the_background
 from .warehouse import WarehouseError
 
@@ -42,7 +42,6 @@ WAITS_FOR_AN_ANSWER = 6.0  # seconds, when the tables seen last can be read inst
 WAITS_THE_FIRST_TIME = 30.0
 UNUSED_FOR = 3600.0  # seconds until a table of an older commit goes; no question takes that long
 LOCK_SECONDS = 60.0
-MANIFEST = "manifest.json"
 BEHIND = "newer entries exist"  # in the note of tables that are older than the lines
 OTHER_DEFINITIONS = "made with other settings, or with another version of wine-registry"
 _WORK_OUT = "`wine-registry sync --pull`, `wine-registry build` and `wine-registry sync`"

@@ -334,6 +334,85 @@ def test_tables_that_must_stay_here_are_not_sent_again_and_again(
     assert len(sent) > tries and {*lake.sources()} <= {*hub.files}, "a new line is sent as ever"
 
 
+@pytest.fixture
+def runs(monkeypatch, rebuilds):
+    """Pretend that the program is the version of a day: it builds by its own rules, and its manifests say the day."""
+    build = warehouse.ensure_fresh
+
+    def version(day):
+        def ensure_fresh(lake):
+            build(lake)
+            manifest = lake.root / "manifest.json"
+            dated = json.loads(manifest.read_text()) | {"code_date": f"2026-01-{day}T00:00:00+00:00"}
+            manifest.write_text(json.dumps(dated))
+
+        monkeypatch.setattr(warehouse, "definitions", lambda lake: f"the rules of day {day}")
+        monkeypatch.setattr(warehouse, "ensure_fresh", ensure_fresh)
+
+    return version
+
+
+def start_of_a_server(lake):
+    renewing = Renewal(lake)
+    renewing.start(by_the_rules_here=True)
+    renewing.wait(20)
+    return renewing
+
+
+def day_of_the_tables(hub):
+    return json.loads(hub.files["manifest.json"])["code_date"][8:10]
+
+
+def test_an_older_server_takes_the_tables_back_only_when_they_are_its_own(
+    lake, another_computer, runs, hub, monkeypatch, caplog
+):
+    runs("20")
+    newer = another_computer("newer")
+    start_of_a_server(newer)
+    add(newer, "Domaine Deux")
+    newer.push("Bottle added")
+    start_of_a_server(newer)
+    lines = {name: data for name, data in hub.files.items() if name.startswith("raw/")}
+    assert day_of_the_tables(hub) == "20"
+
+    runs("10")
+    older = another_computer("older")
+    assert start_of_a_server(older).trouble() == [] and day_of_the_tables(hub) == "20", "off by default"
+
+    monkeypatch.setenv("WINE_REGISTRY_OWNS_TABLES", "yes")
+    older = another_computer("older, on purpose")
+    renewing = start_of_a_server(older)
+    assert day_of_the_tables(hub) == "10" and renewing.trouble() == []
+    assert "were replaced, although" in caplog.text and "newer version of wine-registry" in caplog.text
+    add(older, "Domaine Trois")
+    renewing.changed()
+    renewing.wait(20)
+    assert len(seen(older)[0]) == 3 and day_of_the_tables(hub) == "10"
+    assert lines.items() <= hub.files.items(), "no line is lost"
+
+    runs("20")
+    assert start_of_a_server(another_computer("newer again")).trouble() == []
+    assert day_of_the_tables(hub) == "20"
+
+
+def test_what_somebody_has_to_repair_is_tried_once_and_told(
+    lake, another_computer, rebuilds, hub, monkeypatch
+):
+    damaged = lake.root / "raw" / "outside" / ("0" * 64)
+    damaged.parent.mkdir(parents=True)
+    damaged.write_text("not what its name says")
+    sent, push = [], Lake.push
+    monkeypatch.setattr(Lake, "push", lambda self, *a, **k: sent.append(push(self, *a, **k)) or sent[-1])
+    add(lake, "Domaine Deux")
+    renewing = Renewal(lake)
+    renewing.changed()
+    renewing.wait(20)
+    [only] = sent
+    assert only.tables_stay and not only.arrived and only.commit_url, "the new line went"
+    [trouble] = renewing.trouble()
+    assert "damaged: raw/outside/000" in trouble
+
+
 def test_a_dataset_that_says_nothing_is_given_up_on(lake, monkeypatch):
     """The Hub's own client, on a port that takes the call and never answers."""
     monkeypatch.setattr(lake_module, "GIVES_UP_AFTER", 0.5)
