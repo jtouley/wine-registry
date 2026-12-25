@@ -23,6 +23,10 @@ from .. import contracts, settings
 from ..lake import Lake
 
 HUGGING_FACE = "https://huggingface.co/"
+LIMITED = (
+    "; the site limits how much one address may ask for:"
+    " wait a few minutes, or use another connection, and try again"
+)
 
 
 class EnrichmentError(ValueError):
@@ -99,12 +103,7 @@ def download(file: Mapping[str, Any], folder: Path) -> Path:
                 out.write(chunk)
     except httpx.HTTPStatusError as e:
         status = e.response.status_code
-        hint = (
-            "; it limits how often it answers, so wait, or set HF_TOKEN for Hugging Face"
-            if status == 429
-            else ""
-        )
-        raise EnrichmentError(f"{url} answered {status}{hint}") from e
+        raise EnrichmentError(f"{url} answered {status}{LIMITED if status == 429 else ''}") from e
     except httpx.HTTPError as e:
         raise EnrichmentError(f"{url} could not be downloaded ({type(e).__name__}); try again") from e
     if digest.hexdigest() != want:
@@ -126,8 +125,8 @@ def _headers(url: str) -> dict[str, str]:
         return {"User-Agent": settings.USER_AGENT}
     from huggingface_hub.utils import build_hf_headers
 
-    # The owner's token, when there is one, raises the rate limit. httpx drops it on the redirect to the file store.
-    return build_hf_headers(user_agent=settings.USER_AGENT)
+    # The files are public. The owner's key opens the private dataset and goes there alone (lake.py).
+    return build_hf_headers(token=False, user_agent=settings.USER_AGENT)
 
 
 def _spec(name: str) -> Mapping[str, Any]:

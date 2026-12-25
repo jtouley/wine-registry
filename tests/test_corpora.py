@@ -119,7 +119,7 @@ def test_a_zip_is_unpacked(lake: Lake, serve: Serve, pin: Pin) -> None:
         (httpx.Response(200, content=b"<html>quota exceeded</html>"), {}, "checksum"),
         (httpx.Response(200, content=CSV), {"snapshot": "SELECT vintage FROM wines"}, "not in the shape"),
         (httpx.Response(404), {}, "answered 404"),
-        (httpx.Response(429), {}, "HF_TOKEN"),
+        (httpx.Response(429), {}, "answered 429; .* wait a few minutes"),
     ],
 )
 def test_a_failed_download_says_why_and_stores_nothing(
@@ -133,9 +133,9 @@ def test_a_failed_download_says_why_and_stores_nothing(
     assert not list((lake.root / ".build").iterdir()), "the half-done download is cleaned up"
 
 
-def test_the_token_goes_to_hugging_face_only(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_token_goes_to_no_download(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HF_TOKEN", "hf_invented")
-    assert "hf_invented" in str(enrichment._headers("https://huggingface.co/datasets/a/b"))
+    assert "hf_invented" not in str(enrichment._headers("https://huggingface.co/datasets/a/b"))
     assert "hf_invented" not in str(enrichment._headers("https://huggingface.co.example.org/a"))
 
 

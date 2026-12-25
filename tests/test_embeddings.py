@@ -144,7 +144,7 @@ class Hub:
 def model_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[Hub]:
     made = Hub()
     monkeypatch.setattr("huggingface_hub.snapshot_download", made.snapshot_download)
-    monkeypatch.setattr("model2vec.StaticModel.from_pretrained", lambda folder: Letters())
+    monkeypatch.setattr("model2vec.StaticModel.from_pretrained", lambda folder, token: Letters())
     embeddings._model.cache_clear()
     yield made
     embeddings._model.cache_clear()
@@ -183,7 +183,7 @@ def test_a_build_that_may_download_gets_the_model_once(lake: Lake, tmp_path: Pat
 
 
 def test_a_damaged_model_is_downloaded_again(model_cache: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
-    def damaged(folder: str) -> Letters:
+    def damaged(folder: str, token: bool) -> Letters:
         if not model_cache.downloads:
             raise Exception("incomplete metadata")  # what the reader of the file raises
         return Letters()

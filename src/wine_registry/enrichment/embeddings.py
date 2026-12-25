@@ -21,7 +21,7 @@ import pyarrow as pa
 
 from .. import contracts
 from ..lake import Lake
-from . import EnrichmentError
+from . import LIMITED, EnrichmentError
 
 TABLE = "mart_wine_embeddings"
 BATCH = 20_000
@@ -51,7 +51,7 @@ def model_name() -> str:
 
 
 def _snapshot(offline: bool) -> str:
-    """The folder of the model: from the cache of this computer, or downloaded anew."""
+    """The folder of the model: from the cache of this computer, or downloaded anew, without the owner's key."""
     from huggingface_hub import snapshot_download
 
     return snapshot_download(
@@ -60,6 +60,7 @@ def _snapshot(offline: bool) -> str:
         allow_patterns=["*.json", "model.safetensors"],
         local_files_only=offline,
         force_download=not offline,
+        token=False,
     )
 
 
@@ -69,7 +70,8 @@ def _model() -> Any:
     from model2vec import StaticModel
 
     try:
-        return StaticModel.from_pretrained(_snapshot(offline=True))
+        # It hands `token` on to the client of the Hub, which takes False as well.
+        return StaticModel.from_pretrained(_snapshot(offline=True), token=False)  # type: ignore[arg-type]
     except (
         Exception
     ) as e:  # the libraries that read a damaged file raise their own errors, some a bare Exception
@@ -84,14 +86,16 @@ def fetch() -> str:
         try:
             _snapshot(offline=False)
         except Exception as e:  # its client also lets the errors of its HTTP library through
-            raise _missing("could not be downloaded", e) from e
+            answer = getattr(e.__cause__ or e, "response", None)  # it wraps what the site answered
+            limited = getattr(answer, "status_code", None) == 429
+            raise _missing("could not be downloaded", e, LIMITED if limited else "") from e
         _model()
     return model_name()
 
 
-def _missing(what: str, reason: Exception) -> ModelMissing:
+def _missing(what: str, reason: Exception, hint: str = "") -> ModelMissing:
     return ModelMissing(
-        f"the text model {model_name()} {what} ({type(reason).__name__}). With a connection, run"
+        f"the text model {model_name()} {what} ({type(reason).__name__}){hint}. With a connection, run"
         " `wine-registry fetch model`, then `wine-registry build`."
     )
 
