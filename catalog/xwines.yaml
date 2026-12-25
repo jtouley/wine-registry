@@ -4,7 +4,7 @@ title: "X-Wines, full version 1.0 (January 2023)"
 publisher: "de Azambuja R.X., Morais A.J., Filipe V."
 version: 5e43c7f38ff4abaee1815f84dbdd2b54aa873b1d
 grain: "One row per wine, without vintage."
-licence: {id: cc0-1.0, name: CC0 1.0, terms_url: "https://creativecommons.org/publicdomain/zero/1.0/", redistribution: false}
+licence: {id: cc0-1.0, name: CC0 1.0, terms_url: "https://creativecommons.org/publicdomain/zero/1.0/", redistribution: false, stated_at: "the LICENSE file of the authors' repository"}
 # The authors ask for this citation, licence or not.
 citation: "de Azambuja R.X., Morais A.J., Filipe V. (2023), X-Wines: A Wine Dataset for Recommender Systems and Machine Learning, Big Data Cogn. Comput. 7, 20, https://doi.org/10.3390/bdcc7010020"
 source:
@@ -29,4 +29,8 @@ table: >-
   SELECT wines.*, r.rating, r.ratings FROM wines LEFT JOIN
   (SELECT WineID, sum(Rating * ratings) / sum(ratings) AS rating, sum(ratings)::BIGINT AS ratings
   FROM ratings GROUP BY WineID) AS r USING (WineID) ORDER BY WineID
-snapshot: xwines-440f92c17738.parquet
+snapshot:
+  name: xwines-440f92c17738.parquet
+  made_from:
+    - 8bae1dfa7e35fa917e1284c467406817422bf82fac7d4f2fabc3c4d47af11065
+    - a413529da701761ce82af14932984ea9a7cbb90b33d8c179402522df110f71ac

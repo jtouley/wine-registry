@@ -197,10 +197,16 @@ def _refresh(args: argparse.Namespace) -> int:
     """The one command that asks a publisher. What it stores goes to the dataset at once, so that nobody asks again."""
     from .enrichment import outside
 
+    outside.check(args.sources)  # all of them, before the first is asked for
     lake = Lake()
     for source in args.sources:
-        for name, done in outside.refresh(lake, source, args.folder).items():
-            print(f"{source}, {name}: {done}")
+        try:
+            for name, done in outside.refresh(lake, source, args.folder).items():
+                print(f"{source}, {name}: {done}")
+        finally:  # what came before a failure is stored as well
+            if lake.remote:
+                sent = lake.push(f"Outside data: {source}", tables=False)
+                print(f"{source}: {sent.commit_url or 'no commit'}, {sent.detail}")
     if not lake.remote:
         print("on this computer only: no dataset is set")
         return 0
@@ -228,8 +234,10 @@ def _codegen(args: argparse.Namespace) -> int:
 def _validate(args: argparse.Namespace) -> int:
     """The contract files, the ontology, the generated dbt files, and the lake's tables when they have been built."""
     from . import codegen, ontology, warehouse
+    from .enrichment import outside
 
     problems = contracts.file_problems() + ontology.problems()
+    problems += [problem for source in outside.sources() for problem in outside.problems(source)]
     problems += [f"{path} is out of date: wine-registry codegen --write" for path in codegen.drift()]
     lake = Lake()
     if (lake.root / "manifest.json").exists():

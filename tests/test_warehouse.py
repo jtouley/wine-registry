@@ -616,7 +616,7 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     lake.append("raw_wine_records", [crossed | later | {"peak_start": 2025, "peak_end": 2029}])
     snapshots = lake.root / "raw/external_snapshots"
     snapshots.mkdir()
-    for name in ("later", "xwines-older", Path(stored.entry("winemag")["snapshot"]).stem):
+    for name in ("later", "xwines-older", Path(stored.entry("winemag")["snapshot"]["name"]).stem):
         shutil.copyfile(lake.root / "warehouse/mart_palate.parquet", snapshots / f"{name}.parquet")
     return BuiltCellar(lake, first, second, copy, failure.value, build(lake, LATER))
 
@@ -2161,6 +2161,17 @@ def test_a_dbt_that_ends_without_a_word_is_reported_with_its_log(
 def test_a_wrong_profile_is_reported_as_a_build_that_failed(lake: Lake):
     (lake.root / "profile.yaml").write_text("liking_treshold: 8\n")
     with pytest.raises(warehouse.WarehouseError, match="liking_treshold"):
+        warehouse.build(lake, AS_OF)
+
+
+def test_a_damaged_outside_file_is_reported_as_a_build_that_failed(lake: Lake):
+    [register] = stored.entry("eambrosia_pdo")["source"]["files"].values()
+    line = {"record_id": "1", "source": "eambrosia_pdo", "sha256": register["sha256"], "url": register["url"]}
+    line |= {"size": 7, "licence": "cc-by-4.0", "version": "2", "recorded_at": NOW}
+    lake.append("raw_outside_files", [line])
+    (kept := lake.root / "raw/outside" / register["sha256"]).parent.mkdir()
+    kept.write_bytes(b"damaged")
+    with pytest.raises(warehouse.WarehouseError, match="could not be prepared: damaged: raw/outside/"):
         warehouse.build(lake, AS_OF)
 
 

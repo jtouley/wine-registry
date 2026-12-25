@@ -186,6 +186,7 @@ def test_a_refresh_sends_what_it_stored(lake, hub, monkeypatch, capsys, tmp_path
         return {"wines": "stored"}
 
     monkeypatch.setattr(outside, "refresh", refresh)
+    monkeypatch.setattr(outside, "check", lambda sources: None)
     monkeypatch.setattr(warehouse, "ensure_fresh", lambda lake: None)
     assert cli.main(["refresh", "reviews", "--from", str(tmp_path)]) == 0
     assert capsys.readouterr().out.splitlines() == [
