@@ -7,7 +7,7 @@ select 'note_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_not
 union all
 select 'wine_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE wine_id IS NULL) as broken_rows
 union all
-select 'opened_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE opened_at IS NULL) as broken_rows
+select 'display_name_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE display_name IS NULL) as broken_rows
 union all
 select 'photo_sha256_exists_in_raw_bottle_photos' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE photo_sha256 IS NOT NULL AND photo_sha256 NOT IN (SELECT photo_sha256 FROM {{ ref('raw_bottle_photos') }} WHERE photo_sha256 IS NOT NULL)) as broken_rows
 union all

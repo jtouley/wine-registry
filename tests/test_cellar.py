@@ -347,17 +347,14 @@ def test_a_label_of_a_bottle_that_is_here_adds_nothing_and_is_asked_about(lake):
     [asked] = result["open_labels"]
     assert asked["label"] == 2 and asked["read"] == WINE | {"is_nv": False}
     [candidate] = asked["candidates"]
-    assert (
-        candidate
-        == {
-            "bottle_id": here,
-            "wine_id": "domaine-imaginaire-les-tests-meursault-2020",
-            "status": "in_cellar",
-            "storage_unit": "walk_in_cellar",
-            "classification": None,
-        }
-        | WINE
-    )
+    assert candidate == {
+        "bottle_id": here,
+        "wine_id": "domaine-imaginaire-les-tests-meursault-2020",
+        "status": "in_cellar",
+        "storage_unit": "walk_in_cellar",
+        "rack_slot": None,
+        "name": "2020 Domaine Imaginaire Meursault Les Tests",
+    } | dict.fromkeys(("classification", "colour", "grapes")) | WINE | {"is_nv": False}
     assert len(result["bottle_ids"]) == 1 and len(cellar.bottles(lake)) == 3, "the other label is new"
     assert "one of the candidates or another bottle" in " ".join(result["messages"])
     before = lines(lake)
@@ -442,7 +439,7 @@ def test_a_label_without_a_producer_can_be_a_bottle_that_is_here_but_no_new_one(
     here = add(lake)
     asked = send(lake, {"cuvee": "Les Tests"})["open_labels"]
     assert [c["bottle_id"] for c in asked[0]["candidates"]] == [here]
-    with pytest.raises(ValueError, match="No producer could be read on label 1.*by hand"):
+    with pytest.raises(ValueError, match="No producer could be read on label 1.*producer_by_label"):
         send(lake, answers={1: cellar.ANOTHER})
     assert send(lake, answers={1: here})["bottle_ids"] == [here]
 
@@ -451,9 +448,8 @@ def test_labels_nothing_is_added_for_are_named_by_what_could_be_read(lake):
     add(lake)
     result = send(lake, OTHER, {"cuvee": "Clos Inventé", "appellation_label": "Vouvray"}, WINE, {"abv": 12})
     said = " ".join(result["messages"])
-    assert "No producer could be read on label 2 (Clos Inventé Vouvray), so" in said
-    assert "No producer could be read on label 4 (no name on it), so" in said
-    assert "Nothing was added for label 3 (Domaine Imaginaire Les Tests Meursault 2020), because" in said
+    assert "No producer could be read on label 2 (Vouvray Clos Inventé), 4 (no name on it), so" in said
+    assert "Nothing was added for label 3 (2020 Domaine Imaginaire Meursault Les Tests), because" in said
 
 
 @pytest.mark.parametrize(
@@ -563,7 +559,7 @@ def test_a_new_bottle_without_a_vintage_is_asked_about_while_it_is_at_hand(lake)
     result = send(lake, WINE | {"vintage": None}, OTHER)
     [said] = [m for m in result["messages"] if "No vintage" in m]
     assert result["bottle_ids"][0] in said and "neck label or its back label" in said
-    assert "Domaine Imaginaire Les Tests Meursault" in said
+    assert "(Domaine Imaginaire Meursault Les Tests)" in said
     sparkling = send(lake, {"producer": "Casa Fittizia", "is_nv": True}, seed=1)
     assert len(sparkling["bottle_ids"]) == 1 and sparkling["messages"] == []
 
@@ -829,7 +825,8 @@ def test_a_label_may_be_of_a_wine_that_is_spelled_a_little_otherwise():
         ({"price": -1}, "purchase_price_usd"),
         ({"vintage": settings.utcnow().year + 1}, "vintage"),
         ({"vintage": 1900}, "vintage"),
-        ({"is_nv": True}, "not both"),
+        ({"is_nv": True}, "one of the three"),
+        ({"no_year_on_label": True}, "one of the three"),
         ({"purchase_date": date.today() + timedelta(days=9)}, "future"),
         ({"purchase_date": "2026-01-01"}, "purchase_date"),
         ({"purchase_date": datetime(2026, 1, 1, 10)}, "must be a date, not datetime"),
@@ -1038,7 +1035,7 @@ def test_an_open_bottle_is_not_opened_again_but_takes_a_note(lake):
 
 
 def test_a_tasting_that_cannot_be_is_refused_and_nothing_is_written(lake):
-    bottle_id = add(lake)
+    bottle_id = add(lake, purchase_date=settings.utcnow().date())
     before = lines(lake)
     for status, options in [
         ("drunk", {}),
@@ -1047,7 +1044,8 @@ def test_a_tasting_that_cannot_be_is_refused_and_nothing_is_written(lake):
         ("consumed", {"photo": b"no image"}),
         ("consumed", {"score": 11, "photo": picture()}),
         ("consumed", {"occurred_at": ago(days=-1)}),
-        ("consumed", {"occurred_at": ago(days=1)}),  # before the bottle came
+        ("consumed", {"occurred_at": ago(days=2)}),  # before the bottle was bought
+        ("consumed", {"occurred_at": "last summer"}),
     ]:
         with pytest.raises(ValueError):
             cellar.log_tasting(lake, bottle_id, status, **options)

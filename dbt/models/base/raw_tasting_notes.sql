@@ -16,6 +16,7 @@ select
     cast(note_text as VARCHAR) as note_text,
     cast(would_rebuy as BOOLEAN) as would_rebuy,
     cast(paired_dish as VARCHAR) as paired_dish,
+    cast(own_bottle as BOOLEAN) as own_bottle,
     cast(venue as VARCHAR) as venue,
     cast(menu_price_usd as DOUBLE) as menu_price_usd,
     cast(menu_price_for as VARCHAR) as menu_price_for

@@ -541,7 +541,9 @@ def test_a_dry_run_names_what_is_here_by_its_id(lake):
     here = cellar.add_bottle(lake, **HILL)["bottle_id"]
     asked = ingest(lake, snapshot(), "front_label", reading=read(HILL), dry_run=True)
     assert asked["open_labels"][0]["candidates"][0]["bottle_id"] == here
-    assert "Send the photo with the same reading with answers" in " ".join(asked["messages"])
+    assert "Send the photo and its reading again with the same purpose, and with answers" in " ".join(
+        asked["messages"]
+    )
     told = ingest(lake, snapshot(), "front_label", reading=read(HILL), answers={1: here}, dry_run=True)
     [label] = told["labels"]
     assert (label["result"], label["bottle_id"], label["on_record_before"]) == ("bottle_here", here, True)
@@ -625,6 +627,100 @@ def test_a_price_for_one_of_several_labels_is_not_that_of_another(lake):
     assert "price was not recorded, since it is for several bottles" in " ".join(done["messages"])
 
 
+# --- a producer the label does not name -----------------------------------------------------------------------------
+
+UNNAMED = {"cuvee": "Steiler Hang", "vintage": 2019, "grapes": ["Riesling"]}
+
+
+def test_a_stated_producer_is_the_owners_word_and_the_rest_stays_what_was_read(lake):
+    said = {"purpose": "cellar", "merchant": "Laden"}
+    first = ingest(lake, snapshot(), "haul_group", reading=read(UNNAMED, VALE), **said)
+    assert results(first) == ["no_producer", "new_bottle"]
+    assert "producer or producer_by_label" in " ".join(first["messages"])
+    sha = first["photo_sha256"]
+    done = ingest(lake, sha, "haul_group", producer_by_label={1: "Weingut Beispiel"})
+    assert results(done) == ["new_bottle", "bottle_here"]
+    [label, _] = done["labels"]
+    assert (
+        label["read"] == "2019 Steiler Hang Riesling"
+        and label["wine"] == "2019 Weingut Beispiel Steiler Hang Riesling"
+    )
+    bottle = cellar.bottle_state(lake, label["bottle_id"])
+    assert bottle["merchant"] == "Laden", "what was said the first time holds for it"
+    owners, photos_ = (
+        [r for r in lake.rows("raw_wine_records") if r["source"] == s] for s in ("owner", "extraction")
+    )
+    assert [(r["producer"], r["vintage"], r["photo_sha256"]) for r in owners] == [
+        ("Weingut Beispiel", None, None)
+    ]
+    [as_read] = [r for r in photos_ if r["cuvee"] == "Steiler Hang"]
+    assert (as_read["producer"], as_read["vintage"], as_read["grapes"]) == (None, 2019, ["Riesling"])
+    assert as_read["photo_sha256"] == sha
+
+    before = on_disk(lake)
+    assert (
+        results(ingest(lake, sha, "haul_group")) == ["bottle_here", "bottle_here"] and on_disk(lake) == before
+    )
+
+
+def test_one_producer_holds_for_all_labels_without_one_and_never_against_a_label(lake):
+    said = {"producer": "Weingut Beispiel", "storage_unit": "walk_in_cellar"}
+    labels = UNNAMED, HILL, UNNAMED | {"vintage": 2020}, VALE
+    answer = ingest(lake, snapshot(), "haul_group", reading=read(*labels), **said)
+    assert results(answer) == ["new_bottle", "new_bottle", "new_bottle", "question"]
+    [asked] = answer["open_labels"]
+    assert asked["producer"] == {"read": "Bodega Ejemplo", "stated": "Weingut Beispiel"}
+    assert "for which 'Weingut Beispiel' was stated" in " ".join(answer["messages"])
+    names = {wines.on_record(lake)[b["wine_id"]]["producer"] for b in cellar.bottles(lake).values()}
+    assert names == {"Weingut Beispiel"}
+    settled = said | {"producer_by_label": {4: "Bodega Ejemplo"}}
+    done = ingest(lake, answer["photo_sha256"], "haul_group", **settled)
+    assert results(done) == ["bottle_here"] * 3 + ["new_bottle"]
+    assert {b["storage_unit"] for b in cellar.bottles(lake).values()} == {"walk_in_cellar"}
+
+
+def test_a_stated_producer_finds_the_bottle_that_is_here(lake):
+    [here] = ingest(lake, None, "front_label", reading=read(HILL | {"vintage": 2019}))["bottle_ids"]
+    asked = ingest(lake, snapshot(), "front_label", reading=read(UNNAMED), producer="Weingut Beispiel")
+    assert [c["bottle_id"] for c in asked["open_labels"][0]["candidates"]] == [here]
+    assert "with the same purpose and producer" in " ".join(asked["messages"])
+    said = {"producer": "Weingut Beispiel", "answers": {1: cellar.ANOTHER}}
+    again = ingest(lake, asked["photo_sha256"], "front_label", **said)
+    assert again["wines"][0]["on_record_before"] and len(cellar.bottles(lake)) == 2
+
+
+def test_a_wine_drunk_can_have_a_stated_producer_too(lake):
+    said = {"purpose": "past", "producer": "Weingut Beispiel"}
+    answer = ingest(lake, snapshot(), "front_label", reading=read(UNNAMED), **said)
+    assert results(answer) == ["drunk"] and cellar.bottles(lake) == {}
+    assert wines.on_record(lake)[answer["wines"][0]["wine_id"]]["producer"] == "Weingut Beispiel"
+
+
+def test_the_question_says_which_labels_name_no_producer(lake):
+    asked = cellar.ingest_photo(lake, None, "haul_group", purpose=None, reading=read(HILL, UNNAMED))
+    assert "on label 2. If the person knows" in asked["messages"][1]
+    named = cellar.ingest_photo(lake, None, "haul_group", purpose=None, reading=read(HILL))
+    assert len(named["messages"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("said", "problem"),
+    [
+        ({"producer_by_label": {2: "Weingut Beispiel"}}, "names label 2, and 1"),
+        ({"producer_by_label": {1: " "}}, "no producer for label 1"),
+        ({"producer": "Weingut Beispiel", "bottle_id": "here"}, "update_bottle"),
+        ({"answers": {1: cellar.ANOTHER}}, "producer_by_label"),
+    ],
+)
+def test_a_producer_that_cannot_be_stated_is_refused(lake, said, problem):
+    here = cellar.add_bottle(lake, **VALE)["bottle_id"]
+    before = on_disk(lake)
+    said = said | ({"bottle_id": here} if "bottle_id" in said else {})
+    with pytest.raises(ValueError, match=problem):
+        ingest(lake, None, "front_label", reading=read(UNNAMED), **said)
+    assert on_disk(lake) == before
+
+
 # --- a close-up -----------------------------------------------------------------------------------------------------
 
 
@@ -634,7 +730,7 @@ def test_a_close_up_gives_the_year_to_the_bottle_it_is_said_to_be_of(lake):
     assert lost["bottle_ids"] == [] and "say which bottle this is" in lost["messages"][0]
     found = ingest(lake, lost["photo_sha256"], "close_up", bottle_id=bottle_id)
     [entry] = found["labels"]
-    assert (entry["read"], entry["wine"]) == ("2022", "Weingut Beispiel Steiler Hang 2022")
+    assert (entry["read"], entry["wine"]) == ("2022", "2022 Weingut Beispiel Steiler Hang")
     assert entry["on_record_before"] is False, "with its year it is another wine than the undated one"
     assert wine_of(lake, bottle_id)["vintage"] == 2022
     assert cellar.bottle_state(lake, bottle_id)["photo_sha256"] == lost["photo_sha256"]

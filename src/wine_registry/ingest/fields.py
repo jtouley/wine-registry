@@ -50,8 +50,10 @@ def split(fields: Mapping[str, Any]) -> tuple[Facts, dict[str, Any]]:
 
     if facts.get("vintage", 0) > now.year:
         raise ValueError(f"vintage must not be later than {now.year}")
-    if "vintage" in facts and facts.get("is_nv"):
-        raise ValueError("A wine has a vintage or is non-vintage, not both.")
+    if sum(bool(facts.get(f)) for f in wines.OF_THE_YEAR) > 1:
+        raise ValueError(
+            "A wine has a vintage, or is non-vintage, or its label states no year: one of the three."
+        )
     # Where the owner is, the day may already be the next one.
     if details.get("purchase_date", date.min) > now.date() + timedelta(days=1):
         raise ValueError("purchase_date is in the future")

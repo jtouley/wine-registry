@@ -1,4 +1,4 @@
-"""What the wine on a photo is to the person: to keep, being drunk, drunk elsewhere or only looked at. Never assumed."""
+"""What the wine on a photo is to the person: to keep, being drunk, had once, drunk elsewhere or only looked at."""
 
 from datetime import datetime, timedelta
 
@@ -52,6 +52,12 @@ def status(lake, bottle_id):
     return cellar.bottle_state(lake, bottle_id)["status"]
 
 
+def logged(lake, bottle_id, status, **said):
+    """The bottle after its tasting was logged."""
+    cellar.log_tasting(lake, bottle_id, status, **said)
+    return cellar.bottle_state(lake, bottle_id)
+
+
 def there(lake, **fields):
     return cellar.add_bottle(lake, **fields)["bottle_id"]
 
@@ -65,8 +71,8 @@ def test_while_nobody_said_nothing_is_written_and_the_answer_is_the_question(lak
     assert asked["recorded"] is False and asked["read"]["labels"][0]["producer"] == "Azienda Finta"
     assert {c["purpose"]: c["means"] for c in asked["question"]["choices"]} == CHOICES
     assert asked["question"]["labels"] == [
-        {"label": 1, "read": "Azienda Finta Il Crinale 2019"},
-        {"label": 2, "read": "Quinta Fictícia 2021"},
+        {"label": 1, "read": "2019 Azienda Finta Il Crinale"},
+        {"label": 2, "read": "2021 Quinta Fictícia"},
     ]
     assert "looks open or empty" in asked["question"]["text"]
 
@@ -98,7 +104,10 @@ def test_naming_the_bottle_is_an_answer(lake):
 @pytest.mark.parametrize(
     ("said", "problem"),
     [
-        ({"purpose": "a gift"}, "purpose must be one of cellar, drinking, elsewhere, looking, not a gift"),
+        (
+            {"purpose": "a gift"},
+            "purpose must be one of cellar, drinking, elsewhere, past, looking, not a gift",
+        ),
         ({"purpose": "cellar", "purpose_by_label": {2: "sold"}, "role": "haul_group"}, "not sold"),
         ({"purpose": "cellar", "purpose_by_label": {1: "drinking"}}, "for a photo of several bottles"),
         (
@@ -112,7 +121,8 @@ def test_naming_the_bottle_is_an_answer(lake):
             "merchant, purchase_price_usd: .*menu_price",
         ),
         ({"purpose": "elsewhere", "answers": {1: "here"}}, "no bottle of the cellar"),
-        ({"purpose": "cellar", "tasting": {"score": 8}}, "its purpose is drinking or elsewhere"),
+        ({"purpose": "cellar", "tasting": {"score": 8}}, "its purpose is one of drinking, elsewhere, past"),
+        ({"purpose": "past", "tasting": {"venue": "Osteria"}}, "for a wine drunk elsewhere"),
         ({"purpose": "drinking", "tasting": {"venue": "Osteria"}}, "for a wine drunk elsewhere"),
         ({"purpose": "elsewhere", "tasting": {"stars": 5}}, "Unknown: stars"),
         ({"purpose": "elsewhere", "tasting": {"score": 11}}, "personal_score_10"),
@@ -197,7 +207,8 @@ def test_a_wine_drunk_elsewhere_is_recorded_without_a_bottle(lake, tmp_path):
     assert (note["bottle_id"], note["wine_id"]) == (None, answer["wines"][0]["wine_id"])
     assert note["photo_sha256"] == answer["photo_sha256"] and note["venue"] == "Trattoria Immaginaria"
     assert (note["menu_price_usd"], note["menu_price_for"]) == (14, "glass")
-    assert datetime.fromisoformat(note["opened_at"]) == evening, "the photo was taken when it was drunk"
+    assert note["opened_at"] is None and note["own_bottle"] is False
+    assert f"The photo was taken on {evening:%Y-%m-%d}: was it that day?" in " ".join(answer["messages"])
     assert len(cellar.bottles(lake)) == 1 and len(rows(lake, EVENTS)) == 1
 
     before = count(lake)
@@ -206,13 +217,15 @@ def test_a_wine_drunk_elsewhere_is_recorded_without_a_bottle(lake, tmp_path):
     assert count(lake) == before
 
 
-def test_without_a_word_on_it_a_wine_is_still_on_record_as_drunk(lake):
+def test_without_a_word_on_it_a_wine_is_still_on_record_as_drunk(lake, tmp_path):
     tell(lake, SHORE, purpose="elsewhere")
     [note] = rows(lake, NOTES)
     assert note["wine_id"] and not any(note[c] for c in ("personal_score_10", "note_text", "would_rebuy"))
-    told = tell(lake, SHORE, purpose="elsewhere", dry_run=True)
+    again = tell(lake, SHORE, purpose="elsewhere")
+    assert "by the same call" in again["messages"][0] and len(rows(lake, NOTES)) == 1
+    told = tell(lake, SHORE, purpose="elsewhere", source=photo(tmp_path), dry_run=True)
     assert results(told) == ["drunk"] and told["note_ids"] == []
-    assert "as drunk on that day already" in " ".join(told["messages"]) and len(rows(lake, NOTES)) == 1
+    assert "on a day nobody named already" in " ".join(told["messages"]) and len(rows(lake, NOTES)) == 1
 
 
 def test_a_glass_without_a_label_says_that_the_wine_is_missing(lake, tmp_path):
@@ -245,6 +258,129 @@ def test_a_tasting_by_hand_that_cannot_be_is_refused(lake, change, problem):
     with pytest.raises(ValueError, match=problem):
         change(lake, note)
     assert count(lake) == before
+
+
+# --- had once -------------------------------------------------------------------------------------------------------
+
+
+def test_a_past_wine_was_theirs_and_is_gone_and_nothing_else_is_known_of_it(lake, tmp_path):
+    taken = settings.utcnow().replace(microsecond=0) - timedelta(days=9)
+    answer = tell(lake, SHORE, purpose="past", source=photo(tmp_path, taken=taken))
+    assert results(answer) == ["drunk"] and cellar.bottles(lake) == {}
+    [note] = rows(lake, NOTES)
+    known = {k: v for k, v in note.items() if v is not None and k not in ("note_id", "recorded_at")}
+    assert known == {
+        "wine_id": answer["wines"][0]["wine_id"],
+        "photo_sha256": answer["photo_sha256"],
+        "own_bottle": True,
+    }
+    assert not any("when it was" in message for message in answer["messages"]), "nobody asked for a day"
+
+
+def test_one_answer_holds_for_several_photos_of_past_wines(lake, tmp_path):
+    wine = {"legibility": "clear"} | SHORE
+    sent = [
+        {
+            "source": photo(tmp_path),
+            "role": "front_label",
+            "reading": {"labels": [wine], "unread_bottles": 0},
+        },
+        {"source": tmp_path / "missing.jpg", "role": "front_label"},
+        {"role": "haul_group", "reading": {"labels": [wine | RIDGE, wine], "unread_bottles": 0}},
+    ]
+    asked = cellar.ingest_photos(lake, [sent[0], sent[2]], purpose=None)
+    assert [(label["photo"], label["label"]) for label in asked["question"]["labels"]] == [
+        (1, 1),
+        (2, 1),
+        (2, 2),
+    ]
+    assert not asked["recorded"] and count(lake) == [0] * len(count(lake))
+
+    answer = cellar.ingest_photos(lake, sent, purpose="past")
+    first, refused, third = answer["photos"]
+    assert "missing.jpg" in refused["refused"] and answer["messages"] == ["Refused: photo 2."]
+    assert results(first) == ["drunk"] and results(third) == ["drunk", "drunk"]
+    assert "on record as drunk already, in note" in " ".join(third["messages"])
+    assert len(rows(lake, NOTES)) == 2, "the same wine in two photos was had once, as far as anybody said"
+    before = count(lake)
+    cellar.ingest_photos(lake, sent, purpose="past")
+    assert count(lake) == before
+
+
+def test_past_wines_without_a_photo_are_noted_in_one_call(lake):
+    done = cellar.add_past_wines(lake, [RIDGE, SHORE | {"would_rebuy": True}, RIDGE])
+    ridge, shore, again = done["wines"]
+    assert ridge["note_id"] and shore["note_id"] and again["note_id"] is None
+    assert again["wine"]["wine_id"] == ridge["wine"]["wine_id"] and "in note" in again["messages"][0]
+    notes = rows(lake, NOTES)
+    assert [(n["opened_at"], n["own_bottle"], n["would_rebuy"]) for n in notes] == [
+        (None, True, None),
+        (None, True, True),
+    ]
+    cellar.add_to_tasting(lake, ridge["note_id"], notes="Loved it.", occurred_at="2025-05-01")
+    note = wines.latest(lake, NOTES)[ridge["note_id"]]
+    assert note["note_text"] == "Loved it." and note["opened_at"][:7] in ("2025-04", "2025-05")
+    assert cellar.bottles(lake) == {}
+
+    before = count(lake)
+    with pytest.raises(ValueError, match="Wine 2: A wine needs at least a producer"):
+        cellar.add_past_wines(lake, [SHORE | {"vintage": 2001}, {"cuvee": "X"}])
+    with pytest.raises(ValueError, match="for a wine drunk elsewhere"):
+        cellar.add_past_wines(lake, [SHORE | {"venue": "Bar"}])
+    assert count(lake) == before, "all or none"
+
+
+def test_a_past_wine_that_may_still_be_here_is_asked_about(lake):
+    here = there(lake, **RIDGE)
+    asked = tell(lake, RIDGE, purpose="past")
+    assert results(asked) == ["question"] and status(lake, here) == "in_cellar" and rows(lake, NOTES) == []
+    [by_hand] = cellar.add_past_wines(lake, [RIDGE])["wines"]
+    assert here in by_hand["messages"][0] and status(lake, here) == "in_cellar"
+    tell(lake, RIDGE, purpose="past", answers={1: here})
+    assert status(lake, here) == "consumed" and cellar.bottles(lake)[here]["status_since"] is None
+    [again] = cellar.add_past_wines(lake, [RIDGE])["wines"]
+    assert again["note_id"] is None, "that they had it is known"
+
+
+# --- when it was ----------------------------------------------------------------------------------------------------
+
+
+def test_a_day_nobody_named_is_not_today(lake, tmp_path):
+    first, second, third = there(lake, **RIDGE), there(lake, **SHORE), there(lake, producer="Altri")
+    done = cellar.log_tasting(lake, first, "consumed", score=8)
+    assert "Nobody said when" in " ".join(done["messages"])
+    assert status(lake, first) == "consumed" and cellar.bottles(lake)[first]["status_since"] is None
+    assert [n["opened_at"] for n in rows(lake, NOTES)] == [None]
+    with pytest.raises(ValueError, match="already gone: consumed, nobody said when"):
+        cellar.log_tasting(lake, first, "consumed")
+    cellar.log_tasting(lake, second, "opened")
+    with pytest.raises(ValueError, match="already open, nobody said since when"):
+        cellar.log_tasting(lake, second, "opened")
+
+    tell(lake, {"producer": "Altri"}, purpose="drinking")
+    since = datetime.fromisoformat(cellar.bottles(lake)[third]["status_since"])
+    assert settings.utcnow() - since < timedelta(minutes=1), "being drunk is now"
+
+
+@pytest.mark.parametrize("said", ["2025-05-03", "2025-05-03T00:00:00", datetime(2025, 5, 3).date()])
+def test_a_day_is_kept_as_the_day_it_is_here(lake, said):
+    state = logged(lake, there(lake, **RIDGE), "consumed", occurred_at=said)
+    assert datetime.fromisoformat(state["status_since"]) == settings.start_of(datetime(2025, 5, 3).date())
+
+
+def test_the_day_it_was_bought_is_no_day_too_early_to_open_it(lake):
+    today = settings.utcnow().date() - timedelta(days=30)
+    bottle_id = there(lake, **RIDGE, purchase_date=today)
+    with pytest.raises(ValueError, match="before the bottle was bought"):
+        cellar.log_tasting(lake, bottle_id, "opened", occurred_at=today - timedelta(days=1))
+    assert logged(lake, bottle_id, "opened", occurred_at=today)["status"] == "opened"
+
+
+def test_an_opening_without_a_day_comes_before_an_end_with_one(lake):
+    bottle_id = there(lake, **RIDGE)
+    cellar.log_tasting(lake, bottle_id, "opened")
+    state = logged(lake, bottle_id, "consumed", occurred_at="2025-05-03")
+    assert state["status"] == "consumed" and state["status_since"] and state["opened_at"] is None
 
 
 # --- only looking ---------------------------------------------------------------------------------------------------

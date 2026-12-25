@@ -33,7 +33,7 @@ select
     row_number() over (
         order by
             is_open desc,
-            case when is_open then opened_at end,
+            case when is_open then opened_at end nulls last,
             at_risk desc,
             is_past desc,
             drink_by nulls last,
@@ -65,6 +65,7 @@ select
     decant_minutes,
     glass,
     case
+        when is_open and opened_at is null then 'Open, nobody said since when: finish it first.'
         when is_open then 'Open since ' || strftime({{ local('opened_at') }}, '%Y-%m-%d') || ': finish it first.'
         when at_risk and is_past then 'It stood on a warm shop shelf before it was bought, and its ' || window_to || ' ended in ' || drink_by || '.'
         when at_risk then 'It stood on a warm shop shelf before it was bought, so it may have aged early.'
@@ -80,6 +81,7 @@ select
         when vintage_status = 'unknown' and colour is null then 'No drinking window: its vintage and its colour are not known.'
         when vintage_status = 'unknown' then 'No drinking window: its vintage is not known.'
         when vintage_status = 'non_vintage' then 'No drinking window: it is a non-vintage wine.'
+        when vintage_status = 'not_on_label' then 'No drinking window: its label states no year.'
         when appellation is null then 'No drinking window: it has no appellation on record.'
         when appellation_id is null then 'No drinking window: its appellation is not in the ontology.'
         when colour is null then 'No drinking window: its colour is not known.'

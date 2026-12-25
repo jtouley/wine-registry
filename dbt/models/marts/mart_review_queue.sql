@@ -37,6 +37,24 @@ photo_bottles as (
     having count(*) = 1
 ),
 
+-- Nothing is asked about a bottle that was entered by mistake, nor about a photo that is of no bottle: it led only to
+-- such a one, or to a wine that never was in the cellar.
+mistakes as (
+    select bottle_id from {{ ref('raw_bottle_events') }} where event_type = 'entered_by_mistake'
+),
+
+photos_of_no_bottle as (
+    select photo_sha256 from {{ ref('raw_tasting_notes') }} where photo_sha256 is not null and bottle_id is null
+    union
+    select photo_sha256
+    from {{ ref('raw_bottle_events') }}
+    where photo_sha256 is not null and bottle_id in (select bottle_id from mistakes)
+    except
+    select photo_sha256
+    from {{ ref('raw_bottle_events') }}
+    where bottle_id not in (select bottle_id from mistakes)
+),
+
 -- Photos of bottles, now or before, whose wines have no bottle left.
 photos_of_the_gone as (
     select linked.photo_sha256
@@ -70,6 +88,7 @@ photos as (
     from {{ ref('stg_photos') }} as p
     left join photo_bottles as b on b.photo_sha256 = p.photo_sha256
     left join photo_labels as l on l.photo_sha256 = p.photo_sha256
+    where p.photo_sha256 not in (select photo_sha256 from photos_of_no_bottle)
 ),
 
 -- Events that contradict others of the same bottle, one row per bottle.
@@ -80,9 +99,10 @@ contradictions as (
         bool_or(e.contradiction = 'never_acquired') as was_never_acquired,
         bool_and(e.is_possible) as counts,
         string_agg(
-            replace(e.event_type, '_', ' ') || ' on ' || {{ minute('e.occurred_at') }}
+            replace(e.event_type, '_', ' ') || ' on ' || coalesce({{ minute('e.occurred_at') }}, 'a day nobody named')
             || case e.contradiction
-                when 'after_the_end' then ', after it was ' || replace(e.end_type, '_', ' ') || ' on ' || {{ minute('e.end_at') }}
+                when 'after_the_end' then ', after it was ' || replace(e.end_type, '_', ' ') || ' on '
+                    || coalesce({{ minute('e.end_at') }}, 'a day nobody named')
                 when 'acquired_again' then ', though it was acquired before'
                 when 'before_it_was_acquired' then ', before it was acquired on ' || {{ minute('e.acquired_at') }}
                 else ''
@@ -138,7 +158,7 @@ items as (
         end
         || '. Until it is stated, the wine has no structure'
         || case
-            when d.window_source = 'none' and w.vintage_status <> 'non_vintage' then ' and no drinking window.'
+            when d.window_source = 'none' and w.vintage_status in ('stated', 'unknown') then ' and no drinking window.'
             else '.'
         end as detail
     from wines as w
@@ -210,7 +230,9 @@ items as (
         || string_agg(note_id, ', ' order by note_id) || '). Add its acquired event, or add the note again with the right bottle_id,'
         || ' under the same note_id: of two lines with one id the later counts.' as detail
     from {{ ref('raw_tasting_notes') }}
-    where bottle_id not in (select bottle_id from {{ ref('int_bottle_states') }})
+    where
+        bottle_id not in (select bottle_id from {{ ref('int_bottle_states') }})
+        and bottle_id not in (select bottle_id from mistakes)
     group by bottle_id
     union all by name
     select
@@ -270,7 +292,8 @@ items as (
         || left(near_duplicate_of, 12) || '): the same bottle twice?' as detail
     from photos
     where
-        near_duplicate_of is not null and photo_role not in ('shelf_scan', 'pour_color')
+        near_duplicate_of is not null and near_duplicate_of not in (select photo_sha256 from photos_of_no_bottle)
+        and photo_role not in ('shelf_scan', 'pour_color')
         and not shows_no_wine and not (is_of_the_gone and is_like_the_gone)
     union all by name
     select

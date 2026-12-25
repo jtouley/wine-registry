@@ -44,8 +44,9 @@ purpose:
     looks open or empty, ask about that too.
   choices:
     cellar: A bottle of theirs to keep. It is added to the cellar, or found there.
-    drinking: A bottle of theirs that they are drinking now. It is marked as opened, and never added.
+    drinking: A bottle of theirs that they are drinking now. It is marked as opened, or as finished, and never added.
     elsewhere: Drunk in a restaurant, in a bar or at friends'. The wine and the tasting are recorded, no bottle.
+    past: A bottle of theirs that they had once. It is noted as drunk, with a day only if they know it, and never added.
     looking: Only looked at, in a shop or on a list. Nothing is recorded.
 
 max_text_characters: 200 # a longer string is not a name on a label, and is dropped

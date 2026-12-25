@@ -13,9 +13,7 @@ select 'event_seq_limits' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inve
 union all
 select 'event_type_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type IS NULL) as broken_rows
 union all
-select 'event_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'flawed_premox')) as broken_rows
-union all
-select 'occurred_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE occurred_at IS NULL) as broken_rows
+select 'event_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'flawed_premox', 'entered_by_mistake')) as broken_rows
 union all
 select 'wine_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE wine_id IS NULL) as broken_rows
 union all

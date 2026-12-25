@@ -28,7 +28,7 @@ flowchart TD
 | `blobs/images/<first two hex digits>/<sha256>.<ext>` | Photos, byte for byte |
 | `raw/extractions/dt=<day>/` | One line per photo: hashes, role, what was read, by whom and with which prompt version |
 | `raw/wine_records/` | Statements about wines, and who made them |
-| `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty |
+| `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty, entered by mistake |
 | `raw/tasting_notes/` | Scores and notes |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/external_snapshots/` | Pinned open datasets |
@@ -86,11 +86,19 @@ A photo of a label does not say it, so the person is asked, and until they said,
 | `cellar` | A bottle to keep: one that is here, or a new one |
 | `drinking` | Their bottle is opened or consumed. One that never was in the cellar is not added: the next row holds for it |
 | `elsewhere` | The wine and the tasting, with where it was drunk and the price on the menu if they said so. No bottle |
+| `past` | A bottle of theirs that they had once: the wine, and that it was theirs. No bottle, no day, no opinion unless they say one |
 | `looking` | Nothing |
 
 A wine that was never in the cellar has its `wine_id` in `raw_tasting_notes` in place of a `bottle_id`. With a score it counts for
-the palate. It is not in the inventory, the drinking queue, the counts or the review queue, and it may still be recommended.
-Without a score it was drunk, and no more is concluded from it.
+the palate. It is not in the inventory, the drinking queue, the counts or the review queue. One drunk elsewhere may still be
+recommended; one that was theirs (`own_bottle`) is known to them, like the bottles of the cellar. Without a score it was drunk, and
+no more is concluded from it.
+
+**A day nobody named stays unknown.** Only a bottle that they are drinking is opened now. Without a day an opening comes before all
+that is dated and an end after it, so neither contradicts a date on record. The time at which a bottle was entered is not taken for
+the day it was bought: it may have been drunk before that.
+
+`ingest_photos` takes several photos with one answer, and `add_past_wines` wines without a photo.
 
 ## Which wine, which bottle
 
@@ -100,10 +108,22 @@ Without a score it was drunk, and no more is concluded from it.
 - **A label of a bottle that may be here** adds nothing. The answer lists it in `open_labels` with those bottles, and the person
   says which it is, or that it is another one (`answers`, by the number of the label). To ask costs an answer; not to ask, a
   bottle that does not exist. So a missing vintage or appellation, or a name spelled a little otherwise, is asked about too.
-- **A photo fills in** what the record lacks. Where the two differ the record stays, and the answer says so.
+- **The bottles in a question** come with what tells them apart: the name, the grapes, the colour, the unit and the slot. The
+  likeliest is first, by vineyard, then grape, then the rest.
+- **A label without a producer**, or with only his picture, adds nothing until the person names him (`producer`, for all labels
+  that lack one, or `producer_by_label`). That is a statement of the owner, and the rest stays what the photo says. A label that
+  names another producer is asked about.
+- **A photo fills in** what the record lacks. Where the two differ the record stays, and the answer says so. When an earlier photo
+  said it, the answer lists both in `read_otherwise`. If the new one is right, `correct_from_photo` records it, still as the word
+  of a photo, under which what the owner stated stands. The old name goes on leading to the wine.
+- **A label that states no year** is said to be one by the owner (`no_year_on_label`; `state_no_year` for several bottles). The
+  vintage stays unknown, and nobody asks for it again. A number read there later is asked about, not recorded.
 - **Place, price, shop and date** said with a photo hold for the bottles it adds. For a label that is asked about they are kept
   with the photo (`bottle_details`) until it is answered. What they would change of a bottle that is here comes back in
   `changes_to_confirm`, and is written only by `update_bottle`.
+- **A bottle entered by mistake** is taken back with a line of its own (`take_back_bottle`, after the person confirmed it), and
+  brought back the same way. It leaves every table with its events and tastings, and its wine too if nothing else is known of it. Its
+  photo stays stored and leads nowhere, so the same label can be added again.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.

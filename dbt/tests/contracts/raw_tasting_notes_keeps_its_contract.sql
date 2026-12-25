@@ -5,8 +5,6 @@ select 'primary_key_unique' as rule, (SELECT COUNT(*) FROM (SELECT note_id FROM 
 union all
 select 'note_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE note_id IS NULL) as broken_rows
 union all
-select 'opened_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE opened_at IS NULL) as broken_rows
-union all
 select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE recorded_at IS NULL) as broken_rows
 union all
 select 'photo_sha256_exists_in_raw_bottle_photos' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE photo_sha256 IS NOT NULL AND photo_sha256 NOT IN (SELECT photo_sha256 FROM {{ ref('raw_bottle_photos') }} WHERE photo_sha256 IS NOT NULL)) as broken_rows

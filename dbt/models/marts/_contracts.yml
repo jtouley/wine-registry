@@ -391,7 +391,8 @@ models:
     description: What happened.
   - name: occurred_at
     data_type: TIMESTAMP
-    description: When it happened, UTC.
+    description: When it happened, UTC. Null when nobody said when the bottle was opened or gone; of acquired without
+      a purchase date it is the time that was recorded.
   - name: wine_id
     data_type: VARCHAR
     description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved.
@@ -443,10 +444,13 @@ models:
     description: The bottle tasted. Null for a wine that was never in the cellar.
   - name: wine_id
     data_type: VARCHAR
-    description: The wine tasted.
+    description: The wine tasted. A row of dim_wines only when its appellation resolved.
+  - name: display_name
+    data_type: VARCHAR
+    description: Its name, also when dim_wines lacks it.
   - name: opened_at
     data_type: TIMESTAMP
-    description: When it was opened, or drunk elsewhere, UTC.
+    description: When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said.
   - name: photo_sha256
     data_type: VARCHAR
     description: Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.
@@ -477,6 +481,10 @@ models:
   - name: paired_dish
     data_type: VARCHAR
     description: What it was drunk with.
+  - name: own_bottle
+    data_type: BOOLEAN
+    description: 'Of a wine that was never in the cellar: true when the bottle was the owner''s all the same, false
+      when it was served to them elsewhere. Null when bottle_id says it, or nobody did.'
   - name: venue
     data_type: VARCHAR
     description: 'Where a wine was drunk that did not come from the cellar: a restaurant, a bar, a friend''s. Private,

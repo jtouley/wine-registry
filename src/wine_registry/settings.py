@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -48,6 +48,11 @@ def ontology(name: str) -> dict[str, Any]:
 def utcnow() -> datetime:
     """Now, UTC, without a zone: every timestamp in the lake is UTC."""
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def start_of(day: date) -> datetime:
+    """When a day begins on the clock of this computer, as the lake keeps it."""
+    return datetime.combine(day, time()).astimezone(UTC).replace(tzinfo=None)
 
 
 def today() -> date:

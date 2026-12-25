@@ -8,7 +8,12 @@ with owned as (
         w.colour,
         w.grapes
     from {{ ref('int_wine_enriched') }} as w
-    where w.producer is not null and w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+    where
+        w.producer is not null
+        and (
+            w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+            or w.wine_id in (select wine_id from {{ ref('fct_tasting_notes') }} where own_bottle)
+        )
 ),
 
 candidates as (

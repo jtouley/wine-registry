@@ -22,7 +22,8 @@ models:
     description: What happened.
   - name: occurred_at
     data_type: TIMESTAMP
-    description: When it happened, UTC.
+    description: When it happened, UTC. Null when nobody said, which only an opened bottle and one that is gone
+      can have. Of acquired it is the purchase date, or without one the time the line was written.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
@@ -90,8 +91,9 @@ models:
       it is not printed or not legible; the model is told never to fill one in from knowledge.
   - name: bottle_details
     data_type: JSON
-    description: What the owner said with the photo about the bottles it adds, kept for the labels they were asked
-      about first. Null when nothing was said or no label was left open.
+    description: 'What the owner said with the photo about the bottles it adds, kept for the labels that add theirs
+      later: when they were asked about them first, or no producer could be read. Null when nothing was said or
+      no label was left.'
   - name: extraction_model
     data_type: VARCHAR
     description: 'Who read the photo, and with which version of config/label_prompt.md: ''<model>@<prompt version>''
@@ -128,7 +130,7 @@ models:
     description: The wine, when it was never in the cellar. Null when bottle_id says it.
   - name: opened_at
     data_type: TIMESTAMP
-    description: When it was opened, or drunk elsewhere, UTC.
+    description: When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
@@ -162,6 +164,10 @@ models:
   - name: paired_dish
     data_type: VARCHAR
     description: What it was drunk with.
+  - name: own_bottle
+    data_type: BOOLEAN
+    description: 'Of a wine that was never in the cellar: true when the bottle was the owner''s all the same, false
+      when it was served to them elsewhere. Null when bottle_id says it, or nobody did.'
   - name: venue
     data_type: VARCHAR
     description: 'Where a wine was drunk that did not come from the cellar: a restaurant, a bar, a friend''s. Private,
@@ -243,6 +249,10 @@ models:
   - name: is_nv
     data_type: BOOLEAN
     description: True for a non-vintage wine.
+  - name: no_year_on_label
+    data_type: BOOLEAN
+    description: 'True when the owner says that the label states no year. The wine may well be of one year: its
+      vintage stays unknown, and nobody is asked for it, until a year is stated.'
   - name: appellation_label
     data_type: VARCHAR
     description: Appellation as stated.
