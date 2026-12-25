@@ -591,6 +591,8 @@ def test_every_wine_of_the_producer_and_colour_is_known_when_the_grape_is_not(si
     )
     con.execute("UPDATE dim_wines SET grapes = []")
     assert found_by(con) == "c"
+    con.execute("UPDATE dim_wines SET usual_grapes = ['pelaverga_piccolo']")
+    assert found_by(con) == "ac", "the usual grape of its place tells it from the others"
 
 
 # --- from a place or a grape in the words ---------------------------------------------------------------------------

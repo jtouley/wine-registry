@@ -14,13 +14,26 @@ def bottle(n: int, **fields):
         "status": "in_cellar",
     }
     return (
-        base | {"grapes": [], "is_sparkling": False, "provenance_risk": None, "needs_review": False} | fields
+        base
+        | {
+            "grapes": [],
+            "usual_grapes": [],
+            "is_sparkling": False,
+            "provenance_risk": None,
+            "needs_review": False,
+        }
+        | fields
     )
 
 
 CELLAR = [
     bottle(
-        1, region="Burgundy", country="France", appellation="Chablis", colour="white", grapes=["chardonnay"]
+        1,
+        region="Burgundy",
+        country="France",
+        appellation="Chablis",
+        colour="white",
+        usual_grapes=["chardonnay"],
     )
     | {
         "purchase_price_usd": 40.0,
@@ -112,6 +125,7 @@ def test_the_queue_keeps_its_order_and_takes_a_style(con):
     assert ids(queries.drink_now(con, limit=1)) == ["bottle-3"]
     assert ids(queries.drink_now(con, style="white")) == ["bottle-1"]
     assert ids(queries.drink_now(con, style="Nebbiolo")) == ["bottle-2"]
+    assert ids(queries.drink_now(con, style="Chardonnay")) == ["bottle-1"], "the usual grape of its place"
     assert ids(queries.drink_now(con, style="France")) == ["bottle-3", "bottle-1"]
     assert queries.drink_now(con, style="sparkling") == []
     for limit in (0, -1, 10**20):
