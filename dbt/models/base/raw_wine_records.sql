@@ -10,6 +10,7 @@ select
     cast(cuvee as VARCHAR) as cuvee,
     cast(vintage as INTEGER) as vintage,
     cast(is_nv as BOOLEAN) as is_nv,
+    cast(no_year_on_label as BOOLEAN) as no_year_on_label,
     cast(appellation_label as VARCHAR) as appellation_label,
     cast(classification as VARCHAR) as classification,
     cast(region_label as VARCHAR) as region_label,

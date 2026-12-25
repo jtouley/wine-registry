@@ -118,7 +118,7 @@ schema:
       - name: bottle_details
         logicalType: object
         physicalType: JSON
-        description: "What the owner said with the photo about the bottles it adds, kept for the labels they were asked about first. Null when nothing was said or no label was left open."
+        description: "What the owner said with the photo about the bottles it adds, kept for the labels that add theirs later: when they were asked about them first, or no producer could be read. Null when nothing was said or no label was left."
         properties:
           - {name: storage_unit, logicalType: string, description: "Where they are kept, a storage_unit of raw_bottle_events."}
           - {name: rack_slot, logicalType: string, description: "Place inside the unit, for a photo of one bottle."}
