@@ -355,8 +355,9 @@ def test_the_lines_tell_from_when_to_when_it_held(lake: Lake):
 
 
 def test_a_later_word_counts_though_the_clock_is_behind(lake: Lake, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "utcnow", lambda: datetime(2026, 5, 1, 12))
     kept = habits.say(lake, "Only Greece please", only("Greece"), said_by="another assistant")["statement_id"]
-    monkeypatch.setattr(settings, "utcnow", lambda: datetime(2020, 1, 1))
+    monkeypatch.setattr(settings, "utcnow", lambda: datetime(2026, 5, 1, 11, 50))
     habits.confirm(lake, kept)
     assert habits.standing(lake)[kept][0]["to_confirm"] is None
     habits.take_back(lake, kept)
