@@ -59,7 +59,7 @@ models:
     description: Free text.
 - name: raw_bottle_photos
   description: 'Immutable provenance: one row per photo, with its hashes, where the bytes are stored and the validated
-    answer of the vision model that read it.'
+    reading of whoever read it: the assistant the owner was talking to, or a vision model.'
   config:
     contract:
       enforced: true
@@ -88,10 +88,16 @@ models:
     data_type: JSON
     description: The validated reading. Null unless extraction_status is read or illegible. A field is null when
       it is not printed or not legible; the model is told never to fill one in from knowledge.
+  - name: bottle_details
+    data_type: JSON
+    description: What the owner said with the photo about the bottles it adds, kept for the labels they were asked
+      about first. Null when nothing was said or no label was left open.
   - name: extraction_model
     data_type: VARCHAR
-    description: Model and prompt version that read the photo, as '<model>@<prompt version>'. Null when it was not
-      read.
+    description: 'Who read the photo, and with which version of config/label_prompt.md: ''<model>@<prompt version>''
+      for a model asked through the API; ''assistant@<prompt version>'' for the assistant the owner was talking
+      to, which does not say what model it is; ''assistant'' alone when that had not been given the instructions.
+      Null when the photo was not read.'
   - name: near_duplicate_of
     data_type: VARCHAR
     description: photo_sha256 of an earlier photo with a close photo_dhash. A flag for review, never a merge.
@@ -207,7 +213,8 @@ models:
     description: Who made the statement, listed from the strongest to the weakest.
   - name: photo_sha256
     data_type: VARCHAR
-    description: The photo it was read from, for source extraction.
+    description: The photo it was read from, for source extraction. Null when only the reading was handed in and
+      the photo is not stored.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.

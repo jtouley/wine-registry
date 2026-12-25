@@ -22,7 +22,7 @@ import numpy as np
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
 
-from . import ontology, settings
+from . import ontology, queries, settings
 from .ingest import wines
 from .lake import Lake
 
@@ -226,9 +226,7 @@ def _candidates(con: duckdb.DuckDBPyConnection, question: Question) -> list[Wine
         [*map(list, zip(*readings, strict=True)), _rules()["candidates"]],
     ).fetchall()
     numbers = ", ".join(str(n) for (n,) in best)
-    cursor = con.execute(f"SELECT * FROM mart_wine_names WHERE wine_number IN ({numbers or 'NULL'})")
-    names = [d[0] for d in cursor.description or []]
-    return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+    return [*queries.rows(con, f"SELECT * FROM mart_wine_names WHERE wine_number IN ({numbers or 'NULL'})")]
 
 
 def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
@@ -387,12 +385,8 @@ def _said(found: Sequence[Fit], mine: Sequence[Fit], near: Sequence[Fit], genera
 def _described(con: duckdb.DuckDBPyConnection, fits: Sequence[Fit], asked: Question) -> list[dict[str, Any]]:
     """What the sources know of each wine, source by source."""
     ids = [i for f in fits for i in f.wine["reference_ids"]]
-    columns = "reference_id, corpus, vintage, vintages, variety, grapes, country, region, price_usd, abv"
-    cursor = con.execute(
-        f"SELECT {columns} FROM dim_reference_wines WHERE list_contains(?, reference_id)", [ids]
-    )
-    names = [d[0] for d in cursor.description or []]
-    rows = {row[0]: dict(zip(names, row, strict=True)) for row in cursor.fetchall()}
+    said = queries.rows(con, "SELECT * FROM dim_reference_wines WHERE list_contains(?, reference_id)", [ids])
+    rows = {row["reference_id"]: row for row in said}
     return [
         {
             "producer": f.wine["producer"],

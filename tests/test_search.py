@@ -10,7 +10,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from wine_registry import contracts, ontology, search, settings
+from wine_registry import ontology, search, settings
 from wine_registry.lake import Lake
 
 Row = dict[str, Any]
@@ -67,7 +67,6 @@ COMMON = [
     "sous",
     "la",
 ]
-NOW = datetime(2026, 6, 1, 12)
 OWN: list[Row] = [
     {
         "wine_id": "tolm-2019",
@@ -86,21 +85,19 @@ OWN: list[Row] = [
 ]
 
 
-def table(con: duckdb.DuckDBPyConnection, name: str, rows: list[Row]) -> None:
-    con.execute(
-        f"CREATE TABLE {name} ({', '.join(f'{c} {t}' for c, t in contracts.load(name).columns.items())})"
-    )
-    for row in rows:
-        places = ", ".join("?" * len(row))
-        con.execute(f"INSERT INTO {name} ({', '.join(row)}) VALUES ({places})", list(row.values()))
-
-
 @pytest.fixture
-def names(rendered: Callable[[str], str]) -> duckdb.DuckDBPyConnection:
-    """The outside wines with the two search tables, made as the models make them."""
-    con = duckdb.connect()
-    rows = [wine | {"reference_id": f"{wine['corpus']}:{i}"} for i, wine in enumerate(OUTSIDE)]
-    table(con, "dim_reference_wines", rows)
+def names(
+    tables: Callable[..., duckdb.DuckDBPyConnection], rendered: Callable[[str], str]
+) -> duckdb.DuckDBPyConnection:
+    """The outside wines with the two search tables, made as the models make them, and one bottle left of a wine that was
+    bought in two vintages."""
+    con = tables(
+        dim_reference_wines=[w | {"reference_id": f"{w['corpus']}:{i}"} for i, w in enumerate(OUTSIDE)],
+        fct_cellar_inventory=[
+            {"bottle_id": "a", "wine_id": "tolm-2019", "status": "consumed", "is_current": True},
+            {"bottle_id": "b", "wine_id": "tolm-2020", "status": "in_cellar", "is_current": True},
+        ],
+    )
     con.execute(
         "CREATE TABLE ontology_names AS SELECT 'alder valley' AS name_norm, 'alder' AS appellation_id"
     )
@@ -110,6 +107,7 @@ def names(rendered: Callable[[str], str]) -> duckdb.DuckDBPyConnection:
     )
     for name in ("mart_wine_names", "mart_wine_words"):
         sql = (settings.DBT / "models/marts" / f"{name}.sql").read_text()
+        con.execute(f"DROP TABLE {name}")
         con.execute(f"CREATE TABLE {name} AS {rendered(sql)}")
     con.execute("UPDATE mart_wine_words SET producers = 10000 WHERE list_contains(?, word)", [COMMON])
     return con
@@ -117,15 +115,8 @@ def names(rendered: Callable[[str], str]) -> duckdb.DuckDBPyConnection:
 
 @pytest.fixture
 def find(names: duckdb.DuckDBPyConnection, lake: Lake) -> Find:
-    """The search over those wines and a cellar with one bottle left of a wine that was bought in two vintages."""
-    said = {"source": "owner", "recorded_at": NOW}
+    said = {"source": "owner", "recorded_at": datetime(2026, 6, 1, 12)}
     lake.append("raw_wine_records", [w | said | {"record_id": f"r{i}"} for i, w in enumerate(OWN)])
-    table(names, "dim_wines", [])
-    table(names, "fct_cellar_inventory", [])
-    names.execute(
-        "INSERT INTO fct_cellar_inventory (bottle_id, wine_id, status, is_current)"
-        " VALUES ('a', 'tolm-2019', 'consumed', true), ('b', 'tolm-2020', 'in_cellar', true)"
-    )
     return lambda text, **more: search.find(names, lake, text, **more)
 
 
