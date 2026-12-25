@@ -116,17 +116,23 @@ def something_on_order(lake, r):
     many, held = r.choice([None, 1, 2]), cellar.bottles(lake)
     ordered = [b for b in held.values() if b["order_id"]]
     one = r.choice(ordered or [{"order_id": NOBODY, "bottle_id": NOBODY, "status": None}])
-    told = {"order_id": one["order_id"], "bottles": many, "another": r.random() < 0.7}
+    told = {"order_id": one["order_id"], "bottles": many}
     came = r.choice([{}, {"instead": {"vintage": 2018}}, {"broken": 1}, {"storage_unit": "kitchen_fridge"}])
     steps = {"on_order": "ordered", "in_cellar": "acquired"}
     step = steps.get(one["status"], one["status"])
+    wine = stated(r, PRODUCERS) | {"bottles": r.randint(1, 4), "price": 9}
+
+    def more(call, *what, **said):
+        """Often they say that it is more than what is on record."""
+        known = call(lake, *what, **said).get("on_record")
+        if known and r.random() < 0.7:
+            call(lake, *what, **said, besides=known)
+
     calls = {
-        "ordered": lambda: orders.add_order(
-            lake, [stated(r, PRODUCERS) | {"bottles": r.randint(1, 4), "price": 9}], shipping=10, another=True
-        ),
-        "arrived": lambda: orders.record_arrival(lake, **told, **came),
-        "arrived too": lambda: orders.record_arrival(lake, **told),
-        "cancelled": lambda: orders.cancel_order(lake, **told),
+        "ordered": lambda: more(orders.add_order, [wine], shipping=10),
+        "arrived": lambda: more(orders.record_arrival, **told, **came),
+        "arrived too": lambda: more(orders.record_arrival, **told),
+        "cancelled": lambda: more(orders.cancel_order, **told),
         "step taken back": lambda: orders.take_back(lake, [one["bottle_id"]], step, confirmed=True),
     }
     calls[name := r.choice([*calls])]()

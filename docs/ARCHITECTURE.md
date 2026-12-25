@@ -182,8 +182,10 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   which. The day is the one they name, or none. Where the bottles were put is asked once, after they are recorded, and
   `place_bottles` takes the answer for all of them. What came otherwise than ordered, such as another vintage, is a `corrected`
   event beside `acquired`. The rest stays on order.
-- **The same said twice** adds nothing: as many bottles, on the same day, are on record already. While more are on order, the
-  answer asks whether these are more.
+- **The same said twice** adds nothing. When as many bottles are on record for that day already, or without a day when none is
+  named, the answer asks whether it is about those, however many deliveries they came in. That it is about more is said with the
+  number on record (`besides`), so a call that is sent again counts too few and is asked about, not added. An order works alike.
+- **Told first:** each step has a `dry_run`, which returns the same answer with nothing written. `take_back` has `confirmed`.
 - **An order that is late** is in the review queue, one line for the order, once the day, month or year by which it was said to come
   has passed. Of an order without such a day nobody is reminded.
 - **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked for its
@@ -193,7 +195,8 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
 - **What was wrong** is taken back step by step (`take_back`, after the person confirmed it), by writing the event again as one that
   states nothing. `correct_order` puts right the shop, the day or the costs.
 - **Two computers** can disagree. An arrival counts before a cancellation, whatever the dates: somebody had the bottle in hand. The
-  other event is left out, and `mart_review_queue` asks whether the bottle came.
+  other event is left out, and `mart_review_queue` asks whether the bottle came. When both record a delivery without a day, five
+  bottles here and six there, that is taken for one told twice: six came. If it was two, the other five are still on order.
 
 ## Which wine, which bottle
 

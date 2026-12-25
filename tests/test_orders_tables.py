@@ -129,10 +129,12 @@ class Told:
         done = orders.add_order(lake, stated, ordered_on=DAY, **said)
         ridge, shore = done["wines"]
         self.shore = shore["bottle_ids"]
-        meant = {"order_id": done["order_id"], "wine_id": ridge["wine_id"], "bottles": 1, "another": True}
+        meant = {"order_id": done["order_id"], "wine_id": ridge["wine_id"], "bottles": 1}
 
         def one_of_them(step, **said):
-            [bottle_id] = step(lake, **meant, **said)["bottles"]
+            """One more, also when some are on record for that day."""
+            known = step(lake, **meant, **said, dry_run=True).get("on_record")
+            [bottle_id] = step(lake, **meant, **said, besides=known)["bottles"]
             return bottle_id
 
         came, today = orders.record_arrival, {"arrived_on": settings.today()}
