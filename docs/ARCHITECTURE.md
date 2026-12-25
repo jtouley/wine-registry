@@ -358,6 +358,11 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   events and tastings, and its wine too if nothing else is known of it. Its photo stays stored, and adds no bottle until the person
   says that there is one after all. When another computer wrote that the bottle was drunk after it was taken back, the queue asks.
 - **A day that is remembered later** is added with `log_tasting` and the status the bottle has.
+- **A faulty bottle** is gone like one that was drunk: `corked`, `flawed_premox` (oxidised) or `flawed_other`, with the person's
+  words in the note. What it was like says nothing about the wine, so neither the palate nor a likeness takes it (`is_faulty`), and
+  a remark on it is no dislike. What was said of it on an earlier day, before anybody found a fault, still counts
+  (`int_faulty_bottles`): the wine was good on the first evening, and only the rest turned. "I drank it", and later "it was corked":
+  the entry of that bottle is changed after a yes (`log_tasting` with `instead`), with the day it has, and no other one is touched.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.
@@ -402,7 +407,8 @@ statement is a remark with `said_by`. It is theirs only after their yes (`vouch`
 Every line repeats the whole remark, with the days it was said, confirmed and taken back, so that a history can be told from it.
 
 `fct_taste_aspects` has the aspects of all remarks that stand, one row each, with the words, the wines and wineries they are about,
-and whose words they are. A new conversation starts from it. It weighs nothing.
+and whose words they are. A new conversation starts from it. It weighs nothing. What was said of a faulty bottle is marked
+(`is_faulty`): it is kept, and counts for nothing.
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
@@ -437,6 +443,8 @@ for all of them.
 - **A page counts only as long as it speaks of this producer's wine.** When the owner or a label names another one later, nothing of
   the page is used any more, and `mart_review_queue` says so. While nobody has named one, two pages that name two producers cannot
   both be right, and neither counts. Two names are taken for one producer when they share a word that isn't common to many.
+  The same goes for a page that gives another place or another colour than the owner or the label (`int_page_fit`): a house can have a
+  red and a white of one name. A place inside the one on record, or around it, is no other place.
 - **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
   `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
   nobody described. `ontology.text_axes` reads the words, without counting a bare mention of the acidity: on a page, saying
@@ -444,16 +452,25 @@ for all of them.
   sells, so the answer names who says it.
 - **A page gives no price**, and no year to a bottle: a shop often shows another vintage.
 - **A drinking window** that somebody published goes before the one computed here, and after the owner's years (below).
-- **The other facts** (grapes with their shares, alcohol) are kept in the same lines. No table uses them yet.
+- **Producer, place, colour, grapes with their shares, and alcohol** are taken from pages where neither the owner nor the label gives them.
+  The producer's own page goes before all others, and pages that contradict each other give nothing: the queue names them. It
+  also names a page that contradicts the owner or the label, whose word stands.
+- **Grapes change with the year.** So a page of the wine's own year goes before one that names none, whoever wrote it, and alcohol and
+  shares count only from a page of that year, or for a wine that has no year. Shares go to the grapes of their own page: to those of
+  another page only when it names the same ones, and to those on record only when the largest is among them. They add no grape.
+- **`facts_from_the_web`** names the page of each such fact in the list of bottles, the drink-now queue, the choice for a dish and the
+  explanation of a bottle.
+- **The other facts** (region, sweetness, serving temperature) are kept in the same lines. No table uses them yet.
 
 ## From a label to a drinking window
 
 1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, order, Open Food Facts), then the latest.
+   What none of them but Open Food Facts states is taken from a page that was read, if one gives it (`int_wine_facts`).
 2. **The appellation is resolved** by exact match on a normalised name, including the vineyard. There is no fuzzy matching: a name
    the ontology does not know goes to `mart_review_queue`, and the bottle stays visible in the cellar.
-3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
-   grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
-   but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
+3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that on a page,
+   else that of the grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is
+   sparkling is read the same way, but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
 4. **Traits are filled in** where nobody stated them: soil from the appellation; structure, serving and ageing curve from the
    appellation's style, else the stated grape's, else that of the kind of blend the label names (Meritage, Claret:
    `blends_on_labels` in `ontology/grapes.yaml`), else that of every rosé or orange wine. `structure_basis` and `window_source`

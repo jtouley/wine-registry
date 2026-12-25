@@ -35,6 +35,62 @@ odd_grapes as (
         )
 ),
 
+-- Where pages say something else than the owner or the label. A page may name more grapes than these, but not leave out one of
+-- them, and a place inside theirs, or around it, is no other place.
+page_contradictions as (
+    select
+        w.wine_id,
+        f.page,
+        case f.fact
+            when 'colour' then case
+                when w.colour_basis in ('stated', 'label', 'appellation') and f.said <> w.colour
+                    then 'the colour ' || f.said || ', on record ' || w.colour
+                -- Then the grapes on record are those of another colour, or it would count (int_wine_traits).
+                when w.colour_basis in ('grape', 'unknown') and not f.is_disputed
+                    then 'the colour ' || f.said || ', on record ' || array_to_string(w.grapes, ', ')
+            end
+            when 'abv' then case
+                when abs(try_cast(f.said as double) - w.abv) > {{ var("web_facts")["abv_may_differ"] }}
+                    then f.said || ' % alcohol, on record ' || w.abv || ' %'
+            end
+            when 'grapes' then case
+                when f.knows_all_grapes and w.grapes <> [] and not list_has_all(map_keys(f.shares), w.grapes)
+                    then 'the grapes ' || f.said || ', on record ' || array_to_string(w.grapes, ', ')
+            end
+        end as otherwise
+    from wines as w
+    inner join {{ ref('int_page_facts') }} as f on f.wine_id = w.wine_id
+    union all by name
+    select w.wine_id, f.contradicted_by_page.page, f.contradicted_by_page.otherwise
+    from wines as w
+    inner join {{ ref('int_wine_facts') }} as f on f.wine_id = w.wine_id
+    union all by name
+    select w.wine_id, p.page, array_to_string(f.otherwise, ' and ') || ', so nothing of it is used' as otherwise
+    from wines as w
+    inner join {{ ref('int_page_fit') }} as f on f.wine_id = w.wine_id and f.otherwise <> []
+    inner join (
+        select distinct finding_id, {{ clean("publisher") }} || ', ' || url as page from {{ ref('int_page_makers') }}
+    ) as p on p.finding_id = f.finding_id
+),
+
+-- Where pages contradict each other about what nobody else states.
+page_disputes as (
+    select f.wine_id, f.fact, string_agg(f.said || ' (' || f.page || ')', ' or ' order by f.page) as said
+    from {{ ref('int_page_facts') }} as f
+    inner join wines as w on w.wine_id = f.wine_id
+    where
+        f.is_disputed
+        and case f.fact
+            when 'producer' then w.producer is null
+            when 'appellation_label' then w.appellation_label is null
+            when 'colour' then w.colour_basis in ('grape', 'unknown')
+            when 'abv' then w.abv is null
+            when 'grapes' then w.grapes = [] and w.unknown_grapes = []
+            when 'grape_shares' then w.grapes <> [] and w.grape_shares is null
+        end
+    group by f.wine_id, f.fact
+),
+
 -- The bottle a photo belongs to, when it is only one.
 photo_bottles as (
     select photo_sha256, any_value(bottle_id) as bottle_id, any_value(wine_id) as wine_id
@@ -65,7 +121,7 @@ mistakes_in_doubt as (
     inner join (
         select bottle_id, recorded_at, event_type as what
         from {{ ref('raw_bottle_events') }}
-        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'flawed_premox')
+        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other')
         union all by name
         select bottle_id, recorded_at, 'a tasting' as what
         from {{ ref('raw_tasting_notes') }}
@@ -356,6 +412,32 @@ items as (
     inner join {{ ref('int_page_makers') }} as p on p.wine_id = w.wine_id
     where p.is_of_another
     group by w.wine_id, w.display_name, w.producer
+    union all by name
+    select
+        'pages_disagree' as kind,
+        'check' as severity,
+        w.wine_id,
+        'Pages say different things about ' || w.display_name || ', so none of it is used. '
+        || string_agg(
+            case p.fact
+                when 'appellation_label' then 'Place' when 'abv' then 'Alcohol, percent' when 'grape_shares' then 'Shares of the grapes'
+                else upper(p.fact[1]) || p.fact[2:]
+            end || ': ' || p.said, '; ' order by p.fact
+        ) || '. Look at the label.' as detail
+    from page_disputes as p
+    inner join wines as w on w.wine_id = p.wine_id
+    group by w.wine_id, w.display_name
+    union all by name
+    select
+        'page_contradicts' as kind,
+        'check' as severity,
+        w.wine_id,
+        'What is on record of ' || w.display_name || ' stands, but a page says otherwise: '
+        || string_agg(p.otherwise || ' (' || p.page || ')', '; ' order by p.page, p.otherwise) || '. Look at the label.' as detail
+    from page_contradictions as p
+    inner join wines as w on w.wine_id = p.wine_id
+    where p.otherwise is not null
+    group by w.wine_id, w.display_name
     union all by name
     select
         'contradictory_event' as kind,

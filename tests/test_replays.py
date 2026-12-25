@@ -14,6 +14,7 @@ from PIL import Image
 from wine_registry import contracts, settings, warehouse
 from wine_registry.enrichment import openfoodfacts
 from wine_registry.ingest import cellar, mistakes, orders, undo, wines
+from wine_registry.ingest.change import TASTINGS
 from wine_registry.ingest.labels import ANOTHER, INSTEAD
 
 NOBODY = "a bottle that nobody has"
@@ -57,7 +58,7 @@ def send_a_photo(lake, r):
     if before and r.random() < 0.9:
         labels = before["extracted_json"]["labels"]
     numbers = range(1, len(labels) + 1)
-    meant = [ANOTHER] * 5 + [INSTEAD] + r.sample(bottles, min(len(bottles), 2))
+    meant = [ANOTHER] * 4 + [INSTEAD] * 2 + r.sample(bottles, min(len(bottles), 2))
     tasted = [*wines.latest(lake, "raw_tasting_notes")]
     meant += r.sample(tasted, min(len(tasted), 2))
     answers = {n: r.choice(meant) for n in numbers if r.random() < 0.4}
@@ -78,10 +79,11 @@ def send_a_photo(lake, r):
 
 def something_about_a_bottle(lake, r):
     bottle = r.choice([*cellar.bottles(lake)] or [NOBODY])
-    kind = r.choice(["opened", "consumed", "gifted", "flawed_premox"])
+    kind = r.choice(TASTINGS)
     change = r.choice([{"storage_unit": "kitchen_fridge"}, {"vintage": 2016}, {"no_year_on_label": True}])
+    said = {"score": r.choice([None, 8]), "instead": r.random() < 0.5}
     calls = {
-        "log": lambda: cellar.log_tasting(lake, bottle, kind, score=r.choice([None, 8])),
+        "log": lambda: cellar.log_tasting(lake, bottle, kind, **said),
         "update": lambda: cellar.update_bottle(lake, bottle, **change),
         "another wine": lambda: cellar.move_to_wine(lake, bottle, **stated(r, PRODUCERS)),
         "take back": lambda: mistakes.take_back_bottle(lake, bottle, confirmed=True),
@@ -259,7 +261,9 @@ def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_
         ((b, *map(s.get, state[1:])) for b, s in bottles.items()), key=str
     )
     assert {b for (b,) in awaited} == {b for b, s in bottles.items() if s["status"] == "on_order"}
-    notes = [n for n in wines.latest(lake, "raw_tasting_notes").values() if not n["taken_back"]]
+    # What was said of a bottle that was taken back goes and comes with it.
+    kept = [n for n in wines.latest(lake, "raw_tasting_notes").values() if not n["taken_back"]]
+    notes = [n for n in kept if n["bottle_id"] is None or n["bottle_id"] in bottles]
     of_wine = {
         n["note_id"]: bottles[n["bottle_id"]]["wine_id"] if n["bottle_id"] else n["wine_id"] for n in notes
     }

@@ -541,9 +541,9 @@ EVENTS = [
     event("gone-unnamed", "acquired", -8, "gone-unnamed"),
     event("gone-unnamed", "gifted", -7),
     event("gone-copy", "acquired", -8, "gone", photo_sha256=SHA["gone-again"]),
-    event("gone-copy", "consumed", -7),
+    event("gone-copy", "corked", -7),
     event("gone-double", "acquired", -8, "gone", photo_sha256=SHA["double"]),
-    event("gone-double", "consumed", -7),
+    event("gone-double", "flawed_other", -7),
     event("undated-drunk", "acquired", -8, "undated", photo_sha256=SHA["undated"], **FULL),
     event("undated-drunk", "consumed", -7),
     event("haul-drunk", "acquired", -8, "gone", photo_sha256=SHA["haul"]),
@@ -764,6 +764,7 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
         note("loved", "drunk", 9.0, acidity=5.0, oak_perception=1.0, note_text="marn, quillo"),
         note("liked", "tasted", 7.0),
         note("abroad", None, 8.0, wine_id="abroad", own_bottle=False),
+        note("cork", "gone-copy", 10.0),
     ]
     lake.append("raw_tasting_notes", liked)
     second = build(lake, LATER)
@@ -1116,6 +1117,9 @@ PEAKS: dict[str, tuple[Row, Row, tuple[int, int, int, int]]] = {
 # Bottle: what is recorded after it was acquired, in days and in the order it was written, and the status it has.
 HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
     "drunk-twice": ([("consumed", 3), ("consumed", 4)], "consumed"),
+    "drunk-though-corked": ([("corked", 3), ("consumed", 4)], "corked"),
+    "drunk-though-faulty": ([("flawed_other", 3), ("consumed", 4)], "flawed_other"),
+    "faulty-though-oxidised": ([("flawed_premox", 3), ("flawed_other", 4)], "flawed_premox"),
     "given-then-drunk": ([("gifted", 3), ("opened", 4), ("consumed", 5)], "gifted"),
     "opened-too-early": ([("opened", -1)], "opened"),
     "acquired-twice": ([("moved", 1), ("acquired", 2)], "in_cellar"),
@@ -2314,7 +2318,13 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
     assert not {"missing_peak_year:nv", "missing_peak_year:owner-end"} & set(items)
     queues = [cellar.tables["mart_review_queue"] for cellar in (built_cellar.first, odd_cellar.built)]
     kinds = {r["kind"] for queue in queues for r in queue}
-    of_pages = {"published_windows_disagree", "page_of_another_producer"}  # tests/test_web.py has it
+    # tests/test_web.py has them
+    of_pages = {
+        "published_windows_disagree",
+        "page_of_another_producer",
+        "pages_disagree",
+        "page_contradicts",
+    }
     assert kinds == set(contracts.enum("mart_review_queue", "kind")) - of_pages
 
 
@@ -2410,6 +2420,8 @@ def test_the_palate_starts_from_what_was_bought_and_moves_to_what_was_liked(buil
     assert len(owned) == len({r["wine_id"] for r in current}) - 2, "what never arrived says nothing"
     assert (cold["basis"], cold["wines_used"]) == ("cold_start", len(owned))
     assert (warm["basis"], warm["wines_used"]) == ("scored_tastings", 3)
+    cork = built_cellar.second.one("fct_tasting_notes", note_id=bottle("note cork"))
+    assert cork["is_faulty"] and cork["personal_score_10"] == 10, "it is on record, and counts for nothing"
     # The 9 weighs 3, the 7 weighs 1, and the 8 of a wine that never was in the cellar weighs 2. Acidity and oak were
     # perceived in the first glass, the rest is the wine's.
     assert warm["acidity"] == pytest.approx((3 * 5 + 3 + 2 * 1) / 6, abs=0.001)
@@ -3148,9 +3160,9 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
     pairs += list(zip(names, itertools.cycle(cuvees), strict=False))
     # A climat behind the place it lies in, with its tier.
     pairs += [(a, f"{b} Premier Cru") for n in names for a, _, b in [n.partition(" ")] if b]
-    con.execute("CREATE TABLE int_wine_claims (wine_id INTEGER, appellation_label VARCHAR, cuvee VARCHAR)")
+    con.execute("CREATE TABLE int_wine_facts (wine_id INTEGER, appellation_label VARCHAR, cuvee VARCHAR)")
     con.execute(
-        "INSERT INTO int_wine_claims SELECT unnest(range(len($1))), unnest($1), unnest($2)",
+        "INSERT INTO int_wine_facts SELECT unnest(range(len($1))), unnest($1), unnest($2)",
         [[label for label, _ in pairs], [cuvee for _, cuvee in pairs]],
     )
     got = dict(con.execute(rendered(Path(_path("int_wine_appellations")).read_text())).fetchall())

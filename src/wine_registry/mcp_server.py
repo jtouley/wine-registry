@@ -55,7 +55,7 @@ from pydantic import ValidationError as WrongValues
 
 from . import confirmations, contracts, finished, order_words, provenance, queries, search, settings
 from .ingest import assistant, cellar, drinking, orders, photos, undo, units, web, wines
-from .ingest.change import HERE
+from .ingest.change import FAULTY, HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
 from .recs import said_before, shelf, shops
@@ -115,7 +115,7 @@ mcp: FastMCP = FastMCP(
         " What they ordered, and when it comes: get_orders. Where to buy near a place, and any shop they name:"
         " find_wine_shops.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
-        " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away),"
+        " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away, corked or otherwise faulty),"
         " add_order (bought and not here yet), update_order (it came, was cancelled or changed),"
         " take_back (undo any of these)."
         " Something is saved only when an answer has `recorded`.\n"
@@ -1153,28 +1153,48 @@ async def _put_together(
     return await _step(ctx, record, in_words, confirmation)
 
 
-IN_SHORT = {"opened": "Opened", "consumed": "Drunk", "gifted": "Given away", "flawed_premox": "Faulty"}
+IN_SHORT = {
+    "opened": "Opened",
+    "consumed": "Drunk",
+    "gifted": "Given away",
+    "corked": "Corked",
+    "flawed_premox": "Oxidised",
+    "flawed_other": "Faulty",
+}
 HAPPENED = {
     "opened": "is open since",
     "consumed": "you drank on",
     "gifted": "you gave away on",
-    "flawed_premox": "you found faulty on",
+    "corked": "you found corked on",
+    "flawed_premox": "you found faulty on",  # older lines have it for any fault
+    "flawed_other": "you found faulty on",
+}
+TURNED_OUT = {
+    "consumed": "there was nothing wrong with it",
+    "corked": "it was corked",
+    "flawed_premox": "it was oxidised",
+    "flawed_other": "it was faulty",
 }
 DONE = {
     "opened": "opened this bottle? It stays in your cellar as open",
     "consumed": "drank this bottle? It then leaves your cellar",
     "gifted": "gave this bottle away? It then leaves your cellar",
-    "flawed_premox": "found this bottle faulty? It then leaves your cellar",
+    "corked": "found this bottle corked? It then leaves your cellar",
+    "flawed_premox": "found this bottle oxidised? It then leaves your cellar",
+    "flawed_other": "found this bottle faulty? It then leaves your cellar",
 }
 
 
-@mcp.tool(title="Opened, drunk or given away", annotations=WRITE)
+@mcp.tool(title="Opened, drunk, given away or faulty", annotations=WRITE)
 async def log_tasting_event(
     ctx: Context,
     bottle_id: BottleId,
     status: Annotated[
         Annotated[str, _OneOf("raw_bottle_events", "event_type", only=tuple(DONE))],
-        Field(description="consumed: drunk. flawed_premox: faulty, such as corked or oxidised."),
+        Field(
+            description="consumed: drunk. A faulty bottle is corked, flawed_premox when it was oxidised, or flawed_other,"
+            " with what was wrong in notes: what they say of it then does not count as their taste."
+        ),
     ],
     day: Annotated[
         str | None,
@@ -1194,51 +1214,95 @@ async def log_tasting_event(
     When they have several of the wine, ask which place it was taken from, unless that is clear. Never ask for a score.
     What they like in general is no note on this bottle and can't be saved here yet: say so. It shows them what it
     records and waits for a yes. It is saved only when the answer has `recorded`. When it was another bottle ("no, the
-    other one"), take_back the first, then record the right one.
+    other one"), take_back the first, then record the right one. When a bottle they drank "was corked, by the way", give
+    that one's bottle_id again with the new status: its entry is changed, and no other bottle is touched.
     """
 
     said = _given(notes=notes, paired_dish=paired_dish)
     when = _guarded(lambda: _the_day(day))
 
-    def look() -> tuple[dict[str, Any], str, bool]:
+    def look() -> tuple[dict[str, Any], str, bool, dict[str, Any] | None]:
         lake = _lake_to_change()
         if (bottle := cellar.bottles(lake).get(bottle_id)) is None:
             raise ValueError(f"There is no bottle {bottle_id[:60]!r}: take the id from query_cellar.")
-        if adds := drinking.would_add(lake, bottle, status, {"occurred_at": when, **said}):
-            cellar.log_tasting(lake, bottle_id, status, occurred_at=when, check=True, **said)
-        return bottle, wines.name(wines.on_record(lake).get(bottle["wine_id"], {})), adds
+        otherwise = drinking.ended_otherwise(bottle, status)
+        if adds := otherwise or drinking.would_add(lake, bottle, status, {"occurred_at": when, **said}):
+            cellar.log_tasting(
+                lake, bottle_id, status, occurred_at=when, instead=otherwise, check=True, **said
+            )
+        name = wines.name(wines.on_record(lake).get(bottle["wine_id"], {}))
+        return bottle, name, adds, _the_one_before(lake, bottle) if status in FAULTY else None
 
-    bottle, name, adds = await anyio.to_thread.run_sync(partial(_guarded, look))
+    bottle, name, adds, before = await anyio.to_thread.run_sync(partial(_guarded, look))
     if not adds:
-        return {
-            "already_recorded": STATUS[bottle["status"]]
-            + (
-                f" since {settings.day_of(bottle['status_since'])}"
-                if bottle["status_since"]
-                else ", nobody said since when"
-            ),
-            "wine_id": bottle["wine_id"],
-            "next": "Nothing was written. If they mean another bottle of the wine, take its id from query_cellar.",
-        } | ({"what_they_said": NOT_THEIR_WORDS} if said else {})
-    question, asked = f"Record that you {DONE[status]}.", {"wine": name, "day": when or NOT_SAID, **said}
-    if bottle["status"] == status:
-        question, asked["day"] = _more_of(bottle), when
-    if ask := await _confirm(ctx, question, asked, confirmation):
+        return _nothing_to_add(bottle, bool(said))
+    otherwise = drinking.ended_otherwise(bottle, status)
+    is_new = bottle["status"] in HERE and bottle["status"] != status
+    asked = {"wine": name, "day": when or (NOT_SAID if is_new else None), **said}
+    if ask := await _confirm_which(ctx, _what_to_record(bottle, status), asked, confirmation, before):
         return ask
     return await _write(
-        lambda lake: cellar.log_tasting(lake, bottle_id, status, occurred_at=when, **said),
+        lambda lake: cellar.log_tasting(lake, bottle_id, status, occurred_at=when, instead=otherwise, **said),
         f"{IN_SHORT[status]}: {name}",
     )
 
 
-def _more_of(bottle: Mapping[str, Any]) -> str:
-    """The question for something to add to a bottle that has its status already."""
+def _nothing_to_add(bottle: Mapping[str, Any], said_something: bool) -> dict[str, Any]:
+    since = f" since {_since(bottle)}" if bottle["status_since"] else ", nobody said since when"
+    return {
+        "already_recorded": STATUS[bottle["status"]] + since,
+        "wine_id": bottle["wine_id"],
+        "next": "Nothing was written. If they mean another bottle of the wine, take its id from query_cellar.",
+    } | ({"what_they_said": NOT_THEIR_WORDS} if said_something else {})
+
+
+def _what_to_record(bottle: Mapping[str, Any], status: str) -> str:
+    """The question: a new status, one in place of that on record, or something to add to that."""
+    if bottle["status"] != status and not drinking.ended_otherwise(bottle, status):
+        return f"Record that you {DONE[status]}."
     happened, since = HAPPENED[bottle["status"]], bottle["status_since"]
-    if since:
-        return f"Add this to what is on record of the bottle that {happened} {settings.day_of(since)}?"
-    return (
-        f"Add this to what is on record of the bottle that {happened.rsplit(' ', 1)[0]}? No day is on record."
+    ended = f"the bottle that {f'{happened} {_since(bottle)}' if since else happened.rsplit(' ', 1)[0]}"
+    if bottle["status"] != status:
+        return f"Change what is on record of {ended}: {TURNED_OUT[status]}?"
+    return f"Add this to what is on record of {ended}?" + ("" if since else " No day is on record.")
+
+
+def _since(bottle: Mapping[str, Any]) -> str:
+    return str(settings.day_of(bottle["status_since"])) if bottle["status_since"] else "nobody said when"
+
+
+async def _confirm_which(
+    ctx: Context,
+    question: str,
+    asked: dict[str, Any],
+    confirmation: str | None,
+    before: Mapping[str, Any] | None,
+) -> InputRequiredResult | dict[str, Any] | None:
+    """The question, with the bottle that they drank `before`, if there is one that they can mean."""
+    if before is None:
+        return await _confirm(ctx, question, asked, confirmation)
+    asked["you drank one before"] = f"{_since(before)}. Say no if it was that one"
+    that_one = (
+        f"The one they drank before has the bottle_id {before['bottle_id']}: give that when they mean it."
     )
+    try:
+        ask = await _confirm(ctx, question, asked, confirmation)
+    except ToolError as no:
+        raise ToolError(f"{no} {that_one}") from no
+    return ask | {"another_one": that_one} if isinstance(ask, dict) else ask
+
+
+def _the_one_before(lake: Lake, bottle: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The last bottle of the same wine that is on record as drunk, when this one is still closed. "It was corked" can
+    mean that one: then this one stays as it is, so the question shows both."""
+    drunk = [
+        b
+        for b in cellar.bottles(lake).values()
+        if b["wine_id"] == bottle["wine_id"] and b["status"] == "consumed"
+    ]
+    if bottle["status"] != "in_cellar":
+        return None
+    return max(drunk, key=lambda b: b["status_recorded_at"], default=None)
 
 
 def _the_day(said: str | None) -> date | None:
@@ -1257,7 +1321,9 @@ STATUS = {
     "opened": "open",
     "consumed": "drunk",
     "gifted": "given away",
+    "corked": "corked",
     "flawed_premox": "faulty",
+    "flawed_other": "faulty",
     "on_order": "on order and not here yet",
     "cancelled": "an order that was cancelled",
     "arrived_broken": "broken when it arrived",
@@ -1333,7 +1399,8 @@ async def save_web_pages(
 
     A drinking window that a critic, the producer or a shop gives for this wine goes into windows, with whose it is. It counts
     before the years worked out here, and after the person's own. "Now" is the year the page was written: without a day on the page
-    there are no years, so say that instead.
+    there are no years, so say that instead. Producer, place, colour, grapes with their shares and alcohol are used where neither
+    the person nor the label states them.
 
     It shows them what it saves and waits for a yes. It is saved only when the answer has `recorded`. When a page
     turns out to be about something else, save it again with what it is about.
@@ -1810,7 +1877,8 @@ def query_cellar(
     they buy it again. When there is none, the answer says what was searched
     and what comes closest: name that before you say that they have none. What is left out is unknown: say so. Call the years
     under estimated_years estimates. usual_grapes are only what is usual there, since nobody stated any: never say that
-    the wine is made of them. When you show a bottle with no_year_on_record, ask for a photo of its label.
+    the wine is made of them. facts_from_the_web are from the pages it names, not from the label: say whose word it is. When you
+    show a bottle with no_year_on_record, ask for a photo of its label.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
@@ -1848,7 +1916,8 @@ def get_drink_now_queue(
     A bottle without a window says why in `reason`, and that is not a reason to wait: nobody knows its years, so name
     none. For white and red,
     call it once for each. There are no pairing rules here yet: for a meal choose from this queue, by date and place, and
-    say that the match with the dish is your own judgement.
+    say that the match with the dish is your own judgement. facts_from_the_web are from the pages it names, not from the label:
+    say whose word it is.
     """
 
     def queue(reading: finished.Reading) -> dict[str, Any]:

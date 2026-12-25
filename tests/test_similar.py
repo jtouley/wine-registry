@@ -121,10 +121,11 @@ def test_the_reasons_name_what_is_shared_and_the_largest_difference(similar_cell
 def test_the_owners_notes_on_the_wine_shift_the_words(similar_cellar):
     con = similar_cellar(
         [reference("a", "Alpha"), reference("b", "Beta", note="plum and vanilla", grape="syrah")],
-        vectors={"all plum": PLUM, "plum again": PLUM},
+        vectors={"all plum": PLUM, "plum again": PLUM, "wet cardboard": PEPPER},
         fct_tasting_notes=[
             {"note_id": "1", "wine_id": "seed", "note_text": "all plum"},
             {"note_id": "2", "wine_id": "seed", "note_text": "plum again"},
+            {"note_id": "3", "wine_id": "seed", "note_text": "wet cardboard", "is_faulty": True},
         ],
     )
     answer = recommend(con, seed_wine_id="seed")

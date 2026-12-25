@@ -27,6 +27,8 @@ select 'menu_price_usd_limits' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tastin
 union all
 select 'menu_price_for_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE menu_price_for NOT IN ('glass', 'bottle')) as broken_rows
 union all
+select 'is_faulty_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE is_faulty IS NULL) as broken_rows
+union all
 select 'bottle_exists' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} AS n WHERE n.bottle_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {{ ref('fct_cellar_inventory') }} AS b WHERE b.bottle_id = n.bottle_id)) AS q(n)) as broken_rows
 )
 where broken_rows > 0
