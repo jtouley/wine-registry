@@ -107,6 +107,8 @@ def rendered() -> Callable[[str], str]:
     variables = {
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "same_wine_without": settings.config("search")["same_wine_without"],
+        "main_grape_from": settings.ontology("grapes")["main_grape_from"],
+        "sources": list(contracts.enum("raw_wine_records", "source")),
     }
     names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
 

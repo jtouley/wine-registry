@@ -28,7 +28,7 @@ from PIL import Image
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
 from wine_registry.enrichment import outside as stored
-from wine_registry.ingest import cellar, change, mistakes, units
+from wine_registry.ingest import cellar, change, mistakes, units, wines
 from wine_registry.lake import Lake
 from wine_registry.recs import pairing, reminders
 
@@ -890,6 +890,124 @@ NO_GRAPE: dict[str, tuple[Row, str]] = {
         "appellation",
     ),
 }
+MIXED: Row = {"appellation_label": "Vin de France", "vintage": 2020, "colour": "red"}
+# The grapes and shares that were stated of a red wine, those on record, and whose years they are said to be.
+SHARES: dict[str, tuple[Row, Row, str | None]] = {
+    "of-three": (
+        {"grapes": ["Petite Sirah", "Charbono", "Merlot"], "grape_shares": [23, 38, 20]},
+        {"grapes": ["bonarda", "petite_sirah", "merlot"], "grape_shares": [38, 23, 20]},
+        "The years are those of Charbono, 38 % of the wine.",
+    ),
+    "half-and-half": (
+        {"grapes": ["Merlot", "Charbono"], "grape_shares": [50, 50]},
+        {"grapes": ["merlot", "bonarda"], "grape_shares": [50, 50]},
+        "The years are those of Merlot, 50 % of the wine. There is as much of Charbono.",
+    ),
+    "three-alike": (
+        {"grapes": ["Merlot", "Charbono", "Syrah"], "grape_shares": [30, 30, 30]},
+        {"grapes": ["merlot", "bonarda", "syrah"], "grape_shares": [30, 30, 30]},
+        "The years are those of Merlot, 30 % of the wine. There is as much of Charbono and of Syrah.",
+    ),
+    "said-twice": (
+        {"grapes": ["Merlot", "Syrah", "Shiraz"], "grape_shares": [40, 30, 25.5]},
+        {"grapes": ["syrah", "merlot"], "grape_shares": [55.5, 40]},
+        "The years are those of Syrah, 55.5 % of the wine.",
+    ),
+    # Which one is the largest is not said, so the order stands. Of the Syrah there may be more than 30.
+    "share-of-one-name": (
+        {"grapes": ["Syrah", "Merlot", "Shiraz"], "grape_shares": [30, 40, None]},
+        {"grapes": ["syrah", "merlot"], "grape_shares": [None, 40]},
+        None,
+    ),
+    "one-share": (
+        {"grapes": ["Merlot", "Charbono"], "grape_shares": [None, 38]},
+        {"grapes": ["merlot", "bonarda"], "grape_shares": [None, 38]},
+        None,
+    ),
+    "more-than-half": (
+        {"grapes": ["Merlot", "Charbono"], "grape_shares": [None, 60]},
+        {"grapes": ["bonarda", "merlot"], "grape_shares": [60, None]},
+        "The years are those of Charbono, 60 % of the wine.",
+    ),
+    # Of the Syrah there are 25 at most.
+    "more-than-is-left": (
+        {"grapes": ["Merlot", "Charbono", "Syrah"], "grape_shares": [35, 40, None]},
+        {"grapes": ["bonarda", "merlot", "syrah"], "grape_shares": [40, 35, None]},
+        "The years are those of Charbono, 40 % of the wine.",
+    ),
+    # What a stronger or a weaker line says as well (SAID_TOO). The same grapes once more take no share away, and a label adds
+    # the shares to what the owner said; but whoever names fewer grapes, or others, doesn't get the longer list back.
+    "said-anew": (
+        {"grapes": ["Charbono", "Merlot"], "grape_shares": [38, 20]},
+        {"grapes": ["bonarda", "merlot"], "grape_shares": [38, 20]},
+        "The years are those of Charbono, 38 % of the wine.",
+    ),
+    "label-adds": (
+        {"grapes": ["Merlot"]},
+        {"grapes": ["syrah", "merlot"], "grape_shares": [60, 40]},
+        "The years are those of Shiraz, 60 % of the wine.",
+    ),
+    # The label's order counts for nothing where the owner has named the grapes and no share decides.
+    "label-turns-round": (
+        {"grapes": ["Charbono", "Merlot"]},
+        {"grapes": ["bonarda", "merlot"], "grape_shares": [50, 50]},
+        "The years are those of Charbono, 50 % of the wine. There is as much of Merlot.",
+    ),
+    "label-adds-one-share": (
+        {"grapes": ["Charbono", "Merlot"]},
+        {"grapes": ["bonarda", "merlot", "syrah"], "grape_shares": [38, None, None]},
+        "The years are those of Bonarda, 38 % of the wine.",
+    ),
+    "shortened": (
+        {"grapes": ["Syrah", "Merlot"], "grape_shares": [60, 40]},
+        {"grapes": ["merlot"], "grape_shares": None},
+        None,
+    ),
+    "said-otherwise": (
+        {"grapes": ["Merlot", "Syrah"]},
+        {"grapes": ["merlot", "syrah"], "grape_shares": None},
+        None,
+    ),
+    "unknown-first": (
+        {"grapes": ["Essaiard", "Charbono"]},
+        {"grapes": ["bonarda"], "grape_shares": None},
+        'The years are those of Charbono, because its main grape, "Essaiard", is not known.',
+    ),
+    "unknown-and-smaller": (
+        {"grapes": ["Essaiard", "Merlot", "Charbono"], "grape_shares": [None, 45, 30]},
+        {"grapes": ["merlot", "bonarda"], "grape_shares": [45, 30]},
+        "The years are those of Merlot, 45 % of the wine.",
+    ),
+    "without-years": (
+        {"grapes": ["Braquet", "Merlot"]},
+        {"grapes": ["braquet", "merlot"], "grape_shares": None},
+        "The years are those of Merlot, because none are on file for a red wine of its main grape, Braquet.",
+    ),
+    "unknown-largest": (
+        {"grapes": ["Charbono", "Essaiard"], "grape_shares": [30, 65]},
+        {"grapes": ["bonarda"], "grape_shares": [30]},
+        'The years are those of Charbono, 30 % of the wine, because its main grape, "Essaiard", is not known.',
+    ),
+    "unknown-last": (
+        {"grapes": ["Essaiard", "Charbono"], "grape_shares": [20, 80]},
+        {"grapes": ["bonarda"], "grape_shares": [80]},
+        "The years are those of Charbono, 80 % of the wine.",
+    ),
+}
+# One peak year is the owner's; the others come from the curve.
+HALF_THEIRS: Row = {"grapes": ["Charbono", "Merlot"], "grape_shares": [38, 32], "peak_start": 2022}
+SAID_TOO: dict[str, tuple[str, Row]] = {
+    "half-and-half": ("extraction", {"grapes": ["Zinfandel"], "grape_shares": [99.0]}),
+    "said-anew": ("owner", {"grapes": ["Merlot", "Bonarda"]}),
+    "label-adds": ("extraction", {"grapes": ["Shiraz", "Merlot"], "grape_shares": [60, 40]}),
+    "label-turns-round": ("extraction", {"grapes": ["Merlot", "Charbono"], "grape_shares": [50, 50]}),
+    "label-adds-one-share": (
+        "extraction",
+        {"grapes": ["Syrah", "Merlot", "Bonarda"], "grape_shares": [None, None, 38]},
+    ),
+    "shortened": ("owner", {"grapes": ["Merlot"]}),
+    "said-otherwise": ("extraction", {"grapes": ["Merlot", "Malbec"], "grape_shares": [90, 10]}),
+}
 PEAKS: dict[str, tuple[Row, Row, tuple[int, int, int, int]]] = {
     # Two sound lines that cross: the later and stronger one stands, and the curve gives the other year.
     "crossed": (
@@ -1092,7 +1210,8 @@ LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still 
 
 
 def odd_events() -> list[Row]:
-    wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, *NO_GRAPE, "greek", "short", "meritage-of-merlot"]
+    wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, *NO_GRAPE, *SHARES, "greek", "short", "meritage-of-merlot"]
+    wines += ["half-theirs", "half-with-a-reason"]
     found = [event(wine, "acquired", -9, wine, **FULL) for wine in dict.fromkeys(wines)]
     for name, (history, _) in HISTORIES.items():
         bought = {"purchase_date": NOW.date()} if name == "opened-too-early" else {}
@@ -1151,6 +1270,12 @@ def odd_claims() -> list[Row]:
     told = {wine: said for wine, (said, _) in [*TOLD.items(), *SHOWN_AS.items(), *NO_GRAPE.items()]}
     told["meritage-of-merlot"] = MERITAGE | {"colour": "red", "grapes": ["Merlot"]}
     found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, said in told.items()]
+    for wine, (made_of, _, _) in SHARES.items():
+        found.append(says(wine, producer="Mas Essai", **MIXED | made_of))
+    in_napa = MIXED | {"appellation_label": "Napa Valley"}  # where the vintage chart has a note too
+    found.append(says("half-theirs", producer="Mas Essai", **in_napa | HALF_THEIRS))
+    found.append(says("half-with-a-reason", **MIXED | HALF_THEIRS | {"window_override_reason": "Tasted it"}))
+    found += [says(wine, source, 5, **said) for wine, (source, said) in SAID_TOO.items()]
     for wine, (said, corrected, _) in PEAKS.items():
         found.append(says(wine, producer="Mas Essai", appellation_label="Barolo", **said))
         found.append(says(wine, "owner", 5, **corrected))
@@ -1296,6 +1421,39 @@ def test_a_meritage_ages_and_is_served_as_the_blend_it_is_not_as_the_usual_grape
     # A stated grape says more than the name of the blend.
     merlot = odd_cellar.built.one("dim_wines", wine_id="meritage-of-merlot")
     assert (merlot["grapes"], merlot["window_source"]) == (["merlot"], "grape")
+
+
+@dbt
+@pytest.mark.parametrize("wine", SHARES)
+def test_the_largest_grape_gives_the_years_and_is_named_when_it_is_not_the_main_part(
+    odd_cellar: OddCellar, wine: str
+):
+    _, on_record, note = SHARES[wine]
+    row = odd_cellar.built.one("dim_wines", wine_id=wine)
+    assert {k: row[k] for k in ("grapes", "grape_shares")} == on_record
+    style = ontology.style(None, on_record["grapes"], "red")
+    assert style and (row["window_source"], row["peak_start"]) == ("grape", 2020 + style["peak_start_years"])
+    assert row["window_note"] == note
+    reason = odd_cellar.built.one("mart_drink_now", wine_id=wine)["reason"]
+    assert reason.endswith(f" {note}") if note else "The years are" not in reason
+    # The queue says it where it asks for the grape that isn't known.
+    asked = [
+        i["detail"] for i in odd_cellar.built.all("mart_review_queue", wine_id=wine, kind="unknown_grape")
+    ]
+    assert all(f" {note} " in detail for detail in asked)
+    assert len(asked) == ("Essaiard" in SHARES[wine][0]["grapes"])
+
+
+@dbt
+def test_the_years_beside_a_peak_year_of_the_owners_are_told_too(odd_cellar: OddCellar):
+    others = "The other years are those of Charbono, 38 % of the wine."
+    half = odd_cellar.built.one("dim_wines", wine_id="half-theirs")
+    assert (half["window_source"], half["peak_start"]) == ("owner_override", 2022)
+    assert half["window_note"].startswith("Fires from") and half["window_note"].endswith(f". {others}")
+    assert odd_cellar.built.one("mart_drink_now", wine_id="half-theirs")["reason"].endswith(f" {others}")
+    reasoned = odd_cellar.built.one("dim_wines", wine_id="half-with-a-reason")
+    assert reasoned["window_note"] == f"Tasted it. {others}"
+    assert reasoned["window_override_reason"] == "Tasted it"
 
 
 @dbt
@@ -1917,7 +2075,10 @@ def test_an_unknown_grape_is_named_with_what_is_missing_because_of_it(built_cell
         f'"Mystery Grape" (2021 Mere House Mere of Test Mystery Grape) {unread}, so the wine has no structure and no'
         f" drinking window{settle}"
     )
-    assert detail("half-read") == f'"Mystery Grape" (2021 Mere House Mere of Test) {unread}{settle}'
+    assert detail("half-read") == (
+        f'"Mystery Grape" (2021 Mere House Mere of Test) {unread}. The years are those of Testtwo, because its main'
+        f' grape, "Mystery Grape", is not known{settle}'
+    )
 
 
 @dbt
@@ -2669,6 +2830,30 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
         assert got.get(i) == ontology.resolve(*pair), pair
 
 
+def test_the_grapes_of_a_wine_are_put_together_alike_in_python_and_in_sql(
+    tmp_path: Path, lake: Lake, rendered: Rendered
+):
+    stage_ontology(lake, tmp_path)
+    nothing = dict.fromkeys(contracts.load("raw_wine_records").columns)
+    lines = [nothing | says(wine, **made_of) for wine, (made_of, _, _) in SHARES.items()]
+    lines += [nothing | says(wine, source, 5, **said) for wine, (source, said) in SAID_TOO.items()]
+    con = duckdb.connect()
+    con.execute(
+        f"CREATE TABLE ontology_grape_names AS FROM read_parquet('{tmp_path}/ontology_grape_names.parquet')"
+    )
+    for table in ("raw_wine_records", "raw_bottle_events", "raw_tasting_notes"):
+        types = ", ".join(f'"{name}" {kind}' for name, kind in contracts.load(table).columns.items())
+        con.execute(f"CREATE TABLE {table} ({types})")
+    con.execute("CREATE TABLE int_bottle_events AS FROM raw_bottle_events")
+    con.executemany(
+        f"INSERT INTO raw_wine_records VALUES ({', '.join('?' * len(nothing))})",
+        [[*r.values()] for r in lines],
+    )
+    claims = con.sql(rendered(Path(_path("int_wine_claims")).read_text())).to_arrow_table().to_pylist()
+    want = {wine: (told["grapes"], told.get("grape_shares")) for wine, told in wines.merged(lines).items()}
+    assert {row["wine_id"]: (row["grapes"], row["grape_shares"]) for row in claims} == want
+
+
 def styled(rendered: Rendered, lake: Lake, folder: Path, styles: list[Row], *wines: Row) -> dict[str, Row]:
     """What int_wine_styles makes of still white wines, each given by what is known of it."""
     stage_ontology(lake, folder)
@@ -2678,7 +2863,10 @@ def styled(rendered: Rendered, lake: Lake, folder: Path, styles: list[Row], *win
     con.execute(
         "CREATE TABLE int_wine_traits (wine_id VARCHAR, appellation_id VARCHAR, colour VARCHAR DEFAULT 'white',"
         " grapes VARCHAR[] DEFAULT [], grapes_basis VARCHAR DEFAULT 'appellation', label_blend VARCHAR,"
-        " unknown_grapes VARCHAR[] DEFAULT [], told_sparkling BOOLEAN, is_sparkling BOOLEAN DEFAULT false)"
+        " unknown_grapes VARCHAR[] DEFAULT [], told_sparkling BOOLEAN, is_sparkling BOOLEAN DEFAULT false);"
+        # What it is made of is another test's.
+        "CREATE TABLE int_wine_grapes (wine_id VARCHAR,"
+        " stated STRUCT(grape_id VARCHAR, name VARCHAR, share DOUBLE, place INTEGER)[])"
     )
     for wine in wines:
         con.execute(

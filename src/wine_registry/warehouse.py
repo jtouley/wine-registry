@@ -296,6 +296,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "title_colours": settings.ontology("colour_words")["titles"],
         "same_wine_without": settings.config("search")["same_wine_without"],
         "after_peak": settings.ontology("serving")["after_peak"],
+        "main_grape_from": settings.ontology("grapes")["main_grape_from"],
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),

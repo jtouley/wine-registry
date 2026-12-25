@@ -13,6 +13,7 @@ with known as (
         c.peak_end as stated_end,
         c.window_override_reason,
         s.curve,
+        s.whose_years,
         [v.window_start, v.window_start, v.window_end, v.window_end] as vivino_window,
         m.shift_years,
         m.note as chart_note,
@@ -66,7 +67,6 @@ select
     computed_window[2] as computed_peak_start,
     computed_window[3] as computed_peak_end,
     vintage_shift_years,
-    coalesce(window_override_reason, case when on_curve then chart_note end) as window_note,
     window_override_reason,
     -- Which years are not the owner's own, null without a window: under an owner's peak, the outer years may still come
     -- from the curve.
@@ -76,6 +76,20 @@ select
     case when window_source != 'none' then stated_end is null end as peak_end_is_estimate,
     case when window_source != 'none' then stated_end is null or coalesce(computed_window[4] > stated_end, false) end
         as drink_by_is_estimate,
+    case
+        when computed_source = 'grape'
+            and (drink_from_is_estimate or peak_start_is_estimate or peak_end_is_estimate or drink_by_is_estimate)
+            then if(is_override, 'The other years', 'The years') || ' are those of ' || whose_years
+    end as grape_note,
+    nullif(concat_ws(
+        ' ',
+        coalesce(
+            -- Their own words, as they are; with a full stop only when a sentence follows.
+            if(grape_note is null, window_override_reason, regexp_replace(window_override_reason, '([^.!?])$', '\1.')),
+            case when on_curve then chart_note end
+        ),
+        grape_note
+    ), '') as window_note,
     -- The one peak year still to be asked for, when the owner gave the other and nothing can be computed.
     case
         when computed_window is not null or coalesce(stated_start, stated_end) is null then null
