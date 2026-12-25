@@ -19,7 +19,7 @@ schema:
     customProperties: [{property: layer, value: mart}]
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Slug of producer, cuvée, appellation, classification and vintage.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation, classification and cuvée, for people."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it."}
       - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer."}
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year; null for a non-vintage wine and when it is not known.", logicalTypeOptions: {minimum: 1950}}

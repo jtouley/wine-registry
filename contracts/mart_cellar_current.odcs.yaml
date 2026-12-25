@@ -20,7 +20,7 @@ schema:
     properties:
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the bottle.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
-      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation and cuvée."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine's name for people, with its vintage (dim_wines.display_name)."}
       - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage."}
