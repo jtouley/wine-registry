@@ -252,8 +252,8 @@ bottles. None of this changes the cellar.
 4. **Traits are filled in** where nobody stated them: soil and usual grapes from the appellation; structure, serving and ageing
    curve from the appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is
    for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
-5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
-   ones kept beside them.
+5. **The window** is the vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An
+   owner's peak years override it, with the computed ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
    DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
    one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).

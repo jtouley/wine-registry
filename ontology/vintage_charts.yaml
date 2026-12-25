@@ -7,8 +7,8 @@
 # on. Two entries for one colour and vintage may not name the same node; the entry nearest to the wine counts.
 #
 # Napa Valley: what the season was like, from the reports of the growers' association, in our words. Not how good the
-# vintage is: the association sells it. It had no report on 2025 by 25 December 2026. Los Carneros lies partly in Sonoma,
-# of which these reports don't speak, so it has none.
+# vintage is: the association sells it. Its chart for 2025 repeats the text of 2024, against its own dates, so 2025 has no
+# line. Los Carneros lies partly in Sonoma, of which these reports don't speak, so it has none.
 charts:
   - node: fr-burgundy
     colours: [white]
@@ -26,7 +26,7 @@ charts:
     colours: [white, red, rose]
     vintages: [2016]
     shift_years: 0
-    note: "Steady, mild summer, then warm weeks at the end of the season. The first heavy rain fell in mid-October."
+    note: "Steady, mild summer, then a series of warm days at the end of the season. The first heavy rain fell in mid-October."
     source: https://napavintners.com/napa_valley/vintage_charts/
   - node: us-california-napa-valley
     colours: [white, red, rose]
@@ -50,13 +50,13 @@ charts:
     colours: [white, rose]
     vintages: [2020]
     shift_years: 0
-    note: "Warm year with fires from 17 August on. The white harvest had begun in early August."
+    note: "Cool mornings and very warm days in summer. The white harvest had begun when the fires came on 17 August."
     source: https://napavintners.com/napa_valley/vintage_charts/
   - node: us-california-napa-valley
     colours: [red]
     vintages: [2020]
     shift_years: 0
-    note: "Fires from 17 August and again from 27 September, during the harvest. Less red wine than usual was made."
+    note: "Fires from 17 August and again from 27 September, during the harvest. A smaller red harvest than usual was expected."
     source: https://napavintners.com/napa_valley/vintage_charts/
   - node: us-california-napa-valley
     colours: [white, red, rose]

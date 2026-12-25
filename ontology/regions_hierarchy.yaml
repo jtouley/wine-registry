@@ -599,7 +599,8 @@ nodes:
   - {id: it-campania-taurasi, name: Taurasi, level: appellation, parent: it-campania, pdo_id: PDO-IT-A0237, colours: [red], grapes: [aglianico]}
   - {id: it-campania-irpinia, name: Irpinia, level: appellation, parent: it-campania, pdo_id: PDO-IT-A0279, colours: [white, red, rose], grapes: [aglianico, fiano, greco, falanghina]}
   # The subzone round Taurasi, for red wine with at least 85% Aglianico (articles 2 and 3 of the rules). They ask for no
-  # ageing beyond 1 September after the harvest, and no source gives it years, so it has the window of its grape.
+  # ageing beyond 1 September of the year after the harvest (article 5), and we found no source for its years that we could
+  # rely on, so it has the window of its grape.
   # https://aisitalia.it/Disciplinari/Campania/DOC/Irpinia.pdf
   - {id: it-campania-irpinia-campi-taurasini, name: Irpinia Campi Taurasini, level: appellation, parent: it-campania-irpinia, aliases: [Campi Taurasini], pdo_id: PDO-IT-A0279, colours: [red], grapes: [aglianico]}
   - {id: it-campania-fiano-di-avellino, name: Fiano di Avellino, level: appellation, parent: it-campania, pdo_id: PDO-IT-A0232, colours: [white], grapes: [fiano]}
@@ -740,31 +741,36 @@ nodes:
   - {id: us, name: United States, level: country}
 
   - {id: us-california, name: California, level: region, parent: us, colours: [white, red, rose]}
-  # The grapes of Rutherford, St. Helena and Los Carneros are the "principal varieties" of the growers' association, those
-  # of Napa Valley the ones it describes: https://napavintners.com/napa_valley/appellations/, https://napavalley.wine/wine
+  # The grapes of Oakville, Rutherford, St. Helena, Stags Leap District and Los Carneros are the "principal varieties" of
+  # the growers' association, those of Napa Valley all twelve it describes: https://napavalley.wine/wine and
+  # https://napavintners.com/napa_valley/appellations/. The lists of the other places inside Napa are older and differ
+  # from that page in part.
   # Napa has no ageing window of its own: a wine has that of its grape (grapes.yaml). Windows drawn from the advice below
-  # did no better against what 820 reviews say on when to drink. Years after the vintage, read on 25 December 2026:
+  # were no clear gain against what 820 reviews say on when to drink. Years after the vintage, read on 25 December 2026:
   #   Napa Valley Vintners   "Cellar Life": Cabernet Sauvignon "10-20+ years", Syrah "10-20", Merlot and Pinot Noir "10+",
   #                          Cabernet Franc "5-10+", Zinfandel and Chardonnay "5-10", Sauvignon Blanc "3-5",
   #                          https://napavalley.wine/wine
-  #   Markham                "Napa Valley wines, 3-5 years; District Series, 5-8 years; Marked Parcels, 10-15 years",
+  #   Markham                reds: "Napa Valley wines, 3-5 years; District Series, 5-8 years; Marked Parcels, 10-15 years;
+  #                          Icon Collection, 15-20 years",
   #                          https://markhamvineyards.com/how-to-properly-store-cabernet-sauvignon/
   #   HALL                   "2 - 10+ years: Heavier reds such as Cabernet Sauvignon",
   #                          https://hallwines.com/blogs/hall-wines/when-should-i-drink-my-wine
   #   V. Sattui              its 2018 Napa Valley Cabernet Sauvignon at its best "2025 - 2028",
   #                          https://www.vsattui.com/wp-content/uploads/2023/02/Aging-Chart-2022.pdf
-  #   Castello di Amorosa    its Cabernet "typically up to 15 years from the vintage date", https://castellodiamorosa.com/aging-gracefully
+  #   Castello di Amorosa    a reserve Cabernet Sauvignon and a blend, "typically up to 15 years from the vintage date",
+  #                          https://castellodiamorosa.com/aging-gracefully
   #   Pine Ridge             its Stags Leap District Cabernet is "cellar-worthy for 10-15 years",
   #                          https://www.pineridgevineyards.com/blog/best-napa-valley-cabernet-sauvignon/
-  #   Rombauer               "cellaring Zinfandel and Merlot up to five years",
+  #   Rombauer               "cellaring Zinfandel and Merlot up to five years and Chardonnay and Cabernet will still be
+  #                          delicious for 8+ years" (for Cabernet not used in the windows drawn, whose peak was 6 to 15),
   #                          https://www.rombauer.com/community/beyond-the-bottle/serving-and-storage-tips/
   #   Baldacci               a Carneros Chardonnay of a good vintage "can develop for five to eight years",
   #                          https://www.baldaccivineyards.com/blog/los-carneros-napa-guide/
-  - {id: us-california-napa-valley, name: Napa Valley, level: subregion, parent: us-california, aliases: [Napa, Napa County], colours: [white, red, rose], grapes: [cabernet_sauvignon, chardonnay, merlot, sauvignon_blanc, pinot_noir, zinfandel, cabernet_franc, syrah]}
-  - {id: us-california-napa-valley-oakville, name: Oakville, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley, name: Napa Valley, level: subregion, parent: us-california, aliases: [Napa, Napa County], colours: [white, red, rose], grapes: [cabernet_sauvignon, chardonnay, merlot, sauvignon_blanc, pinot_noir, zinfandel, cabernet_franc, syrah, petite_sirah, petit_verdot, malbec, pinot_gris]}
+  - {id: us-california-napa-valley-oakville, name: Oakville, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, sauvignon_blanc, merlot, cabernet_franc]}
   - {id: us-california-napa-valley-rutherford, name: Rutherford, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, sauvignon_blanc, merlot, cabernet_franc]}
   - {id: us-california-napa-valley-st-helena, name: St. Helena, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, cabernet_franc, merlot, syrah, zinfandel, sauvignon_blanc, viognier]}
-  - {id: us-california-napa-valley-stags-leap-district, name: Stags Leap District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
+  - {id: us-california-napa-valley-stags-leap-district, name: Stags Leap District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, merlot, sauvignon_blanc]}
   - {id: us-california-napa-valley-howell-mountain, name: Howell Mountain, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
   - {id: us-california-napa-valley-mount-veeder, name: Mount Veeder, level: appellation, parent: us-california-napa-valley, aliases: [Mt. Veeder], colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
   - {id: us-california-napa-valley-spring-mountain-district, name: Spring Mountain District, level: appellation, parent: us-california-napa-valley, colours: [white, red], grapes: [cabernet_sauvignon, chardonnay, sauvignon_blanc]}
@@ -825,7 +831,8 @@ nodes:
   - {id: us-finger-lakes, name: Finger Lakes, level: region, parent: us, colours: [white, red, rose], grapes: [riesling, cabernet_franc]}
 
   # Leelanau Peninsula is a viticultural area: 27 CFR 9.40, https://www.law.cornell.edu/cfr/text/27/9.40. Its grapes are
-  # those most of the reviews in the lake are of; all of them grow there: https://en.wikipedia.org/wiki/Leelanau_Peninsula_AVA
+  # those of 20 of the 30 reviews of its wines in the Wine Reviews dataset (docs/DATA_SOURCES.md), all from before 2018. All
+  # three grow there: https://en.wikipedia.org/wiki/Leelanau_Peninsula_AVA
   - {id: us-michigan, name: Michigan, level: region, parent: us, colours: [white, red, rose]}
   - {id: us-michigan-leelanau-peninsula, name: Leelanau Peninsula, level: appellation, parent: us-michigan, colours: [white, red, rose], grapes: [riesling, chardonnay, pinot_noir]}
 

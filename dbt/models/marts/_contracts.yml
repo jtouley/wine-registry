@@ -372,7 +372,7 @@ models:
     description: What the curve and vintage chart give, kept beside an owner's override.
   - name: vintage_shift_years
     data_type: INTEGER
-    description: Years the vintage chart moves the window; 0 when it says nothing.
+    description: Years the vintage chart moves the window; 0 when it moves nothing, also where it has a note.
   - name: window_note
     data_type: VARCHAR
     description: The owner's reason for an override, or the vintage chart's note.

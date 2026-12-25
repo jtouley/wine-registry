@@ -476,6 +476,7 @@ def test_a_vintage_moves_every_place_of_its_region(lake: Lake, tmp_path: Path):
     assert at["fr-burgundy-cote-de-nuits", "red", 2020] == 2
     assert ("fr-burgundy-cote-de-nuits", "red", 2018) not in at
     assert (CHABLIS, "red", 2020) not in at  # Chablis makes only white wine
+    assert {node.split("-")[1] for (node, _, _), years in at.items() if years} == {"burgundy"}
 
 
 def test_a_vintage_can_have_a_note_that_moves_nothing(lake: Lake, tmp_path: Path):
@@ -486,8 +487,8 @@ def test_a_vintage_can_have_a_note_that_moves_nothing(lake: Lake, tmp_path: Path
     }
     red, white = (said["us-california-napa-valley-rutherford", colour] for colour in ("red", "white"))
     assert red[0] == white[0] == 0
-    assert "Less red wine" in red[1]
-    assert "Less red wine" not in white[1]
+    assert "red harvest" in red[1]
+    assert "red harvest" not in white[1]
 
 
 # --- the EU register ------------------------------------------------------------------------------------------------

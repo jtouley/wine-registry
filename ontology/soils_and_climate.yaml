@@ -261,7 +261,7 @@ node_climates:
   de-ahr: cool_continental
   at-lower-austria: continental
   at-burgenland: continental
-  us-california-napa-valley: mediterranean
+  us-california-napa-valley: mediterranean  # "our Mediterranean climate": https://napavalley.wine/wine
   us-california-carneros: moderate_maritime
   us-california-sonoma-county-russian-river-valley: moderate_maritime
   us-california-sonoma-county-sonoma-coast: moderate_maritime
