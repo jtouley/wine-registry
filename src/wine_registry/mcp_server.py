@@ -665,7 +665,10 @@ def _what_changes(bottle_id: str, given: Mapping[str, Any]) -> tuple[str, dict[s
             only_this = f"only this bottle, not your {alike} others of the wine"
             all_of_it = f"this bottle and your {alike} others of the same wine"
             lines["holds for"] = only_this if {"vintage", "is_nv"} & set(given) else all_of_it
-        return f"{'Add this to' if only_adds else 'Change this for'} your bottle of {_named(wine)}?", lines
+        return (
+            f"{'Add this to' if only_adds else 'Change this for'} your bottle of {wines.name(wine)}?",
+            lines,
+        )
 
     return _guarded(work)
 
@@ -690,8 +693,8 @@ def _put_there(lake: Lake, fields: Mapping[str, Any]) -> dict[str, Any]:
 def _without_ids(lake: Lake, text: str) -> str:
     """A message for the person: a bottle is called by its wine's name."""
     known = wines.on_record(lake)
-    called = {wine_id: _named(wine) for wine_id, wine in known.items()}
-    called |= {b: _named(known.get(bottle["wine_id"], {})) for b, bottle in cellar.bottles(lake).items()}
+    called = {wine_id: wines.name(wine) for wine_id, wine in known.items()}
+    called |= {b: wines.name(known.get(bottle["wine_id"], {})) for b, bottle in cellar.bottles(lake).items()}
     for id_ in sorted((i for i in called if i in text), key=len, reverse=True):
         text = text.replace(id_, called[id_] or "a bottle without a name")
     return text
@@ -716,12 +719,6 @@ def _for_a_person(lake: Lake, message: str) -> str:
     )
 
 
-def _named(wine: Mapping[str, Any]) -> str:
-    return " ".join(
-        str(wine[k]) for k in ("vintage", "producer", "cuvee", "appellation_label") if wine.get(k)
-    )
-
-
 def _what_is_added(given: Mapping[str, Any], how: Mapping[str, Any]) -> dict[str, Any]:
     """The lines of the question, with what may be one of their bottles; or the bottle that this very call added before."""
     lake = _lake_to_change()
@@ -735,7 +732,7 @@ def _what_is_added(given: Mapping[str, Any], how: Mapping[str, Any]) -> dict[str
         wine = known.get(bottle["wine_id"], {})
         if bottle["status"] in HERE and (wines.may_be(facts, wine) or wines.same_wine(facts, wine)):
             place = _in_their_words(lake, bottle)["storage_unit"]
-            alike.append(f"{_named(wine)} ({place or 'no place on record'})")
+            alike.append(f"{wines.name(wine)} ({place or 'no place on record'})")
             since = settings.utcnow() - datetime.fromisoformat(bottle["status_recorded_at"])
             just_came += bool(bottle["order_id"]) and since < REPEAT_WITHIN
     shown = {
@@ -849,7 +846,7 @@ async def add_bottle(
         ctx, f"Add {many} to your cellar, unopened?", plan, confirmation, new_bottles=True
     ):
         return ask
-    what = f"{'Bottle' if quantity == 1 else f'{quantity} bottles'} added: {_named(given)}"
+    what = f"{'Bottle' if quantity == 1 else f'{quantity} bottles'} added: {wines.name(given)}"
     return await _write(lambda lake: cellar.add_bottle(lake, **how, **given), what)
 
 
@@ -1170,7 +1167,7 @@ async def log_tasting_event(
             raise ValueError(f"There is no bottle {bottle_id[:60]!r}: take the id from query_cellar.")
         if adds := drinking.would_add(lake, bottle, status, {"occurred_at": when, **said}):
             cellar.log_tasting(lake, bottle_id, status, occurred_at=when, check=True, **said)
-        return bottle, _named(wines.on_record(lake).get(bottle["wine_id"], {})), adds
+        return bottle, wines.name(wines.on_record(lake).get(bottle["wine_id"], {})), adds
 
     bottle, name, adds = await anyio.to_thread.run_sync(partial(_guarded, look))
     if not adds:
@@ -1341,7 +1338,7 @@ def _window_in_words(window: Mapping[str, Any]) -> str:
 def _as_it_is(lake: Lake, bottle_id: str) -> str:
     if (bottle := cellar.bottles(lake).get(bottle_id)) is None:
         return "The bottle is not on record now."
-    name = _named(wines.on_record(lake).get(bottle["wine_id"], {})) or "The bottle"
+    name = wines.name(wines.on_record(lake).get(bottle["wine_id"], {})) or "The bottle"
     place = _in_their_words(lake, bottle)["storage_unit"]
     where = f", place: {place}" if place and bottle["status"] in HERE else ""
     return f"Now it is on record like this: {name}, {STATUS[bottle['status']]}{where}."
@@ -1353,7 +1350,7 @@ def _what_goes_back(lake: Lake, plan: undo.TakenBack) -> tuple[dict[str, Any], l
     for now, then in plan.wines.values():
         changed = _differences(lake, now or {}, then or {}, wines.FIELDS)
         if changed and then and any(then.get(k) for k in wines.NAMES):
-            lines[f"wine {len(lines) + 1}"] = f"{_named(now or then)}: {changed}"
+            lines[f"wine {len(lines) + 1}"] = f"{wines.name(now or then)}: {changed}"
     if plan.notes:
         lines["what you said of the taste"] = "no longer kept"
     lines |= _pages_go_back(plan.pages)
@@ -1366,7 +1363,7 @@ def _bottles_go_back(lake: Lake, plan: undo.TakenBack) -> dict[str, Any]:
     alike: Counter[str] = Counter()
     for now, then in plan.bottles.values():
         of = (now or then or {})["wine_id"]
-        about = _named((plan.wines.get(of, (None, None))[0]) or known.get(of, {}))
+        about = wines.name((plan.wines.get(of, (None, None))[0]) or known.get(of, {}))
         alike[f"{about}: {_goes_back(lake, now, then)}"] += 1
     texts = [f"{count} x {text}" if count > 1 else text for text, count in alike.items()]
     return {f"bottle {n}" if len(texts) > 1 else "bottle": text for n, text in enumerate(texts, 1)}
@@ -1397,7 +1394,7 @@ def _goes_back(lake: Lake, now: Mapping[str, Any] | None, then: Mapping[str, Any
     if now["status"] != then["status"]:
         said.append(f"{STATUS[then['status']]} again, no longer {STATUS[now['status']]}")
     if now["wine_id"] != then["wine_id"]:
-        said.append(f"again {_named(wines.on_record(lake).get(then['wine_id'], {}))}")
+        said.append(f"again {wines.name(wines.on_record(lake).get(then['wine_id'], {}))}")
     return ", ".join(filter(None, [*said, _differences(lake, now, then)])) or "as it was"
 
 
