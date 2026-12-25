@@ -323,7 +323,8 @@ def _like_a(
 
     like = f"like a wine from {named.name}" if named.place else f"like a {named.name}"
     grapes = [named.grape] if named.grape else []
-    wine = {"producer": None, "appellation_id": named.place, "grapes": grapes, "grapes_basis": "stated"}
+    wine: dict[str, Any] = {"producer": None, "appellation_id": named.place}
+    wine |= {"grapes": grapes, "usual_grapes": [], "grapes_basis": "stated"}
     axes = {a: moved(a) for a in AXES}
     seed = _Seed("name", text, axes, structure_vector(axes), wine=wine | {"colour": style["colour"]})
     seed.colour, seed.sparkling = style["colour"], bool(style["is_sparkling"])
