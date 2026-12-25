@@ -40,6 +40,7 @@ address, such as a cloud machine or an office, what others downloaded counts too
 | [X-Wines](https://github.com/rogerioxavier/X-Wines), full version | 89,686 still wines: grapes, region, alcohol, average of at least 5 ratings | CC0 1.0 (`LICENSE` in the repository) | Similar wines. Private snapshot |
 | [Vivino through Firecrawl](https://alexandria.firecrawl.dev/providers/vivino-com) | Ratings, community taste, US prices, drinking windows | Vivino's terms; no open licence | Fills gaps. Private only |
 | [Open Food Facts](https://world.openfoodfacts.org) | Colour, country, alcohol by barcode | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | The barcode of a label, when one was read |
+| [Overture Maps places](https://docs.overturemaps.org/guides/places/) | US shops with beer, wine and spirits: name, address, phone, website | CDLA Permissive 2.0, Apache 2.0 and CC0 1.0, by who gave the data (see below) | Shops near a place. Private only. Not stored yet |
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) | A text model, run locally | MIT | Vectors of tasting text |
 
 ## Attribution
@@ -51,6 +52,10 @@ address, such as a cloud machine or an office, what others downloaded counts too
   Data Cogn. Comput. 7, 20, <https://doi.org/10.3390/bdcc7010020>. The authors ask for this citation, licence or not.
 - Wine Reviews was collected by zackthoutt from Wine Enthusiast.
 - Open Food Facts contributors.
+- Overture Maps Foundation, overturemaps.org. Data from Meta, Microsoft, PinMeTo, Krick, RenderSEO, DAC, BrightQuery, Birdeye,
+  Uberall and the OpenTravel Alliance (CDLA Permissive 2.0) and from AllThePlaces (CC0 1.0). Copyright 2024 Foursquare Labs, Inc. All
+  rights reserved. Foursquare data was transformed to the Overture schema (Apache 2.0). Every
+  answer about shops carries the short form in `config/shops.yaml`.
 
 ## What the licences do and do not settle
 
@@ -60,6 +65,32 @@ address, such as a cloud machine or an office, what others downloaded counts too
   text stays in the private lake, and no review is quoted in code, tests or documentation.
 - **X-Wines.** The authors gathered it from the open web in 2022 and waived their own rights; the sites' are not mentioned. Of the
   21 million ratings only how many of each value a wine has is kept, and no user number.
+
+## Wine shops
+
+Overture Maps publishes a release each month and [keeps it for 60 days](https://docs.overturemaps.org/release-calendar/) at most. Its
+places are tens of millions of rows, so what is stored is a file with the few that sell wine, made once from a release by the query in
+`config/shops.yaml` (`made_with`). The checksum in the catalog is that file's: once the release is gone, nobody can make it again.
+
+- **Which places:** those in the US listed as `beer_wine_spirits_store` or `liquor_store`, and those whose name says wine shop. These
+  names are of the `taxonomy` field, which Overture has had since the release of December 2025. The older `categories` field, with other
+  names, is gone since 2026-09-23.0, so the query needs a release that has `taxonomy`.
+- **How the file is made:** the lines below, in an empty folder. Its `sha256sum` then goes into the catalog, and
+  `wine-registry refresh overture_shops --from .` stores it.
+
+  ```python
+  import duckdb
+  from wine_registry import contracts, settings
+
+  release, shops = "2026-12-16.0", settings.config("shops")
+  duckdb.execute("INSTALL httpfs; LOAD httpfs; SET s3_region = 'us-west-2'")
+  files = contracts.literal(shops["made_from"].format(release=release))
+  duckdb.sql(shops["made_with"].format(files=files)).write_parquet(f"overture_shops-{release}.parquet")
+  ```
+
+- **What is left out:** e-mail addresses. Shops marked as closed are stored, and left out of the table.
+- **No OpenStreetMap data** is in the places, as Overture says there, so its licence (ODbL) doesn't apply.
+- **Nobody is asked where the person is.** A town or a ZIP code is looked up among the shops' own addresses, on this computer.
 
 ## Vivino
 

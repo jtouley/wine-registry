@@ -239,6 +239,52 @@ models:
   - name: fetched_at
     data_type: TIMESTAMP
     description: When it was looked up, UTC.
+- name: dim_wine_shops
+  description: Shops in the US that are listed as selling wine, to find some near a place.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: shop_id
+    data_type: VARCHAR
+    description: Overture's id of the place.
+  - name: name
+    data_type: VARCHAR
+    description: Name as listed.
+  - name: listed_as
+    data_type: VARCHAR
+    description: Why it is taken for a shop that sells wine.
+  - name: address
+    data_type: VARCHAR
+    description: House number and street, as listed.
+  - name: town
+    data_type: VARCHAR
+    description: Town of its address, as listed.
+  - name: state
+    data_type: VARCHAR
+    description: Two letters, such as VT.
+  - name: zip
+    data_type: VARCHAR
+    description: The first five digits of its ZIP code.
+  - name: latitude
+    data_type: DOUBLE
+    description: Degrees north.
+  - name: longitude
+    data_type: DOUBLE
+    description: Degrees east; negative in the US.
+  - name: phone
+    data_type: VARCHAR
+    description: The first phone number listed.
+  - name: website
+    data_type: VARCHAR
+    description: 'The first address listed. Data of others: shown, never opened by this program.'
+  - name: confidence
+    data_type: DOUBLE
+    description: Overture's own figure for how sure it is that the place exists. Not comparable between those who
+      gave the data.
+  - name: release
+    data_type: VARCHAR
+    description: The release of Overture Maps it is from; it begins with the day.
 - name: dim_wines
   description: One row per wine and vintage, with the traits its appellation and grapes imply filled in where nobody
     stated them.

@@ -23,6 +23,7 @@ from typing import Any
 import duckdb
 import numpy as np
 import pytest
+from conftest import store_shops
 from PIL import Image
 
 from wine_registry import contracts, ontology, settings, warehouse
@@ -649,6 +650,30 @@ def patched() -> Iterator[pytest.MonkeyPatch]:
         yield patch
 
 
+# Shops of a release of Overture Maps, and what becomes of each: its name, listed_as, state and ZIP code, or None.
+QUILL = ("9 Mill St.", "Quillhaven", "05999-1234", "US-VT", "US")
+SHOPS: dict[str, tuple[Row, tuple[Any, ...] | None]] = {
+    "quill": ({"name": "Quill\nWines", "address": QUILL}, ("Quill Wines", "liquor_store", "VT", "05999")),
+    "quill-again": ({"name": "QUILL WINES", "address": ("9 mill st", *QUILL[1:]), "confidence": 0.4}, None),
+    "quill-second-shop": (
+        {"name": "Quill Wines", "address": ("80 Hill St", "Quillhaven", "5999", "VT", "US")},
+        ("Quill Wines", "liquor_store", "VT", None),
+    ),
+    "grocer": (
+        {"name": "Plum", "category": "grocery_store", "alternates": ["deli", "beer_wine_spirits_store"]},
+        ("Plum", "beer_wine_spirits_store", "VT", "05999"),
+    ),
+    "by-name": ({"name": "Little Wine Shop", "category": None}, ("Little Wine Shop", "name", "VT", "05999")),
+    "gone": ({"name": "Gone Wines", "operating_status": "permanently_closed", "confidence": 0.0}, None),
+    "closed-for-now": ({"name": "Later Wines", "operating_status": "temporarily_closed"}, None),
+    "open": (
+        {"name": "Open Wines", "operating_status": "open", "confidence": None},
+        ("Open Wines", "liquor_store", "VT", "05999"),
+    ),
+}
+LISTED = [{"id": shop_id, **place} for shop_id, (place, _) in SHOPS.items()]
+
+
 @pytest.fixture(scope="module")
 def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> BuiltCellar:
     root = tmp_path_factory.mktemp("warehouse")
@@ -666,6 +691,7 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
         *(note(w["wine_id"], None, None, **w) for w in (unsaid, had)),
     ]
     lake.append("raw_tasting_notes", drunk)
+    store_shops(lake, root, patched, *LISTED)
     first = build(lake, AS_OF)
 
     liked = [
@@ -2399,7 +2425,7 @@ def test_the_manifest_says_what_was_built(built_cellar: BuiltCellar):
 def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     result = built_cellar.repaired.result
     used = {name: count for name, count in result.sources.items() if count is not None}
-    assert used == {"winemag": len(CORPUS + EXTRA), "vivino": 5}
+    assert used == {"winemag": len(CORPUS + EXTRA), "vivino": 5, "overture_shops": len(SHOPS)}
     assert {"xwines", "eambrosia_pdo"} <= set(result.sources) - set(used)
     # What was left out is said in the result, and for as long as it is true: the corpora are not staged every time.
     unfit = "3 invented values do not fit"
@@ -2410,7 +2436,15 @@ def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     assert f"absent: eambrosia_pdo, xwines\nwarning: {unfit}\nwarning: xwines" in str(result)
     manifest = json.loads((built_cellar.lake.root / "manifest.json").read_text())
     assert (manifest["sources"], manifest["warnings"]) == (result.sources, result.warnings)
-    assert {name: said["pin"] for name, said in manifest["outside"].items()} == {"winemag": "df95e59727a2"}
+    pins = {name: said["pin"] for name, said in manifest["outside"].items()}
+    assert pins.pop("overture_shops") and pins == {"winemag": "df95e59727a2"}
+
+
+@dbt
+def test_each_open_shop_is_listed_once(built_cellar: BuiltCellar):
+    listed = {row["shop_id"]: row for row in built_cellar.second.tables["dim_wine_shops"]}
+    said = {i: tuple(row[c] for c in ("name", "listed_as", "state", "zip")) for i, row in listed.items()}
+    assert said == {shop_id: expected for shop_id, (_, expected) in SHOPS.items() if expected}
 
 
 @dbt
