@@ -27,6 +27,8 @@ select 'storage_temp_c_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_dri
 union all
 select 'storage_temp_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE storage_temp_basis IS NULL) as broken_rows
 union all
+select 'serve_temp_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE serve_temp_basis NOT IN ('stated', 'appellation', 'grape', 'label', 'colour')) as broken_rows
+union all
 select 'reason_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE reason IS NULL) as broken_rows
 union all
 select 'as_of_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_drink_now') }} WHERE as_of IS NULL) as broken_rows

@@ -271,7 +271,8 @@ def _candidates(con: duckdb.DuckDBPyConnection, questions: Sequence[Question]) -
         "SELECT * FROM mart_wine_names WHERE wine_number IN (SELECT unnest(?::INTEGER[]))",
         [sorted({n for _, n in best})],
     )
-    wines = {row["wine_number"]: row for row in rows}
+    # What is usual in a place is known of the wines on record only: a source of outside wines states the grape.
+    wines = {row["wine_number"]: row | {"usual_grapes": []} for row in rows}
     near: list[list[Wine]] = [[] for _ in questions]
     for question, number in sorted(best):
         near[question].append(wines[number])
@@ -282,9 +283,8 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
     """How well a wine fits the question, and what speaks against it."""
     producer, name = set(wine["producer_words"]), set(wine["name_words"])
     every = set(_every(wine))
-    same_grape = {
-        i for grape, places in question.grapes.items() if grape in wine["grape_ids"] for i in places
-    }
+    grapes = {*wine["grape_ids"], *wine["usual_grapes"]}
+    same_grape = {i for grape, places in question.grapes.items() if grape in grapes for i in places}
     of_its_grape = _of_grapes(grape for grape in question.grapes if grape in wine["grape_ids"])
     lost, used, read_as, left_over = 0.0, {*question.other_years} & every, dict[str, str](), list[Word]()
     for i, word in enumerate(question.words):
@@ -359,6 +359,9 @@ def _unsure(question: Question, wine: Wine, asked: set[str | None], beyond: set[
     expected = {colour, *map(_colour, wine["name_words"])} - {None}  # a White Zinfandel is a rosé
     if colour and not said & expected and {_colour_of(grape) for grape in question.grapes} - {None, colour}:
         yield f"it is {colour}, which the question does not say"
+    for grape in question.grapes:
+        if grape in wine["usual_grapes"] and not _of_grapes([grape]) <= {*wine["name_words"]}:
+            yield f"nobody stated its grape, and {ontology.grape(grape)['name']} is only usual in its place"
     grapes = [] if "wine_id" in wine else [grape for grape in wine["grape_ids"] if not _is_blend(grape)]
     if len(grapes) > 1:
         yield f"the sources give it different grapes: {', '.join(ontology.grape(g)['name'] for g in grapes)}"
@@ -697,10 +700,12 @@ def _told_apart(fit: Fit) -> dict[str, Any]:
 _ON_RECORD = """
 WITH wines AS (
     SELECT wine_id, nullif(producer, 'Unknown producer') AS producer, concat_ws(' ', cuvee, classification) AS name,
-        appellation_label AS place, vintage, is_nv, colour, w.grapes, w.country, w.region, a.hierarchy
+        appellation_label AS place, vintage, is_nv, colour, w.grapes, w.usual_grapes, w.country, w.region,
+        a.hierarchy
     FROM dim_wines AS w LEFT JOIN dim_appellations AS a USING (appellation_id)
     UNION ALL
-    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, country, region, hierarchy
+    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, usual_grapes, country, region,
+        hierarchy
     FROM mart_cellar_current WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines)
 ),
 bottles AS (
@@ -721,6 +726,7 @@ def _own_wines(con: duckdb.DuckDBPyConnection) -> list[Wine]:
             "vintage": wines.when(wine),
             "vintages": [wine["vintage"]],
             "grape_ids": wine["grapes"] or [],
+            "usual_grapes": wine["usual_grapes"] or [],
             "producer_words": words_of(wine["producer"] or ""),
             "name_words": words_of(wine["name"] or ""),
             "other_words": words_of(

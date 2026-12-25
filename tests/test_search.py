@@ -74,6 +74,13 @@ OUTSIDE += [
     outside("Mendro", 2015, "Halvard", "Alder Valley", "Merlot", "red"),
     outside("Mendro", 2015, "Halvard", "Alder Valley", "Syrah", "red"),
     outside("Norbeck Valley", 2015, "Merlot", "Osmond", "Merlot", "red"),
+    {
+        "corpus": "xwines",
+        "title": "Mendro Estate Malbec (Upper Terrace)",
+        "producer": "Mendro",
+        "vintages": [2016],
+    },
+    {"corpus": "xwines", "title": "Mendro Estate Malbec", "producer": "Mendro", "vintages": [2016]},
     outside("Pravdin", 2015, "Красный", "Osmond", "Merlot", "red"),
     outside("Pravdin", 2015, "Чёрный", "Osmond", "Merlot", "red"),
     outside("Oxter 7", 2015, "Reserve 7", "Osmond", "Merlot", "red"),
@@ -115,6 +122,8 @@ def names(
             {"wine_id": "unread", "producer": "Unknown producer", "cuvee": "Nº 5", "is_nv": True},
             {"wine_id": "block-2", "producer": "Bodega Ferrol", "cuvee": "Block 2", "vintage": 2018},
             {"wine_id": "no-name", "producer": "Bodega Ferrol", "vintage": 2017},
+            {"wine_id": "usual", "producer": "Bodega Ferrol", "cuvee": "Solana", "vintage": 2016}
+            | {"usual_grapes": ["tempranillo", "garnacha"]},
         ],
         mart_cellar_current=[OWN | {"wine_id": "nowhere", "cuvee": "Risco", "appellation": "Peña Alta"}] * 2,
         fct_cellar_inventory=[
@@ -325,6 +334,14 @@ def test_a_number_that_is_there_twice_or_in_another_order_is_another_number(
     assert (wine["how_sure"], wine["check"]) == (how_sure, check)
 
 
+def test_what_stands_in_brackets_and_is_no_place_is_part_of_the_name(find: Find):
+    wines = {w["name"]: w["check"] for w in find("Mendro Estate Malbec 2016")["wines"]}
+    assert wines == {
+        "Estate Malbec": None,
+        "Estate Malbec (Upper Terrace)": "its name is Estate Malbec (Upper Terrace), which the question does not say in full",
+    }
+
+
 def test_names_in_letters_that_are_not_compared_stay_two_wines_and_say_so(find: Find):
     wines = find("Pravdin Merlot 2015")["wines"]
     assert {(w["name"], w["check"]) for w in wines} == {
@@ -336,6 +353,16 @@ def test_a_number_of_the_cellars_own_wines_counts_too(find: Find):
     [own] = find("bodega ferrol block 2 2018")["in_the_cellar"]
     assert (own["wine_id"], own["how_sure"]) == ("block-2", "same wine and year")
     assert find("bodega ferrol block 4 2018")["in_the_cellar"] == []
+
+
+def test_the_usual_grape_of_a_place_helps_to_find_a_wine_and_never_settles_it(find: Find):
+    [own] = find("bodega ferrol solana tempranillo 2016")["in_the_cellar"]
+    assert (own["wine_id"], own["how_sure"]) == ("usual", "only alike")
+    assert own["check"] == "nobody stated its grape, and Tempranillo is only usual in its place"
+    [own] = find("bodega ferrol solana 2016")["in_the_cellar"]
+    assert (own["how_sure"], own["check"]) == ("same wine and year", None)
+    stated = find("bodega tolmes altozano tempranillo 2020")["in_the_cellar"][0]
+    assert (stated["wine_id"], stated["how_sure"]) == ("tolm-2020", "same wine and year")
 
 
 @pytest.mark.parametrize(

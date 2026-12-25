@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
 
@@ -12,11 +13,19 @@ from . import contracts, ontology
 
 FILTER_SECONDS = 5.0
 _PLACES = "country, region, appellation, hierarchy"
+# With the EU register in the lake a Chablis is found under Chardonnay, though nobody stated it.
+_GRAPES = "list_concat(grapes, usual_grapes)"
 MOST = 10_000  # bottles in one answer
 
 
 class FilterError(ValueError):
     """A filter that cannot be applied, with what to write instead."""
+
+
+def likely_grapes(wine: Mapping[str, Any]) -> list[str]:
+    """The stated grapes, else those usual in its place: to find a wine or to know it again, never to say what it is
+    made of."""
+    return [*(wine["grapes"] or []), *(wine["usual_grapes"] or [])]
 
 
 def rows(
@@ -57,7 +66,7 @@ def query_cellar(
         where.append(f"contains(strip_accents(lower(concat_ws(' ', {_PLACES}))), strip_accents(lower(?)))")
         params.append(region.strip())
     if grape:
-        where.append("list_contains(grapes, ?)")
+        where.append(f"list_contains({_GRAPES}, ?)")
         params.append(ontology.grape_id(grape) or grape.strip().lower())
     for column, value in (("storage_unit", storage_unit), ("drink_status", drink_status)):
         if value:
@@ -129,7 +138,7 @@ def drink_now(
         else:
             places = ", ".join(f"c.{p}" for p in _PLACES.split(", "))
             where = (
-                f"(list_contains(c.grapes, ?) OR contains(strip_accents(lower(concat_ws(' ', {places}))),"
+                f"(list_contains({_GRAPES}, ?) OR contains(strip_accents(lower(concat_ws(' ', {places}))),"
                 " strip_accents(?)))"
             )
             params = [ontology.grape_id(wanted) or wanted, wanted]

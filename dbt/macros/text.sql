@@ -28,6 +28,11 @@
     '{{ text | replace("'", "''") }}'
 {%- endmacro %}
 
+{#- The names of a list in a sentence: "one", "another". -#}
+{% macro names_of(list) -%}
+    ('"' || array_to_string({{ list }}, '", "') || '"')
+{%- endmacro %}
+
 {#- A time of the lake, which is UTC, on the clock of this computer: the one "today" is read from (settings.today). -#}
 {% macro local(moment) -%}
     ({{ moment }} at time zone 'UTC' at time zone {{ quoted(var("time_zone")) }})

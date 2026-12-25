@@ -1,19 +1,23 @@
 -- The outside wines by name: the years and sources of one wine in one row, with the words it can be found by.
 -- A title is "<producer> <year> <name> (<place>)"; producer, year and place are taken off, and the rest is the name.
-with titles as (
+with placed as (
     select
         *,
         coalesce(appellation_label, region) as place,
-        trim(regexp_replace(
-            case
-                when starts_with(lower(title), lower(producer)) then substr(title, length(producer) + 1)
-                else title
-            end,
-            -- The place in brackets, which can have brackets of its own: "(Columbia Valley (WA))".
-            '\s*\([^()]*(\([^()]*\))?[^()]*\)\s*$', ''
-        )) as dated_name
+        -- What else stands in brackets at the end belongs to the name: "Estate Malbec (Reserve Selection)".
+        case when ends_with(title, '(' || place || ')') then left(title, -length(place) - 2) else title end as unplaced
     from {{ ref('dim_reference_wines') }}
     where producer is not null
+),
+
+titles as (
+    select
+        * exclude (unplaced),
+        trim(case
+            when starts_with(lower(unplaced), lower(producer)) then substr(unplaced, length(producer) + 1)
+            else unplaced
+        end) as dated_name
+    from placed
 ),
 
 named as (

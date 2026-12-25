@@ -116,7 +116,7 @@ def own_name(wine: Wine) -> str:
     name = wine["title"].removeprefix(wine["producer"]).strip()
     if wine["vintage"]:
         name = name.replace(str(wine["vintage"]), "", 1).strip()
-    name = re.sub(r"\([^()]*(\([^()]*\))?[^()]*\)$", "", name).strip()
+    name = name.removesuffix(f"({wine['place']})").strip()
     for end in (wine["variety"], wine["place"]):
         if end and plain(name).endswith(plain(end)):
             name = name[: len(name) - len(end)].strip()
