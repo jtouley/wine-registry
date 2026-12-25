@@ -89,12 +89,18 @@ models:
   - name: vintage
     data_type: INTEGER
     description: Vintage, when the source gives one.
+  - name: vintages
+    data_type: INTEGER[]
+    description: Every vintage the source knows of the wine, when it lists them.
   - name: grape_id
     data_type: VARCHAR
     description: Main grape or blend of ontology/grapes.yaml; null when it has none for the name.
   - name: variety
     data_type: VARCHAR
     description: Variety as the source writes it.
+  - name: grapes
+    data_type: VARCHAR[]
+    description: Every grape, when the source lists them.
   - name: colour
     data_type: VARCHAR
     description: Colour, as the source states it, else as the title plainly states it, else from the grape.
@@ -293,8 +299,12 @@ models:
     description: Region of the resolved node, else as stated.
   - name: grapes
     data_type: VARCHAR[]
-    description: 'Ids of the stated grapes, main one first. Empty when nobody stated one the ontology knows: never
-      filled from the place.'
+    description: 'Ids of the stated grapes, main one first: by their shares as far as these tell it, else as stated.
+      Empty when nobody stated one the ontology knows: never filled from the place.'
+  - name: grape_shares
+    data_type: DOUBLE[]
+    description: Share of each of grapes in the wine, percent, in the same order. Null inside where it isn't known,
+      also when only one of two names of that grape had a share, and null when none is known at all.
   - name: usual_grapes
     data_type: VARCHAR[]
     description: Grapes usual in the place, main one first, when nobody stated any and its rules name grapes (dim_appellations.prescribed_grapes).
@@ -377,10 +387,13 @@ models:
     description: What the curve and vintage chart give, kept beside an owner's override.
   - name: vintage_shift_years
     data_type: INTEGER
-    description: Years the vintage chart moves the window; 0 when it says nothing.
+    description: Years the vintage chart moves the window; 0 when it moves nothing, also where it has a note.
   - name: window_note
     data_type: VARCHAR
-    description: The owner's reason for an override, or the vintage chart's note.
+    description: 'The owner''s reason for an override, else the vintage chart''s note. Then whose years these are,
+      when they are those of one grape and that isn''t plain: it is not the main part of the wine or not the grape
+      that was named first, or there is as much of another. Beside an owner''s peak year this is said of the other
+      years.'
   - name: window_override_reason
     data_type: VARCHAR
     description: The owner's reason alone. Null when they gave none, also where window_note then holds the chart's
@@ -402,6 +415,63 @@ models:
     data_type: VARCHAR
     description: Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style
       is that of its still wine.
+- name: fct_buying_habits
+  description: 'The rules and habits that hold: neither taken back nor replaced.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: habit_id
+    data_type: VARCHAR
+    description: UUID of the row.
+  - name: statement_id
+    data_type: VARCHAR
+    description: UUID of the statement.
+  - name: said_on
+    data_type: DATE
+    description: Day it was said.
+  - name: words
+    data_type: VARCHAR
+    description: The words, as they were said.
+  - name: said_by
+    data_type: VARCHAR
+    description: Who said it, when it wasn't the owner.
+  - name: until
+    data_type: DATE
+    description: Last day it holds; null when it was not said for a time.
+  - name: part
+    data_type: INTEGER
+    description: Number of the limit within the statement.
+  - name: position
+    data_type: INTEGER
+    description: Place of this kind of wine in the statement, as it was said.
+  - name: habit
+    data_type: VARCHAR
+    description: What this kind of wine is to them, or in the rule.
+  - name: place
+    data_type: VARCHAR
+    description: 'Where it comes from: an appellation_id.'
+  - name: place_name
+    data_type: VARCHAR
+    description: The name of that place.
+  - name: grape
+    data_type: VARCHAR
+    description: 'Its grape: a grape_id.'
+  - name: colour
+    data_type: VARCHAR
+    description: Its colour.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for sparkling wine, false for still wine, null when they said neither.
+  - name: not_known
+    data_type: VARCHAR
+    description: What they called a place or a grape that the ontology lacks.
+  - name: confirmed_on
+    data_type: DATE
+    description: Day they said yes to what they were asked.
+  - name: to_confirm
+    data_type: VARCHAR
+    description: The question that the statement waits on; null when it counts.
 - name: fct_cellar_inventory
   description: 'The life of every bottle: one row per event with the bottle''s full state after it.'
   config:
@@ -1017,3 +1087,60 @@ models:
   - name: embedding_model
     data_type: VARCHAR
     description: Model and revision, as '<model>@<revision>'.
+- name: mart_wine_names
+  description: What the outside wines are called, the years and sources of one wine together, so that a wine can
+    be found by the words of its label.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: wine_number
+    data_type: INTEGER
+    description: Number of the wine in this build. Another build may give it another.
+  - name: producer
+    data_type: VARCHAR
+    description: Producer, as the source writes it.
+  - name: name
+    data_type: VARCHAR
+    description: The rest of the title, without year and place; null when nothing is left.
+  - name: colour
+    data_type: VARCHAR
+    description: Colour, as in dim_reference_wines.
+  - name: place
+    data_type: VARCHAR
+    description: Appellation, else region, as the source writes it.
+  - name: grape_ids
+    data_type: VARCHAR[]
+    description: Main grapes or blends of its rows, ids of ontology/grapes.yaml. May be empty.
+  - name: vintages
+    data_type: INTEGER[]
+    description: The years the sources know, in order. May be empty.
+  - name: producer_words
+    data_type: VARCHAR[]
+    description: Words of the producer, normalised as in ontology/name_normalisation.yaml.
+  - name: name_words
+    data_type: VARCHAR[]
+    description: Words of the name. May be empty.
+  - name: other_words
+    data_type: VARCHAR[]
+    description: Words of grape, place, region and country, and of what the ontology says the place lies in. May
+      be empty.
+  - name: reference_ids
+    data_type: VARCHAR[]
+    description: Its rows in dim_reference_wines.
+- name: mart_wine_words
+  description: 'The index behind the search by name: for each word, which wines have it and how many producers use
+    it.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: word
+    data_type: VARCHAR
+    description: The word, of two characters or more.
+  - name: producers
+    data_type: INTEGER
+    description: How many producers have a wine with it.
+  - name: wine_numbers
+    data_type: INTEGER[]
+    description: The wines that have it, in order.

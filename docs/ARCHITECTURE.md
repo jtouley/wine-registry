@@ -37,6 +37,7 @@ flowchart TD
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
 | `raw/web_facts/` | What the assistant found with its own web search: one line per page, or per search that found nothing |
+| `raw/buying_habits/` | What the person said of how they buy: rules and habits |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
 | `raw/outside_files/` | Where each came from, when, and under which licence |
@@ -131,9 +132,9 @@ out, and `mart_review_queue` names it and says how to correct it.
 
 ## How a bottle is found
 
-`query_cellar`, `get_drink_now_queue` and `look_up_wine` read what was asked in one way (`asked.py`). Case, accents, hyphens and
-apostrophes are no difference, and small words between names are passed over. A colour is understood as one, and a place by any
-of its names, with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
+`query_cellar` and `get_drink_now_queue` read what was asked in one way (`asked.py`). Case, accents, hyphens and apostrophes are
+no difference, and small words between names are passed over. A colour is understood as one, and a place by any of its names,
+with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
 `ontology/regions_hierarchy.yaml`. A wine of which only the region is on record is in that region's country.
 
 When nothing is found, the answer says what was searched and how many bottles there are, which part of the question found nothing,
@@ -334,6 +335,20 @@ the taxonomy), so "crisp" is not kept as "high acidity".
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
 
+**How they buy** (`taste/habits.py`) is neither liking nor disliking, and is kept apart from both. A rule limits what is
+suggested for buying, and never what is suggested from the cellar. It says where it applies ("of German wine only Riesling"
+leaves all other wine alone), can have exceptions ("nothing from Spain except Priorat") and an end ("no reds this summer"). A
+habit ("a red Chile gathers dust") limits nothing, and what is left lying isn't disliked. What the cellar's events say about
+habits is not worked out, because the day a bottle was recorded is not the day it was bought.
+
+A statement doesn't count while a name in it only sounds like their words, while the ontology lacks a place in it, while it
+shuts out what another rule names, or while it is somebody else's: a rule that another assistant proposes is one when the person
+says so. Every answer names the rules that hold afterwards and what they leave out together.
+
+Whether a wine passes (`taste/buying.py`) is yes, no or can't tell, with the reason: a wine is often on record without its
+grapes, or as a blend. Whoever asks has to say so and not take it for a yes or a no. That a grape is usual in the place is said
+beside it.
+
 ## What the assistant reads on the web
 
 A server cannot search the web, only ask for it. The assistant searches with its own tools and brings back what it read
@@ -350,7 +365,8 @@ for all of them.
 - **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
   `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
   nobody described. `ontology.text_axes` reads the words, without counting a bare mention of the acidity: on a page, saying
-  nothing is better than a guess. In the stored reviews such a mention is mostly praise, and counts. A seller praises what he sells, so the answer names who says it.
+  nothing is better than a guess. In the stored reviews such a mention is mostly praise, and counts. A seller praises what he
+  sells, so the answer names who says it.
 - **A page gives no price**, and no year to a bottle: a shop often shows another vintage.
 - **The other facts** (grapes with their shares, alcohol, drinking windows) are kept in the same lines. No table uses them yet.
 
@@ -372,12 +388,17 @@ for all of them.
      that colour age alike (`implied_within_years` in `ontology/grapes.yaml`). It is marked as the place's (`appellation`) and gives
      way to Vivino's. Elsewhere the first usual grape is too often the wrong one: no window, no structure. How often each is right
      is measured in `evals/windows`.
+   - **Of several stated grapes** the largest gives the years and the structure. A share counts when it is more than any grape
+     without one can have; else the grapes stay in the order of the statement that counts, also when a label adds shares to what
+     the owner said. `window_note` says whose years they are where that isn't plain: the grape is less than half of the wine
+     (`main_grape_from` in `ontology/grapes.yaml`), wasn't named first, or has its equal, or the main grape isn't known or has
+     no years on file.
    - **A stated grape the ontology does not know** is never replaced by those of the place.
    - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
      the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
      (`serve_temp_basis`).
-5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
-   ones kept beside them.
+5. **The window** is the vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An
+   owner's peak years override it, with the computed ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
    DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
    one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).
@@ -405,6 +426,15 @@ is not what they like, so the cellar itself is never read as a taste.
   and repeats every limit. A place or a grape in the words is where the search starts, and the region of that place is where it looks.
   Kinds of wine that the ontology describes alike come beside it; they are no bottles. Only a taste put in words needs the text model;
   without it, the words are looked for as they are, and the answer says so.
+- **Search** (`search.py`) finds a wine by the words a person types or a label shows, among the outside wines and all that were
+  ever in the cellar. `mart_wine_names` holds each outside wine once, with the years and sources of all its rows, and
+  `mart_wine_words` says which wines have a word. A word is worth more the fewer houses use it. A wine is given as found only when
+  no word that names something is left over and neither the colour nor the grape contradicts it. Each says how sure it is: the
+  same wine and year, the same wine in other years, or only alike, with what to ask the person first. "Bin 7" is not "Bin 9",
+  "Grenache" no "Grenache Blanc", and the house alone names no wine: such answers are only alike. The nearest other wines are
+  named as what they are, with the reason, and without their facts. It reads the finished tables through the connection it is
+  given, and nothing else; on a computer that has built none, the first search fetches about 46 MB from the dataset. The tool is
+  `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
   before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same

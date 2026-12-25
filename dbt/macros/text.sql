@@ -13,6 +13,22 @@
     {{ ns.sql }}
 {%- endmacro %}
 
+{#- The words of a name, normalised. With an apostrophe in it, both ways: "D'Or" gives "or" and "dor", because people leave
+    the mark out. A letter that only the mark sets apart, that "d", is no word; any other is one, and so is a number: "Bin 7"
+    is not "Bin 9". -#}
+{% macro words_of(text) -%}
+    {%- set apart = "regexp_replace(" ~ text ~ ", '(^|[^\\p{L}\\p{N}])\\p{L}[''’`´]|[''’`´]\\p{L}([^\\p{L}\\p{N}]|$)', ' ', 'g')" -%}
+    {%- set joined = "regexp_replace(" ~ text ~ ", '[''’`´]', '', 'g')" -%}
+    list_distinct(list_filter(
+        string_split({{ normalise("concat_ws(' ', " ~ apart ~ ", " ~ joined ~ ")") }}, ' '), lambda w: w <> ''
+    ))
+{%- endmacro %}
+
+{#- The letters that normalise leaves out because they are not Latin. -#}
+{% macro other_letters(text) -%}
+    regexp_replace(lower({{ text }}), '[\p{Latin}\P{L}ªº]+', '', 'g')
+{%- endmacro %}
+
 {% macro quoted(text) -%}
     '{{ text | replace("'", "''") }}'
 {%- endmacro %}

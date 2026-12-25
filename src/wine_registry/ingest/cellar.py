@@ -18,7 +18,7 @@ from typing import Any
 from .. import contracts, ontology, settings
 from ..enrichment import openfoodfacts
 from ..lake import Lake
-from . import drinking, photos, seeds, wines
+from . import blend, drinking, photos, seeds, wines
 from .assistant import handed_in
 from .change import (
     EVENTS,
@@ -143,7 +143,7 @@ def _state(
     )
     before = change.wines.get(identity.wine_id, {})
     if source == "extraction":
-        facts = _new_in(change, facts, before)
+        facts = _new_in(change, facts, identity.wine_id)
     elif source == "owner":  # one more bottle by hand: the names on record stay as they are spelled there
         facts = {k: v for k, v in facts.items() if k not in wines.NAMES or before.get(k) is None}
     if producer and not _producer_is_stated(change, identity.wine_id, producer):
@@ -201,10 +201,14 @@ def _was(name: str, before: Mapping[str, Any], after: Mapping[str, Any]) -> str:
     return f"{name} was {wines.worded(name, before[name])} and is now {wines.worded(name, after[name])}"
 
 
-def _new_in(change: Change, label: Facts, wine: Facts) -> Facts:
+def _new_in(change: Change, label: Facts, wine_id: str) -> Facts:
     """What a label adds to a wine on record: only what nobody has stated. What it reads otherwise is reported."""
+    wine = change.wines.get(wine_id, {})
     known = wines.OF_THE_YEAR if wine.get("no_year_on_label") else ()  # a year is then for the owner to say
-    new = {k: v for k, v in label.items() if wine.get(k) in (None, []) and k not in known}
+    stated = wines.not_on_record(label, wine, change.about(wine_id))
+    new = {k: v for k, v in stated.items() if k not in known}
+    if left_out := wines.shares_left_out(label, new, wine):
+        change.say(left_out)
     if other := [f for f in label if f not in new and wines.unlike(f, label, wine)]:
         said = "; ".join(
             f"{f} {wines.worded(f, label[f])}, on record {wines.worded(f, wine[f])}" for f in other
@@ -1278,6 +1282,12 @@ def _facts_on(label: Mapping[str, Any], change: Change) -> Facts:
         change.say(f"The label reads {year}, which cannot be the vintage; it was left out.")
         facts["vintage"] = None
     facts["is_nv"] = False if facts["vintage"] else (label.get("is_nv") or None)
+    facts["grapes"], shares, said = blend.read_label(facts["grapes"] or [])
+    change.messages += said
+    try:
+        facts = blend.apart(facts | {"grape_shares": shares})
+    except ValueError as e:
+        change.say(f"How much there is of each grape was left out: {e}")
     return {k: v for k, v in facts.items() if v not in (None, [])}
 
 
@@ -1664,7 +1674,7 @@ def _of_a_tasting(
         )
     if problem:
         change.say(f"Nothing about the wine was taken from the photo: {problem}.")
-    new = {} if problem else _new_in(change, outcome.read_on(number, label), wine)
+    new = {} if problem else _new_in(change, outcome.read_on(number, label), wine_id)
     identity = _reidentify(change, note, new, "extraction", _photo_of(row, number))
     if identity.wine_id != wine_id:
         change.again(NOTES, note, wine_id=identity.wine_id)
@@ -1881,7 +1891,7 @@ def _attach(
             " it with update_bottle."
         )
     elif label:
-        new = _new_in(change, label, wine)
+        new = _new_in(change, label, wine_id)
         identity = _reidentify(change, bottle, new, "extraction", _photo_of(row, number))
         wine_id, wine, known = identity.wine_id, change.wines[identity.wine_id], identity.known
         outcome.wines += [identity] if wine_id not in {w.wine_id for w in outcome.wines} else []
@@ -2400,6 +2410,8 @@ def _reidentify(
         if not identity.known:
             known_vintage = wines.when(old) != "undated"
             left_behind = {*stated, *wines.OF_THE_YEAR, *(_OF_ONE_VINTAGE if known_vintage else ())}
+            if "grape_shares" not in stated and wines.same_grapes(stated, old):
+                left_behind.remove("grapes")  # named again, which takes nothing away from their shares
             _carry_over(change, old_id, identity.wine_id, left_behind)
     elif any(stated.get(n, old.get(n)) != old.get(n) for n in wines.NAMES):
         found = wines.identify(new, {i: w for i, w in change.wines.items() if i != old_id})
@@ -2410,11 +2422,14 @@ def _reidentify(
 
 
 def _carry_over(change: Change, old_id: str, new_id: str, without: Iterable[str]) -> None:
-    """State again for the new wine what each source said about the old one, each under its own name."""
-    said = [line for line in change.said if line["wine_id"] == old_id]
+    """State again for the new wine what each source said about the old one, each under its own name. Grapes with shares
+    that no longer count stay behind: as new lines they would come after the ones that took their place."""
+    said, counted = change.about(old_id), change.wines.get(old_id, {}).get("grape_shares")
     for source in contracts.enum(WINES, "source"):
         own = [line for line in said if line["source"] == source]
         facts = {k: v for k, v in wines.merged(own).get(old_id, {}).items() if k not in without}
+        if "grapes" not in facts or facts.get("grape_shares") not in (None, counted):
+            facts = {k: v for k, v in facts.items() if k not in ("grapes", "grape_shares")}
         if facts:
             photo = next((line for line in reversed(own) if line["photo_sha256"]), {})
             of = {k: photo.get(k) for k in ("photo_sha256", "photo_label")}

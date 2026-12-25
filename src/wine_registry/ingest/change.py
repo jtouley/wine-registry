@@ -207,13 +207,13 @@ class Change:
         wine = self.wines.get(wine_id, {})
         return [wine | names for names in ({}, *self.names_before.get(wine_id, ()))]
 
+    def about(self, wine_id: str) -> list[Mapping[str, Any]]:
+        """Every statement about a wine."""
+        return [line for line in self.said if line["wine_id"] == wine_id]
+
     def said_by(self, wine_id: str, column: str) -> str | None:
         """Whose word on one field of a wine counts: the strongest source that states it."""
-        said = {
-            line["source"]
-            for line in self.said
-            if line["wine_id"] == wine_id and line[column] not in (None, [])
-        }
+        said = {line["source"] for line in self.about(wine_id) if line[column] not in (None, [])}
         return next((source for source in contracts.enum(WINES, "source") if source in said), None)
 
     def say(self, message: str) -> None:
@@ -263,8 +263,7 @@ class Change:
     def state(self, wine_id: str, source: str, **facts: Any) -> None:
         """One statement about a wine. `wines` then holds what the tables will say of it."""
         self.said.append(_kept(WINES, self.add(WINES, wine_id=wine_id, source=source, **facts)))
-        about = [other for other in self.said if other["wine_id"] == wine_id]
-        self.wines[wine_id] = wines.merged(about)[wine_id]
+        self.wines[wine_id] = wines.merged(self.about(wine_id))[wine_id]
 
     def replay(self) -> None:
         """Bring `bottles` up to the lines of this change. Until then it holds what was on record before."""

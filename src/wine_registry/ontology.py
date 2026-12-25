@@ -665,6 +665,13 @@ def grape_id(name: str | None) -> str | None:
     return graph.grape_names.get(wanted) or graph.cut_grape_names.get(wanted)
 
 
+def grape_key(name: str) -> str:
+    """What two spellings of one grape have in common: its id, else the normalised name. A name that was cut off has one
+    of its own."""
+    wanted = normalise(name)
+    return _current().grape_names.get(wanted, wanted)
+
+
 def settled_grape(name: str) -> str | None:
     """The grape that ingest has compared this name by since the first wines were recorded; None for a newer name."""
     return _current().settled_names.get(normalise(name))
@@ -683,10 +690,15 @@ def _stands_for(grape: Mapping[str, Any]) -> set[str]:
     return {grape["id"], *grape.get("styles", {}).values()}
 
 
+def entry(kind: str, key: str) -> Mapping[str, Any]:
+    """What is known of a grape or a place, by its id; nothing for an id that is not one."""
+    graph = _current()
+    return (graph.grapes if kind == "grape" else graph.nodes).get(key, {})
+
+
 def name(kind: str, key: str) -> str:
     """What a grape or a place is called, by its id."""
-    graph = _current()
-    return str((graph.grapes if kind == "grape" else graph.nodes)[key]["name"])
+    return str(entry(kind, key)["name"])
 
 
 def all_names(kind: str) -> dict[str, str]:
