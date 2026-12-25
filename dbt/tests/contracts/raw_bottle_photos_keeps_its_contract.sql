@@ -19,7 +19,7 @@ select 'media_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bo
 union all
 select 'photo_role_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_photos') }} WHERE photo_role IS NULL) as broken_rows
 union all
-select 'photo_role_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_photos') }} WHERE photo_role NOT IN ('front_label', 'back_label', 'shelf_scan', 'haul_group', 'pour_color')) as broken_rows
+select 'photo_role_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_photos') }} WHERE photo_role NOT IN ('front_label', 'back_label', 'shelf_scan', 'haul_group', 'close_up', 'pour_color')) as broken_rows
 union all
 select 'extraction_status_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_bottle_photos') }} WHERE extraction_status IS NULL) as broken_rows
 union all
