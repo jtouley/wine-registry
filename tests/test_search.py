@@ -578,6 +578,34 @@ def test_the_wines_of_the_cellar_are_found_with_what_is_left_of_them(find: Find)
     assert answer["wines"] == []
 
 
+def test_of_equally_good_wines_the_one_that_is_still_there_goes_first(find: Find):
+    answer = find("bodega tolmes altozano")
+    assert [(w["wine_id"], w["bottles_here"]) for w in answer["in_the_cellar"]] == [
+        ("tolm-2020", 1),
+        ("tolm-2019", 0),
+    ]
+
+
+def test_the_same_question_has_the_same_answer_every_time(names: duckdb.DuckDBPyConnection, find: Find):
+    questions = (
+        "tolmes altozano",
+        "ferrol",
+        "corvane shiraz",
+        "mendro estate malbec",
+        "ilmarsh osterley hill",
+    )
+    first = [find(question) for question in questions]
+    assert all(len(a["in_the_cellar"]) > 1 or len(a["wines"]) > 1 for a in first)
+    assert [find(question) for question in questions] == first
+    for table in (
+        "dim_wines",
+        "mart_wine_names",
+        "mart_wine_words",
+    ):  # nor does it hang on how a build wrote them
+        names.execute(f"CREATE OR REPLACE TABLE {table} AS SELECT * FROM {table} ORDER BY rowid DESC")
+    assert [find(question) for question in questions] == first
+
+
 def test_a_wine_of_the_cellar_is_found_once_also_when_its_place_is_unknown(find: Find):
     [wine] = find("tolmes risco peña alta")["in_the_cellar"]
     assert (wine["wine_id"], wine["place"], wine["vintage"]) == ("nowhere", "Peña Alta", "undated")

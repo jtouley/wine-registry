@@ -10,11 +10,22 @@ from .cellar import Choice
 from .dish import Dish, Reading
 
 
-def which_dish(named: Sequence[str], unknown: Sequence[str]) -> str:
+def as_read(reading: Reading) -> list[str]:
+    """Slips of the pen come first, so that a wrong guess shows."""
+    return [f"I took {quoted(w, 40)} for {meant}." for w, meant in reading.respelled.items()]
+
+
+def which_dish(reading: Reading, named: Sequence[str], unknown: Sequence[str]) -> str:
+    return " ".join([*as_read(reading), _what_is_missing(named, unknown)])
+
+
+def _what_is_missing(named: Sequence[str], unknown: Sequence[str]) -> str:
     more = "How is it cooked, and is there a sauce or heat?"
+    not_known = ", ".join(quoted(w, 40) for w in unknown)
     if named:
-        return f"{' and '.join(clean(n, 40) for n in named)} alone tells too little about the dish. What is the main ingredient? {more}"
-    about = f" ({', '.join(clean(w, 40) for w in unknown)})" if unknown else ""
+        first = f"I don't know {not_known}, and " if unknown else ""
+        return f"{first}{' and '.join(clean(n, 40) for n in named)} alone tells too little about the dish. What is the main ingredient? {more}"
+    about = f" ({not_known})" if unknown else ""
     return f"I don't know this dish{about}. What is the main ingredient? {more}"
 
 
@@ -26,7 +37,9 @@ def advice(
     choice: Choice,
 ) -> list[str]:
     """What to open, in sentences: what was understood differently from what one may think comes first."""
-    said = [] if reading.dishes else ["You named no dish, so this goes by what to drink first."]
+    said = as_read(reading)
+    if not reading.dishes:
+        said.append("You named no dish, so this goes by what to drink first.")
     if reading.left_out:
         said.append(f"Without the {_listed([clean(w, 40) for w in reading.left_out])}, as you said.")
     if len(reading.dishes) > 1:

@@ -42,4 +42,5 @@ tools:
   - log_tasting_event
   - add_order
   - update_order
+  - save_web_pages
   - take_back

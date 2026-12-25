@@ -85,7 +85,7 @@ PUBLISHED = {
 }
 ALL = set(online.settings.config("online")["tools"])
 WRITING = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
-WRITING |= {"add_order", "update_order"}
+WRITING |= {"add_order", "update_order", "save_web_pages"}
 BOTTLE = {"producer": "Domaine Imaginaire", "vintage": 2021}
 YES = mcp_server.WRITE_IT
 
@@ -970,6 +970,15 @@ def test_a_space_without_a_bucket_does_not_start(settings, hub, monkeypatch):
         online.start(replace(settings, in_space=True))
 
 
+def test_whether_the_tables_are_the_servers_own_is_said_as_yes_or_no(env, monkeypatch):
+    for said, own in (("yes", True), ("no", False), ("", False)):
+        monkeypatch.setenv("WINE_REGISTRY_OWNS_TABLES", said)
+        assert online.Online.read(env) and online.settings.owns_tables() is own
+    monkeypatch.setenv("WINE_REGISTRY_OWNS_TABLES", "true")
+    with pytest.raises(online.SettingMissing, match="WINE_REGISTRY_OWNS_TABLES is yes or no"):
+        online.Online.read(env)
+
+
 def test_a_space_knows_its_own_address(env):
     del env["WINE_REGISTRY_URL"]
     env["SPACE_HOST"] = (
@@ -1206,6 +1215,7 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
         "take_back": {},
         "add_order": {"ordered": [BOTTLE | {"bottles": 2}]},
         "update_order": {"what": "arrived"},
+        "save_web_pages": {"pages": [{}]},
     }
     assert set(given) == WRITING
     for tool, arguments in given.items():

@@ -109,6 +109,7 @@ sentence.
 | `log_tasting_event` | Opened, drunk, given away or faulty |
 | `add_order` | Notes an order, from what you say or from a picture of it; no order number, address or payment |
 | `update_order` | All or some of it came, or came broken; it was cancelled; it comes later than they said |
+| `save_web_pages` | Keeps what the assistant read about a wine on the web, with the page and its words |
 | `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
 
 What you think of a wine, food pairings, similar wines and a judgement of a shop shelf come with the next changes.

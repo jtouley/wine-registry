@@ -22,8 +22,8 @@ not_sparkling: [still wine]
 # "something sweet" is a sweet wine, "a rich, creamy sauce" is none: `sweet` and the words of `tastes` need a word for wine
 # behind them, or one of `cues` or a negation before them.
 sweetness:
-  sweet: [sweet, sweeter, dessert wine]
-  off_dry: [off dry, semi sweet, semi dry, medium dry, slightly sweet, a little sweet, a bit sweet]
+  sweet: [sweet, sweeter, sweetness, dessert wine]
+  off_dry: [off dry, semi sweet, semi dry, medium dry, slightly sweet, a little sweet, a bit sweet, touch of sweetness, bit of sweetness, hint of sweetness, little sweetness, some sweetness]
   dry: [dry, bone dry, drier]
 cues: [something, anything, one, prefer, preferably, want, keep it, make it, go]
 
@@ -62,21 +62,112 @@ wanted: {high: [3.5, 1.5], low: [2, 3.5], weight: 3}
 followed_by: [
   wine, wines, bottle, bottles, with, for, to, that, thats, which, but, please, from, under, below, tonight, today, tomorrow, if, when, or, instead,
   though, one, ones, kind, style, not, "no", nothing, now, is, goes, go, works, work, suits, fits, pairs, do, does, would, will, should, can, could, might, i, we,
+  you, id, ill, ive, wed, well, weve, youd, youll, its, whos, whose, theres, thatd, thatll, a, an, so, because, since, as, like, such, unless, except, only, there, here, either, neither, too, again, anymore, any,
+  then, than, by, of, in, "on", at,
 ]
 joining: [and, or, nor, but]
-wine_words: [wine, wines, bottle, bottles, one, ones, grape]
+wine_words: [wine, wines, bottle, bottles, one, ones, grape, option, options, choice]
 
-# A negation is said of the word right behind it, past `passed_over` at most: "not sure if red" refuses nothing.
-# With a word of `degrees` in between it is said of the taste alone: "a not too sweet white" is a white, "no big reds" are none.
-degrees: [too, very, overly, super, terribly, so, that]
-negations: [
-  not, "no", nothing, without, never, dont, didnt, doesnt, isnt, arent, cant, wont, avoid, avoiding, hate, hates, dislike, dislikes, except, skip, less, anything but, other than,
-  rather than, instead of, tired of, sick of,
-]
+# With a word of `degrees` before it, a taste is refused alone: "a not too sweet white" is a white, "no big reds" are none.
+degrees: [too, very, overly, super, terribly, so, that, as, quite]
 passed_over: [
   a, an, any, anything, something, the, that, thats, too, very, really, so, much, many, more, super, overly, terribly, another, want, like, love, drink, drinks,
   drinking, do, have, having, feel, feeling, fan, of, in, mood, for, into, keen, "on", be, be too, open, opening, pour, from,
 ]
+
+# Whether a wish is wanted or refused (recs/refusals.py). What can't be told for sure is asked: a red for somebody who wants
+# none is worse than a question.
+refusals:
+  # Every contraction with "not", so that none is missed. At the start of a question ("couldn't we have a red") they refuse nothing.
+  contractions: [
+    aint, arent, cannot, cant, couldnt, darent, didnt, doesnt, dont, hadnt, hasnt, havent, isnt, mightnt, mustnt, neednt, oughtnt, shant, shouldnt, wasnt, werent, wont,
+    wouldnt,
+  ]
+  # These refuse what stands behind them, past the words of `passed_over` at most: "not in the mood for a red".
+  before: [
+    not, "no", nothing, none, never, neither, nor, nobody, no one, noone, rarely, seldom, without, non, un, anti, sans, minus, zero, less, fewer, hardly, barely, scarcely, minimal, low, lower, lacking, lacks, lacked, lack of, with little,
+    very little, unlike, far from, free of, free from, devoid of, light on, low on, low in, lower in, short on, easy on the, easy on, instead of, rather than, in place of, as opposed to, no longer, no more, any less,
+  ]
+  # These too, and they say that somebody doesn't like it: in what a person liked less, they name a fault and not what was missing.
+  dislikes: [
+    avoid, avoids, avoiding, skip, skipping, hate, hates, hated, dislike, dislikes, disliked, despise, detest, loathe, tired of, sick of, bored of, bored with, fed up with, done with, over with,
+    had it with, had enough, had enough of, have enough, got enough, enough of, more than enough, off the, im off, am off, were off, gone off, going off, went off, been off, steer clear of, stay clear of,
+    stay away from, keep away from, stop with, ditch, drop the, lose the, leave out, leave out the, hold the, pass on, forget about, cut out, against, averse to, allergic to, allergic, refuse, reject, veto, spare me, spare us,
+    cant stand, cant bear, cant stomach, cant abide, cant face, dont you dare, last thing, im over, am over, were over, so over, gave up, gave up on, give up, give up on, given up, given up on, giving up, stop, stopped,
+    quit, regret, regretted, ban, banned, bans, boycott, shun, exclude, omit, eliminate, forbid, oppose, rule out, ruled out, ruling out, swear off, sworn off, swore off, turn down, turned down, decline, lay off, laying off, cut back on,
+    cutting back on, go easy on, say no to, said no to, weary of, tire of, tires of, upset by, disappointed by, disappointed with, let down by, put off by,
+    hold off, hold off on, hold on the, abstain from, abstaining from, refrain from, eschew, forgo, forego, forget, pass up, passing on, get rid of, do without, could do without, doing without, scrap, nix, spurn, resist, keep away, cut the, cut down on,
+    cutting down on, cutting out, get off, no to, hard no on, hard pass on, a hard no to, thumbs down to, wary of, afraid of, scared of, worried about, intolerant to, intolerant of, sensitive to, save us from, save me from, dread, dreads, aversion to,
+    distaste for, my nose up at, a miss on, move away from, moving away from, get away from, getting away from, moved on from, trying to avoid, better off without, happier without, live without,
+  ]
+  # The same, but only of a kind of wine: "enough reds already" refuses reds, "enough acidity" no acidity.
+  of_a_kind: [enough, plenty of]
+  # A complaint, and with a "not" before it a wish: "too oaky", "not too oaky".
+  excess: [too, too much, too many, way too, far too]
+  # A "not" with one of these is about liking as well: "I don't care for oak".
+  liking: [
+    like, likes, liked, love, loves, want, wants, wanted, enjoy, enjoys, enjoyed, care, cares, prefer, prefers, fancy, crave, drink, drinks, drinking, drank, buy, fan, fans, keen, into, mood, stand, interested, again, agree,
+  ]
+  # Everything but what stands behind them. After a refusal they lift it: "no reds except Pinot Noir".
+  lifts: [except, except for, excepting, excluding, apart from, aside from, other than, but for, save for, bar, barring, besides, unless, but]
+  everything: [anything, everything, all, any, every, whatever, whichever]
+  # With a "not", and a wish all the same.
+  wants: [
+    wouldnt mind, would not mind, wouldnt say no to, wont say no to, never say no to, cant say no to, not say no to, wouldnt object to, wouldnt refuse, cant go wrong with, cant beat, cant resist, cant get enough of,
+    cant wait for, cant wait to, cant live without, cant do without, nothing beats, nothing like, nothing better than, not only, not just, not averse to, not against, not opposed to, not unlike, never without, dont forget,
+    dont skip, dont leave out, why not, no less, not less,
+  ]
+  # With a "not", and it may be or not.
+  leaves_open: [
+    dont mind, do not mind, doesnt mind, dont care if, dont care whether, dont care about, doesnt matter if, doesnt matter whether, doesnt have to be, neednt be, does not have to be, doesnt need to be, not necessarily, no need to be, nothing against,
+    no objection to, not fussy about, not picky about, not bothered about, cant decide between, cant choose between,
+  ]
+  # Behind a wish: "red is out", "Chardonnay, no thanks".
+  behind: [
+    out, "no", nope, "no thanks", no thank you, last thing, the last thing, never again, a no, a no go, no go, no way, off the table, wrong, gives me a headache, give me a headache, give me headaches, bore me, bores me, needs avoiding, can wait, "off", not for me, a miss, a hard no, a hard pass, a pass, a turn off, a turnoff, a dealbreaker, a deal breaker, allergy, allergies, intolerance, a mistake, overrated, banned, forbidden, excluded, unwelcome, unwanted, disgusting, awful,
+    terrible, horrible, gross, nasty, boring, to be avoided, avoided, the enemy, the worst,
+  ]
+  # Right behind it: "oak-free".
+  behind_at_once: [free]
+  # These reach no further than the next word: "a non-sparkling white" is a white.
+  prefixes: [non, un, anti]
+  # Said behind a "not", these take what is drunk with a dish along: "I wouldn't serve salmon with a red".
+  has_it_with: [eat, eats, eating, have, having, serve, serving, drink, drinking, pair, pairing, match, matching, put, order, ordering, open, opening, pour, pouring, go, buy, get, try, choose]
+  # Behind an "if", a wine there may be none of: "if you don't have a white".
+  there_may_be_none: [have, got, find, do, get, stock, sell, carry]
+  # Tastes that are things: in "hardly any tannin, red" a new wish begins behind the comma, in "a sweet, oaky red" none does.
+  things: [oak, tannin, tannins, acid, acidity, alcohol, sugar, sweetness, body, butter, bubbles, fizz]
+  # Before one of these, a "not" leaves a little of it: "without much oak".
+  much_of: [much, many, lot, lots, too, high, strong, less, fewer, low, lower, light, short, hardly, barely, minimal, little]
+  # It depends on what follows, so it is asked: "reds make me ill", "reds make me happy".
+  makes_me: [makes me, make me, gives me, give me, makes us, make us, gives us, give us, does to me, do to me]
+  # What a "not" behind a wish may be said with: "red wouldn't be right". With one of `harmless` it is no refusal: "a red isn't a must".
+  suits: [
+    what, right, work, works, working, suit, suits, fit, fits, go, good, great, ideal, best, thing, cup, tea, choice, style, idea, option, wanted, welcome, agree, agrees, appeal, appeals, after, looking, favourite, favorite,
+    possible, allowed, happening, cut, touch, taste, preference, first, pick, down, well,
+  ]
+  harmless: [
+    problem, issue, must, matter, matters, hurt, bother, bothers, necessary, needed, required, wrong, bad, mandatory, essential, requirement, everything, important, mind, dealbreaker, faze, scare, scares,
+  ]
+  # These end what a negation reaches: "I don't eat meat because ...". Behind the question words it reaches nothing either: "not
+  # sure which red".
+  ends: [instead of that, instead of those, instead of this, instead of these, instead of it, instead of them, rather than that, rather than those, other than that, apart from that, maybe, perhaps, preferably, ideally, because, since, who, whose, when, while, although, though, then, yet, however, which, what, how, where, but, also, instead, please, thanks]
+  whether: [if, whether]
+  # "White rather than red", and "I'd rather have white than red".
+  than: [than]
+  joining: [or, nor, and]
+  # Between a negation and what it refuses, beside the general `passed_over`. Any other word there makes it unclear.
+  passed_over: [
+    some, this, those, these, such, other, one, ones, kind, kinds, sort, type, style, it, its, them, up, at, "with", to, me, us, my, our, your, his, her, their, i, id, im, ive, ill, we, wed, were, weve, you, he, she, they, all, always,
+    ever, even, just, quite, exactly, actually, personally, honestly, definitely, usually, normally, generally, especially, particularly, again, anymore, today, tonight, now, lately, wants, wanted, likes, liked, loves, loved, enjoy,
+    enjoys, enjoyed, care, cares, prefer, prefers, fancy, crave, craving, drank, has, had, does, been, being, is, are, am, was, feels, think, believe, say, recommend, suggest, advise, choose, choosing, pick, picking, go, goes, going, serve, serving, buy, buying,
+    get, getting, give, giving, bring, bringing, order, ordering, take, taking, try, trying, use, put, see, look, looking, after, about, fans, market, interested, lot, lots, big fan, huge fan, great fan, heavy on, high in, rich in, strong on, big on, huge on, big into, crazy about, mad about,
+    wild about, at all, here, by, would, will, should, could, can, touch, stand, bear, face, stomach, as, overly, remotely, slightest, bit, sound, sounds, taste, tastes, tasting, there,
+    include, includes, contain, contains, pour, primarily, uh, um, anywhere, near, high, strong, additional, extra, added, further, whole, full, real, proper, single, two, three, four, five, six, need, needs, that, which, thats, whole lot, any more,
+  ]
+  subjects: [i, we, you, it, there, that, this, they, he, she, a, an, the]
+  nouns: [wine, wines, bottle, bottles, one, ones, grape, grapes, stuff, style, styles, type, types, kind, kinds]
+  copulas: [is, are, was, were, be, been, would, will, really, just, definitely, simply, probably, always, usually, for me, i, we, they, he, she, my, us, me, today, tonight, sounds, feels, ones]
 
 # A price: the number behind one of `under`, or before one of `or_less`. A number of anything else ("under 30 minutes") is none.
 price:

@@ -49,7 +49,7 @@ def _fits(style: Mapping[str, Any], limits: Limits) -> bool:
         limits.colour in (None, style["colour"])
         and style["colour"] not in limits.not_colours
         and limits.sparkling in (None, style["is_sparkling"])
-        and allows_sweetness(limits.sweetness, said_sweetness(style["name"]))
+        and allows_sweetness(limits, said_sweetness(style["name"]))
     )
 
 

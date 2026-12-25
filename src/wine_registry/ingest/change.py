@@ -27,6 +27,7 @@ PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
     "raw_tasting_notes",
     "raw_label_purposes",
 )
+WEB = "raw_web_facts"
 HERE = ("in_cellar", "opened")
 NEVER_HERE = ("on_order", "cancelled", "arrived_broken")  # that were ordered: dbt's never_here has the same
 LEAVES = ("consumed", "gifted", "flawed_premox")  # events after which the bottle is gone
@@ -185,7 +186,7 @@ class Change:
         self.wines, self.names_before = wines.merged(self.said), wines.names_before(self.said)
         self.bottles, self.left_out = replayed(self.events.values(), self.units)
         self.lines: dict[str, list[dict[str, Any]]] = {
-            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS)
+            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS, WEB)
         }
         self.messages: list[str] = []
 
@@ -289,7 +290,7 @@ class Change:
             self.lake.put_blob(photo.data, photo.extension)
         for table, lines in self.lines.items():
             self.lake.append(table, lines)
-        said = [line["recorded_at"] for table in (WINES, EVENTS, NOTES) for line in self.lines[table]]
+        said = [line["recorded_at"] for table in (WINES, EVENTS, NOTES, WEB) for line in self.lines[table]]
         self.lake.last_change = as_kept(min(said)) if said else None
 
 

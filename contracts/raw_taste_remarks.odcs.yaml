@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_taste_remarks
 name: What was said about wine
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: wine
 description:
@@ -20,6 +20,7 @@ schema:
       - {property: layer, value: raw}
       - {property: lakePath, value: raw/taste_remarks}
       - {property: latestBy, value: recorded_at}
+      - {property: sameIdAgain, value: expected, description: "A remark is taken back by a line with its id. A pull names it only when two computers did not know of each other."}
     properties:
       - {name: remark_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the remark.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
