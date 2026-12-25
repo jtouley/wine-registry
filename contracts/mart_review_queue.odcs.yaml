@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_review_queue
 name: "What needs a look"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -44,6 +44,7 @@ schema:
           - {value: no_photo, description: "No photo linked to the bottle."}
           - {value: near_duplicate_photo, description: "The photo looks like an earlier one: the same bottle twice?"}
           - {value: unread_photo, description: "The photo was refused, failed, illegible or not read."}
+          - {value: missing_producer, description: "A label of a wine the owner has, had or drank names no producer, and nobody said who made it. No wine was recorded for it."}
           - {value: overdue_order, description: "What is still on order was to arrive by now, as it was said. An order of which nobody said when it is to arrive is not asked about."}
       - name: severity
         logicalType: string

@@ -13,6 +13,7 @@ import sys
 import unicodedata
 import uuid
 import warnings
+import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -489,7 +490,7 @@ CLAIMS = [
 ]
 FULL = {"storage_unit": "walk_in_cellar", "merchant": "Shop", "purchase_price_usd": 30.0}
 SHOTS = ("label", "again", "failed", "haul", "glass", "gone", "gone-again", "undated", "double")
-SHOTS += ("cider", "cider-again", "too-big", "no-list", "had")
+SHOTS += ("cider", "cider-again", "too-big", "no-list", "had", "nameless")
 SHA = {n: warehouse._sha256(n.encode()) for n in SHOTS}
 EVENTS = [
     *(event(wine, "acquired", -9, wine, photo_sha256=SHA["label"], **FULL) for wine in WINDOWS),
@@ -906,7 +907,7 @@ PEAKS: dict[str, tuple[Row, Row, tuple[int, int, int, int]]] = {
 HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
     "drunk-twice": ([("consumed", 3), ("consumed", 4)], "consumed"),
     "given-then-drunk": ([("gifted", 3), ("opened", 4), ("consumed", 5)], "gifted"),
-    "opened-too-early": ([("opened", -0.1)], "opened"),
+    "opened-too-early": ([("opened", -1)], "opened"),
     "acquired-twice": ([("moved", 1), ("acquired", 2)], "in_cellar"),
 }
 # Bottles entered by mistake, one of them of a wine that has no other. The last was brought back.
@@ -1179,6 +1180,7 @@ def odd_photos() -> list[Row]:
         photo("label", "front_label", "read", reading(0, "Mas Essai")),
         photo("too-big", "haul_group", "read", huge, near_duplicate_of=SHA["label"]),
         photo("no-list", "front_label", "read", {"labels": "none", "pour_hue": None}),
+        photo("nameless", "front_label", "read", reading(0, "")),
         photo("failed", "front_label", "failed"),
     ]
 
@@ -1200,6 +1202,8 @@ def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyP
         write_unchecked(first, "raw_bottle_photos", row)
     first.append("raw_wine_records", odd_claims())
     first.append(units.UNITS, reversed(odd_units()))
+    they_had_it = {"photo_sha256": SHA["nameless"], "photo_label": 1, "purpose": "past", "recorded_at": NOW}
+    first.append("raw_label_purposes", [they_had_it])
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(warehouse, "_time_zone", lambda: "America/New_York")
         warehouse.build(first, AS_OF)
@@ -2315,13 +2319,29 @@ def test_an_empty_lake_builds_and_dbt_prints_nothing(
         assert empty.tables[name] == []
 
 
-def one_photo() -> bytes:
+def one_photo(turned: int = 0) -> bytes:
+    """Turned by a quarter, it looks like another photo."""
     file = io.BytesIO()
-    Image.new("RGB", (30, 40), "teal").save(file, "PNG")
+    Image.linear_gradient("L").rotate(90 * turned).save(file, "PNG")
     return file.getvalue()
 
 
 ONE_WINE: Row = {"producer": "Mas Essai", "appellation_label": "Chablis", "vintage": 2015}
+NO_NAME: Row = ONE_WINE | {"producer": None, "cuvee": "Les Essais"}
+
+
+def past(lake: Lake, *labels: Row, turned: int = 0, **said: Any) -> None:
+    role = "front_label" if len(labels) == 1 else "haul_group"
+    read = {"labels": [label | {"legibility": "clear"} for label in labels], "unread_bottles": 0}
+    cellar.ingest_photo(lake, one_photo(turned), role, purpose="past", reading=read, **said)
+
+
+def labels_that_are_settled(lake: Lake) -> None:
+    past(lake, NO_NAME, producer="Mas Essai")
+    past(lake, NO_NAME, producer="Mas Essai", turned=1)  # the same wine once more
+    past(lake, ONE_WINE | {"vintage": 2016}, NO_NAME, turned=2, purpose_by_label={2: "looking"})
+
+
 SMALLEST: dict[str, Callable[[Lake], Any]] = {
     "a past wine": lambda lake: cellar.add_past_wines(lake, [ONE_WINE]),
     "a wine drunk elsewhere": lambda lake: cellar.log_drunk_elsewhere(lake, **ONE_WINE),
@@ -2330,6 +2350,8 @@ SMALLEST: dict[str, Callable[[Lake], Any]] = {
     ),
     "a bottle without a year": lambda lake: cellar.add_bottle(lake, **ONE_WINE | {"vintage": None}),
     "a photo nobody has read": lambda lake: cellar.store_photo(lake, one_photo(), "front_label"),
+    "a label without a producer": lambda lake: past(lake, NO_NAME),
+    "labels that are settled": labels_that_are_settled,
 }
 
 
@@ -2348,6 +2370,8 @@ SMALLEST: dict[str, Callable[[Lake], Any]] = {
             {"unknown_vintage", "no_photo", "missing_price", "missing_merchant", "unplaced_bottle"},
         ),
         ("a photo nobody has read", 0, 0, 0, {"unread_photo"}),
+        ("a label without a producer", 0, 0, 0, {"missing_producer"}),
+        ("labels that are settled", 2, 2, 0, set()),
     ],
 )
 def test_the_smallest_lakes_build(
@@ -2358,6 +2382,53 @@ def test_the_smallest_lakes_build(
     counted = [len(built.tables[t]) for t in ("dim_wines", "fct_tasting_notes", "mart_cellar_current")]
     assert counted == [wines, notes, bottles]
     assert {r["kind"] for r in built.tables["mart_review_queue"]} == asked
+
+
+def photo_of(lake: Lake, name: str, *labels: Row, role: str = "haul_group", **said: Any) -> str:
+    """Send a picture of its own for each name. Without labels it is sent again by its number alone."""
+    file = io.BytesIO()
+    Image.new("RGB", (30, 40), f"#{zlib.crc32(name.encode()) % 2**24:06x}").save(file, "PNG")
+    if not labels:
+        sha = warehouse._sha256(file.getvalue())
+        return cellar.ingest_photo(lake, None, role, photo_sha256=sha, **said)["photo_sha256"]
+    read = {"labels": [{"legibility": "clear"} | label for label in labels], "unread_bottles": 0}
+    return cellar.ingest_photo(lake, file.getvalue(), role, reading=read, **said)["photo_sha256"]
+
+
+@dbt
+def test_who_made_it_is_asked_until_that_label_is_answered(lake: Lake, patched: pytest.MonkeyPatch):
+    def named(name: str) -> Row:
+        return {"producer": f"Mas {name}", "cuvee": name}
+
+    def nameless(name: str) -> Row:
+        """Of another wine than the named one."""
+        return {"cuvee": f"{name}{name}", "vintage": 2015}
+
+    asked, settled = set(), set()
+    for name, purpose in (("Alpha", "past"), ("Bravo", "cellar"), ("Charlie", "elsewhere")):
+        asked.add(photo_of(lake, name, named(name), nameless(name), purpose=purpose))
+    for name, purpose in (("Delta", "past"), ("Echo", "cellar")):
+        photo_of(lake, name, named(name), nameless(name), purpose=purpose)
+        settled.add(photo_of(lake, name, purpose=purpose, producer_by_label={2: "Mas Essai"}))
+    for name, purpose in (("Foxtrot", "looking"), ("Golf", "ordered")):
+        other = {"purpose_by_label": {2: purpose}}
+        settled.add(photo_of(lake, name, named(name), nameless(name), purpose="past", **other))
+    # The front and the back of one bottle in one picture: the back is of the wine that was drunk.
+    photo_of(lake, "Hotel", named("Hotel"), {"cuvee": "Hotel", "importer": "Test"}, purpose="past")
+    [note] = [n["note_id"] for n in lake.rows("raw_tasting_notes") if n["wine_id"].startswith("mas-hotel")]
+    settled.add(photo_of(lake, "Hotel", purpose="past", answers={2: note}))
+    # Sent as one of a bottle, all that is on it is of that bottle.
+    here = cellar.add_bottle(lake, **named("India"))["bottle_id"]
+    of_it = {"role": "back_label", "bottle_id": here, "purpose": "cellar"}
+    settled.add(photo_of(lake, "India", named("India"), nameless("India"), **of_it))
+    # Read again with the labels the other way round: what was recorded of the first is not of this one.
+    photo_of(lake, "Juliett", named("Juliett"), nameless("Juliett"), purpose="past")
+    again = {"purpose": "past", "replace_reading": True}
+    asked.add(photo_of(lake, "Juliett", nameless("Juliett"), named("Juliett"), **again))
+
+    items = build(lake, AS_OF).all("mart_review_queue", kind="missing_producer")
+    assert {item["photo_sha256"] for item in items} == asked and len(asked | settled) == 10
+    assert all("2015" in item["detail"] and ";" not in item["detail"] for item in items)
 
 
 # What may be known of a bottle. The last place is planted with one grape by its rules, and the vale has its own curve.

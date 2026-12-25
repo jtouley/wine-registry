@@ -68,8 +68,45 @@ The manifest also names the lines its tables were made of, and that decides whos
 the dataset's tables lack reads its own, worked out again when they are older than its lines, also after a sync has sent that
 line. Where the newer lines are not, the answer says of what day the tables are and that newer entries exist. Tables made with
 other settings, another ontology or another version than those here are read and named; `wine-registry build` applies the ones
-here. Tables that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
+here. What counts as another version is what a build is made with, not the code that only asks (`warehouse.definitions`). Tables
+that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
 for a year, when the tables are built; read in a later year, the answer says that too.
+
+### After a change
+
+A chat app gives up on a call after a while, and a call it gave up on reads as "not recorded". So a change is not kept waiting
+for a build, nor for a dataset that is silent: its lines are appended and sent in one commit, the answer says `recorded`, and the
+tables follow in a thread of their own (`renewal.py`).
+
+- **Before a change** the lines of other computers are fetched, for eight seconds at the most. When that fails, the change is made
+  from what is here and the answer says so. The next change does not wait for the same dataset again.
+- **`recorded` stands for lines that are in the dataset**, or here when none is set. When they could not be sent within fifteen
+  seconds the answer says `not_in_the_dataset_yet` instead, and they go along with the next try, a few minutes later.
+- **Several changes in a row** lead to one build. The tables go to the dataset only on top of the lines they were made of; when
+  another computer sent lines meanwhile, they are fetched and the tables worked out again.
+- **A question asked in between** is answered at once from the last whole tables, and begins with a note that names the changes
+  they lack ("Recorded, but not in this answer yet"). The note is worked out from the line files, so another program, or this one
+  after a restart, says the same. `explain_bottle` knows a new bottle from its lines.
+- **If the server ends in between**, the lines are safe and the tables are older than they are. The next question, on any computer
+  that has the outside data, finishes the job.
+- **The server never downloads the text model.** Where `wine-registry fetch` did not get it, tables in the dataset that hold the
+  vectors of tasting text are kept, and only this computer uses its own.
+- **The same bottle twice** within a quarter of an hour is added once: `add_bottle` looks for the first while it holds the lake's
+  lock, by its wine and details, says so, and adds another when the person says that there is one more.
+
+### Taking a change back
+
+Every answer to a change has a `change_id`: the time of the first line it wrote. `take_back` finds all lines of that change, or of
+the last one, and adds lines that state again what stood there before (`ingest/undo.py`). So a bottle added twice leaves, one drunk
+by mistake is here again with its notes gone, and a corrected name has its old spelling. Nothing is deleted, and a change taken
+back can be taken back itself. Where a later change rests on the one that is meant, the answer says how the bottle stands now and
+writes nothing.
+
+### What day it is
+
+The lake's times are in UTC. A day is the owner's: `WINE_REGISTRY_TIME_ZONE`, else the clock of the computer that runs the server.
+A day to come is refused. A bottle cannot have been drunk before the day it was bought, by the purchase date as it was last stated.
+Where nobody stated one, any earlier day is accepted.
 
 ## Contracts
 
@@ -90,6 +127,17 @@ another computer. Reading the lake then stops and says to update, before anythin
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
 out, and `mart_review_queue` names it and says how to correct it.
+
+## How a bottle is found
+
+`query_cellar`, `get_drink_now_queue` and `look_up_wine` read what was asked in one way (`asked.py`). Case, accents, hyphens and
+apostrophes are no difference, and small words between names are passed over. A colour is understood as one, and a place by any
+of its names, with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
+`ontology/regions_hierarchy.yaml`. A wine of which only the region is on record is in that region's country.
+
+When nothing is found, the answer says what was searched and how many bottles there are, which part of the question found nothing,
+the closest names, and how many bottles have, say, no country on record. So "you have none" is not said of a bottle that is only
+spelled otherwise. A long list ends after 200 lines and says how much it left out.
 
 ## Where the bottles are
 
@@ -224,6 +272,9 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   answer lists it in `open_labels` with those bottles, and the person says which it is, or that it is another one (`answers`, by
   the number of the label). To ask costs an answer; not to ask, a bottle that does not exist. So a missing vintage or appellation,
   or a name spelled a little otherwise, is asked about too.
+- **A label of a wine they drank** is asked about in the same way when it says less or more than what is on record, as the back of a
+  bottle does that states no year. The answer can be the tasting (its `note_id`): then no second one is noted, and the wine
+  gets what the label adds.
 - **The bottles in a question** come with what tells them apart: the name, the grapes, the colour, the unit and the slot. The
   likeliest is first, by vineyard, then grape, then the rest.
 - **A label without a producer**, or with only his picture, adds nothing until the person names him (`producer`, for all labels
@@ -343,7 +394,12 @@ is not what they like, so the cellar itself is never read as a taste.
 
 ## Safety
 
-- Write tools ask the person first, in the client, with every field that will be written.
+- A change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
+  gets one. For any other app the first call saves nothing: it returns what it would save and a value, and a second call with that
+  value saves. The value is good for exactly what was shown, for 15 minutes and once (`confirmations.py`). The same call sent
+  again gets the same answer and saves nothing more. The key and the used values are in memory alone, so after a restart the same
+  question is asked again. The server cannot check that the assistant asked in between.
+- A tool's description and its answers carry the rules that matter, since some apps do not pass the server's instructions on.
 - `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
   and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
   that a single value takes is not limited.

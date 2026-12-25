@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, time
 from functools import cache
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
@@ -54,16 +55,33 @@ def utcnow() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def time_zone() -> ZoneInfo | None:
+    """Where the owner's days begin and end: $WINE_REGISTRY_TIME_ZONE, such as Europe/Paris. None: this computer's
+    clock, which is the owner's own unless the server runs somewhere else."""
+    name = os.environ.get("WINE_REGISTRY_TIME_ZONE")
+    try:
+        return ZoneInfo(name) if name else None
+    except (ZoneInfoNotFoundError, ValueError) as e:
+        raise ValueError(f"WINE_REGISTRY_TIME_ZONE is {name!r}, not a name such as Europe/Paris") from e
+
+
 def start_of(day: date) -> datetime:
-    """When a day begins on the clock of this computer, as the lake keeps it."""
-    return datetime.combine(day, time()).astimezone(UTC).replace(tzinfo=None)
+    """When a day of the owner's begins, as the lake keeps it."""
+    return datetime.combine(day, time(), time_zone()).astimezone(UTC).replace(tzinfo=None)
+
+
+def day_of(moment: datetime) -> date:
+    """The owner's day in which a moment of the lake falls."""
+    return moment.replace(tzinfo=UTC).astimezone(time_zone()).date()
 
 
 def today() -> date:
-    """The day drink_status is worked out for: $WINE_REGISTRY_AS_OF, else today on this computer."""
+    """The day drink_status is worked out for: $WINE_REGISTRY_AS_OF, else the owner's day now."""
     as_of = os.environ.get("WINE_REGISTRY_AS_OF")
+    if not as_of:
+        return day_of(utcnow())
     try:
-        return date.fromisoformat(as_of) if as_of else date.today()
+        return date.fromisoformat(as_of)
     except ValueError as e:
         raise ValueError(f"WINE_REGISTRY_AS_OF is {as_of!r}, not a day written YYYY-MM-DD") from e
 

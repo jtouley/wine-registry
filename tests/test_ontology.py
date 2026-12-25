@@ -788,6 +788,7 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
             "negation": {"factor": -0.5, "negating": ["not"], "passed_over": ["very"]},
         },
         "name_normalisation": names | {"steps": list(names["steps"])},
+        "names_in_questions": {"also_called": {"tl": ["Testania"], "tl-burgundy": ["Bourgogne"]}},
     }
 
     def problems_after(name: str, edit: Edit) -> list[str]:
