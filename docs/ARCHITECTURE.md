@@ -355,8 +355,8 @@ bottles. None of this changes the cellar.
    - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
      the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
      (`serve_temp_basis`).
-5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
-   ones kept beside them.
+5. **The window** is the vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An
+   owner's peak years override it, with the computed ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
    DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
    one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).
