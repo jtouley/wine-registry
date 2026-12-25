@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 import uuid
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from itertools import cycle
@@ -21,10 +23,11 @@ import duckdb
 import jinja2
 import numpy as np
 import pytest
+from PIL import Image
 
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
-from wine_registry.ingest import change
+from wine_registry.ingest import cellar, change, mistakes, units
 from wine_registry.lake import Lake
 
 dbt = pytest.mark.dbt
@@ -37,6 +40,7 @@ stage_ontology = ontology.stage  # the real one: `patched` puts another in its p
 # --- an invented piece of ontology, added to the real one ------------------------------------------------------------
 
 HILL = {"country": "Testland", "hierarchy": "Testland → Hill of Test", "aliases": [], "source": "ontology"}
+HILL_RULES = {"prescribed_grapes": ["testone"], "prescribed_unknown": [], "prescribed_is_complete": True}
 NODES = [
     HILL
     | {
@@ -45,17 +49,23 @@ NODES = [
         "level": "country",
         "colours": [],
         "grapes": [],
+        "prescribed_grapes": [],
+        "prescribed_unknown": [],
+        "prescribed_is_complete": False,
         "soils": [],
     },
     HILL
     | {"appellation_id": "tl-hill", "name": "Hill of Test", "level": "appellation", "parent_id": "tl"}
-    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]},
+    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]}
+    | HILL_RULES,
     HILL
     | {"appellation_id": "tl-hill-crag", "name": "Crag", "level": "climat", "parent_id": "tl-hill"}
-    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]},
+    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]}
+    | HILL_RULES,
     HILL
     | {"appellation_id": "tl-vale", "name": "Vale of Test", "level": "appellation", "parent_id": "tl"}
-    | {"colours": ["white", "red"], "grapes": ["testone", "testtwo"], "soils": []},
+    | {"colours": ["white", "red"], "grapes": ["testtwo"], "soils": []}
+    | {"prescribed_grapes": ["testtwo"], "prescribed_unknown": ["Tset N"], "prescribed_is_complete": False},
 ]
 NAMES = {
     "Hill of Test": ("tl-hill", 2),
@@ -63,7 +73,9 @@ NAMES = {
     "Vale of Test": ("tl-vale", 2),
 }
 GRAPES = [("testone", "white", False), ("testtwo", "red", False), ("testthree", "red", False)]
-GRAPES += [("testblend", "white", True)]
+GRAPES += [("testlight", "red", False), ("testfizz", "red", False)]
+# Testmix is a name for blends of any colour, and in an outside source for a red one.
+GRAPES += [("testblend", "white", True), ("testmix", None, True)]
 WORDS = [("zing", "acidity", 0.5), ("plank", "oak_level", 1.0), ("no plank", "oak_level", -1.0)]
 
 
@@ -84,6 +96,9 @@ STYLES = [
     style("grape", "testblend", "white", None, [4, 3, 2, 0, 1, 2, 1], "quillo dorn"),
     style("grape", "testtwo", "red", [2, 3, 4, 6], [3, 2, 3, 3, 1, 3, 2], "dask orrel"),
     style("grape", "testthree", "red", None, [2, 1, 5, 5, 4, 5, 2], "vessin clabe"),
+    style("grape", "testlight", "red", [0, 1, 1, 3], [4, 2, 2, 1, 0, 3, 2], "dask") | {"decant_minutes": 0},
+    style("grape", "testfizz", "red", [0, 1, 1, 3], [4, 2, 2, 1, 0, 3, 2], "dask")
+    | {"decant_minutes": 0, "is_sparkling": True},
 ]
 SHIFTS = [("tl-hill", 2020, 2, "A cold year."), ("tl-hill", 2019, -3, "A hot year.")]
 
@@ -116,9 +131,14 @@ def with_invented(real_stage: Any) -> Any:
         ]
         add(staged / "ontology_names.parquet", names)
         add(staged / "ontology_styles.parquet", STYLES)
-        grapes = [{"grape_id": g, "name": g, "colour": c, "is_blend": b} for g, c, b in GRAPES]
+        grapes = [
+            {"grape_id": g, "name": g, "colour": c, "is_blend": b, "colour_in_reviews": None if c else "red"}
+            for g, c, b in GRAPES
+        ]
         add(staged / "ontology_grapes.parquet", grapes)
         add(staged / "ontology_grape_names.parquet", [{"name_norm": g, "grape_id": g} for g, _, _ in GRAPES])
+        # A label may say Testthree for short, and mean Testone.
+        add(staged / "ontology_short_names.parquet", [{"grape_id": "testthree", "may_mean": "testone"}])
         shifts = [
             {"appellation_id": i, "colour": "white", "vintage": v, "shift_years": s, "note": n}
             for i, v, s, n in SHIFTS
@@ -151,7 +171,10 @@ CORPUS = [
     outside("no-plank", "Testtwo", "No plank, dask", colour="red"),
     outside("both", "Testtwo", "no plank but plank", colour="red"),
     outside("mine", "Testone", "quillo marn", producer="Château Têst"),
+    outside("a-had-one", "Testone", "quillo marn", producer="Had House"),
     outside("my-blend", "Testblend", "quillo marn", producer="Two-Grape House"),
+    outside("my-mix", "Testblend", "quillo marn", producer="Mix House"),
+    outside("unsaid", "Testmix", "quillo"),
     outside("strong", "Testone", "quillo marn", abv=15.5),
     outside("wooden", "Testthree", "plank"),
     outside("strange", "Nobody's Grape", "quillo marn"),
@@ -308,7 +331,8 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
     ),
     "owner-end": (hill("owner-end", vintage=2021, peak_end=2024), (2023, 2024, 2024, 2033, "owner_override")),
     "owner-inside": (
-        hill("owner-inside", vintage=2021, peak_start=2026, peak_end=2028),
+        hill("owner-inside", vintage=2021, peak_start=2026, peak_end=2028)
+        | {"window_override_reason": "Tasted it"},
         (2023, 2026, 2028, 2033, "owner_override"),
     ),
     "nv": (hill("nv", is_nv=True), (None, None, None, None, "none")),
@@ -325,6 +349,20 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
     "undated": (hill("undated"), (None, None, None, None, "none")),
     "vivino-window": (vale("vivino-window", vintage=2021), (2024, 2024, 2030, 2030, "vivino")),
     "grape-window": (vale("grape-window", vintage=2021), (2023, 2024, 2025, 2027, "grape")),
+    "decant-stated": (
+        vale("decant-stated", vintage=2021, decant_minutes=20),
+        (2023, 2024, 2025, 2027, "grape"),
+    ),
+    "grape-last-peak-year": (vale("grape-last-peak-year", vintage=2022), (2024, 2025, 2026, 2028, "grape")),
+    "red-owner-end": (
+        vale("red-owner-end", vintage=2021, peak_end=2024),
+        (2023, 2024, 2024, 2027, "owner_override"),
+    ),
+    "light-red": (vale("light-red", vintage=2024, grapes=["Testlight"]), (2024, 2025, 2025, 2027, "grape")),
+    "sparkling-red": (
+        vale("sparkling-red", vintage=2024, grapes=["Testfizz"], is_sparkling=True),
+        (2024, 2025, 2025, 2027, "grape"),
+    ),
 }
 CLAIMS = [
     *(claim for claim, _ in WINDOWS.values()),
@@ -337,14 +375,24 @@ CLAIMS = [
     | {"vintage": 2021, "peak_start": 2026, "peak_end": 2046, "oak_regime": "stainless_steel_only"},
     # One wine, four voices: the strongest wins field by field, then the latest.
     says("voices", "extraction", 9, producer="Chateau Tset", vintage=2016, abv=13.0, importer="Read Imports"),
-    says("voices", "seed", 1, producer="Château Test", grapes=["Testtwo", "Mystery Grape"], colour="white"),
+    says("voices", "seed", 1, producer="Château Test", colour="white")
+    | {"grapes": ["Testtwo", "Testthree", "Testblend", "Mystery Grape"]},
     says("voices", "owner", 2, vintage=2022, appellation_label="Hill of Test", cuvee="Crag", acidity=3.0),
     says("voices", "owner", 5, is_nv=False, serve_temp_max_c=9.0, oak_regime="unoaked", grapes=[]),
     says("voices", "openfoodfacts", 9, abv=99.0 / 9, barcode="12345678"),
     says("nv-by-owner", "extraction", 9, producer="Fizz", appellation_label="Hill of Test", vintage=2019),
     says("nv-by-owner", "owner", 1, is_nv=True),
+    # Read on a sticker, the owner says; and a year found out later.
+    says(
+        "yearless", "extraction", 9, producer="No Year House", appellation_label="Hill of Test", vintage=2019
+    ),
+    says("yearless", "owner", 1, no_year_on_label=True),
+    says("year-found", producer="Year House", appellation_label="Hill of Test", no_year_on_label=True),
+    says("year-found", "owner", 1, vintage=2021),
     says("blend", producer="Two Grape House", appellation_label="Vale of Test", colour="white", vintage=2022)
     | {"grapes": ["Testone", "Testtwo"]},
+    says("mix", producer="Mix House", appellation_label="Vale of Test", colour="white", vintage=2022)
+    | {"grapes": ["Testmix"]},
     says(
         "nowhere",
         producer="Somebody\u202e",
@@ -360,14 +408,22 @@ CLAIMS = [
     says(
         "gone", producer="Gone", appellation_label="Planet of Test", grapes=["Mystery Grape"], peak_start=2024
     ),
+    # Never in the cellar: drunk elsewhere and liked, drunk elsewhere without a word, and one of their own, long gone.
+    says("abroad", producer="Abroad House", appellation_label="Hill of Test", vintage=2020)
+    | {"acidity": 1.0, "body": 1.0, "oak_level": 1.0},
+    says("unsaid", "extraction", producer="Unsaid House", appellation_label="Planet of Nobody"),
+    says("had", "extraction", producer="Had House", appellation_label="Hill of Test"),
 ]
 FULL = {"storage_unit": "walk_in_cellar", "merchant": "Shop", "purchase_price_usd": 30.0}
 SHOTS = ("label", "again", "failed", "haul", "glass", "gone", "gone-again", "undated", "double")
-SHOTS += ("cider", "cider-again", "too-big", "no-list")
+SHOTS += ("cider", "cider-again", "too-big", "no-list", "had")
 SHA = {n: warehouse._sha256(n.encode()) for n in SHOTS}
 EVENTS = [
     *(event(wine, "acquired", -9, wine, photo_sha256=SHA["label"], **FULL) for wine in WINDOWS),
-    *(event(w, "acquired", -9, w, **FULL) for w in ("chablis", "voices", "nv-by-owner", "blend", "nowhere")),
+    *(
+        event(w, "acquired", -9, w, **FULL)
+        for w in ("chablis", "voices", "nv-by-owner", "yearless", "year-found", "blend", "mix", "nowhere")
+    ),
     event("ghost", "acquired", -9, "never-described", **FULL),
     # Carried forward, moved, corrected.
     event("traveller", "acquired", -8, "peak", purchase_price_usd=30.0),
@@ -386,6 +442,9 @@ EVENTS = [
     event("sound", "acquired", -8, "hold", provenance_risk="none", **FULL),
     event("warm-nv", "acquired", -8, "nv", provenance_risk="retail_warm_shelf", **FULL),
     event("warm-past", "acquired", -8, "past", provenance_risk="retail_warm_shelf", **FULL),
+    event("warm-red", "acquired", -8, "grape-window", provenance_risk="retail_warm_shelf", **FULL),
+    event("open-red", "acquired", -8, "grape-window", **FULL),
+    event("open-red", "opened", 0),
     event("cleared", "acquired", -8, "peak", provenance_risk="retail_warm_shelf", **FULL),
     event("cleared", "corrected", -7, provenance_risk="none"),
     # Drunk to the last bottle, with everything about it left open. Of "undated" another bottle is still there.
@@ -401,6 +460,8 @@ EVENTS = [
     event("undated-drunk", "consumed", -7),
     event("haul-drunk", "acquired", -8, "gone", photo_sha256=SHA["haul"]),
     event("haul-drunk", "consumed", -7),
+    event("tasted", "acquired", -8, "grape-window", **FULL),
+    event("tasted", "consumed", -7),
 ]
 
 
@@ -436,15 +497,16 @@ PHOTOS = [
     photo("gone-again", "front_label", "illegible", near_duplicate_of=SHA["gone"]),
     photo("undated", "front_label", "illegible"),
     photo("double", "front_label", "read", reading(0, "Gone"), near_duplicate_of=SHA["undated"]),
+    photo("had", "haul_group", "read", reading(1, "Had House"), near_duplicate_of=SHA["label"]),
     photo("cider", "front_label", "read", CIDER),
     photo("cider-again", "front_label", "read", CIDER, near_duplicate_of=SHA["cider"]),
 ]
 
 
-def note(name: str, about: str, score: float | None, **fields: Any) -> Row:
+def note(name: str, about: str | None, score: float | None, **fields: Any) -> Row:
     row = {
         "note_id": bottle(f"note {name}"),
-        "bottle_id": bottle(about),
+        "bottle_id": about and bottle(about),
         "opened_at": NOW,
         "recorded_at": NOW,
     }
@@ -470,7 +532,7 @@ class Built:
 class BuiltCellar:
     lake: Lake
     first: Built  # as of AS_OF, no liked tasting yet
-    second: Built  # as of LATER, two liked tastings
+    second: Built  # as of LATER, three liked tastings
     copy: Lake  # the lake as the second build left it
     error: warehouse.WarehouseError  # of a third build, over lines that break their contracts
     repaired: Built  # after those lines were superseded, with one more outside wine
@@ -520,12 +582,19 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     lake.append("raw_bottle_photos", PHOTOS)
     lake.append("raw_wine_records", CLAIMS)
     lake.append("raw_bottle_events", EVENTS)
-    lake.append("raw_tasting_notes", [note("meh", "drunk", 6.9, note_text="dask")])
+    unsaid = {"wine_id": "unsaid", "own_bottle": False, "venue": "A bar", "menu_price_usd": 9.0}
+    had = {"wine_id": "had", "own_bottle": True, "opened_at": None, "photo_sha256": SHA["had"]}
+    drunk = [
+        note("meh", "drunk", 6.9, note_text="dask"),
+        *(note(w["wine_id"], None, None, **w) for w in (unsaid, had)),
+    ]
+    lake.append("raw_tasting_notes", drunk)
     first = build(lake, AS_OF)
 
     liked = [
         note("loved", "drunk", 9.0, acidity=5.0, oak_perception=1.0, note_text="marn, quillo"),
-        note("liked", "grape-window", 7.0),
+        note("liked", "tasted", 7.0),
+        note("abroad", None, 8.0, wine_id="abroad", own_bottle=False),
     ]
     lake.append("raw_tasting_notes", liked)
     second = build(lake, LATER)
@@ -697,14 +766,184 @@ HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
     "opened-too-early": ([("opened", -0.1)], "opened"),
     "acquired-twice": ([("moved", 1), ("acquired", 2)], "in_cellar"),
 }
+# Bottles entered by mistake, one of them of a wine that has no other. The last was brought back.
+MISTAKES = {"mistaken": "only-a-mistake", "mistaken-twin": "burgundy", "brought-back": "burgundy"}
+# Another one, of which more was written after it was taken back: by a computer that did not know of that yet.
+IN_DOUBT = "mistaken-and-opened"
+# What is said of a wine, and the name it is shown by. Its maker is Mas Essai unless said otherwise.
+SHOWN_AS: dict[str, tuple[Row, str]] = {
+    # One maker, and only the grape, the year or the vineyard is another.
+    "lagrein": (
+        {"appellation_label": "Alto Adige", "vintage": 2015, "grapes": ["Lagrein"]},
+        "2015 Mas Essai Alto Adige Lagrein",
+    ),
+    "merlot": (
+        {"appellation_label": "Alto Adige", "vintage": 2015, "grapes": ["MERLOT"]},
+        "2015 Mas Essai Alto Adige MERLOT",
+    ),
+    "merlot-later": (
+        {"appellation_label": "Alto Adige", "vintage": 2016, "grapes": ["Merlot"]},
+        "2016 Mas Essai Alto Adige Merlot",
+    ),
+    "merlot-old": (
+        {"appellation_label": "Alto Adige", "vintage": 1979, "grapes": ["Merlot"]},
+        "1979 Mas Essai Alto Adige Merlot",
+    ),
+    "merlot-plot": (
+        {"appellation_label": "Alto Adige", "vintage": 2015, "grapes": ["Merlot"], "cuvee": "Prova"},
+        "2015 Mas Essai Alto Adige Prova Merlot",
+    ),
+    "lagrein-plot": (
+        {"appellation_label": "Alto Adige", "vintage": 2015, "grapes": ["Lagrein"], "cuvee": "Prova"},
+        "2015 Mas Essai Alto Adige Prova Lagrein",
+    ),
+    "blend-of-the-plot": (
+        {
+            "appellation_label": "Alto Adige",
+            "vintage": 2015,
+            "grapes": ["Merlot", "Lagrein"],
+            "cuvee": "Prova",
+        },
+        "2015 Mas Essai Alto Adige Prova",
+    ),
+    "merlot-riserva": (
+        {
+            "appellation_label": "Alto Adige",
+            "vintage": 2015,
+            "grapes": ["Merlot"],
+            "classification": "Riserva",
+        },
+        "2015 Mas Essai Alto Adige Riserva Merlot",
+    ),
+    "merlot-nv": (
+        {"appellation_label": "Alto Adige", "is_nv": True, "grapes": ["Merlot"]},
+        "NV Mas Essai Alto Adige Merlot",
+    ),
+    "merlot-undated": (
+        {"appellation_label": "Alto Adige", "grapes": ["Merlot"]},
+        "Mas Essai Alto Adige Merlot",
+    ),
+    "merlot-nowhere": ({"vintage": 2015, "grapes": ["Merlot"]}, "2015 Mas Essai Merlot"),
+    # The place says it already, in whole or in part, or the maker does.
+    "barbera": (
+        {"appellation_label": "Barbera d'Asti", "vintage": 2020, "grapes": ["Barbera"]},
+        "2020 Mas Essai Barbera d'Asti",
+    ),
+    "pelaverga": (
+        {"appellation_label": "Verduno Pelaverga", "vintage": 2022, "grapes": ["Pelaverga Piccolo"]},
+        "2022 Mas Essai Verduno Pelaverga",
+    ),
+    "bordeaux-blanc": (
+        {"appellation_label": "Bordeaux Blanc", "vintage": 2022, "grapes": ["Sauvignon Blanc"]},
+        "2022 Mas Essai Bordeaux Blanc Sauvignon Blanc",
+    ),
+    # A colour or a small word that many grapes share does not say which grape it is, whoever's name it stands in.
+    "loire-chenin": (
+        {"appellation_label": "Val de Loire Blanc", "vintage": 2022, "grapes": ["Chenin Blanc"]},
+        "2022 Mas Essai Val de Loire Blanc Chenin Blanc",
+    ),
+    "loire-sauvignon": (
+        {"appellation_label": "Val de Loire Blanc", "vintage": 2022, "grapes": ["Sauvignon Blanc"]},
+        "2022 Mas Essai Val de Loire Blanc Sauvignon Blanc",
+    ),
+    "st-somebody": (
+        {"producer": "Weingut St. Erfunden", "appellation_label": "Burgenland", "vintage": 2021}
+        | {"grapes": ["St. Laurent"]},
+        "2021 Weingut St. Erfunden Burgenland St. Laurent",
+    ),
+    "petit-jardin": (
+        {"appellation_label": "Bordeaux", "vintage": 2019, "cuvee": "Le Petit Jardin"}
+        | {"grapes": ["Petit Verdot"]},
+        "2019 Mas Essai Bordeaux Le Petit Jardin Petit Verdot",
+    ),
+    "said-as-cuvee": (
+        {"appellation_label": "Alto Adige", "vintage": 2019, "cuvee": "Pinot Noir", "grapes": ["Pinot Noir"]},
+        "2019 Mas Essai Alto Adige Pinot Noir",
+    ),
+    "petit-rouge": (  # made of such words only: the whole name tells it
+        {"appellation_label": "Valle d'Aosta", "vintage": 2019, "cuvee": "Petit Rouge"}
+        | {"grapes": ["Petit Rouge"]},
+        "2019 Mas Essai Valle d'Aosta Petit Rouge",
+    ),
+    "classified-barbera": (
+        {"appellation_label": "Piemonte", "vintage": 2020, "grapes": ["Barbera"]}
+        | {"classification": "Barbera Superiore"},
+        "2020 Mas Essai Piemonte Barbera Superiore",
+    ),
+    "house-of-merlot": (
+        {
+            "producer": "Merlot House",
+            "appellation_label": "Alto Adige",
+            "vintage": 2015,
+            "grapes": ["Merlot"],
+        },
+        "2015 Merlot House Alto Adige",
+    ),
+    "vecchia-barbera": (
+        {"appellation_label": "Piemonte", "vintage": 2020, "grapes": ["Barbera"], "cuvee": "Vecchia Barbera"},
+        "2020 Mas Essai Piemonte Vecchia Barbera",
+    ),
+    # A small word inside the grape's name is no repetition.
+    "nero-d-avola": (
+        {"producer": "Cantina d'Essai", "appellation_label": "Sicilia", "vintage": 2021}
+        | {"grapes": ["Nero d'Avola"]},
+        "2021 Cantina d'Essai Sicilia Nero d'Avola",
+    ),
+    # Several grapes are a blend, and nobody stated the one that a place implies.
+    "blend-of-two": (
+        {"appellation_label": "Alto Adige", "vintage": 2014, "grapes": ["Lagrein", "Merlot"]},
+        "2014 Mas Essai Alto Adige",
+    ),
+    "blend-in-one-text": (
+        {"appellation_label": "Barossa Valley", "vintage": 2014, "grapes": ["Shiraz, Grenache, Mourvèdre"]},
+        "2014 Mas Essai Barossa Valley",
+    ),
+    # Two names of one grape are one grape, as in the column `grapes`.
+    "one-by-two-names": (
+        {"appellation_label": "Barossa Valley", "vintage": 2017, "grapes": ["Shiraz", "Syrah"]},
+        "2017 Mas Essai Barossa Valley Shiraz",
+    ),
+    "implied": ({"appellation_label": "Barolo", "vintage": 2015}, "2015 Mas Essai Barolo"),
+    "other-alphabet": (
+        {"producer": "Δοκιμή", "vintage": 2015, "grapes": [" Ξινό\u202eμαυρο "]},
+        "2015 Δοκιμή Ξινό μαυρο",
+    ),
+    "said-in-greek": (
+        {"appellation_label": "Naoussa", "vintage": 2018, "cuvee": "Ξινόμαυρο", "grapes": ["ΞΙΝΌΜΑΥΡΟ"]},
+        "2018 Mas Essai Naoussa Ξινόμαυρο",
+    ),
+    # Nothing but the grape: the id keeps two such wines apart.
+    "only-merlot": ({"producer": None, "grapes": ["Merlot"]}, "only-merlot Merlot"),
+}
+# Line by line what is said of the storage units. Two of them get one name, as when it is given on two computers.
+UNIT_LINES: list[Row] = [
+    {"storage_unit": "walk_in_cellar", "storage_name": "Kéller", "storage_temp_c": 13.0},
+    {
+        "storage_unit": "basement_fridge_2",
+        "storage_name": "Cubby",
+    },  # named first, but not with the name that counts
+    {"storage_unit": "basement_fridge_1", "storage_name": "Old Bess"},
+    {"storage_unit": "walk_in_cellar", "storage_name": "The Vault"},
+    {"storage_unit": "basement_fridge_2", "storage_name": "old-béss", "storage_temp_c": 0.0},
+    {"storage_unit": "kitchen_fridge", "storage_temp_c": 4.0},
+    {"storage_unit": "kitchen_fridge", "storage_temp_c": 5.0},
+    # Another alphabet, and a name that is free again.
+    {"storage_unit": "upstairs_pantry_fridge", "storage_name": "Κελάρι"},
+    {"storage_unit": "kitchen_fridge", "storage_name": "KELLER"},
+    # Two lines of one time: the one with the later id counts, wherever it stands.
+    {"storage_unit": "upstairs_pantry_fridge", "storage_temp_c": 16.0, "record_id": "f", "recorded_at": NOW},
+    {"storage_unit": "upstairs_pantry_fridge", "storage_temp_c": 15.0, "record_id": "e", "recorded_at": NOW},
+]
+ITS_OWN: Row = {"storage_temp_c": 9.0, "rack_slot": "B2"}
 LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still the 15th
 
 
 def odd_events() -> list[Row]:
-    wines = [*TOLD, *PEAKS, *NO_WINDOW, "greek", "short"]
+    wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, "greek", "short"]
     found = [event(wine, "acquired", -9, wine, **FULL) for wine in dict.fromkeys(wines)]
     for name, (history, _) in HISTORIES.items():
-        found.append(event(name, "acquired", 0, "burgundy"))
+        bought = {"purchase_date": NOW.date()} if name == "opened-too-early" else {}
+        found.append(event(name, "acquired", 0, "burgundy", **bought))
         found += [event(name, kind, days, "etna" if kind == "acquired" else None) for kind, days in history]
     # Entered late: what happened first was written last.
     found += [
@@ -712,23 +951,71 @@ def odd_events() -> list[Row]:
         event("late-entry", "moved", -3, storage_unit="basement_fridge_2"),
         event("late-entry", "moved", -5, storage_unit="basement_fridge_1", recorded_at=NOW),
     ]
+    found += [
+        event(
+            "own-temperature", "acquired", -9, "burgundy", storage_unit="walk_in_cellar", storage_temp_c=9.0
+        ),
+        event("in-the-kitchen", "acquired", -9, "burgundy", storage_unit="kitchen_fridge"),
+        event("in-the-pantry", "acquired", -9, "burgundy", storage_unit="upstairs_pantry_fridge"),
+        event("on-the-old-shelf", "acquired", -9, "burgundy", storage_unit="basement_fridge_1"),
+        event("unplaced", "acquired", -9, "burgundy"),
+        # There and back again: what was said of it there is over.
+        event("back-again", "acquired", -9, "burgundy", **ITS_OWN, storage_unit="walk_in_cellar"),
+        event("back-again", "moved", -8, storage_unit="kitchen_fridge"),
+        event("back-again", "moved", -7, storage_unit="walk_in_cellar"),
+        # Said while it stood nowhere, so not of its first unit.
+        event("placed-later", "acquired", -9, "burgundy", **ITS_OWN),
+        event("placed-later", "moved", -8, storage_unit="kitchen_fridge"),
+    ]
     found.append(event("late-night", "acquired", -9, "burgundy"))
     found.append(event("late-night", "opened", occurred_at=LATE_AT_NIGHT, recorded_at=LATE_AT_NIGHT))
+    unknown = {"occurred_at": None}
+    found += [
+        event(name, "acquired", 0, "burgundy") for name in ("open-some-day", "gone-some-day", "drunk-before")
+    ]
+    found += [
+        event("open-some-day", "opened", 1, **unknown),
+        event("gone-some-day", "consumed", 1, **unknown),
+        event("gone-some-day", "opened", 2),
+        event("drunk-before", "consumed", -5),  # before it was entered, which is not when it was bought
+    ]
+    for name, wine in MISTAKES.items():
+        found += [
+            event(name, "acquired", 0, wine, photo_sha256=SHA["failed"] if name == "mistaken" else None),
+            event(name, "opened", 1),
+            event(name, "entered_by_mistake", 2),
+        ]
+    found += [
+        event(IN_DOUBT, "acquired", 0, "etna"),
+        event(IN_DOUBT, "entered_by_mistake", 2),
+        event(IN_DOUBT, "moved", 3, storage_unit="kitchen_fridge"),
+        event(IN_DOUBT, "opened", 1, recorded_at=NOW + timedelta(days=4)),
+    ]
     return [*found, event("never-acquired", "opened", 1), event("never-acquired", "consumed", 2)]
 
 
 def odd_claims() -> list[Row]:
-    found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, (said, _) in TOLD.items()]
+    told = {wine: said for wine, (said, _) in [*TOLD.items(), *SHOWN_AS.items()]}
+    found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, said in told.items()]
     for wine, (said, corrected, _) in PEAKS.items():
         found.append(says(wine, producer="Mas Essai", appellation_label="Barolo", **said))
         found.append(says(wine, "owner", 5, **corrected))
     found.append(says("undated-uncoloured", producer="Mas Essai", appellation_label="Rioja"))
+    for wine in ("only-a-mistake", "tasting-taken-back"):
+        found.append(says(wine, producer="Mas Erreur", appellation_label="Planet of Nobody"))
     found.append(says("placeless", producer="Mas Essai", colour="red", vintage=2020))
     found.append(
         says("greek", producer="Mas Essai", appellation_label="Naoussa", cuvee="Δοκιμή", vintage=2018)
     )
     found.append(says("short", producer="Mas Essai", appellation_label="Chablis", cuvee="Is", vintage=2022))
     return found
+
+
+def odd_units() -> list[Row]:
+    return [
+        {"record_id": bottle(f"unit {n}"), "recorded_at": NOW + timedelta(minutes=n)} | line
+        for n, line in enumerate(UNIT_LINES)
+    ]
 
 
 def odd_photos() -> list[Row]:
@@ -739,6 +1026,7 @@ def odd_photos() -> list[Row]:
         photo("label", "front_label", "read", reading(0, "Mas Essai")),
         photo("too-big", "haul_group", "read", huge, near_duplicate_of=SHA["label"]),
         photo("no-list", "front_label", "read", {"labels": "none", "pour_hue": None}),
+        photo("failed", "front_label", "failed"),
     ]
 
 
@@ -758,15 +1046,27 @@ def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyP
     for row in odd_photos():
         write_unchecked(first, "raw_bottle_photos", row)
     first.append("raw_wine_records", odd_claims())
+    first.append(units.UNITS, reversed(odd_units()))
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(warehouse, "_time_zone", lambda: "America/New_York")
         warehouse.build(first, AS_OF)
         first.append("raw_bottle_events", odd_events())
+        back = event("brought-back", "entered_by_mistake", 2) | {"event_type": "corrected"}
+        first.append("raw_bottle_events", [back | {"recorded_at": NOW + timedelta(days=3)}])
         about = {"note_text": "marn"}
         first.append(
             "raw_tasting_notes",
-            [note("lost", "nowhere", 8, **about), note("kept", "drunk-twice", 8, **about)],
+            [
+                note(n, b, 8, **about)
+                for n, b in (("lost", "nowhere"), ("kept", "drunk-twice"), ("no", "mistaken"))
+            ]
+            + [note("late", IN_DOUBT, 8, recorded_at=NOW + timedelta(days=5))],
         )
+        for days, taken_back in enumerate((None, True)):
+            at = {"recorded_at": NOW + timedelta(days=days), "taken_back": taken_back}
+            of_a_wine = note("undone", None, 9, wine_id="tasting-taken-back", own_bottle=False, **at)
+            of_a_bottle = note("undone too", "unplaced", 9, **at)
+            first.append("raw_tasting_notes", [of_a_wine, of_a_bottle])
         lake = Lake(first.root.rename(root / "l'autre lake"))
         built = build(lake, AS_OF)
     with duckdb.connect(str(lake.root / ".build/registry.duckdb"), read_only=True) as con:
@@ -837,6 +1137,20 @@ def test_a_sparkling_wine_gets_nothing_of_a_still_one(odd_cellar: OddCellar):
 
 
 @dbt
+@pytest.mark.parametrize("wine", SHOWN_AS)
+def test_a_wine_is_called_by_its_grape_when_the_name_does_not_say_it(odd_cellar: OddCellar, wine: str):
+    row = odd_cellar.built.one("mart_cellar_current", bottle_id=bottle(wine))
+    assert row["display_name"] == SHOWN_AS[wine][1]
+
+
+@dbt
+def test_a_wine_far_past_its_window_is_said_to_be(odd_cellar: OddCellar):
+    row = odd_cellar.built.one("mart_drink_now", bottle_id=bottle("merlot-old"))
+    assert (row["drink_status"], row["urgency_tier"]) == ("PAST_PEAK", "DRINK_IMMEDIATELY")
+    assert row["years_left"] < -20 and row["reason"].startswith("Its estimated window ended in 199")
+
+
+@dbt
 def test_a_cuvee_is_only_left_out_of_the_name_when_the_place_says_it(odd_cellar: OddCellar):
     names = [odd_cellar.built.one("dim_wines", wine_id=w)["display_name"] for w in ("greek", "short")]
     assert names == ["2018 Mas Essai Naoussa Δοκιμή", "2022 Mas Essai Chablis Is"]
@@ -881,6 +1195,45 @@ def test_what_belongs_to_no_bottle_is_in_no_table_but_asked_about(odd_cellar: Od
 
 
 @dbt
+def test_what_was_entered_by_mistake_is_nowhere_and_nothing_is_asked_about_it(odd_cellar: OddCellar):
+    built = odd_cellar.built
+    names = {bottle("mistaken"), bottle("mistaken-twin"), "only-a-mistake", SHA["failed"]}
+    names |= {"tasting-taken-back", bottle("note undone"), bottle("note undone too")}
+    for table, rows in built.tables.items():
+        assert not [r for r in rows if names & {str(v) for v in r.values()}], table
+    assert not [r for r in built.tables["mart_review_queue"] if "Mas Erreur" in r["detail"]]
+    back = built.one("fct_cellar_inventory", bottle_id=bottle("brought-back"), is_current=True)
+    assert (back["status"], back["wine_id"]) == ("opened", "burgundy")
+
+
+@dbt
+def test_what_was_written_of_a_bottle_after_it_was_taken_back_is_asked_about_and_does_not_count(
+    odd_cellar: OddCellar,
+):
+    built = odd_cellar.built
+    asked = built.one("mart_review_queue", bottle_id=bottle(IN_DOUBT))
+    assert (asked["kind"], asked["severity"]) == ("mistake_in_doubt", "check")
+    assert ": opened, a tasting. None of it counts." in asked["detail"], "and it was only moved before that"
+    assert len(built.all("mart_review_queue", kind="mistake_in_doubt")) == 1
+    for table in ("fct_cellar_inventory", "fct_tasting_notes", "mart_cellar_current", "mart_drink_now"):
+        assert not built.all(table, bottle_id=bottle(IN_DOUBT)), table
+
+
+@dbt
+def test_a_day_nobody_named_contradicts_nothing_and_counts_as_no_day(odd_cellar: OddCellar):
+    built = odd_cellar.built
+    now = {r["bottle_id"]: r for r in built.all("fct_cellar_inventory", is_current=True)}
+    names = {"open-some-day": "opened", "gone-some-day": "consumed", "drunk-before": "consumed"}
+    assert {name: now[bottle(name)]["status"] for name in names} == names
+    asked = {r["item_id"] for r in built.tables["mart_review_queue"]}
+    assert not asked & {f"{CONTRADICTORY}:{bottle(name)}" for name in names}
+    opened = [r for r in built.tables["mart_drink_now"] if r["reason"].startswith("Open")]
+    undated = built.one("mart_drink_now", bottle_id=bottle("open-some-day"))
+    assert undated["reason"] == "Open, nobody said since when: finish it first."
+    assert undated["queue_position"] == max(r["queue_position"] for r in opened) > 1, "after those with a day"
+
+
+@dbt
 def test_events_count_in_the_order_they_happened_not_in_the_order_they_were_written(odd_cellar: OddCellar):
     history = odd_cellar.built.all("fct_cellar_inventory", bottle_id=bottle("late-entry"))
     places = [r["storage_unit"] for r in sorted(history, key=lambda r: r["event_seq"])]
@@ -891,12 +1244,80 @@ def test_events_count_in_the_order_they_happened_not_in_the_order_they_were_writ
 def test_the_event_log_is_replayed_alike_in_python_and_in_sql(
     odd_cellar: OddCellar, built_cellar: BuiltCellar
 ):
-    fields = ("wine_id", "status", "storage_unit", "rack_slot", "purchase_price_usd", "photo_sha256")
+    fields = ("wine_id", "status", "storage_unit", "storage_temp_c", "rack_slot", "purchase_price_usd")
+    fields += ("storage_temp_basis",)
+    fields += ("photo_sha256",)
     for lake, built in ((odd_cellar.lake, odd_cellar.built), (built_cellar.copy, built_cellar.second)):
         now = built.all("fct_cellar_inventory", is_current=True)
         assert {r["bottle_id"]: [r[f] for f in fields] for r in now} == {
             id_: [state.get(f) for f in fields] for id_, state in change.bottles(lake).items()
         }
+
+
+@dbt
+def test_the_storage_units_are_named_alike_in_python_and_in_sql(odd_cellar: OddCellar):
+    known = units.on_record(odd_cellar.lake)
+    assert {unit: said["storage_name"] for unit, said in known.items()} == {
+        "upstairs_pantry_fridge": "Κελάρι",
+        "basement_fridge_1": None,
+        "basement_fridge_2": "old-béss",
+        "walk_in_cellar": "The Vault",
+        "kitchen_fridge": "KELLER",
+    }
+    with duckdb.connect(str(odd_cellar.lake.root / ".build/registry.duckdb"), read_only=True) as con:
+        rows = con.sql("FROM int_storage_units").to_arrow_table().to_pylist()
+    assert {r["storage_unit"]: (r["storage_name"], r["storage_temp_c"]) for r in rows} == {
+        unit: (said["storage_name"], said["storage_temp_c"]) for unit, said in known.items()
+    }
+
+
+@dbt
+@pytest.mark.parametrize(
+    ("name", "place"),
+    [
+        ("burgundy", ("walk_in_cellar", "The Vault", 13, "storage_unit")),
+        ("own-temperature", ("walk_in_cellar", "The Vault", 9, "bottle")),
+        ("in-the-kitchen", ("kitchen_fridge", "KELLER", 5, "storage_unit")),
+        ("late-entry", ("basement_fridge_2", "old-béss", 0, "storage_unit")),
+        ("in-the-pantry", ("upstairs_pantry_fridge", "Κελάρι", 16, "storage_unit")),
+        ("on-the-old-shelf", ("basement_fridge_1", None, 11, "assumed")),
+        ("back-again", ("walk_in_cellar", "The Vault", 13, "storage_unit")),
+        ("placed-later", ("kitchen_fridge", "KELLER", 5, "storage_unit")),
+        ("unplaced", (None, None, 11, "assumed")),
+    ],
+)
+def test_a_bottle_is_as_cold_as_its_unit_unless_it_has_a_temperature_of_its_own(
+    odd_cellar: OddCellar, name: str, place: tuple[Any, ...]
+):
+    row = odd_cellar.built.one("mart_cellar_current", bottle_id=bottle(name))
+    columns = ("storage_unit", "storage_name", "storage_temp_c", "storage_temp_basis")
+    assert tuple(row[c] for c in columns) == place
+    drink = odd_cellar.built.one("mart_drink_now", bottle_id=bottle(name))
+    assert (drink["storage_temp_c"], drink["storage_temp_basis"]) == place[2:]
+
+
+@dbt
+def test_what_was_said_of_a_place_holds_for_every_event_there(odd_cellar: OddCellar):
+    def history(name: str) -> list[tuple[Any, ...]]:
+        rows = odd_cellar.built.all("fct_cellar_inventory", bottle_id=bottle(name))
+        return [
+            (r["storage_temp_c"], r["storage_temp_basis"], r["rack_slot"])
+            for r in sorted(rows, key=lambda r: r["event_seq"])
+        ]
+
+    unit, own = "storage_unit", (9, "bottle", "B2")
+    assert history("back-again") == [own, (5, unit, None), (13, unit, None)]
+    assert history("placed-later") == [own, (5, unit, None)]
+
+
+@dbt
+def test_a_name_given_to_two_units_is_asked_about(odd_cellar: OddCellar):
+    item = odd_cellar.built.one("mart_review_queue", kind="storage_name_taken")
+    assert item["item_id"] == "storage_name_taken:basement_fridge_1"
+    assert item["detail"] == (
+        'basement_fridge_1 and basement_fridge_2 were both named "Old Bess". basement_fridge_2 got the name last and'
+        " has it; give basement_fridge_1 another one."
+    )
 
 
 @dbt
@@ -936,6 +1357,9 @@ def test_an_override_keeps_what_the_curve_gives_beside_it(built_cellar: BuiltCel
     owner = built_cellar.first.one("dim_wines", wine_id="owner")
     assert (owner["computed_peak_start"], owner["computed_peak_end"]) == (2026, 2030)
     assert (owner["vintage_shift_years"], owner["window_note"]) == (2, "A cold year.")
+    assert owner["window_override_reason"] is None, "the chart said that, not the owner"
+    reasoned = built_cellar.first.one("dim_wines", wine_id="owner-inside")
+    assert (reasoned["window_override_reason"], reasoned["window_note"]) == ("Tasted it", "Tasted it")
     assert built_cellar.first.one("dim_wines", wine_id="vivino-window")["vintage_shift_years"] == 0
 
 
@@ -997,12 +1421,13 @@ def test_a_storage_risk_nobody_stated_stays_unknown_and_changes_nothing(built_ce
 
 @dbt
 def test_the_queue_puts_open_bottles_then_risks_then_past_peak_first(built_cellar: BuiltCellar):
-    names = {bottle(e): e for e in ("open", "warm", "warm-nv", "warm-past", "past", "soon", "last-peak-year")}
+    risen = ("open", "open-red", "warm-past", "warm-red", "warm", "warm-nv", "past")
+    names = {bottle(e): e for e in (*risen, "soon", "last-peak-year")}
     queue = sorted(built_cellar.first.tables["mart_drink_now"], key=lambda r: r["queue_position"])
-    assert [names.get(r["bottle_id"]) for r in queue[:5]] == ["open", "warm-past", "warm", "warm-nv", "past"]
+    assert [names.get(r["bottle_id"]) for r in queue[: len(risen)]] == [*risen]
     by = {names[r["bottle_id"]]: r for r in queue if r["bottle_id"] in names}
     assert {n: r["urgency_tier"] for n, r in by.items()} == {
-        **dict.fromkeys(("open", "warm", "warm-nv", "warm-past", "past"), "DRINK_IMMEDIATELY"),
+        **dict.fromkeys(risen, "DRINK_IMMEDIATELY"),
         **dict.fromkeys(("soon", "last-peak-year"), "DRINK_WITHIN_A_YEAR"),
     }
     assert (
@@ -1038,6 +1463,51 @@ def test_a_year_that_was_worked_out_is_called_an_estimate(built_cellar: BuiltCel
         "appellation",
         "vivino",
     )
+
+
+@dbt
+def test_a_red_wine_after_its_peak_is_served_as_an_old_one(built_cellar: BuiltCellar):
+    def served(built: Built, name: str) -> tuple[int | None, str | None]:
+        row = built.one("mart_drink_now", bottle_id=bottle(name))
+        return row["decant_minutes"], row["serving_warning"]
+
+    now, later = built_cellar.first, built_cellar.second
+    advice = settings.ontology("serving")["after_peak"]["advice"]
+    estimated = f"By the estimate its peak is over. {advice}"
+    # Its peak ended last year, its window has not.
+    assert served(now, "grape-window") == (None, estimated)
+    assert served(now, "red-owner-end") == (None, f"Its peak is over. {advice}")
+    assert served(now, "grape-last-peak-year") == (15, None)
+    assert served(now, "vivino-window") == (15, None)  # at its peak
+    assert served(now, "soon") == (15, None)  # after its peak, and white
+    assert served(now, "open-red") == (None, None)
+    for built, name, first in (
+        (now, "warm-red", "Watch for premature oxidation"),
+        (later, "grape-window", "By the estimate it may have faded"),
+    ):
+        time, warning = served(built, name)
+        assert time is None and warning is not None
+        assert warning.startswith(first) and warning.endswith(f" {estimated}")
+    assert now.one("dim_wines", wine_id="grape-window")["decant_minutes"] == 15
+
+
+@dbt
+@pytest.mark.parametrize(
+    ("name", "minutes"),
+    # What somebody stated stands, and a light or sparkling red is not decanted at any age.
+    [("decant-stated", 20), ("light-red", 0), ("sparkling-red", 0)],
+)
+def test_a_time_that_holds_at_any_age_has_no_other_advice_beside_it(
+    built_cellar: BuiltCellar, name: str, minutes: int
+):
+    now, later = (
+        built.one("mart_drink_now", bottle_id=bottle(name))
+        for built in (built_cellar.first, built_cellar.second)
+    )
+    assert (now["drink_status"], later["drink_status"]) == ("DRINK_SOON", "PAST_PEAK")
+    assert now["decant_minutes"] == later["decant_minutes"] == minutes
+    assert now["serving_warning"] is None
+    assert later["serving_warning"].endswith("have a backup bottle.")
 
 
 @dbt
@@ -1096,6 +1566,7 @@ def test_a_field_is_carried_forward_until_an_event_changes_it(built_cellar: Buil
     # The slot and the temperature belong to the fridge it left.
     assert [r["rack_slot"] for r in history] == [None, "A1", "A1", None]
     assert [r["storage_temp_c"] for r in history] == [11, 8, 8, 11]
+    assert [r["storage_temp_basis"] for r in history] == ["assumed", "bottle", "bottle", "assumed"]
     assert [r["is_current"] for r in history] == [False, False, False, True]
 
 
@@ -1117,6 +1588,27 @@ def test_a_bottle_that_was_drunk_leaves_the_cellar_and_keeps_its_history(built_c
     )
     assert [r["status"] for r in history] == ["in_cellar", "opened", "consumed"]
     assert built_cellar.first.one("fct_tasting_notes", bottle_id=bottle("drunk"))["wine_id"] == "peak"
+
+
+@dbt
+def test_a_wine_that_never_was_in_the_cellar_is_a_tasting_and_no_bottle(built_cellar: BuiltCellar):
+    built, never_here = built_cellar.second, {"abroad", "unsaid", "had"}
+    about_bottles = [
+        t for t, rows in built.tables.items() if rows and {"bottle_id", "wine_id"} <= rows[0].keys()
+    ]
+    assert {"mart_cellar_current", "mart_drink_now", "mart_review_queue"} <= set(about_bottles)
+    for table in about_bottles:
+        found = {r["wine_id"] for r in built.tables[table]} & never_here
+        assert found == (never_here if table == "fct_tasting_notes" else set()), table
+    unsaid, had = (built.one("fct_tasting_notes", wine_id=wine) for wine in ("unsaid", "had"))
+    assert (unsaid["bottle_id"], unsaid["venue"], unsaid["menu_price_usd"]) == (None, "A bar", 9.0)
+    assert (had["own_bottle"], had["opened_at"], had["display_name"]) == (
+        True,
+        None,
+        "Had House Hill of Test",
+    )
+    assert "Unsaid House" in unsaid["display_name"], "also when dim_wines lacks it"
+    assert not built.all("mart_review_queue", photo_sha256=SHA["had"]), "its photo is of no bottle"
 
 
 # --- wines ------------------------------------------------------------------------------------------------------------
@@ -1191,10 +1683,12 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
         f"unread_photo:{SHA['haul']}",
     ):
         assert id_ in items
-    # No list of grapes is broken by a blend, and two photos of a glass say nothing about bottles.
+    # A list with a gap speaks against no grape, and two photos of a glass say nothing about bottles.
     assert "grape_not_authorised:blend" not in items and f"near_duplicate_photo:{SHA['glass']}" not in items
     detail = items["grape_not_authorised:voices"]["detail"]
-    assert "Mystery Grape" in detail and "testtwo" in detail
+    assert "Mystery Grape" in detail and "testtwo is not in the EU register's list" in detail
+    assert "testthree" not in detail  # by which a label may mean another grape
+    assert "testblend" not in detail  # no list names a blend
     # Without a vintage there is no window, unless the owner stated one: then the item must not deny it.
     assert items["unknown_vintage:undated"]["detail"].endswith("so it has no drinking window.")
     stated_window = items["unknown_vintage:undated-owner"]["detail"]
@@ -1209,6 +1703,24 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
     queues = [cellar.tables["mart_review_queue"] for cellar in (built_cellar.first, odd_cellar.built)]
     kinds = {r["kind"] for queue in queues for r in queue}
     assert kinds == set(contracts.enum("mart_review_queue", "kind"))
+
+
+@dbt
+def test_a_label_without_a_year_is_asked_about_no_more_and_gets_no_window(built_cellar: BuiltCellar):
+    yearless, found = (
+        built_cellar.first.one("dim_wines", wine_id=wine) for wine in ("yearless", "year-found")
+    )
+    assert (yearless["vintage"], yearless["is_nv"], yearless["vintage_status"]) == (
+        None,
+        False,
+        "not_on_label",
+    )
+    assert (yearless["window_source"], yearless["drink_by"]) == ("none", None)
+    assert (found["vintage"], found["vintage_status"]) == (2021, "stated") and found["drink_by"]
+    asked = {r["item_id"] for r in built_cellar.first.tables["mart_review_queue"]}
+    assert "unknown_vintage:yearless" not in asked and "unknown_vintage:undated" in asked
+    waits = built_cellar.first.one("mart_drink_now", wine_id="yearless")
+    assert waits["reason"] == "No drinking window: its label states no year."
 
 
 @dbt
@@ -1259,6 +1771,7 @@ def test_the_title_states_the_colour_before_the_grape_does_and_after_the_source(
     wines = {w["title"]: w for w in built_cellar.first.all("dim_reference_wines")}
     assert {title: wines[title]["colour"] for title in TITLED} == TITLED
     assert wines["Rosato 2014 Testthree"]["colour"] == "red"  # its maker is called so
+    assert wines["unsaid"]["colour"] == "red"
     assert wines["Rosé, says the title"]["colour"] == "red"
     assert wines["Quillo Sparkling Red"]["colour"] == "red"
     # A rosé of a white blend keeps the structure of the blend; no other colour is given another's.
@@ -1275,11 +1788,12 @@ def test_the_palate_starts_from_what_was_bought_and_moves_to_what_was_liked(buil
     cold, warm = (b.one("mart_palate") for b in (built_cellar.first, built_cellar.second))
     owned = {r["wine_id"] for r in built_cellar.first.all("fct_cellar_inventory", is_current=True)}
     assert (cold["basis"], cold["wines_used"]) == ("cold_start", len(owned))
-    assert (warm["basis"], warm["wines_used"]) == ("scored_tastings", 2)
-    # The 9 weighs 3 and the 7 weighs 1. Acidity and oak were perceived in the first glass, the rest is the wine's.
-    assert warm["acidity"] == pytest.approx((3 * 5 + 3) / 4)
-    assert warm["oak_level"] == pytest.approx((3 * 1 + 1) / 4)
-    assert warm["body"] == pytest.approx((3 * 2 + 3) / 4)
+    assert (warm["basis"], warm["wines_used"]) == ("scored_tastings", 3)
+    # The 9 weighs 3, the 7 weighs 1, and the 8 of a wine that never was in the cellar weighs 2. Acidity and oak were
+    # perceived in the first glass, the rest is the wine's.
+    assert warm["acidity"] == pytest.approx((3 * 5 + 3 + 2 * 1) / 6, abs=0.001)
+    assert warm["oak_level"] == pytest.approx((3 * 1 + 1 + 2 * 1) / 6, abs=0.001)
+    assert warm["body"] == pytest.approx((3 * 2 + 3 + 2 * 1) / 6, abs=0.001)
     assert warm["structure_vector"][0] == pytest.approx(warm["acidity"] - 2.5)
     assert len(warm["note_vector"]) == 256
 
@@ -1290,8 +1804,8 @@ def test_recommendations_keep_the_filters_and_the_caps(built_cellar: BuiltCellar
         ranked = sorted(built.tables["mart_recommendations"], key=lambda r: r["rank"])
         titles = [r["title"] for r in ranked]
         assert titles[0] == "close" and "further" not in titles  # one per producer
-        # Owned, a blend of a house whose blend is owned, too strong, too much oak, grape not known.
-        assert not {"mine", "my-blend", "strong", "wooden", "strange"} & set(titles)
+        # Owned, owned once, a blend of a house whose blend is owned, too strong, too much oak, grape not known.
+        assert not {"mine", "a-had-one", "my-blend", "my-mix", "strong", "wooden", "strange"} & set(titles)
         assert sum(r["grape_id"] == "testone" for r in ranked) == 3  # the owner's profile says 3
         assert [r["rank"] for r in ranked] == list(range(1, len(ranked) + 1))
 
@@ -1414,12 +1928,13 @@ def test_the_manifest_says_what_was_built(built_cellar: BuiltCellar):
     assert (
         manifest["as_of"] == LATER.isoformat() and manifest["raw_sha256"] == built_cellar.copy.fingerprint()
     )
+    assert manifest["raw_files"] == [*built_cellar.copy.sources()] != []
     assert manifest["sha256"] == built_cellar.second.result.sha256
     for name, table in manifest["tables"].items():
         path = built_cellar.copy.root / "warehouse" / f"{name}.parquet"
         assert table == {
             "rows": len(built_cellar.second.tables[name]),
-            "sha256": warehouse._file_sha256(path),
+            "sha256": warehouse.file_sha256(path),
         }
 
 
@@ -1506,6 +2021,51 @@ def test_an_empty_lake_builds_and_dbt_prints_nothing(
     assert capfd.readouterr().out == ""
     for name in ("mart_cellar_current", "mart_palate", "mart_recommendations", "mart_review_queue"):
         assert empty.tables[name] == []
+
+
+def one_photo() -> bytes:
+    file = io.BytesIO()
+    Image.new("RGB", (30, 40), "teal").save(file, "PNG")
+    return file.getvalue()
+
+
+ONE_WINE: Row = {"producer": "Mas Essai", "appellation_label": "Chablis", "vintage": 2015}
+SMALLEST: dict[str, Callable[[Lake], Any]] = {
+    "a past wine": lambda lake: cellar.add_past_wines(lake, [ONE_WINE]),
+    "a wine drunk elsewhere": lambda lake: cellar.log_drunk_elsewhere(lake, **ONE_WINE),
+    "a tasting taken back": lambda lake: mistakes.take_back_tasting(
+        lake, cellar.log_drunk_elsewhere(lake, **ONE_WINE)["note_id"], confirmed=True
+    ),
+    "a bottle without a year": lambda lake: cellar.add_bottle(lake, **ONE_WINE | {"vintage": None}),
+    "a photo nobody has read": lambda lake: cellar.store_photo(lake, one_photo(), "front_label"),
+}
+
+
+@dbt
+@pytest.mark.parametrize(
+    ("only", "wines", "notes", "bottles", "asked"),
+    [
+        ("a past wine", 1, 1, 0, set()),
+        ("a wine drunk elsewhere", 1, 1, 0, set()),
+        ("a tasting taken back", 0, 0, 0, set()),
+        (
+            "a bottle without a year",
+            1,
+            0,
+            1,
+            {"unknown_vintage", "no_photo", "missing_price", "missing_merchant", "unplaced_bottle"},
+        ),
+        ("a photo nobody has read", 0, 0, 0, {"unread_photo"}),
+    ],
+)
+def test_the_smallest_lakes_build(
+    lake: Lake, patched: pytest.MonkeyPatch, only: str, wines: int, notes: int, bottles: int, asked: set[str]
+):
+    SMALLEST[only](lake)
+    built = build(lake, AS_OF)
+    counted = [len(built.tables[t]) for t in ("dim_wines", "fct_tasting_notes", "mart_cellar_current")]
+    assert counted == [wines, notes, bottles]
+    assert {r["kind"] for r in built.tables["mart_review_queue"]} == asked
 
 
 def test_a_reader_without_tables_is_told_what_to_run(lake: Lake):
@@ -1631,6 +2191,17 @@ def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: L
     sql = rendered("{{ normalise('t') }}").strip()
     got = con.execute(f"SELECT t, {sql} FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
     assert dict(got) == {t: ontology.normalise(t) for t in texts}
+
+
+def test_the_names_of_storage_units_are_compared_alike_in_python_and_in_sql():
+    letters = [
+        f"a{chr(n)}b" for n in range(32, 0x323B0) if unicodedata.category(chr(n)) not in ("Cn", "Cs", "Co")
+    ]
+    texts = ["ΟΙΝΟΣ", "Οίνος", "Old  BÉSS!", "_a_", "सोमा", *letters]
+    sql = rendered("{{ name_key('t') }}").strip()
+    got = duckdb.execute(f"SELECT t, trim({sql}) FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
+    assert [(t, k) for t, k in got if units.key(t) != k] == []
+    assert units.key("ΟΙΝΟΣ") == units.key("Οίνος")
 
 
 LABELS = [

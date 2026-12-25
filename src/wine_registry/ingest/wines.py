@@ -11,6 +11,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
+from operator import itemgetter
 from typing import Any
 
 from rapidfuzz import fuzz
@@ -24,6 +25,7 @@ _ABOUT_THE_LINE = ("record_id", "wine_id", "source", "photo_sha256", "recorded_a
 FIELDS = tuple(c for c in contracts.load(RECORDS).columns if c not in _ABOUT_THE_LINE)
 NAMES = ("producer", "cuvee", "appellation_label", "classification")
 # Two wines may share their names and vintage. When both state one of these and it differs, they are two all the same.
+OF_THE_YEAR = ("vintage", "is_nv", "no_year_on_label")  # of these one can be true
 TRAITS = ("colour", "sweetness", "is_sparkling", "grapes")
 # Where the words of a name may stand on another label of the same wine.
 _MAY_STAND_IN = {
@@ -50,33 +52,60 @@ def merged(records: Iterable[Mapping[str, Any]]) -> dict[str, Facts]:
     """wine_id to its facts: for each field the strongest source that states it, then its latest line."""
     strongest_first = contracts.enum(RECORDS, "source")
     wines: dict[str, Facts] = {}
-    for line in sorted(records, key=lambda r: (-strongest_first.index(r["source"]), r["recorded_at"])):
+    newest_first = sorted(records, key=lambda r: r["recorded_at"], reverse=True)
+    for line in sorted(newest_first, key=lambda r: strongest_first.index(r["source"])):
         wine = wines.setdefault(line["wine_id"], {})
-        overlay(wine, {f: line[f] for f in FIELDS if line[f] not in (None, [])})
+        settled = any(wine.get(f) for f in OF_THE_YEAR)  # by a stronger statement
+        for f in FIELDS:
+            if line[f] not in (None, []) and f not in wine and not (settled and f in OF_THE_YEAR and line[f]):
+                wine[f] = line[f]
+    for wine in wines.values():
+        if wine.get("vintage"):
+            wine["is_nv"] = False
     return wines
 
 
 def overlay(wine: Facts, stated: Mapping[str, Any]) -> None:
-    """Lay a stronger statement over the facts. A vintage and "non-vintage" exclude each other."""
-    if stated.get("is_nv"):
-        wine.pop("vintage", None)
+    """Lay a stronger statement over the facts. A vintage, "non-vintage" and "the label states no year" exclude each
+    other."""
+    if any(stated.get(f) for f in OF_THE_YEAR):
+        for f in OF_THE_YEAR:
+            wine.pop(f, None)
     wine.update(stated)
-    if stated.get("vintage") is not None:
+    if stated.get("vintage"):
         wine["is_nv"] = False
+
+
+def names_before(records: Iterable[Mapping[str, Any]]) -> dict[str, list[Facts]]:
+    """The names that were read on one photo and corrected from a later one, by wine_id. A label can show only a part of
+    a name, and another photo of it still shows that part."""
+    records = sorted(records, key=lambda r: r["recorded_at"])
+    now, read = merged(records), [r for r in records if r["source"] == "extraction"]
+    found: dict[str, list[Facts]] = {}
+    for n, line in enumerate(read):
+        later = [r for r in read[n + 1 :] if r["wine_id"] == line["wine_id"]]
+        wine = now[line["wine_id"]]
+        old = {
+            f: line[f] for f in NAMES if line[f] and line[f] != wine[f] and wine[f] in [r[f] for r in later]
+        }
+        if old:
+            found.setdefault(line["wine_id"], []).append(old)
+    return found
 
 
 def on_record(lake: Lake) -> dict[str, Facts]:
     return merged(latest(lake, RECORDS).values())
 
 
-def latest(lake: Lake, table: str) -> dict[str, dict[str, Any]]:
-    """The rows of a raw table by key, as the tables hold them: of several lines with one key, the latest."""
+def latest(lake: Lake, table: str) -> dict[Any, dict[str, Any]]:
+    """The rows of a raw table by key, as the tables hold them: of several lines with one key, the latest. A key of
+    several columns is a tuple."""
     contract = contracts.load(table)
-    [key], newest = contract.primary_key, contract.custom("latestBy")
-    rows: dict[str, dict[str, Any]] = {}
+    key, newest = itemgetter(*contract.primary_key), contract.custom("latestBy")
+    rows: dict[Any, dict[str, Any]] = {}
     for line in lake.rows(table):
-        if line[key] not in rows or line[newest] >= rows[line[key]][newest]:
-            rows[line[key]] = line
+        if key(line) not in rows or line[newest] >= rows[key(line)][newest]:
+            rows[key(line)] = line
     return rows
 
 
@@ -85,7 +114,39 @@ def when(wine: Mapping[str, Any]) -> str:
     return str(wine.get("vintage") or ("nv" if wine.get("is_nv") else "undated"))
 
 
+def name(wine: Mapping[str, Any], wine_id: str = "") -> str:
+    """What a wine is called, from what is stated of it: the display_name of dbt's int_wine_enriched, which has the same
+    rule. A classification or a vineyard that the rest says already is left out, and so is the grape: one, since two are
+    a blend. The `wine_id` stands in where there is no name at all."""
+    producer, cuvee, place, rank = (_visible(wine.get(f) or "") for f in NAMES)
+    norm = ontology.normalise
+    parts = [producer, place]
+    if not {*norm(rank).split()} <= {*norm(f"{producer} {cuvee} {place}").split()}:
+        parts.append(rank)
+    if not norm(cuvee) or f" {norm(cuvee)} " not in f" {norm(place)} ":
+        parts.append(cuvee)
+    grapes = [_visible(grape) for grape in wine.get("grapes") or []]
+    if len(grapes) == 1:
+        # Its first or its last word: the "d" of "Nero d'Avola" is in many a name.
+        words, said = norm(grapes[0]).split(), norm(f"{producer} {place} {rank} {cuvee}").split()
+        parts += [] if {*words[:1], *words[-1:]} & {*said} else grapes
+    parts = [part for part in parts if part] or [wine_id]
+    vintage = "NV" if when(wine) == "nv" else str(wine.get("vintage") or "")
+    return " ".join(filter(None, [vintage, *parts]))
+
+
 # --- ids ------------------------------------------------------------------------------------------------------------
+
+
+def _visible(text: str) -> str:
+    """As dbt's clean: without the characters that nobody sees, which could hide or turn round what stands beside them."""
+    seen = ("\0" if unicodedata.category(c)[0] == "C" else c for c in text)
+    return re.sub("\0+", " ", "".join(seen)).strip()
+
+
+def lacks_a_year(wine: Mapping[str, Any]) -> bool:
+    """Whether there is a year to look for: none is on record, and nobody said that the label states none."""
+    return when(wine) == "undated" and not wine.get("no_year_on_label")
 
 
 def wine_id_for(
@@ -133,7 +194,7 @@ def _set_apart(wine: Mapping[str, Any], other: Mapping[str, Any]) -> Iterator[st
         if stated is None or (others is not None and not unlike(trait, wine, other)):
             continue
         if trait == "grapes":
-            stated = [g for g in stated if not _among([g], others or [])][:1]
+            stated = [g for g in stated if not _among([g], others or [], loosely=True)][:1]
         yield _slug(worded(trait, stated))
 
 
@@ -150,10 +211,26 @@ def _slug(text: str | None) -> str:
 # --- recognising a wine ---------------------------------------------------------------------------------------------
 
 
-def identify(wine: Mapping[str, Any], known: Mapping[str, Mapping[str, Any]]) -> Identity:
-    """The wine of `known` that this is, else a new id, and why. Never a wine of another vintage."""
+def identify(
+    wine: Mapping[str, Any],
+    known: Mapping[str, Mapping[str, Any]],
+    before: Mapping[str, Iterable[Facts]] | None = None,
+) -> Identity:
+    """The wine of `known` that this is, also by the names it had `before`, else a new id, and why. Never a wine of
+    another vintage."""
     own = _own_id(wine)
-    alike = [(_closeness(wine, other), wine_id) for wine_id, other in known.items() if same_wine(wine, other)]
+    called = [
+        (wine_id, {**other, **names})
+        for wine_id, other in known.items()
+        for names in ({}, *(before or {}).get(wine_id, ()))
+    ]
+    # What was learnt of the grapes' names since counts only when no wine is alike without it, so that the wines on
+    # record keep their ids.
+    for loosely in (False, True):
+        if alike := [
+            (_closeness(wine, other), wine_id) for wine_id, other in called if same_wine(wine, other, loosely)
+        ]:
+            break
     if alike:
         closeness, wine_id = max(alike, key=lambda a: (a[1] == own, a[0], a[1]))
         spelling = "the same names" if closeness == 100 else "the same names but for spelling"
@@ -163,9 +240,9 @@ def identify(wine: Mapping[str, Any], known: Mapping[str, Mapping[str, Any]]) ->
     )
 
 
-def same_wine(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+def same_wine(a: Mapping[str, Any], b: Mapping[str, Any], loosely: bool = True) -> bool:
     """The same names and vintage, and no trait that both state and that differs."""
-    if when(a) != when(b) or any(unlike(trait, a, b) for trait in TRAITS):
+    if when(a) != when(b) or any(unlike(trait, a, b, loosely) for trait in TRAITS):
         return False
     # "Lirac Blanc" and a white "Lirac" say the same; without a known colour the word is a difference.
     said_twice = set() if None in (_colour(a), _colour(b)) else _colour_words()
@@ -173,13 +250,14 @@ def same_wine(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
     return _same_words(first, second)
 
 
-def unlike(field: str, a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
-    """Both state it, and not the same but for spelling. Of the grapes one may name only a part."""
+def unlike(field: str, a: Mapping[str, Any], b: Mapping[str, Any], loosely: bool = True) -> bool:
+    """Both state it, and not the same but for spelling. Of the grapes one may name only a part. `loosely`: a grape's
+    name may be cut off, "Sauvignon Bl", or newer in the ontology than the wines on record."""
     one, other = _value(a, field), _value(b, field)
     if one is None or other is None:
         return False
     if field == "grapes":
-        return not (_among(one, other) or _among(other, one))
+        return not (_among(one, other, loosely) or _among(other, one, loosely))
     if field in TRAITS or not isinstance(one, str):
         return one != other
     return not _same_words(_words(a, (field,)), _words(b, (field,)))
@@ -228,6 +306,19 @@ def fits(label: Mapping[str, Any], wine: Mapping[str, Any]) -> bool:
     return same_producer and _covered(named, _words(wine, NAMES)) and contradiction(label, wine) is None
 
 
+def unmatched(label: Mapping[str, Any], wine: Mapping[str, Any]) -> tuple[bool, ...]:
+    """What only one of the two states, or both otherwise: the vineyard before the grape, and the vintage last. Sorted
+    by it, a label's likeliest wine comes first, and the ordinary bottle of the house after those of its vineyard."""
+
+    def stated(of: Mapping[str, Any], field: str) -> Any:
+        return None if field == "vintage" and when(of) == "undated" else _value(of, field)
+
+    fields = ("cuvee", "grapes", "classification", "appellation_label", "colour", "vintage")
+    return tuple(
+        (stated(label, f) is None) != (stated(wine, f) is None) or unlike(f, label, wine) for f in fields
+    )
+
+
 def _names_apart(field: str, label: Mapping[str, Any], wine: Mapping[str, Any], least: float | None) -> bool:
     """Neither name is a part of what the other side is called. Colours are compared as colours."""
     colours = set() if field == "producer" else _colour_words()
@@ -254,16 +345,18 @@ def worded(field: str, value: Any) -> str:
     return ", ".join(value) if isinstance(value, list) else str(value).replace("_", " ")
 
 
-def _among(grapes: Iterable[str], others: Iterable[str]) -> bool:
-    return all(any(_same_grape(grape, other) for other in others) for grape in grapes)
+def _among(grapes: Iterable[str], others: Iterable[str], loosely: bool) -> bool:
+    return all(any(_same_grape(grape, other, loosely) for other in others) for grape in grapes)
 
 
-def _same_grape(a: str, b: str) -> bool:
-    ids = ontology.grape_id(a), ontology.grape_id(b)
-    if None not in ids:
-        return ids[0] == ids[1]
+def _same_grape(a: str, b: str, loosely: bool) -> bool:
+    ids = ontology.settled_grape(a), ontology.settled_grape(b)
+    if None not in ids and ids[0] == ids[1]:
+        return True
     one, other = (_words({"grape": g}, ("grape",)) for g in (a, b))
-    return _covered(one, other) or _covered(other, one)
+    if None in ids and (_covered(one, other) or _covered(other, one)):
+        return True
+    return loosely and ontology.may_be_one_grape(a, b)
 
 
 def _rules() -> dict[str, Any]:

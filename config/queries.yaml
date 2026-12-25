@@ -1,8 +1,0 @@
-# What the owner's own SQL condition (sql_filter of query_cellar) may use. It runs in a process of its own, which the
-# system ends at these limits. They are choices made for this repository, meant to be adjusted.
-
-sql_filter:
-  seconds: 5 # counted from when the copy of the cellar is loaded
-  start_seconds: 30 # to start the process and load the copy; the first start after an update can take a while
-  memory_mb: 512 # beyond what the process holds before the condition runs
-  threads: 2

@@ -6,7 +6,7 @@ version: 0.1.0
 status: draft
 domain: wine
 description:
-  purpose: "Every tasting with the wine that was in the bottle."
+  purpose: "Every tasting with the wine it was of, from the cellar or drunk elsewhere."
   usage: "Read scores and notes per wine; the palate profile is mart_palate."
   limitations: "Private, and one person's palate. Structure values are perceptions, not measurements."
 schema:
@@ -14,15 +14,16 @@ schema:
     physicalName: fct_tasting_notes
     physicalType: table
     logicalType: object
-    description: "One row per tasting of a bottle on record; mart_review_queue names the others (note_without_bottle)."
+    description: "One row per tasting that counts. Left out are those that were taken back, and those of a bottle that is not on record, which mart_review_queue names (note_without_bottle)."
     dataGranularityDescription: "One row per note_id."
     customProperties: [{property: layer, value: mart}]
     properties:
       - {name: note_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the note.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle tasted."}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine in it."}
-      - {name: opened_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was opened, UTC."}
-      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Photo of the wine in the glass.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle tasted. Null for a wine that was never in the cellar."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine tasted. A row of dim_wines only when its appellation resolved."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Its name, also when dim_wines lacks it."}
+      - {name: opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
       - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
@@ -32,11 +33,21 @@ schema:
       - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Free-text note."}
       - {name: would_rebuy, logicalType: boolean, physicalType: BOOLEAN, description: "Would the owner buy it again."}
       - {name: paired_dish, logicalType: string, physicalType: VARCHAR, description: "What it was drunk with."}
+      - {name: own_bottle, logicalType: boolean, physicalType: BOOLEAN, description: "Of a wine that was never in the cellar: true when the bottle was the owner's all the same, false when it was served to them elsewhere. Null when bottle_id says it, or nobody did."}
+      - {name: venue, logicalType: string, physicalType: VARCHAR, description: "Where a wine was drunk that did not come from the cellar: a restaurant, a bar, a friend's. Private, like a shop."}
+      - {name: menu_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price asked there, US dollars. Not a shop's price, and never compared with one.", logicalTypeOptions: {minimum: 0}}
+      - name: menu_price_for
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What that price buys. Null when nobody said."
+        enum:
+          - {value: glass}
+          - {value: bottle}
     quality:
       - id: bottle_exists
         dimension: consistency
         severity: error
         type: sql
-        description: "Every note is about a bottle of the cellar."
-        query: "SELECT COUNT(*) FROM {object} AS n WHERE NOT EXISTS (SELECT 1 FROM fct_cellar_inventory AS b WHERE b.bottle_id = n.bottle_id)"
+        description: "The bottle of every note that names one is in the inventory."
+        query: "SELECT COUNT(*) FROM {object} AS n WHERE n.bottle_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM fct_cellar_inventory AS b WHERE b.bottle_id = n.bottle_id)"
         mustBe: 0

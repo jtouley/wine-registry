@@ -1,3 +1,4 @@
+{% set after_peak = var("after_peak") %}
 with openings as (
     select bottle_id, max(occurred_at) as opened_at
     from {{ ref('int_bottle_states') }}
@@ -22,6 +23,14 @@ bottles as (
         w.serve_temp_min_c,
         w.serve_temp_max_c,
         w.decant_minutes,
+        -- A style without a decanting time has none at any age, and what somebody stated of the wine stands.
+        coalesce(
+            year(c.as_of) > c.peak_end
+            and list_contains({{ after_peak["colours"] }}, c.colour)
+            and w.decant_minutes > 0
+            and not w.decant_is_stated,
+            false
+        ) as serve_as_old,
         w.glass
     from {{ ref('mart_cellar_current') }} as c
     left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
@@ -33,7 +42,7 @@ select
     row_number() over (
         order by
             is_open desc,
-            case when is_open then opened_at end,
+            case when is_open then opened_at end nulls last,
             at_risk desc,
             is_past desc,
             drink_by nulls last,
@@ -58,13 +67,18 @@ select
     storage_unit,
     rack_slot,
     storage_temp_c,
+    storage_temp_basis,
     serve_temp_min_c,
     serve_temp_max_c,
     round(serve_temp_min_c * 9 / 5 + 32, 1) as serve_temp_min_f,
     round(serve_temp_max_c * 9 / 5 + 32, 1) as serve_temp_max_f,
-    decant_minutes,
+    case
+        when serve_as_old then {{ "null" if after_peak["decant_minutes"] is none else after_peak["decant_minutes"] }}
+        else decant_minutes
+    end as decant_minutes,
     glass,
     case
+        when is_open and opened_at is null then 'Open, nobody said since when: finish it first.'
         when is_open then 'Open since ' || strftime({{ local('opened_at') }}, '%Y-%m-%d') || ': finish it first.'
         when at_risk and is_past then 'It stood on a warm shop shelf before it was bought, and its ' || window_to || ' ended in ' || drink_by || '.'
         when at_risk then 'It stood on a warm shop shelf before it was bought, so it may have aged early.'
@@ -80,18 +94,26 @@ select
         when vintage_status = 'unknown' and colour is null then 'No drinking window: its vintage and its colour are not known.'
         when vintage_status = 'unknown' then 'No drinking window: its vintage is not known.'
         when vintage_status = 'non_vintage' then 'No drinking window: it is a non-vintage wine.'
+        when vintage_status = 'not_on_label' then 'No drinking window: its label states no year.'
         when appellation is null then 'No drinking window: it has no appellation on record.'
         when appellation_id is null then 'No drinking window: its appellation is not in the ontology.'
         when colour is null then 'No drinking window: its colour is not known.'
         when is_sparkling then 'No drinking window: no ageing curve covers this sparkling wine.'
         else 'No drinking window: no ageing curve covers this wine.'
     end as reason,
-    case
-        when is_open then null
-        when at_risk then 'Watch for premature oxidation: taste it before you serve it, and have a backup bottle.'
-        when is_past and drink_by_is_estimate
-            then 'By the estimate it may have faded: taste it before you serve it, and have a backup bottle.'
-        when is_past then 'It may have faded: taste it before you serve it, and have a backup bottle.'
-    end as serving_warning,
+    case when not is_open then nullif(concat_ws(
+        ' ',
+        case
+            when at_risk then 'Watch for premature oxidation: taste it before you serve it, and have a backup bottle.'
+            when is_past and drink_by_is_estimate
+                then 'By the estimate it may have faded: taste it before you serve it, and have a backup bottle.'
+            when is_past then 'It may have faded: taste it before you serve it, and have a backup bottle.'
+        end,
+        case
+            when serve_as_old
+                then if(peak_end_is_estimate, 'By the estimate its peak', 'Its peak') || ' is over. '
+                    || {{ quoted(after_peak["advice"]) }}
+        end
+    ), '') end as serving_warning,
     as_of
 from bottles

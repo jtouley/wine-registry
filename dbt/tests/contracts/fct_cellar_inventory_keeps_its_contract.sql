@@ -13,17 +13,19 @@ select 'event_seq_limits' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inve
 union all
 select 'event_type_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type IS NULL) as broken_rows
 union all
-select 'event_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'flawed_premox')) as broken_rows
-union all
-select 'occurred_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE occurred_at IS NULL) as broken_rows
+select 'event_type_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE event_type NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'flawed_premox', 'entered_by_mistake')) as broken_rows
 union all
 select 'wine_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE wine_id IS NULL) as broken_rows
 union all
 select 'photo_sha256_exists_in_raw_bottle_photos' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE photo_sha256 IS NOT NULL AND photo_sha256 NOT IN (SELECT photo_sha256 FROM {{ ref('raw_bottle_photos') }} WHERE photo_sha256 IS NOT NULL)) as broken_rows
 union all
-select 'storage_unit_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE storage_unit NOT IN ('upstairs_pantry_fridge', 'basement_fridge_1', 'basement_fridge_2', 'walk_in_cellar')) as broken_rows
+select 'storage_unit_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE storage_unit NOT IN ('upstairs_pantry_fridge', 'basement_fridge_1', 'basement_fridge_2', 'walk_in_cellar', 'kitchen_fridge')) as broken_rows
 union all
 select 'storage_temp_c_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE storage_temp_c IS NULL) as broken_rows
+union all
+select 'storage_temp_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE storage_temp_basis IS NULL) as broken_rows
+union all
+select 'storage_temp_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE storage_temp_basis NOT IN ('bottle', 'storage_unit', 'assumed')) as broken_rows
 union all
 select 'provenance_risk_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} WHERE provenance_risk NOT IN ('none', 'retail_warm_shelf')) as broken_rows
 union all

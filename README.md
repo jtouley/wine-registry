@@ -14,7 +14,7 @@ server, so you talk to it through Claude or any other MCP client.
 
 ## Start
 
-Needs [uv](https://docs.astral.sh/uv/) and Python 3.12.
+Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it is missing. On a Mac: macOS 15 or newer.
 
 ```sh
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
@@ -37,11 +37,12 @@ not pass a picture dropped into the chat on to a server like this one. The bottl
 without a photo, and you can add the file later. A barcode read from a label is looked up at Open Food Facts, which gets the
 number only.
 
-`wine-registry ingest` only stores photos. A reading you have goes with one: `--reading reading.json`. To read many photos
-without an assistant, `--read-with-api` asks the Claude API, which is paid for separately and never used unless you add that
-flag. It needs `ant auth login` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or
-`ANTHROPIC_API_KEY`. The API may keep the copy it is sent for up to 30 days, and longer if it is flagged as a breach of the
-usage policy.
+`wine-registry ingest` stores a photo, for good since nothing is ever deleted, and does no more until you say what the wine is to
+you: with `--purpose cellar` the bottles it shows are added, and `drinking`, `elsewhere` and `past` are for wine you drank. A
+reading you have goes with one photo, with `--reading reading.json`. To read many photos without an assistant, `--read-with-api`
+asks the Claude API, which is paid for separately and never used unless you add that flag. It needs `ant auth login`
+([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or `ANTHROPIC_API_KEY`. The API may keep the
+copy it is sent for up to 30 days, and longer if it is flagged as a breach of the usage policy.
 
 To keep a private copy on Hugging Face (`uv run hf auth login` first). It refuses a dataset that is not private. Photos go there as they
 were taken, with the location if your camera stores one:
@@ -53,15 +54,21 @@ uv run wine-registry sync
 
 After `fetch` the first sync is about 240 MB, since the open datasets go along; without them it is under 1 MB.
 
-On another computer, or in a cloud session that starts empty, get what is there **before you add anything**:
+Another computer, or a cloud session that starts empty, can ask at once: it fetches the finished tables it needs, and builds
+nothing. Get the rest too **before you add anything** there:
 
 ```sh
 uv run wine-registry init --remote <you>/wine-registry-data
-uv run wine-registry sync --pull
+uv run wine-registry drink-now     # enough for a question
+uv run wine-registry sync --pull   # before you add anything
 ```
 
 A computer that lacks files of the dataset can still send its own. It replaces neither the tables nor the settings there, and
 says so.
+
+To update, run `git pull && make setup`, on every computer that shares the lake before any of them uses something new. An older
+version cannot build a lake with, say, a bottle in a kind of storage unit it does not know. Its tables then stay as they were, and
+nothing is lost.
 
 ### Connect it to Claude
 
@@ -84,7 +91,7 @@ the server with `WINE_REGISTRY_MCP_WRITES=1`.
 
 | Tool | What it does |
 |---|---|
-| `ingest_bottle_photo` | Stores a photo and what the assistant read on it, adds the bottle |
+| `ingest_bottle_photo` | Takes what the assistant read on a photo, and records what you say it is: a bottle to keep, one you are drinking, one you had once, one you drank elsewhere |
 | `update_bottle` | Places a bottle; corrects or fills in a detail |
 | `log_tasting_event` | Opened, drunk, given away or faulty, with your score and note |
 | `query_cellar` | Finds bottles by region, grape, fridge, drinking status or your own SQL condition |

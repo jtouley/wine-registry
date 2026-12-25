@@ -1,5 +1,6 @@
 -- One row, or none for an empty cellar. Tastings at or above the liking threshold count by how far above it they are;
--- before the first of them, every wine ever bought counts the same.
+-- before the first of them, every wine that ever was in the cellar counts the same. One that was only noted as drunk does
+-- not: nobody said that it was liked.
 {% set threshold = var("recommendations")["liking_threshold"] %}
 with liked as (
     select

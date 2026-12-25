@@ -3,7 +3,7 @@ version: 2
 models:
 - name: dim_appellations
   description: 'The regional ontology: every country, region, appellation, cru tier and climat a bottle can resolve
-    to, with its parents, soils and authorised grapes.'
+    to, with its parents, soils, usual grapes and, where its rules name them, prescribed grapes.'
   config:
     contract:
       enforced: true
@@ -38,7 +38,24 @@ models:
     description: Colours the appellation covers, when known. May be empty.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grape ids (ontology/grapes.yaml) of the main authorised varieties over all colours. May be empty.
+    description: 'Grape ids (ontology/grapes.yaml) usual here, over all colours, the main ones first. No rule: a
+      wine of another grape is not wrong. May be empty.'
+  - name: prescribed_grapes
+    data_type: VARCHAR[]
+    description: 'Grape ids of the varieties the EU register names for the place, main and secondary, over all colours.
+      They are the rules as the register has them now: an older wine may have been made under others. May have gaps:
+      only where prescribed_is_complete is a grape that is not here against a rule. Empty where the place prescribes
+      none, or where no list is held: everywhere but France and Italy, and there for wines with a protected geographical
+      indication.'
+  - name: prescribed_unknown
+    data_type: VARCHAR[]
+    description: Varieties of that list whose names the ontology does not know, or knows for another grape, as the
+      register writes them.
+  - name: prescribed_is_complete
+    data_type: BOOLEAN
+    description: 'Whether prescribed_grapes is every grape the place allows: all names of the list are known, and
+      the rules leave no room for others (rules_name_every_grape in ontology/regions_hierarchy.yaml). False means
+      not checked, never that a grape is wrong; false too where the list is empty.'
   - name: soils
     data_type: VARCHAR[]
     description: Characteristic soils. May be empty.
@@ -228,7 +245,8 @@ models:
     description: Slug of producer, cuvée, appellation, classification and vintage.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation, classification and cuvée, for people.
+    description: Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when
+      a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it.
   - name: producer
     data_type: VARCHAR
     description: Producer.
@@ -358,6 +376,10 @@ models:
   - name: window_note
     data_type: VARCHAR
     description: The owner's reason for an override, or the vintage chart's note.
+  - name: window_override_reason
+    data_type: VARCHAR
+    description: The owner's reason alone. Null when they gave none, also where window_note then holds the chart's
+      note.
   - name: serve_temp_min_c
     data_type: DOUBLE
     description: Serving temperature, lower end, °C.
@@ -366,7 +388,8 @@ models:
     description: Serving temperature, upper end, °C.
   - name: decant_minutes
     data_type: INTEGER
-    description: Decanting time; 0 for none.
+    description: Decanting time as stated, else that of its style; 0 for none. For a red wine after its peak see
+      mart_drink_now.
   - name: glass
     data_type: VARCHAR
     description: Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style
@@ -391,7 +414,8 @@ models:
     description: What happened.
   - name: occurred_at
     data_type: TIMESTAMP
-    description: When it happened, UTC.
+    description: When it happened, UTC. Null when nobody said when the bottle was opened or gone; of acquired without
+      a purchase date it is the time that was recorded.
   - name: wine_id
     data_type: VARCHAR
     description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved.
@@ -404,10 +428,13 @@ models:
     description: Where it is kept; null until it has been placed.
   - name: storage_temp_c
     data_type: DOUBLE
-    description: Temperature it is kept at, °C (11.0 unless stated for this unit).
+    description: Temperature it is kept at, °C. What the owner last said of the unit holds for earlier events too.
+  - name: storage_temp_basis
+    data_type: VARCHAR
+    description: Who says so.
   - name: rack_slot
     data_type: VARCHAR
-    description: Place inside the unit; null after a move to another until it is stated.
+    description: Place inside the unit; null after the bottle was put into a unit, until it is stated.
   - name: merchant
     data_type: VARCHAR
     description: Shop it was bought from.
@@ -430,7 +457,7 @@ models:
     data_type: BOOLEAN
     description: True for the bottle's latest event.
 - name: fct_tasting_notes
-  description: Every tasting with the wine that was in the bottle.
+  description: Every tasting with the wine it was of, from the cellar or drunk elsewhere.
   config:
     contract:
       enforced: true
@@ -440,16 +467,19 @@ models:
     description: UUID of the note.
   - name: bottle_id
     data_type: VARCHAR
-    description: The bottle tasted.
+    description: The bottle tasted. Null for a wine that was never in the cellar.
   - name: wine_id
     data_type: VARCHAR
-    description: The wine in it.
+    description: The wine tasted. A row of dim_wines only when its appellation resolved.
+  - name: display_name
+    data_type: VARCHAR
+    description: Its name, also when dim_wines lacks it.
   - name: opened_at
     data_type: TIMESTAMP
-    description: When it was opened, UTC.
+    description: When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said.
   - name: photo_sha256
     data_type: VARCHAR
-    description: Photo of the wine in the glass.
+    description: Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.
   - name: acidity
     data_type: DOUBLE
     description: Perceived, 0 to 5.
@@ -477,6 +507,20 @@ models:
   - name: paired_dish
     data_type: VARCHAR
     description: What it was drunk with.
+  - name: own_bottle
+    data_type: BOOLEAN
+    description: 'Of a wine that was never in the cellar: true when the bottle was the owner''s all the same, false
+      when it was served to them elsewhere. Null when bottle_id says it, or nobody did.'
+  - name: venue
+    data_type: VARCHAR
+    description: 'Where a wine was drunk that did not come from the cellar: a restaurant, a bar, a friend''s. Private,
+      like a shop.'
+  - name: menu_price_usd
+    data_type: DOUBLE
+    description: Price asked there, US dollars. Not a shop's price, and never compared with one.
+  - name: menu_price_for
+    data_type: VARCHAR
+    description: What that price buys. Null when nobody said.
 - name: mart_cellar_current
   description: One row per bottle still in the cellar or open, with where it is, what it cost and where it stands
     in its window.
@@ -492,7 +536,7 @@ models:
     description: The wine.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation and cuvée.
+    description: The wine's name for people, with its vintage (dim_wines.display_name).
   - name: producer
     data_type: VARCHAR
     description: Producer.
@@ -529,12 +573,18 @@ models:
   - name: storage_unit
     data_type: VARCHAR
     description: Where it is kept; null until it has been placed.
+  - name: storage_name
+    data_type: VARCHAR
+    description: What the owner calls that unit. Null until they give it a name.
   - name: rack_slot
     data_type: VARCHAR
     description: Place inside the unit.
   - name: storage_temp_c
     data_type: DOUBLE
     description: Temperature it is kept at, °C.
+  - name: storage_temp_basis
+    data_type: VARCHAR
+    description: 'Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis).'
   - name: merchant
     data_type: VARCHAR
     description: Shop.
@@ -634,7 +684,7 @@ models:
     description: The wine.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation and cuvée.
+    description: The wine's name for people, with its vintage (dim_wines.display_name).
   - name: colour
     data_type: VARCHAR
     description: Colour.
@@ -668,6 +718,9 @@ models:
   - name: storage_temp_c
     data_type: DOUBLE
     description: Temperature it is kept at, °C.
+  - name: storage_temp_basis
+    data_type: VARCHAR
+    description: 'Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis).'
   - name: serve_temp_min_c
     data_type: DOUBLE
     description: Serving temperature, lower end, °C.
@@ -682,7 +735,9 @@ models:
     description: Serving temperature, upper end, °F.
   - name: decant_minutes
     data_type: INTEGER
-    description: Decanting time; 0 for none.
+    description: 'Decanting time; 0 for none. Null for a red wine after its peak whose style has a time above 0,
+      unless somebody stated one: that time is for a young wine, and the guides do not agree on one for an old wine
+      (ontology/serving.yaml).'
   - name: glass
     data_type: VARCHAR
     description: Glass to use (dim_wines.glass).
@@ -692,7 +747,8 @@ models:
       are those of the same clock as as_of.
   - name: serving_warning
     data_type: VARCHAR
-    description: What to watch for when opening it; it says so when it rests on an estimate.
+    description: What to watch for when opening it, and how to serve a red wine after its peak when nobody stated
+      a decanting time. It says so when it rests on an estimate. Null for an open bottle.
   - name: as_of
     data_type: DATE
     description: 'The day it is worked out for: today on the clock of the computer that builds the tables, in its

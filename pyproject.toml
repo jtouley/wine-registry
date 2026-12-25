@@ -4,12 +4,13 @@ version = "0.1.0"
 description = "A personal wine cellar as a contract-governed lakehouse, with an MCP server for drink-now, pairing and recommendations."
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.12"
+requires-python = "==3.13.*"  # what health-data-registry needs, whose package this repository is to reuse
 dependencies = [
     "anthropic>=1.0",
     "dbt-duckdb>=1.10",
     "duckdb>=1.4",
     "fastmcp>=4.2,<5",
+    "health-data-registry==0.1.6", # exactly: src/wine_registry/upstream.py says why
     "httpx>=0.27",
     "huggingface_hub>=0.34",
     "jsonschema>=4.20",
@@ -51,14 +52,14 @@ packages = ["src/wine_registry"]
 
 [tool.ruff]
 line-length = 110
-target-version = "py312"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.13"
 files = ["src"]
 warn_unused_ignores = true
 
@@ -87,7 +88,7 @@ dead_code_kinds = ["function", "method", "class", "property", "import", "unreach
 paths = ["src", "scripts", "tests"]
 min_confidence = 60
 ignore_decorators = ["@pytest.fixture", "@mcp.tool"]
-ignore_names = ["pytest_*", "do_GET", "log_message"]  # called by name: pytest hooks, an http.server handler
+ignore_names = ["pytest_*", "do_GET", "do_POST", "log_message"]  # called by name: pytest hooks, an http.server handler
 
 # Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
 # may score over the limit, and no function it edits may score higher than at the merge base when it is over the
