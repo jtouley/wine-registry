@@ -1305,7 +1305,7 @@ def test_an_app_that_may_only_read_can_look_up_the_labels_of_a_photo(online_serv
     ask_it = partial(ask, online_server, App(online_server).connect("Only read")["access_token"])
     looked_up = ask_it("look_up_wine", {"labels": ["Weingut Erfunden Testlage 2020", "2019"]})
     first, second = (answer["said"] for answer in looked_up["labels"])
-    assert "Search the web next" in first and "name no wine" in second
+    assert "Search the web yourself next" in first and "name no wine" in second
     with pytest.raises(ToolError, match="labels: .* at most 40"):
         ask_it("look_up_wine", {"labels": ["Weingut Erfunden"] * 41})
 

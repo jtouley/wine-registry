@@ -1362,8 +1362,11 @@ def look_up_wine(
     Look here before you search the web, and ask the person last. Each entry has `said`, what to make of it, and each wine
     `how_sure`. "same wine and year" or "same wine, other years": its facts hold, but a price or an alcohol is of the years and
     the source named, not today's. "only alike": it may be another wine, so settle what `check` names first. Never use the
-    facts of other_wines_like_it. When nothing fits, search the web with the wine's name and year alone, and say which facts
-    come from there. For bottles of a place or a grape use query_cellar.
+    facts of other_wines_like_it.
+
+    The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
+    a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
+    with the wine's name and year alone, and say which facts come from there. For bottles of a place or a grape use query_cellar.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:

@@ -497,7 +497,10 @@ def test_nothing_is_said_to_be_found_when_nothing_fits(find: Find, text: str):
     answer = find(text)
     assert (answer["wines"], answer["in_the_cellar"], answer["other_wines_like_it"]) == ([], [], [])
     assert answer["said"].startswith("No stored wine fits.")
-    assert "Search the web next, by the wine's name and year only, and ask the person last." in answer["said"]
+    assert (
+        "Search the web yourself next, by the wine's name and year only, and ask the person last."
+        in answer["said"]
+    )
 
 
 @pytest.mark.parametrize("text", ["", "750 ml", "2016"])

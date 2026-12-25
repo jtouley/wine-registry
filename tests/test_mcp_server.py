@@ -129,7 +129,12 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
     for name in ("add_bottle", "ingest_bottle_photo"):
         assert "ask" in says[name] and "theirs" in says[name] and "never guess" in says[name], name
         assert "is not kept" in says[name], name
-    assert "Look here before you search the web" in says["look_up_wine"]
+    for rule in (
+        "Look here before you search the web",
+        "never from an outside wine of that name, and neither does a drinking window",
+        "When nothing fits, or only wines that are alike, search the web yourself",
+    ):
+        assert rule in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
     for name in ("update_bottle", "log_tasting_event"):
         assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
@@ -1056,7 +1061,7 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     )
     [mine], nothing = (answer["in_the_cellar"] for answer in known["labels"])
     assert (mine["how_sure"], mine["bottles_here"]) == ("same wine and year", 1) and nothing == []
-    assert "Search the web next" in known["labels"][1]["said"]
+    assert "Search the web yourself next" in known["labels"][1]["said"]
 
     facts, _ = call("explain_bottle", {"bottle_id": theirs})
     assert facts["stated"]["producer"]["value"] == "Domaine Imaginaire"

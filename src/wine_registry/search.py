@@ -522,15 +522,18 @@ def _said(found: Sequence[Fit], mine: Sequence[Fit], near: Sequence[Fit], genera
     if general and not mine:
         return "These words fit wines of many producers, so they name none. Look on the label for the producer or the wine's name."
     if any(not doubts(f, fits) for fits in (found, mine) for f in fits):
-        return "A wine here has the maker and the name asked for: `how_sure` says which, and whether its year is here too."
+        return (
+            "A wine here has the maker and the name asked for: `how_sure` says which, and whether its year is here too. The"
+            " years of an outside wine are not that of the person's bottle."
+        )
     if found or mine:
         return (
             "Only wines that are alike, and it may be another one. Settle what `check` names before taking their facts: from"
             " the label, else with your own web search, and only then by asking the person."
         )
     nothing = (
-        "No stored wine fits. The stored data has gaps, so that says nothing about the wine itself. Search the web next, by the"
-        " wine's name and year only, and ask the person last."
+        "No stored wine fits. The stored data has gaps, so that says nothing about the wine itself. Search the web"
+        " yourself next, by the wine's name and year only, and ask the person last."
     )
     warning = " What is in other_wines_like_it is not this wine: don't take its facts."
     return nothing + warning if near else nothing
