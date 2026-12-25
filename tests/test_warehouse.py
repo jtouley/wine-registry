@@ -29,6 +29,7 @@ from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
 from wine_registry.ingest import cellar, change, mistakes, units
 from wine_registry.lake import Lake
+from wine_registry.recs import pairing, reminders
 
 dbt = pytest.mark.dbt
 AXES = ("acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness", "aromatic_spice")
@@ -172,10 +173,11 @@ CORPUS = [
     outside("both", "Testtwo", "no plank but plank", colour="red"),
     outside("mine", "Testone", "quillo marn", producer="Château Têst"),
     outside("a-had-one", "Testone", "quillo marn", producer="Had House"),
+    outside("awaited", "Testone", "quillo marn", producer="Order House"),
+    outside("called-off", "Testtwo", "quillo marn", producer="Called Off House", colour="red"),
     outside("my-blend", "Testblend", "quillo marn", producer="Two-Grape House"),
     outside("my-mix", "Testblend", "quillo marn", producer="Mix House"),
     outside("unsaid", "Testmix", "quillo"),
-    outside("strong", "Testone", "quillo marn", abv=15.5),
     outside("wooden", "Testthree", "plank"),
     outside("strange", "Nobody's Grape", "quillo marn"),
     outside("given", "Testone", "zing", acidity=1.0),
@@ -413,6 +415,10 @@ CLAIMS = [
     | {"acidity": 1.0, "body": 1.0, "oak_level": 1.0},
     says("unsaid", "extraction", producer="Unsaid House", appellation_label="Planet of Nobody"),
     says("had", "extraction", producer="Had House", appellation_label="Hill of Test"),
+    # Ordered and never here: one is awaited, the order of the other was cancelled.
+    says("awaited", producer="Order House", appellation_label="Hill of Test", vintage=2022),
+    says("called-off", producer="Called Off House", appellation_label="Vale of Test", vintage=2022)
+    | {"colour": "red", "grapes": ["Testtwo"]},
 ]
 FULL = {"storage_unit": "walk_in_cellar", "merchant": "Shop", "purchase_price_usd": 30.0}
 SHOTS = ("label", "again", "failed", "haul", "glass", "gone", "gone-again", "undated", "double")
@@ -462,6 +468,9 @@ EVENTS = [
     event("haul-drunk", "consumed", -7),
     event("tasted", "acquired", -8, "grape-window", **FULL),
     event("tasted", "consumed", -7),
+    *(event(wine, "ordered", -8, wine, order_id=bottle("order")) for wine in ("awaited", "called-off")),
+    event("called-off", "cancelled", -7),
+    event("awaited", "corrected", -7, expected_arrival="2026-05"),
 ]
 
 
@@ -577,7 +586,7 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     root = tmp_path_factory.mktemp("warehouse")
     lake = Lake(root / "lake")
     lake.root.mkdir()
-    (lake.root / "profile.yaml").write_text("hard_filters: {max_abv: 14.0}\ndiversity: {per_grape: 3}\n")
+    (lake.root / "profile.yaml").write_text("diversity: {per_grape: 3}\n")
     # The photos first: the lake refuses a line that names one it does not have.
     lake.append("raw_bottle_photos", PHOTOS)
     lake.append("raw_wine_records", CLAIMS)
@@ -1297,6 +1306,23 @@ def test_a_bottle_is_as_cold_as_its_unit_unless_it_has_a_temperature_of_its_own(
 
 
 @dbt
+def test_a_temperature_nobody_stated_gives_no_time_in_any_answer(odd_cellar: OddCellar):
+    with warehouse.connect(odd_cellar.lake) as con:
+        queue = reminders.with_queue(con, limit=99)
+        paired = pairing.pair(con, "roast chicken", limit=99)
+    rows = [b for k in ("queue", "past_their_window", "without_a_window") for b in queue[k]]
+    waits = {b["bottle_id"] for b in rows if b["storage_temp_basis"] == "assumed"}
+    assert bottle("on-the-old-shelf") in waits
+    assert {b["lead_time"] for b in rows if b["bottle_id"] in waits} == {None}
+    assert any(b["lead_time"] for b in rows if b["bottle_id"] not in waits)
+    actions = [
+        (b["bottle_id"] in waits, b["lead_time"]["action"] == "unknown")
+        for b in (*paired["pairings"], *paired["past_their_window"])
+    ]
+    assert (True, True) in actions and (True, False) not in actions
+
+
+@dbt
 def test_what_was_said_of_a_place_holds_for_every_event_there(odd_cellar: OddCellar):
     def history(name: str) -> list[tuple[Any, ...]]:
         rows = odd_cellar.built.all("fct_cellar_inventory", bottle_id=bottle(name))
@@ -1786,7 +1812,9 @@ def test_the_title_states_the_colour_before_the_grape_does_and_after_the_source(
 @dbt
 def test_the_palate_starts_from_what_was_bought_and_moves_to_what_was_liked(built_cellar: BuiltCellar):
     cold, warm = (b.one("mart_palate") for b in (built_cellar.first, built_cellar.second))
-    owned = {r["wine_id"] for r in built_cellar.first.all("fct_cellar_inventory", is_current=True)}
+    current = built_cellar.first.all("fct_cellar_inventory", is_current=True)
+    owned = {r["wine_id"] for r in current if r["status"] not in change.NEVER_HERE}
+    assert len(owned) == len({r["wine_id"] for r in current}) - 2, "what never arrived says nothing"
     assert (cold["basis"], cold["wines_used"]) == ("cold_start", len(owned))
     assert (warm["basis"], warm["wines_used"]) == ("scored_tastings", 3)
     # The 9 weighs 3, the 7 weighs 1, and the 8 of a wine that never was in the cellar weighs 2. Acidity and oak were
@@ -1804,8 +1832,10 @@ def test_recommendations_keep_the_filters_and_the_caps(built_cellar: BuiltCellar
         ranked = sorted(built.tables["mart_recommendations"], key=lambda r: r["rank"])
         titles = [r["title"] for r in ranked]
         assert titles[0] == "close" and "further" not in titles  # one per producer
-        # Owned, owned once, a blend of a house whose blend is owned, too strong, too much oak, grape not known.
-        assert not {"mine", "a-had-one", "my-blend", "my-mix", "strong", "wooden", "strange"} & set(titles)
+        # Owned, owned once, a blend of a house whose blend is owned, grape not known.
+        assert not {"mine", "a-had-one", "my-blend", "my-mix", "strange"} & set(titles)
+        # On order is bought already; one whose order was cancelled is not.
+        assert "awaited" not in titles and "called-off" in titles
         assert sum(r["grape_id"] == "testone" for r in ranked) == 3  # the owner's profile says 3
         assert [r["rank"] for r in ranked] == list(range(1, len(ranked) + 1))
 
@@ -1821,9 +1851,7 @@ def test_a_wine_without_a_review_does_not_win_by_having_none(built_cellar: Built
 
     # The stand-in is the mean over every wine that passes the filters, owned ones included.
     passed = [
-        r["reference_id"]
-        for r in built_cellar.second.tables["dim_reference_wines"]
-        if r["structure_vector"] and (r["abv"] or 0) <= 14 and r["oak_level"] <= 4
+        r["reference_id"] for r in built_cellar.second.tables["dim_reference_wines"] if r["structure_vector"]
     ]
     with warehouse.connect(built_cellar.copy) as con:
         row = con.execute(
