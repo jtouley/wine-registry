@@ -36,6 +36,7 @@ flowchart TD
 | `raw/taste_remarks/` | What the person said about wine, word for word, and what others wrote of their taste, when they passed it on |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
+| `raw/web_facts/` | What the assistant found with its own web search: one line per page, or per search that found nothing |
 | `raw/buying_habits/` | What the person said of how they buy: rules and habits |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
@@ -376,6 +377,27 @@ says so. Every answer names the rules that hold afterwards and what they leave o
 Whether a wine passes (`taste/buying.py`) is yes, no or can't tell, with the reason: a wine is often on record without its
 grapes, or as a blend. Whoever asks has to say so and not take it for a yes or a no. That a grape is usual in the place is said
 beside it.
+
+## What the assistant reads on the web
+
+A server cannot search the web, only ask for it. The assistant searches with its own tools and brings back what it read
+(`save_web_pages`, `ingest/web.py`), and this code opens no page itself. The person sees each page with its words and says yes once
+for all of them.
+
+- **A page is kept for one wine**: by its `wine_id` when it is on record, else by its name, so that a wine to buy can have one.
+- **Only a page that was read counts**, and only when it speaks of this wine and year, also after the year was put right. The extract
+  of a search result and an AI's summary are kept apart and settle nothing. Each line has the address, the day, the year the page
+  speaks of and the few words it rests on. Who could not open the page, a PDF for example, has no such words, and is told to say so.
+- **A page read again adds to what was read there before.** Every reading is a line of its own, and the table picks the words: the last
+  ones from the page itself, whatever came after them. A page that turns out to be about something else is brought again with that,
+  and `take_back` undoes the last call as it does any other change.
+- **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
+  `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
+  nobody described. `ontology.text_axes` reads the words, without counting a bare mention of the acidity: on a page, saying
+  nothing is better than a guess. In the stored reviews such a mention is mostly praise, and counts. A seller praises what he
+  sells, so the answer names who says it.
+- **A page gives no price**, and no year to a bottle: a shop often shows another vintage.
+- **The other facts** (grapes with their shares, alcohol, drinking windows) are kept in the same lines. No table uses them yet.
 
 ## From a label to a drinking window
 

@@ -2351,7 +2351,8 @@ def test_a_build_rests_on_every_file_that_shapes_the_tables(
     before = warehouse.definitions(lake)
     monkeypatch.setattr(settings, folder, shutil.copytree(getattr(settings, folder), tmp_path / folder))
     assert warehouse.definitions(lake) == before
-    changed = next(p for p in getattr(settings, folder).rglob("*") if p.suffix in (".yaml", ".yml", ".sql"))
+    files = [p for p in getattr(settings, folder).rglob("*") if p.suffix in (".yaml", ".yml", ".sql")]
+    changed = next(p for p in files if folder != "CONFIG" or p.stem in warehouse.SETTINGS)
     changed.write_text(changed.read_text() + "\n")
     assert warehouse.definitions(lake) != before
 
@@ -3064,6 +3065,13 @@ DENIED = [
     "crisp, not",
     "not",
     "not very",
+    "Far from crisp; too soft to be racy.",
+    "little more than crisp, more round than crisp",
+    "short on acidity, low on oak",
+    "It could do with a little more acidity.",
+    "The acidity fades",
+    "lacking fruit and freshness, it misses real acidity",
+    "The acidity isn't all that high, the tannins are quite soft",
 ]
 
 
