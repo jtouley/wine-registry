@@ -10,7 +10,7 @@ import subprocess
 import sys
 import uuid
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from itertools import cycle
@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-import jinja2
 import numpy as np
 import pytest
 
@@ -32,6 +31,7 @@ AXES = ("acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness"
 AS_OF, LATER = date(2026, 6, 15), date(2035, 6, 15)
 NOW = datetime(2026, 6, 1, 12)
 Row = dict[str, Any]
+Rendered = Callable[[str], str]
 stage_ontology = ontology.stage  # the real one: `patched` puts another in its place for the whole file
 
 # --- an invented piece of ontology, added to the real one ------------------------------------------------------------
@@ -1336,6 +1336,7 @@ def test_a_failed_build_names_the_broken_rules(built_cellar: BuiltCellar):
 @dbt
 def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar: BuiltCellar):
     reference = {"int_reference_words", "dim_reference_wines", "dim_reference_wines_keeps_its_contract"}
+    reference |= {"mart_wine_names", "mart_wine_words", "mart_wine_names_keeps_its_contract"}
     assert reference <= built_cellar.first.ran
     assert not reference & built_cellar.second.ran
     assert "mart_recommendations_keeps_its_contract" in built_cellar.second.ran
@@ -1382,7 +1383,7 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
     with pytest.raises(DbtWouldRun) as would:
         warehouse.build(lake, LATER)
     assert would.value.args[0] == (
-        [m for models, _ in warehouse.KEPT.values() for m in models] if kept else []
+        list(dict.fromkeys(m for models, _ in warehouse.KEPT.values() for m in models)) if kept else []
     )
     assert len(read) == staged
 
@@ -1609,15 +1610,7 @@ def _path(model: str) -> str:
     return next(p.as_posix() for p in (settings.DBT / "models").rglob(f"{model}.sql"))
 
 
-def rendered(sql: str) -> str:
-    """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
-    macros = (settings.DBT / "macros" / "text.sql").read_text()
-    steps = settings.ontology("name_normalisation")["steps"]
-    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": lambda _: steps}
-    return jinja2.Environment().from_string(macros + sql).render(names)
-
-
-def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: Lake):
+def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: Lake, rendered: Rendered):
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()
     names = con.execute(
@@ -1649,7 +1642,7 @@ LABELS = [
 ]
 
 
-def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake: Lake):
+def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake: Lake, rendered: Rendered):
     """Every name of the ontology as a label, with cuvées that state a tier, a climat, an ageing word or nothing."""
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()
@@ -1672,7 +1665,9 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
         assert got.get(i) == ontology.resolve(*pair), pair
 
 
-def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(tmp_path: Path, lake: Lake):
+def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(
+    tmp_path: Path, lake: Lake, rendered: Rendered
+):
     stage_ontology(lake, tmp_path)
     cask = {"scope": "appellation", "scope_id": "tl-cask", "colour": "white", "unlike_grape": True}
     add(tmp_path / "ontology_styles.parquet", [*STYLES, cask])
@@ -1705,7 +1700,7 @@ DENIED = [
 ]
 
 
-def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: Lake):
+def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: Lake, rendered: Rendered):
     """Every term of the taxonomy alone, next to every kind of neighbour, denied, and written in awkward ways."""
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()

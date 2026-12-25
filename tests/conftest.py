@@ -9,9 +9,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import jinja2
 import pytest
 
-from wine_registry import settings
+from wine_registry import ontology, settings
 from wine_registry.lake import Lake
 
 
@@ -53,3 +54,19 @@ def script() -> Callable[[str], ModuleType]:
         return module
 
     return load
+
+
+@pytest.fixture
+def rendered() -> Callable[[str], str]:
+    """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
+    variables = {
+        "name_steps": settings.ontology("name_normalisation")["steps"],
+        "same_wine_without": settings.config("search")["same_wine_without"],
+    }
+    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
+
+    def render(sql: str) -> str:
+        macros = (settings.DBT / "macros" / "text.sql").read_text()
+        return jinja2.Environment().from_string(macros + sql).render(names)
+
+    return render

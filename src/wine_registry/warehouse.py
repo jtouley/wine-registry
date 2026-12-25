@@ -38,18 +38,23 @@ LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
 # The marts that are kept, with the models that make them and the staged files those read.
-KEPT = {
-    "dim_reference_wines": (
-        ("int_reference_words", "dim_reference_wines"),
-        (
-            "corpus",
-            "ontology_grape_names",
-            "ontology_grapes",
-            "ontology_styles",
-            "taxonomy_negation",
-            "taxonomy_terms",
-        ),
+_OUTSIDE_WINES = (
+    ("int_reference_words", "dim_reference_wines", "mart_wine_names", "mart_wine_words"),
+    (
+        "corpus",
+        "ontology_appellations",
+        "ontology_grape_names",
+        "ontology_grapes",
+        "ontology_names",
+        "ontology_styles",
+        "taxonomy_negation",
+        "taxonomy_terms",
     ),
+)
+KEPT = {
+    "dim_reference_wines": _OUTSIDE_WINES,
+    "mart_wine_names": _OUTSIDE_WINES,
+    "mart_wine_words": _OUTSIDE_WINES,
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
 _TEST = "_keeps_its_contract"
@@ -191,7 +196,8 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     if not kept:
         for leftover in (database, database.with_suffix(".duckdb.wal")):
             leftover.unlink(missing_ok=True)
-    _run_dbt(folder, database, variables, [model for mart in kept for model in KEPT[mart][0]], lock)
+    skip = dict.fromkeys(model for mart in kept for model in KEPT[mart][0])
+    _run_dbt(folder, database, variables, list(skip), lock)
     tables = _export(lake, database, staged, folder / "export", kept)
     built_at = settings.utcnow()
     combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
@@ -264,6 +270,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
+        "same_wine_without": settings.config("search")["same_wine_without"],
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),

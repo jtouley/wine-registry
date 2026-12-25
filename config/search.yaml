@@ -1,0 +1,35 @@
+# Finding a wine by the words a person types or a label shows (src/wine_registry/search.py).
+
+# Words that do not tell two wines of a producer apart. The rows of one wine often differ by them: "Meritage Red", "Red Meritage".
+same_wine_without: [red, white, rouge, blanc, tinto, blanco, rosso, bianco, branco, wine, blend, nv]
+
+# What a label says besides the wine: removed before the words are looked at. Then words that say nothing about a wine.
+not_the_wine:
+  - '\b\d+([.,]\d+)? ?(ml|cl|l|litres?|liters?|oz|fl\.? ?oz)\b'
+  - '\b(alc(ohol)?|abv)\b[^a-z]*(\d+([.,]\d+)? ?%?)?( ?(by|/) ?vol(ume)?)?'
+  - '\d+([.,]\d+)? ?%( ?(alc(ohol)?|abv|(by |/ ?)?vol(ume)?)\b)*'
+  - '\b(contains|contient) (added )?sul(ph|f)ites\b'
+  - '\b(product|produce|wine) of (the )?(winery|usa|france|italy|spain)\b'
+  - '\bmise? en bouteilles?( (au|à la|a la|par|dans|du) \S+)*'
+  - '\b(estate[ -])?bottled( (by|at))?\b'
+passed_over: [the, of, by, and, with, bottle, bottles, wine, wines, my, from, some, nv]
+
+short_for: {cab: [cabernet], chard: [chardonnay], sauv: [sauvignon], sav: [sauvignon], zin: [zinfandel], gewurz: [gewurztraminer],
+  mt: [mount, mont], ch: [chateau], dom: [domaine], vineyards: [vineyard], vineyard: [vineyards], usa: [us]}
+
+# What a word is worth: ln(producers / producers that use it). A word read as another costs so much of that.
+producers: 39800 # in the data; a word that none of them uses is worth as much as one that a single one does
+worth_of_a_general_word: 1.5 # at most: generic_words and wine_words of config/recommendations.yaml, "winery" or "blanc"
+letters_for_an_edit: [4, 8] # a word of so many letters may have one letter wrong, or two
+cost_of_an_edit: 12 # divided by the letters of the word: in a short one, a letter makes another name
+cost_of_a_start: 1.5 # "montepulc", cut off
+letters_of_a_start: 4
+letters_of_a_part: 3 # of a word that was run together
+cost_of_joining: 0.5 # "font sane" for "Fontsane"
+
+candidates: 300
+least_explained: 0.85 # of the worth of the question; less, and it is another wine
+least_explained_to_name: {of_the_house: 0.4, of_another: 0.65} # to be named at all, as a wine that is not the one asked for
+telling: 3.0 # a word worth less is no part of what tells a wine or a producer: about one producer in 20 uses it
+stated_weighs: 0.1 # among wines that fit alike, the one whose own name the question states most fully comes first
+too_many_producers: 5 # so many that all fit alike: the words are too general to name a wine

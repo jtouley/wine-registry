@@ -525,6 +525,11 @@ def grape_id(name: str | None) -> str | None:
     return _current().grape_names.get(normalise(name)) if name else None
 
 
+def grape(grape_id: str) -> Mapping[str, Any]:
+    """A grape, or a blend, of the ontology by its id: its colour, and whether it is a blend."""
+    return _current().grapes.get(grape_id, {})
+
+
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
     """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []

@@ -8,6 +8,15 @@
     trim(regexp_replace({{ ns.sql }}, '\s+', ' ', 'g'))
 {%- endmacro %}
 
+{#- The words of a name, normalised, those of one letter left out. With an apostrophe in it, both ways: "D'Or" gives "or"
+    and "dor", because people leave the mark out. -#}
+{% macro words_of(text) -%}
+    list_distinct(list_filter(
+        string_split({{ normalise("concat_ws(' ', " ~ text ~ ", regexp_replace(" ~ text ~ ", '[''’`]', '', 'g'))") }}, ' '),
+        lambda w: length(w) > 1
+    ))
+{%- endmacro %}
+
 {% macro quoted(text) -%}
     '{{ text | replace("'", "''") }}'
 {%- endmacro %}

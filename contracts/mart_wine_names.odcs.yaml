@@ -1,0 +1,43 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_wine_names
+name: "Outside wines by name"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the outside wines are called, the years and sources of one wine together, so that a wine can be found by the words of its label."
+  usage: "Look the words up in mart_wine_words, then compare them with the word lists here (wine_registry.search does both). What is known of the wine is in dim_reference_wines, by reference_ids."
+  limitations: "Two rows are one wine when producer, name, place and colour are the same words. A source that names the place otherwise, or leaves out a word, makes a second row. Third-party names under each corpus's own licence (docs/DATA_SOURCES.md): private use."
+schema:
+  - name: mart_wine_names
+    physicalName: mart_wine_names
+    physicalType: table
+    logicalType: object
+    description: "One row per outside wine, whatever the year."
+    dataGranularityDescription: "One row per wine_number."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: wine_number, logicalType: integer, physicalType: INTEGER, description: "Number of the wine in this build. Another build may give it another.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer, as the source writes it."}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The rest of the title, without year and place; null when nothing is left."}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour, as in dim_reference_wines."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Appellation, else region, as the source writes it."}
+      - {name: grape_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Main grapes or blends of its rows, ids of ontology/grapes.yaml. May be empty.", items: {logicalType: string}}
+      - {name: vintages, logicalType: array, physicalType: "INTEGER[]", required: true, description: "The years the sources know, in order. May be empty.", items: {logicalType: integer}}
+      - {name: producer_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the producer, normalised as in ontology/name_normalisation.yaml.", items: {logicalType: string}}
+      - {name: name_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the name. May be empty.", items: {logicalType: string}}
+      - {name: other_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of grape, place, region and country, and of what the ontology says the place lies in. May be empty.", items: {logicalType: string}}
+      - {name: reference_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Its rows in dim_reference_wines.", items: {logicalType: string}}
+    quality:
+      - id: every_reference_wine_with_a_producer_once
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Every outside wine whose producer is known is in exactly one row."
+        query: "SELECT abs((SELECT COUNT(*) FROM dim_reference_wines WHERE producer IS NOT NULL) - (SELECT COALESCE(SUM(len(reference_ids)), 0) FROM {object}))"
+        mustBe: 0

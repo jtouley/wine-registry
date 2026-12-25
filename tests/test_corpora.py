@@ -249,7 +249,18 @@ def test_a_missing_title_is_built_from_the_fields_and_text_is_tidied(lake: Lake,
 
 
 XWINES = dict.fromkeys(
-    ["WineName", "Type", "Elaborate", "Grapes", "Body", "Acidity", "Country", "RegionName", "WineryName"],
+    [
+        "WineName",
+        "Type",
+        "Elaborate",
+        "Grapes",
+        "Vintages",
+        "Body",
+        "Acidity",
+        "Country",
+        "RegionName",
+        "WineryName",
+    ],
     "VARCHAR",
 ) | {"WineID": "BIGINT", "ABV": "DOUBLE", "rating": "DOUBLE", "ratings": "BIGINT"}
 
@@ -264,7 +275,7 @@ def test_xwines_keeps_still_wines_names_blends_and_leaves_the_style_labels_out(
     lake: Lake, tmp_path: Path
 ) -> None:
     rows = [
-        xwine(1),
+        xwine(1, Vintages="[2016, 2015, 'N.V.']"),
         xwine(2, Type="Sparkling"),
         xwine(3, Type="White", Elaborate="Assemblage/Blend", Grapes="['Sauvignon', 'Sémillon']", ABV=0.0),
         xwine(4, Elaborate="Assemblage/Bordeaux Red Blend", Grapes="['Merlot', 'Malbec']"),
@@ -281,6 +292,13 @@ def test_xwines_keeps_still_wines_names_blends_and_leaves_the_style_labels_out(
         "Nero d'Avola",
     ]
     assert [w["colour"] for w in wines.values()] == ["red", "white", "red", "rose"]
+    assert [w["grapes"] for w in wines.values()] == [
+        ["Gamay"],
+        ["Sauvignon", "Sémillon"],
+        ["Merlot", "Malbec"],
+        ["Nero d'Avola"],
+    ]
+    assert (wines["xwines:1"]["vintages"], wines["xwines:3"]["vintages"]) == ([2016, 2015], None)
     assert wines["xwines:1"]["title"] == "Mas Inventé Cuvée 1"
     assert wines["xwines:5"]["title"] == "Mas Inventé Rosato", "the winery is not said twice"
     assert wines["xwines:3"]["abv"] is None

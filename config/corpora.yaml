@@ -4,10 +4,11 @@
 # tables.<t>.read       how DuckDB reads the downloaded files ({files} is their list)
 # snapshot              the query stored as <lake>/raw/external_snapshots/<name>-<version>.parquet
 # keep, one_per, prefer which rows are staged: a filter, what makes a wine distinct, and which duplicate wins
+# collected             the year the source was gathered: what its prices and years are as old as
 # columns               staged column: SQL expression over the snapshot. A column left out is null.
 
-staged_columns: [reference_id, corpus, title, producer, vintage, variety, country, region, appellation_label, price_usd,
-  rating, abv, note_text, text_sha, acidity, body, tannin, colour]
+staged_columns: [reference_id, corpus, title, producer, vintage, vintages, variety, grapes, country, region, appellation_label,
+  price_usd, rating, abv, note_text, text_sha, acidity, body, tannin, colour]
 
 registers:
   eambrosia_pdo:
@@ -26,6 +27,7 @@ registers:
 corpora:
   winemag:
     title: "Wine Reviews (Wine Enthusiast, collected in 2017)"
+    collected: 2017
     home: https://huggingface.co/datasets/spawn99/wine-reviews
     revision: e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d
     licence: CC BY-NC-SA 4.0
@@ -57,6 +59,7 @@ corpora:
 
   xwines:
     title: "X-Wines, full version 1.0 (January 2023)"
+    collected: 2022
     home: https://github.com/rogerioxavier/X-Wines
     revision: 5e43c7f38ff4abaee1815f84dbdd2b54aa873b1d
     licence: CC0 1.0
@@ -93,6 +96,9 @@ corpora:
         CASE WHEN Elaborate = 'Assemblage/Blend' THEN Type || ' Blend'
              WHEN starts_with(Elaborate, 'Assemblage/') THEN substr(Elaborate, 12)
              ELSE regexp_extract(Grapes, $$^\[['"](.+?)['"][,\]]$$, 1) END
+      # Both are written as lists of Python: "['Merlot', \"Nero d'Avola\"]", "[2016, 2015]", with 'N.V.' among the years.
+      grapes: "nullif(list_transform(regexp_extract_all(Grapes, $$'[^']*'|\"[^\"]*\"$$), lambda g: trim(g[2:-2])), [])"
+      vintages: "nullif(list_transform(regexp_extract_all(Vintages, '[0-9]{4}'), lambda y: CAST(y AS INTEGER)), [])"
       country: Country
       region: RegionName
       appellation_label: RegionName
@@ -117,6 +123,7 @@ corpora:
       producer: producer
       vintage: vintage
       # As for X-Wines: a blend is written as a blend, because the order of the grapes says nothing about their share.
+      grapes: nullif(grapes, [])
       variety: "CASE WHEN len(grapes) = 1 THEN grapes[1] WHEN len(grapes) > 1 THEN upper(wine_type[1]) || wine_type[2:] || ' Blend' END"
       country: country
       region: region
