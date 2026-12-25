@@ -1,7 +1,8 @@
 -- Colour, sparkling or still, grapes and soils of every wine: what was stated, else what its label says, else what its
 -- appellation implies: its usual grapes only where its rules prescribe grapes, and never for a stated one that the
--- ontology does not know. For the colour the grapes come last, when they share a colour and the appellation makes such a wine: Champagne is
--- made of black grapes too, and so is the rosé of Provence. A colour that nothing tells stays null, and
+-- ontology does not know. A colour on a page that was read comes after all that the label tells. For the colour the grapes
+-- come last, when they share a colour and the appellation makes such a wine: Champagne is made of black grapes too, and so is
+-- the rosé of Provence. A colour that nothing tells stays null, and
 -- mart_review_queue asks for it. ontology.style() in Python reads the appellation and the grapes alike.
 -- A wine whose appellation does not resolve is here too, with a null appellation_id.
 with placed as (
@@ -9,6 +10,8 @@ with placed as (
         c.wine_id,
         n.appellation_id,
         c.colour as stated_colour,
+        c.colour_on_a_page,
+        c.has_grapes_of_a_page,
         c.is_sparkling as stated_sparkling,
         ' ' || coalesce({{ normalise("c.appellation_label") }}, '') || ' ' as label,
         ' ' || {{ normalise("concat_ws(' ', c.cuvee, c.classification)") }} || ' ' as cuvee,
@@ -18,7 +21,7 @@ with placed as (
         coalesce(g.unknown_names, []) as unknown_grapes,
         case when unknown_grapes = [] and n.prescribed_grapes <> [] then n.grapes else [] end as node_grapes,
         case when c.soil is not null then [c.soil] else coalesce(n.soils, []) end as soils
-    from {{ ref('int_wine_claims') }} as c
+    from {{ ref('int_wine_facts') }} as c
     left join {{ ref('int_wine_appellations') }} as r on r.wine_id = c.wine_id
     left join {{ ref('dim_appellations') }} as n on n.appellation_id = r.appellation_id
     left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
@@ -83,7 +86,16 @@ evidence as (
                 then g.colour
         end as grape_colour,
         coalesce(p.stated_sparkling, case when t.is_sparkling or s.appellation_id is not null then true end)
-            as told_sparkling
+            as told_sparkling,
+        -- Not against the grapes that somebody stated. Red ones make a rosé too, and a white wine that sparkles; white ones an
+        -- orange wine.
+        case
+            when
+                p.has_grapes_of_a_page or g.colour is null or p.colour_on_a_page = g.colour
+                or (g.colour = 'red' and (p.colour_on_a_page = 'rose' or (p.colour_on_a_page = 'white' and told_sparkling)))
+                or (g.colour = 'white' and p.colour_on_a_page = 'orange')
+                then p.colour_on_a_page
+        end as page_colour
     from placed as p
     left join told as t on t.wine_id = p.wine_id
     left join sparkling_places as s on s.appellation_id = p.appellation_id
@@ -94,11 +106,12 @@ evidence as (
 typed as (
     select
         *,
-        coalesce(stated_colour, label_colour, only_colour, grape_colour) as colour,
+        coalesce(stated_colour, label_colour, only_colour, page_colour, grape_colour) as colour,
         case
             when stated_colour is not null then 'stated'
             when label_colour is not null then 'label'
             when only_colour is not null then 'appellation'
+            when page_colour is not null then 'page'
             when grape_colour is not null then 'grape'
             else 'unknown'
         end as colour_basis,
@@ -111,7 +124,7 @@ typed as (
 label_blends as (
     select t.wine_id, arg_min(b.grape_id, (s.scope_id is null, b.grape_id)) as grape_id
     from typed as t
-    inner join {{ ref('int_wine_claims') }} as c on c.wine_id = t.wine_id
+    inner join {{ ref('int_wine_facts') }} as c on c.wine_id = t.wine_id
     cross join unnest([c.cuvee, c.classification]) as own (name)
     inner join {{ staged('ontology_label_blends') }} as b
         on contains(' ' || {{ normalise("own.name") }} || ' ', ' ' || b.name_norm || ' ')

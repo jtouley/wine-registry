@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_wines
 name: Wines, enriched from the ontology
-version: 0.4.0
+version: 0.6.0
 status: draft
 domain: wine
 description:
@@ -44,6 +44,7 @@ schema:
           - {value: stated, description: "Stated as the colour, by the owner or from a photo."}
           - {value: label, description: "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."}
           - {value: appellation, description: "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."}
+          - {value: page, description: "On a page that the owner's assistant read. It counts where neither the owner nor the label tells the colour."}
           - {value: grape, description: "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."}
           - {value: unknown, description: "No colour."}
       - name: sweetness
@@ -65,7 +66,7 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "What is known of its grapes."
-        enum: [{value: stated}, {value: appellation, description: "Nobody stated them. The rules of the place name grapes, and usual_grapes has those usual there."}, {value: unknown, description: "Nobody stated them and the place has no such rules, or what was stated is not in the ontology."}]
+        enum: [{value: stated, description: "By the owner, the label or a page that was read (facts_from_the_web)."}, {value: appellation, description: "Nobody stated them. The rules of the place name grapes, and usual_grapes has those usual there."}, {value: unknown, description: "Nobody stated them and the place has no such rules, or what was stated is not in the ontology."}]
       - {name: soils, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Soil ids: stated for the wine, else those of its appellation. May be empty.", items: {logicalType: string}}
       - name: oak_regime
         logicalType: string
@@ -75,6 +76,7 @@ schema:
       - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
       - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}
       - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits."}
+      - {name: facts_from_the_web, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "What is taken from pages the owner's assistant read, because neither the owner nor the label states it, each with the page: \"abv: 14.1 (who publishes it, address)\". Empty when nothing is. The drinking window has its pages in window_note.", items: {logicalType: string}}
       - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
@@ -107,6 +109,7 @@ schema:
         description: "Where the window comes from."
         enum:
           - {value: owner_override, description: "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."}
+          - {value: published, description: "Windows that critics, shops or the producer published for this wine and vintage, from pages that were read: from the earliest first year to the latest last one, with the years they all share as the peak. window_note names each. Where two share no year, or one page has two of the same voice, none is used, and window_note says so."}
           - {value: appellation, description: "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."}
           - {value: vivino, description: "Vivino's drinking window for this wine and vintage."}
           - {value: grape, description: "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}
@@ -117,10 +120,10 @@ schema:
       - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
       - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end."}
       - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by."}
-      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "The peak worked out without the owner's years: from the curve and the vintage chart, or from Vivino. The same as peak_start when the owner set none."}
+      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "The peak worked out without the owner's years or a published window: from the curve and the vintage chart, or from Vivino. The same as peak_start when there is neither."}
       - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year."}
-      - {name: vintage_shift_years, logicalType: integer, physicalType: INTEGER, required: true, description: "Years the vintage chart moves the window; 0 when it moves nothing, also where it has a note."}
-      - {name: window_note, logicalType: string, physicalType: VARCHAR, description: "The owner's reason for an override, else the vintage chart's note. Then whose years these are, when they are those of one grape and that isn't plain: it is not the main part of the wine or not the grape that was named first, or there is as much of another. Beside an owner's peak year this is said of the other years."}
+      - {name: vintage_shift_years, logicalType: integer, physicalType: INTEGER, required: true, description: "Years the vintage chart moves the computed window; 0 when it moves nothing, also where it has a note."}
+      - {name: window_note, logicalType: string, physicalType: VARCHAR, description: "The owner's reason for an override, else the vintage chart's note. Then whose years these are, when they are those of one grape and that isn't plain: it is not the main part of the wine or not the grape that was named first, or there is as much of another. Beside an owner's peak year this is said of the other years. For published years it names each window with whose it is, when they said so and the page, in place of the chart's note, and then the years worked out here, or Vivino's, when those are others. Published windows that are not used are named with the reason."}
       - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
@@ -189,8 +192,8 @@ schema:
         dimension: consistency
         severity: error
         type: sql
-        description: "Every ageing curve is that of a colour: without one, only the owner can give a window."
-        query: "SELECT COUNT(*) FROM {object} WHERE colour IS NULL AND window_source NOT IN ('none', 'owner_override')"
+        description: "Every ageing curve is that of a colour: without one, a window is the owner's or a published one."
+        query: "SELECT COUNT(*) FROM {object} WHERE colour IS NULL AND window_source NOT IN ('none', 'owner_override', 'published')"
         mustBe: 0
       - id: serving_range_in_order
         dimension: consistency

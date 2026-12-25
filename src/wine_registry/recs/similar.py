@@ -243,7 +243,8 @@ def _from_wine(con: duckdb.DuckDBPyConnection, wine_id: str) -> _Seed:
     _traits_of_wine(seed, wine)
     notes = rows(
         con,
-        "SELECT sha256(note_text) AS sha FROM fct_tasting_notes WHERE wine_id = ? AND trim(note_text) <> ''",
+        "SELECT sha256(note_text) AS sha FROM fct_tasting_notes"
+        " WHERE wine_id = ? AND trim(note_text) <> '' AND is_faulty IS NOT TRUE",
         [wine_id],
     )
     texts = [n["sha"] for n in notes] + _typical_words(wine, seed)

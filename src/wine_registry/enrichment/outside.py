@@ -210,9 +210,11 @@ def download(file: Mapping[str, Any], folder: Path) -> Path:
                 out.write(chunk)
     except httpx.HTTPStatusError as e:
         status = e.response.status_code
-        raise EnrichmentError(
-            f"{url} answered {status}{f'. The site {LIMITED}' if status == 429 else ''}"
-        ) from e
+        why = {
+            429: f". The site {LIMITED}",
+            404: ". docs/DATA_SOURCES.md says how to get a file that isn't there",
+        }
+        raise EnrichmentError(f"{url} answered {status}{why.get(status, '')}") from e
     except httpx.HTTPError as e:
         raise EnrichmentError(f"{url} could not be downloaded ({type(e).__name__}); try again") from e
     if digest.hexdigest() != file["sha256"]:

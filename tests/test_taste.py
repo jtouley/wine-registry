@@ -907,6 +907,51 @@ def test_who_says_that_it_was_not_corked_did_not_like_the_wine(lake: Lake):
         remarks.read_again(lake, answer["remark_id"], [corked], fault_ruled_out=True)
 
 
+@pytest.mark.dbt
+@pytest.mark.usefixtures("no_text_model")
+def test_what_is_said_of_a_faulty_bottle_is_kept_and_counts_for_nothing(lake: Lake, clock):
+    """But a wine that was good on the first evening stays good when the rest of the bottle turned."""
+    loved, awful = aspect("whole", "Loved"), aspect("whole", "Awful", feeling="disliked")
+
+    def bottle(name: str) -> str:
+        clock("2026-09-01T10:00")
+        return cellar.add_bottle(lake, producer=name, vintage=2021)["bottle_id"]
+
+    def say(of: str, status: str, notes: str, score: int, **more: Any) -> None:
+        cellar.log_tasting(lake, of, status, notes=notes, score=score, **more)
+        words = f"{notes}, that one"
+        told = remarks.remember(lake, words, [awful if "Awful" in notes else loved], bottle_ids=[of])
+        assert bool(told["messages"]) == (status in change.FAULTY), told
+
+    turned, at_once, by_the_way, told_later, fine = map(
+        bottle, ("Quillo", "Essai", "Prueba", "Finta", "Mira")
+    )
+    clock("2026-10-05T20:00")
+    say(turned, "opened", "Loved it", 9)
+    say(at_once, "opened", "Loved the start", 9)
+    say(by_the_way, "consumed", "Awful", 2)
+    clock("2026-10-05T23:30")
+    say(at_once, "corked", "Awful after all", 8)
+    clock("2026-10-11T20:00")
+    say(turned, "flawed_premox", "Awful by now", 9)
+    say(by_the_way, "corked", "Awful, corks", 9, instead=True)
+    say(told_later, "opened", "Loved this", 9, occurred_at=date(2026, 10, 5))
+    say(told_later, "flawed_other", "Awful today", 9)
+    say(fine, "corked", "Loved it, no cork", 9)
+    cellar.log_tasting(lake, fine, "consumed", instead=True)  # "no, it was fine after an hour"
+
+    warehouse.build(lake)
+    with warehouse.connect(lake) as con:
+        notes = queries.rows(con, "SELECT note_text, is_faulty FROM fct_tasting_notes")
+        aspects = queries.rows(con, "SELECT words, is_faulty FROM fct_taste_aspects")
+        [palate] = queries.rows(con, "SELECT basis, wines_used FROM mart_palate")
+    counts = {"Loved it", "Loved this", "Loved it, no cork"}
+    assert {n["note_text"] for n in notes if not n["is_faulty"]} == counts and len(notes) == 9
+    assert {a["words"] for a in aspects if not a["is_faulty"]} == {f"{c}, that one" for c in counts}
+    assert len(aspects) == 9, "their words are kept, all of them"
+    assert palate == {"basis": "scored_tastings", "wines_used": 3}
+
+
 def test_everything_that_is_wrong_is_said_at_once():
     unknown, right, elsewhere = (
         aspect("word", q, t) for q, t in (("crisp", "plonky"), ("crisp", "crisp"), ("zz", "crisp"))

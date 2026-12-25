@@ -19,6 +19,8 @@ select 'grapes_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cella
 union all
 select 'unknown_grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE unknown_grapes IS NULL) as broken_rows
 union all
+select 'facts_from_the_web_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE facts_from_the_web IS NULL) as broken_rows
+union all
 select 'status_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status IS NULL) as broken_rows
 union all
 select 'status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status NOT IN ('in_cellar', 'opened')) as broken_rows

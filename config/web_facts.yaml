@@ -1,5 +1,21 @@
-# Pages that the owner's assistant read (contracts/raw_web_facts).
+# Pages that the owner's assistant read (contracts/raw_web_facts). The numbers are this project's estimates.
 
 # Parts of an address that only say where a link was clicked, by how their names begin. Two addresses that differ in nothing
 # else are one page.
 ignored_in_addresses: [utm_, gclid, fbclid, msclkid, srsltid, mc_]
+
+# A name from a page is shown in the answers: who gives a drinking window, a producer, a wine, a place, a grape. So it is a name:
+# at most so many words, and none of these, with which a page could speak as the person or as this server. The number is an
+# estimate.
+names:
+  most_words: 12
+  never: [owner, owners, you, your, yours, assistant, assistants, server]
+
+# Sources of raw_wine_records that a page goes before. The owner, the seed file, a label and an order go before every page.
+weaker_than_a_page: [openfoodfacts]
+
+# Percent of alcohol by which two pages, or a page and the label, may differ before they contradict each other.
+abv_may_differ: 0.5
+
+# Percent by which the share of one grape may differ between two pages: one of them may have rounded it.
+shares_may_differ: 1

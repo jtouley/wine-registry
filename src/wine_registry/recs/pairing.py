@@ -265,6 +265,7 @@ def _described(
         "decant_minutes": decant,
         "lead_time": lead_time(stored_at(bottle), low, high, decant),
         "structure_basis": bottle["structure_basis"],
+        **({"facts_from_the_web": said} if (said := bottle["facts_from_the_web"]) else {}),
         "_points": points,
         "_queue": bottle["queue_position"],
         "_is_a_risk": bool(bottle["serving_warning"]),

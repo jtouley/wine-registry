@@ -22,7 +22,15 @@ WINDOW = ("drink_from", "peak_start", "peak_end", "drink_by")
 # What a list of bottles needs; the rest is there on request.
 _BRIEF = (
     *("bottle_id", "display_name", "colour", "region", "status", "storage_unit", "storage_name", "rack_slot"),
-    *("grapes", "usual_grapes", "drink_status", *WINDOW, "purchase_price_usd", "no_year_on_record"),
+    *(
+        "grapes",
+        "usual_grapes",
+        "facts_from_the_web",
+        "drink_status",
+        *WINDOW,
+        "purchase_price_usd",
+        "no_year_on_record",
+    ),
 )
 _QUEUED = (
     *(
@@ -43,7 +51,7 @@ _QUEUED = (
         "serve_temp_max_c",
         "decant_minutes",
     ),
-    *("serve_temp_basis", "glass", "serving_warning", "no_year_on_record"),
+    *("serve_temp_basis", "glass", "serving_warning", "no_year_on_record", "facts_from_the_web"),
 )
 _SHARED = ("shipping_usd", "duties_usd")  # costs of a whole order, which each bottle has a share of
 # A wine that has no vintage says so in its name, and dim_wines, which would say it too, lacks wines of unknown places.
@@ -244,7 +252,7 @@ def drink_now(
     kept = [b["bottle_id"] for b in _all_bottles(con) if all(test(b) for test in tests)]
     return rows(
         con,
-        "SELECT q.*, c.storage_name, c.no_year_on_record FROM mart_drink_now AS q"
+        "SELECT q.*, c.storage_name, c.no_year_on_record, c.facts_from_the_web FROM mart_drink_now AS q"
         f" JOIN (SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current) AS c USING (bottle_id)"
         " WHERE list_contains(?, bottle_id)"
         f" ORDER BY {'q.drink_by NULLS LAST, ' if by_date else ''}q.queue_position LIMIT ?",
@@ -266,7 +274,7 @@ def queue_for_people(queue: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]
 
 def _is_known(value: Any) -> bool:
     """False says nothing that needs saying here; 0 does, such as the last year of a window."""
-    return value is not None and value is not False
+    return value is not None and value is not False and value != []
 
 
 def to_review(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
