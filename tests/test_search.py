@@ -52,7 +52,10 @@ OUTSIDE += [
     outside(house, 2013, "Cabernet Sauvignon", "Alder Valley", "Cabernet Sauvignon", "red")
     for house in ("Ashdown", "Birchall", "Corvane", "Dunmarsh", "Eskrigg", "Fenwold", "Garrowby")
 ]
-OUTSIDE.append(outside("Eskrigg", 2013, "Cabernet Sauvignon", "Sorrel Valley", "Cabernet Sauvignon", "red"))
+OUTSIDE += [
+    outside("Eskrigg", 2013, "Cabernet Sauvignon", "Sorrel Valley", "Cabernet Sauvignon", "red"),
+    outside("Garrowby Cellars", 2013, "Cabernet Sauvignon", "Upper Osmond", "Cabernet Sauvignon", "red"),
+]
 # Words that so many houses use that they tell little; in these few wines they would tell much.
 COMMON = [
     "blend",
@@ -200,6 +203,7 @@ def test_the_answer_says_whether_it_is_the_same_wine_and_year(find: Find, text: 
             "its name is Parallax Red Meritage, which the question does not say in full",
         ),
         ("rodel stone parallax meritage 2016", "rodel was read as rodell"),
+        ("rodell stone parallax meritage dry 2016", "it does not have dry in its name"),
     ],
 )
 def test_a_wine_that_is_only_alike_comes_with_what_to_ask(find: Find, text: str, check: str):
@@ -207,6 +211,20 @@ def test_a_wine_that_is_only_alike_comes_with_what_to_ask(find: Find, text: str,
     assert answer["wines"][0]["how_sure"] == "only alike"
     assert answer["wines"][0]["check"] == f"Compare with the label, or ask the person: {check}."
     assert answer["said"].startswith("Only wines that are alike")
+
+
+def test_the_grape_may_be_cut_short_and_the_place_left_out_of_the_same_wine(find: Find):
+    [wine] = find("fenwold cab 2013")["wines"]
+    assert (wine["producer"], wine["how_sure"]) == ("Fenwold", "same wine and year")
+    assert find("chateau belisse blanc-marais 2010")["wines"][0]["how_sure"] == "same wine and year"
+
+
+def test_one_wine_under_a_wider_and_a_narrower_place_is_no_doubt(find: Find):
+    answer = find("Garrowby Cabernet Sauvignon 2013")
+    assert {(w["place"], w["how_sure"]) for w in answer["wines"]} == {
+        ("Alder Valley", "same wine and year"),
+        ("Upper Osmond", "same wine and year"),
+    }
 
 
 def test_two_wines_of_one_name_are_told_apart_by_the_person(find: Find):

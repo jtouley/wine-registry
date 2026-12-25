@@ -61,6 +61,7 @@ class Fit:
     stated: float  # share of the wine's own name that the question has
     read_as: Mapping[str, str]
     unexplained: tuple[str, ...]  # words of the question that name something, and that the wine does not have
+    left_over: tuple[str, ...]  # those, and the ones that say little, like "dry"
     unstated: tuple[str, ...]  # telling words of its producer that the question does not have
     unstated_name: tuple[
         str, ...
@@ -80,7 +81,7 @@ class Fit:
     @property
     def is_in_full(self) -> bool:
         """Whether the question has the producer's name and the wine's, written alike, and nothing else that names a wine."""
-        return self.names_house and not (self.unstated_name or self.unexplained or self.read_as)
+        return self.names_house and not (self.unstated_name or self.left_over or self.read_as)
 
 
 def _rules() -> dict[str, Any]:
@@ -243,7 +244,8 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
     same_grape = {
         i for grape, places in question.grapes.items() if grape in wine["grape_ids"] for i in places
     }
-    lost, used, read_as, unexplained = 0.0, set[str](), dict[str, str](), list[str]()
+    of_its_grape = {w for grape in question.grapes if grape in wine["grape_ids"] for w in grape.split("_")}
+    lost, used, read_as, left_over = 0.0, set[str](), dict[str, str](), list[Word]()
     for i, word in enumerate(question.words):
         cost, reading = min(((c, w) for w, c in word.readings.items() if w in every), default=(math.inf, ""))
         if reading:
@@ -252,7 +254,7 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
             continue
         lost += min(cost, word.worth)
         if cost >= word.worth:
-            unexplained += [word.text] if _names(word.text, word.worth) else []
+            left_over.append(word)
         elif cost:
             read_as[word.text] = reading
     worth = {w: _tells(w, known.get(w, 1)) for w in producer | name}
@@ -262,17 +264,23 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
         1 - lost / question.worth if question.worth else 0.0,
         sum(worth[w] for w in worth.keys() & used) / (sum(worth.values()) or 1),
         read_as,
-        tuple(unexplained),
+        tuple(w.text for w in left_over if _names(w)),
+        tuple(w.text for w in left_over if w.text not in _rules()["same_wine_without"]),
         tuple(sorted(w for w in telling if not _is_used(w, used))),
-        tuple(w for w in name - {*_rules()["same_wine_without"]} if not _is_used(w, used)),
+        tuple(w for w in _own_name(wine) - of_its_grape if not _is_used(w, used)),
         tuple(_against(question, wine, every)),
         any(_is_used(w, used) for w in telling),
     )
 
 
-def _names(word: str, worth: float) -> bool:
+def _own_name(wine: Wine) -> set[str]:
+    """The words of its name that may tell it from others: not a colour or its place, which are known beside the name."""
+    return {*wine["name_words"]} - {*_rules()["same_wine_without"]} - {*words_of(wine["place"] or "")}
+
+
+def _names(word: Word) -> bool:
     """Whether a word is part of what a house or a wine is called: a telling one, or one like "Père" or "Cellars"."""
-    return worth >= _rules()["telling"] or word in _house_words()
+    return word.worth >= _rules()["telling"] or word.text in _house_words()
 
 
 def _is_used(word: str, used: Iterable[str]) -> bool:
@@ -345,9 +353,11 @@ def find(
 
 
 def hits(fits: Sequence[Fit]) -> list[Fit]:
-    """The wines that count as found, of those that `outside` gives, one named in full first. None, when the question names no
-    house and the wines of many fit it alike: then its words are no name."""
+    """The wines that count as found, of those that `outside` gives, one named in full first, and then none of a house that is
+    not named. None at all, when the question names no house and the wines of many fit it alike: its words are no name."""
     found = sorted((f for f in fits if is_it(f)), key=lambda f: not f.is_in_full)
+    if found and found[0].is_in_full:
+        return [f for f in found if f.names_house]
     alike = {tuple(f.wine["producer_words"]) for f in found if f.explained == found[0].explained}
     named = any(f.names_house for f in found)
     return found if named or len(alike) <= _rules()["too_many_producers"] else []
@@ -427,16 +437,24 @@ def doubts(fit: Fit, found: Sequence[Fit]) -> list[str]:
         why.append(f"its producer is {producer}, which the question does not say in full")
     if fit.unstated_name:
         why.append(f"its name is {name}, which the question does not say in full")
-    if fit.unexplained:
-        why.append(f"it does not have {' '.join(fit.unexplained)} in its name")
+    if fit.left_over:
+        why.append(f"it does not have {' '.join(fit.left_over)} in its name")
     why += [f"{word} was read as {other}" for word, other in fit.read_as.items()]
-    if not why and any(_which(f) != _which(fit) and f.is_in_full for f in found):
+    if not why and any(f.is_in_full and not _one_wine(f.wine, fit.wine) for f in found):
         why.append("another wine here has the same name, from another place or in another colour")
     return why
 
 
-def _which(fit: Fit) -> tuple[Any, ...]:
-    return tuple(fit.wine[k] for k in ("producer_words", "name_words", "place", "colour"))
+def _one_wine(a: Wine, b: Wine) -> bool:
+    """Whether two rows are one wine, as far as names tell: a source may give a wider place than another, "California"."""
+    houses = [{*w["producer_words"]} - _house_words() for w in (a, b)]
+    places = [{*words_of(w["place"] or "")} for w in (a, b)]
+    return (
+        houses[0] == houses[1]
+        and _own_name(a) == _own_name(b)
+        and (a["colour"] == b["colour"] or not (a["colour"] and b["colour"]))
+        and (places[0] <= {*b["other_words"]} or places[1] <= {*a["other_words"]})
+    )
 
 
 def _sources(rows: Sequence[Mapping[str, Any]], vintage: int | None) -> list[dict[str, Any]]:
