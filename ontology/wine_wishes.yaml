@@ -55,6 +55,7 @@ tastes:
   oak_level: {high: [oaky, oaked, oak, toasty], low: [unoaked]}
   fruit_ripeness: {high: [fruity, jammy, juicy, ripe, fruit forward]}
   minerality: {high: [mineral, minerally, flinty, stony, chalky, saline]}
+  aromatic_spice: {high: [spicy, spicier, peppery]}
 # What such a wish asks of a wine on the 0 to 5 scale: fully met at the first number, not at all at the second. And how much
 # it weighs beside the rules of food_pairing_rules.yaml, about two of the stronger ones. Estimates.
 wanted: {high: [3.5, 1.5], low: [2, 3.5], weight: 3}

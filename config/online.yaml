@@ -32,6 +32,7 @@ add_links:
 tools:
   - query_cellar
   - get_drink_now_queue
+  - pair_with_food
   - look_up_wine
   - scan_wine_shelf
   - find_wine_shops

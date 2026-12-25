@@ -40,6 +40,7 @@ class OfAWine:
     colour: str | None
     words: str
     said_on: date | None
+    wine_ids: tuple[str, ...] = ()  # those on record that it was said of
 
     @property
     def said(self) -> str:
@@ -97,7 +98,9 @@ def _day(aspect: Mapping[str, Any]) -> date | None:
 
 
 def _of_a_wine(aspect: Mapping[str, Any]) -> OfAWine:
-    return OfAWine(aspect["name"], aspect["its_colour"], aspect["words"], _day(aspect))
+    return OfAWine(
+        aspect["name"], aspect["its_colour"], aspect["words"], _day(aspect), tuple(aspect["wine_ids"] or ())
+    )
 
 
 def _strength(aspect: Mapping[str, Any]) -> int:

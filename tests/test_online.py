@@ -31,7 +31,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import httpx
 import pytest
 import uvicorn
-from conftest import export, taste_aspect, wine_shop
+from conftest import a_crisp_white, export, taste_aspect, wine_shop
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.cimd import CIMDDocument, CIMDFetchError
@@ -1328,18 +1328,25 @@ def test_shops_are_looked_for_near_a_town_that_the_person_names(
     assert [shop["search_words"] for shop in found["shops"]] == ['"Quill Wines" Quillhaven VT Pinot Noir']
 
 
-def test_an_app_that_may_only_read_can_have_a_shelf_judged(online_server, hub, rebuilds, tables, tmp_path):
+def test_an_app_that_may_only_read_can_have_a_shelf_judged_and_ask_what_goes_with_a_dish(
+    online_server, hub, rebuilds, tables, tmp_path
+):
     lake = a_cellar(tmp_path / "before")
-    export(lake, tables, "a bottle", taste=[taste_aspect("so crisp", subject="Domaine Imaginaire")])
+    remark = taste_aspect("so crisp", wine_ids=["the chablis"], subject="Domaine Imaginaire")
+    export(lake, tables, a_crisp_white("a bottle"), taste=[remark])
     lake.push("With a remark")
     online.start(online_server)
     until_ready()
     had = dict(hub.files)
     ask_it = partial(ask, online_server, App(online_server).connect("Only read")["access_token"])
     label = {"producer": "Domaine Imaginaire", "appellation_label": "Chablis", "shelf_price_usd": 30}
-    answer = ask_it("scan_wine_shelf", {"labels": [label], "dish": "oysters"})
-    assert answer["best_buy"]["label"] == "Domaine Imaginaire Chablis" and answer["question"] is None
-    assert "“so crisp”" in json.dumps(answer, ensure_ascii=False) and hub.files == had
+    shelf = ask_it("scan_wine_shelf", {"labels": [label], "dish": "oysters"})
+    assert shelf["best_buy"]["label"] == "Domaine Imaginaire Chablis" and shelf["question"] is None
+    [bottle] = ask_it("pair_with_food", {"dishes": ["raw oysters"], "feel_like": "crisp"})["open"]
+    assert bottle["wine"] == "Domaine Imaginaire Chablis" and bottle["rack_slot"] == "B2"
+    for answer in (shelf, bottle):
+        assert "“so crisp”" in json.dumps(answer, ensure_ascii=False)
+    assert hub.files == had
 
 
 def test_after_an_update_the_server_says_that_it_is_at_work_and_then_answers(

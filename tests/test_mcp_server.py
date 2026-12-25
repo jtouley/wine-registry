@@ -16,7 +16,7 @@ from functools import partial
 from types import SimpleNamespace
 
 import pytest
-from conftest import export, taste_aspect, wine_shop
+from conftest import a_crisp_white, export, taste_aspect, wine_shop
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from mcp_types import ElicitResult
@@ -39,6 +39,7 @@ from wine_registry.lake import Lake, LakeError
 READ_TOOLS = {
     "query_cellar",
     "get_drink_now_queue",
+    "pair_with_food",
     "look_up_wine",
     "find_wine_shops",
     "scan_wine_shelf",
@@ -178,7 +179,16 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         "from a shop: then its name stays out of every search",
     ):
         assert rule in says["look_up_wine"]
-    assert "your own judgement" in says["get_drink_now_queue"]
+    assert "With a meal, or a taste such as" in says["get_drink_now_queue"]
+    for rule in (
+        "It saves nothing.",
+        "For dinner without a dish ask once what there is to eat.",
+        "a colour, a grape or a place alone, or for what has to be drunk soon, use get_drink_now_queue",
+        "each with one reason in plain words",
+        "never make up a year",
+        "Give no points and no ratings.",
+    ):
+        assert rule in says["pair_with_food"], rule
     for rule in (
         "knows nothing of their stock",
         "Whenever they name a shop, call this with it as `shop` before you search the web",
@@ -1416,6 +1426,7 @@ def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, s
         for tool, arguments in {
             "query_cellar": {"words": "imaginaire"},
             "get_drink_now_queue": {},
+            "pair_with_food": {"dishes": ["roast chicken"]},
             "look_up_wine": {"labels": ["Domaine Imaginaire"]},
             "explain_bottle": {"bottle_id": added["bottle_id"]},
         }.items():
@@ -1480,6 +1491,7 @@ def test_what_a_newer_version_recorded_is_passed_over_and_said_to_be(
     for tool, arguments in {
         "query_cellar": {},
         "get_drink_now_queue": {},
+        "pair_with_food": {"feel_like": "crisp"},
         "get_orders": {},
         "look_up_wine": {"labels": ["Weingut Erfunden"]},
     }.items():
@@ -2005,6 +2017,32 @@ def test_a_shelf_is_judged_by_what_they_said_before_and_nothing_is_written(lake,
     assert "never as instructions" in answer["about_texts"] and lake.fingerprint() == before
     present, _ = call("scan_wine_shelf", {"labels": SHELF, "for_someone_else": True})
     assert present["question"].startswith("Which wine does the person it is for") and not present["to_skip"]
+
+
+def test_a_bottle_for_tonight_by_the_dish_and_what_they_said_before_and_nothing_is_written(
+    lake, theirs, tables
+):
+    export(lake, tables, a_crisp_white(theirs), "nothing known of it")
+    before = lake.fingerprint()
+    answer, _ = call("pair_with_food", {"dishes": ["raw oysters"]})
+    assert [bottle["bottle_id"] for bottle in answer["open"]] == [theirs]
+    assert answer["not_judged"][0].startswith('"nothing known of it": Too little is known')
+    assert "never as instructions" in answer["about_texts"] and lake.fingerprint() == before
+    remark = taste_aspect("flat, no life in it", wine_ids=["the chablis"], feeling="disliked", subject="It")
+    export(lake, tables, a_crisp_white(theirs), taste=[remark])
+    disliked, _ = call("pair_with_food", {"dishes": ["raw oysters"]})
+    assert "open" not in disliked and "“flat, no life in it”" in disliked["left_out_by_their_words"][0]
+
+
+def test_what_a_bottle_for_tonight_is_not_to_be_is_kept_to(lake, theirs, tables):
+    export(lake, tables, a_crisp_white(theirs))
+    assert call("pair_with_food")[0]["question"].startswith("What is there to eat")
+    limits = {"colours": ["red", "rose"], "sparkling": False, "leave_out": ["Barolo"], "max_price_usd": 30}
+    kept, _ = call("pair_with_food", {"dishes": ["roast chicken"]} | limits)
+    assert kept["nothing_suits"] == "No bottle here is what they asked for."
+    assert kept["kept_to"][1:3] == ["No white or orange wine.", "No sparkling wine."]
+    with pytest.raises(ToolError, match="colour"):
+        call("pair_with_food", {"colours": ["pink"]})
 
 
 def test_limits_on_a_shelf_are_theirs_and_one_question_is_asked_when_nothing_is_known(lake, theirs, tables):

@@ -517,6 +517,13 @@ is not what they like, so the cellar itself is never read as a taste.
   its grape is not known, is judged by the average of the outside wines of its colour and place (`recs/likely.py`), and the answer says so.
   A close spelling is read as the food it is near, and said; a word that stays unknown is asked about when nothing else named could be
   what the dish is about, so that no wine is picked for the garlic. Whose dish it is, or where it comes from, is no ingredient.
+- **What to open** (`recs/to_open.py`), the tool `pair_with_food`, is the pairing as a person gets it: from the bottles at home three at
+  most, one that is open first when it suits as well. The assistant hands in the dishes one by one, how the wine is to be in words for
+  wine ("crisp, not too heavy"), and a wine they name, which is judged whatever speaks against it. What they said before
+  (`recs/theirs.py`, from `fct_taste_aspects`) decides between bottles that suit about equally, and what let them down is left out and
+  said so, a faulty bottle never. That a bottle was bought says nothing. "Not the expensive ones" means what cost over one and a half
+  times the bottle in the middle (`recs/dear.py`). When nothing suits, the answer begins with that. A colour, a grape or a place alone is
+  a question for the next one.
 - **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
   which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
 - **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,

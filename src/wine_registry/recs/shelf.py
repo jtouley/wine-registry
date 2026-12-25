@@ -22,7 +22,7 @@ from .liking import read as read_liking
 from .reference import allows_sweetness
 from .said_before import Before
 from .suits import Yardstick, occasion, yardstick
-from .wishes import VINTAGE, Limits, checked, to_ask_first
+from .wishes import VINTAGE, Limits, both, checked, to_ask_first
 
 _NO_PRICE = "No price in US dollars is known."
 _NOT_COMPARED = "None of these wines can be compared with that: name a wine, a place, a grape or a taste."
@@ -64,7 +64,7 @@ def judge(
     places, given = Places(con), checked(asked or Limits())
     liking, remarks = read_liking(places, likes, liked_less, given.colour)
     meal = occasion(dish)
-    limits = _both(given, _both(liking.limits, meal.limits))
+    limits = both(given, both(liking.limits, meal.limits))
     found = bottles(con, labels, places)
     first = to_ask_first(liking.unclear, given)
     if not first and _is_said_in_vain(likes or liked_less, liking, found):
@@ -104,20 +104,6 @@ def judge(
 
 def _is_said_in_vain(words: str | None, liking: Liking, found: Iterable[Bottle]) -> bool:
     return bool(words) and not any(liking.fit(b.as_wine()) for b in found)
-
-
-def _both(asked: Limits, said: Limits) -> Limits:
-    """What was given as an option wins over the words."""
-    return Limits(
-        colour=asked.colour or said.colour,
-        sparkling=said.sparkling if asked.sparkling is None else asked.sparkling,
-        sweetness=asked.sweetness or said.sweetness,
-        not_sweetness=() if asked.sweetness else said.not_sweetness,
-        only=asked.only,
-        leave_out=(*asked.leave_out, *said.leave_out),
-        max_price_usd=said.max_price_usd if asked.max_price_usd is None else asked.max_price_usd,
-        not_colours=asked.not_colours or (() if asked.colour else said.not_colours),
-    )
 
 
 def _question(held: Yardstick, *, is_for_another: bool) -> str | None:

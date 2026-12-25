@@ -177,13 +177,14 @@ def tables() -> Tables:
 def export(
     lake: Lake,
     tables: Tables,
-    *bottles: str,
+    *bottles: str | Mapping[str, Any],
     shops: Iterable[Mapping[str, Any]] = (),
     taste: Iterable[Mapping[str, Any]] = (),
     **manifest: Any,
 ) -> None:
-    """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now."""
-    cellar = [{"bottle_id": b, "display_name": b} for b in bottles]
+    """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now. A bottle is its
+    id, or what mart_cellar_current has of it."""
+    cellar = [{"bottle_id": b, "display_name": b} if isinstance(b, str) else b for b in bottles]
     con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops], fct_taste_aspects=[*taste])
     (lake.root / "manifest.json").unlink(missing_ok=True)
     (lake.root / "warehouse").mkdir(exist_ok=True)
@@ -332,6 +333,25 @@ def taste_aspect(words: str, *, said_on: str = "2026-08-14", **more: Any) -> dic
         "sureness": "clear",
         "is_faulty": False,
         **more,
+    }
+
+
+def a_crisp_white(bottle_id: str) -> dict[str, Any]:
+    """A row of mart_cellar_current: a bottle that goes with oysters, in a fridge."""
+    taste = {"acidity": 5, "minerality": 4, "body": 2, "tannin": 0, "oak_level": 0}
+    return {
+        "bottle_id": bottle_id,
+        "wine_id": "the chablis",
+        "display_name": "Domaine Imaginaire Chablis",
+        "producer": "Domaine Imaginaire",
+        "colour": "white",
+        "grapes": ["chardonnay"],
+        "status": "in_cellar",
+        "storage_unit": "basement_fridge_1",
+        "rack_slot": "B2",
+        "fruit_ripeness": 2,
+        "aromatic_spice": 1,
+        **taste,
     }
 
 

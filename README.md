@@ -82,7 +82,7 @@ connect it without that:
 `claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp`.
 
 Then send a photo of a bottle and say "add this one", or ask in your own words: "what should I open next, a white and a red,
-going by the date alone?", "where is that Chablis, and what do you know about it?", "we drank it yesterday", "no wait, that was
+going by the date alone?", "what goes with the salmon tonight?", "where is that Chablis, and what do you know about it?", "we drank it yesterday", "no wait, that was
 the other one", "I ordered twelve of these", "they came, one was broken".
 
 Tools that change something show you every field first and wait for your yes: in a question of their own where your app can show
@@ -99,6 +99,7 @@ sentence.
 |---|---|
 | `query_cellar` | Finds your bottles by words, region, grape, place or drinking status; the whole cellar as a short list |
 | `get_drink_now_queue` | What to open first, and how to serve it; or by the last year to drink it alone |
+| `pair_with_food` | Which of your bottles goes with a dish, or with what you feel like: three at most, each with a reason |
 | `look_up_wine` | Says which wine a label means, or each label of a photo: among yours, also past ones, and in the outside data |
 | `scan_wine_shelf` | In a shop: which of the bottles in your photo to take, by what you like, the dish and the tag, and which you have already |
 | `find_wine_shops` | Wine shops near a town or ZIP code, or the one they name, with what to search for and to ask there |
@@ -114,7 +115,7 @@ sentence.
 | `save_web_pages` | Keeps what the assistant read about a wine on the web, with the page and its words |
 | `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
 
-What you think of a wine, food pairings from your cellar and similar wines come with the next changes.
+Noting what you think of a wine, and similar wines, come with the next changes.
 
 ## How far to trust it
 

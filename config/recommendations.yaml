@@ -67,6 +67,8 @@ pairing:
   status_points: {HOLD: -12, EARLY_WINDOW: 0, PEAK: 0, DRINK_SOON: 4, PAST_PEAK: 0}
   # These only give the order of bottles that suit about equally. Estimates.
   early_points: 5 # taken from one at the start of its window, so that one at its peak goes first
+  undated_points: 5 # taken from one whose vintage nobody knows: it may be past its years, so one that surely isn't goes first
+  liked_it_points: 5 # for the very wine that they said they like, before one that is only like it
   liking_points: 4 # at most, for one near to what the person says they like, or taken from one far from it
   open_bottle_points: 4
   poor_below: 60 # the best bottle under this is offered with the advice to look elsewhere
@@ -76,6 +78,8 @@ pairing:
   prior_weight: 1.0 # weight of an indifferent rule in every score, so that a dish that says little scores near 50
   min_known: 0.5 # share of the rules' weight that must be answerable for a bottle to be scored
   min_wines_to_buy: 10 # reference wines a grape needs to be suggested
+  bottles_named: 3 # at most, by the tool that says what to open
+  dear_from: 1.5 # times the price in the middle of what is here, from which a bottle is one of the expensive ones. An estimate
 
 # How many days an opened bottle is taken to keep. An estimate: a sturdy red lasts longer, a sparkling wine not so long.
 open_bottle: {days: 5, days_sweet: 21}

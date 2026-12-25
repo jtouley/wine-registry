@@ -99,6 +99,11 @@ def test_heat_and_fish_push_a_tannic_oaky_red_down_and_steak_pulls_it_up(cellar)
     assert names(pair(con, "ribeye steak"))[0] == "Big Red"
 
 
+def test_a_soft_red_goes_before_a_white_with_steak_when_they_want_little_tannin(cellar):
+    ranked = names(pair(cellar(), "ribeye steak, not too tannic", limit=7))
+    assert ranked[0] == "Verduno Pelaverga"
+
+
 def test_a_dish_nothing_suits_is_not_oversold(cellar):
     answer = pair(cellar(), "chocolate cake")
     assert answer["pairings"][0]["fit"] == POOR

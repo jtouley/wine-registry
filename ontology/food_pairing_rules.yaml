@@ -822,6 +822,13 @@ rules:
     weight: 1.5
     for: "tannin to grip the {source}, and be softened by it"
     against: "no tannin to grip the {source}"
+  - id: red_meat_and_red # so that a soft red goes before a white for somebody who wants little tannin
+    when: {protein: [red_meat, game]}
+    wine: colour
+    one_of: [red]
+    bonus: true
+    weight: 0.5
+    for: "a red, the usual company for the {source}"
   - id: duck_and_red
     when: {protein: [duck]}
     unless: {sauce_base: [sweet]}

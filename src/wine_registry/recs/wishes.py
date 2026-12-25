@@ -63,6 +63,20 @@ def checked(limits: Limits) -> Limits:
     return limits
 
 
+def both(asked: Limits, said: Limits) -> Limits:
+    """What was given as an option wins over the words."""
+    return Limits(
+        colour=asked.colour or said.colour,
+        sparkling=said.sparkling if asked.sparkling is None else asked.sparkling,
+        sweetness=asked.sweetness or said.sweetness,
+        not_sweetness=() if asked.sweetness else said.not_sweetness,
+        only=asked.only or said.only,
+        leave_out=(*asked.leave_out, *said.leave_out),
+        max_price_usd=said.max_price_usd if asked.max_price_usd is None else asked.max_price_usd,
+        not_colours=asked.not_colours or (() if asked.colour else said.not_colours),
+    )
+
+
 @dataclass(frozen=True)
 class Taste:
     """An axis of the structure and the end of it that is wanted, with the words that say so."""

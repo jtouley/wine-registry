@@ -192,6 +192,12 @@ class _Names:
         return bool(telling) and all(any(fuzz.ratio(w, x) >= likeness for x in written) for w in telling)
 
 
+def those_called(con: duckdb.DuckDBPyConnection, name: str) -> list[dict[str, Any]]:
+    """The bottles that somebody means by it who speaks of one of their own: "the Rioja", "that Barbera"."""
+    known = _Names(con)
+    return [b for b in bottles(con) if known.fits(name, b)]
+
+
 def _by_name(
     con: duckdb.DuckDBPyConnection,
     choice: Choice,

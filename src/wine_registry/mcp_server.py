@@ -58,7 +58,7 @@ from .ingest import assistant, cellar, drinking, orders, photos, undo, units, we
 from .ingest.change import FAULTY, HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
-from .recs import said_before, shelf, shops
+from .recs import said_before, shelf, shops, to_open
 from .recs.wishes import Limits
 from .renewal import Renewal, by_a_newer_version, in_no_table, new_lines
 from .waiting import in_the_background
@@ -109,7 +109,8 @@ mcp: FastMCP = FastMCP(
     "wine-registry",
     instructions=(
         "One person's wine cellar.\n"
-        "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
+        "What they have: query_cellar. What to open with a meal or for a taste: pair_with_food; what to open first otherwise:"
+        " get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
         " Where a fact comes from: explain_bottle. How to read a photo: read_photo."
         " In a shop, which of the bottles there to take: scan_wine_shelf."
         " What they ordered, and when it comes: get_orders. Where to buy near a place, and any shop they name:"
@@ -1913,10 +1914,11 @@ def get_drink_now_queue(
 ) -> dict[str, Any]:
     """What to open first: open bottles, storage risks, then the nearest end of a window, each with the reason.
 
+    For "what should I drink next?", or for a colour, a grape or a place alone. With a meal, or a taste such as "something crisp",
+    use pair_with_food: this goes by the years and not by what they like.
+
     A bottle without a window says why in `reason`, and that is not a reason to wait: nobody knows its years, so name
-    none. For white and red,
-    call it once for each. There are no pairing rules here yet: for a meal choose from this queue, by date and place, and
-    say that the match with the dish is your own judgement. facts_from_the_web are from the pages it names, not from the label:
+    none. For white and red, call it once for each. facts_from_the_web are from the pages it names, not from the label:
     say whose word it is.
     """
 
@@ -1927,6 +1929,81 @@ def get_drink_now_queue(
         return {"queue": queries.queue_for_people(found), **({} if found else none)}
 
     return _read(queue)
+
+
+@mcp.tool(title="Which bottle at home goes with it", annotations=READ)
+def pair_with_food(
+    dishes: Annotated[
+        list[Annotated[str, Field(max_length=200)]] | None,
+        Field(
+            max_length=6,
+            description="One entry for each dish, in English: the main ingredient, how it is cooked, the sauce, how spicy it is. Two people"
+            " with different plates are two entries. Say what is in a dish that goes by a name: 'bibimbap: beef, egg, chilli paste'."
+            " Empty when they don't eat.",
+        ),
+    ] = None,
+    feel_like: Annotated[
+        str | None,
+        Field(
+            description="How they want the wine to be this time, in a few English words for wine: crisp, light, full-bodied, smooth, not"
+            " too tannic, oaky, fruity, mineral, spicy, sweet. Put a mood into such words. Only what they say now: what they said"
+            " before is looked up."
+        ),
+    ] = None,
+    asked_about: Annotated[
+        str | None,
+        Field(description="A wine of theirs that they name: 'should I open the Rioja?' is 'Rioja'."),
+    ] = None,
+    colours: Annotated[
+        list[Annotated[str, _OneOf("dim_wines", "colour")]] | None,
+        Field(description="The colours it may have, when they name a limit. 'No red' is all the others."),
+    ] = None,
+    sparkling: Annotated[
+        bool | None, Field(description="True when it must sparkle, false when it must not.")
+    ] = None,
+    only_from: Annotated[
+        list[str] | None,
+        Field(description="Places or grapes, when they want nothing else: 'an Italian one' is [\"Italy\"]."),
+    ] = None,
+    leave_out: Annotated[
+        list[str] | None,
+        Field(description="Wines, places or grapes that it is not to be: a bottle they are keeping, too."),
+    ] = None,
+    max_price_usd: Annotated[
+        float | None, Field(gt=0, description="What it may have cost at most, when they name a price.")
+    ] = None,
+    none_of_the_expensive: Annotated[
+        bool, Field(description="True for 'not one of the expensive ones' or 'a cheap one', without a price.")
+    ] = False,
+) -> dict[str, Any]:
+    """Which of the bottles at home to open with a meal, for a taste, or for both: "what goes with the salmon?", "something crisp
+    tonight", "should I open the Rioja with the chorizo?". It saves nothing.
+
+    Call it at once when they name a dish or how the wine should be. For dinner without a dish ask once what there is to eat. For
+    a colour, a grape or a place alone, or for what has to be drunk soon, use get_drink_now_queue.
+
+    Answer in fewer than 100 words. First about_the_one_they_named, then already_open, then `open` in its order: three wines at
+    most, each with one reason in plain words, with `they_said`, where there is any, and with what stands in `but`. Of the first one
+    say where it is, how cold to serve it, and when to take it out and decant it: those times are estimates.
+    nothing_suits: say that first, and with one_for_each a wine for each dish. left_out_by_their_words: say why in half a sentence,
+    or leave it unsaid. may_be_over: only beside another bottle. What nobody knows stays unknown: never make up a year, and
+    ask them to look for it when `year_to_look_for` is about a wine you name.
+    This goes by rules for such dishes and such wines, and `typically` is what such wines are like: nobody has tasted that bottle for
+    it. Give no points and no ratings. When there is a `question`, ask it.
+    """
+
+    def suited(reading: finished.Reading) -> dict[str, Any]:
+        return to_open.to_open(
+            reading.con,
+            dishes=dishes or (),
+            feel_like=feel_like,
+            asked_about=asked_about,
+            asked=_limits(colours, sparkling, only_from, leave_out, max_price_usd),
+            not_the_dearest=none_of_the_expensive,
+            before=said_before.said_before(reading.con),
+        )
+
+    return _read(suited)
 
 
 @mcp.tool(title="What is on order", annotations=READ)
@@ -2071,13 +2148,7 @@ def scan_wine_shelf(
             likes=likes,
             liked_less=liked_less,
             dish=dish,
-            asked=Limits(
-                **_colours_allowed(colours or ()),
-                sparkling=sparkling,
-                only=tuple(only_from or ()),
-                leave_out=tuple(leave_out or ()),
-                max_price_usd=max_price_usd,
-            ),
+            asked=_limits(colours, sparkling, only_from, leave_out, max_price_usd),
             before=said_before.said_before(reading.con),
             is_for_another=for_someone_else,
             limit=limit,
@@ -2089,6 +2160,22 @@ def scan_wine_shelf(
         return found | {"outside_data": provenance.outside(reading.manifest)}
 
     return _read(judge)
+
+
+def _limits(
+    colours: Collection[str] | None,
+    sparkling: bool | None,
+    only_from: Collection[str] | None,
+    leave_out: Collection[str] | None,
+    max_price_usd: float | None,
+) -> Limits:
+    return Limits(
+        **_colours_allowed(colours or ()),
+        sparkling=sparkling,
+        only=tuple(only_from or ()),
+        leave_out=tuple(leave_out or ()),
+        max_price_usd=max_price_usd,
+    )
 
 
 def _colours_allowed(colours: Collection[str]) -> dict[str, Any]:
