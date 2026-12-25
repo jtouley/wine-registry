@@ -20,6 +20,7 @@ schema:
       - {property: layer, value: raw}
       - {property: lakePath, value: raw/extractions, description: "Folder of the JSONL files, partitioned by dt=YYYY-MM-DD."}
       - {property: latestBy, value: ingested_at, description: "When several lines share the primary key, the one with the greatest value is the row."}
+      - {property: sameIdAgain, value: expected, description: "A photo that is read again adds a line. A pull names it only when two computers did not know of each other."}
     properties:
       - name: photo_sha256
         logicalType: string

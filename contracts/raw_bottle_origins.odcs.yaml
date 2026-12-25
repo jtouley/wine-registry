@@ -20,6 +20,7 @@ schema:
       - {property: layer, value: raw}
       - {property: lakePath, value: raw/bottle_origins}
       - {property: latestBy, value: recorded_at}
+      - {property: sameIdAgain, value: expected, description: "A statement is taken back by a line with its id. A pull names it only when two computers did not know of each other."}
     properties:
       - {name: origin_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the statement.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}

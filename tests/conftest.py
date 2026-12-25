@@ -164,9 +164,13 @@ class FakeHub:
     def list_repo_tree(self, dataset, recursive, revision, repo_type):
         assert recursive and revision == self.sha
         self.asked.append("the files")
+        folders = {str(folder) for name in self.files for folder in Path(name).parents} - {"."}
         return [
-            SimpleNamespace(path=name, size=len(data), blob_id=git_sha(data), lfs=None)
-            for name, data in self.files.items()
+            *(SimpleNamespace(path=folder, tree_id="0" * 40) for folder in sorted(folders)),
+            *(
+                SimpleNamespace(path=name, size=len(data), blob_id=git_sha(data), lfs=None)
+                for name, data in self.files.items()
+            ),
         ]
 
     def hf_hub_download(self, dataset, name, repo_type, revision, local_dir):

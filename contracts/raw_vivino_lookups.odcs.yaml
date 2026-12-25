@@ -20,6 +20,7 @@ schema:
       - {property: layer, value: raw}
       - {property: lakePath, value: raw/vivino}
       - {property: latestBy, value: fetched_at}
+      - {property: sameIdAgain, value: expected, description: "A question asked again, or for a wine whose id changed, adds a line. A pull names it only when two computers did not know of each other."}
     properties:
       - {name: lookup_id, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the capability and its options, written with sorted keys. The cache key.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
       - name: capability

@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import traceback
+from datetime import datetime
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,7 +16,7 @@ import pytest
 from conftest import export, git_sha
 from huggingface_hub import HfApi, constants
 
-from wine_registry import finished, settings
+from wine_registry import contracts, finished, settings
 from wine_registry.lake import HubError, Lake, LakeError, Pull
 
 
@@ -182,6 +183,238 @@ def test_without_a_dataset_nothing_is_sent_and_it_says_so(lake: Lake):
     assert "no dataset is set" in lake.push("Sync").detail
     with pytest.raises(LakeError, match="init --remote"):
         lake.pull()
+
+
+# --- two computers, or two versions, and one dataset -----------------------------------------------------------------
+
+
+def later(lake: Lake, table: str, row: dict, **change) -> str:
+    """A line written now, as each of two computers may write it: its table's time column is the only one filled in."""
+    now = {contracts.load(table).custom("latestBy"): settings.utcnow()}
+    return lake.append(table, [row | change | now]).relative_to(lake.root).as_posix()
+
+
+def bought(lake: Lake, price: float, **change) -> str:
+    """One bottle of a cellar file, whose ids follow from the file."""
+    bottle = {
+        "event_id": "from-the-file",
+        "bottle_id": "0" * 8 + "-0000-0000-0000-" + "0" * 12,
+        "wine_id": "w",
+    }
+    bottle |= {"event_type": "acquired", "occurred_at": settings.utcnow(), "purchase_price_usd": price}
+    return later(lake, "raw_bottle_events", bottle, **change)
+
+
+GOOD = {
+    "note_id": "n",
+    "bottle_id": "b",
+    "opened_at": "2026-01-01T00:00:00",
+    "recorded_at": "2026-01-01T00:00:00",
+}
+
+
+@pytest.mark.parametrize(
+    ("bad", "said"),
+    [
+        ('{"note_id": "n", ', "is not JSON"),
+        ("[]", "is not JSON of one line of a table"),
+        ("", "is not JSON"),
+        (json.dumps(GOOD | {"acidity": "sour"}), "sour"),
+        (json.dumps(GOOD | {"acidity": 99}), "acidity_limits"),
+        (json.dumps(GOOD | {"bottle_id": None}), "a_bottle_or_a_wine"),
+        (json.dumps(GOOD | {"photo_sha256": "0" * 64}), "photo_sha256_exists_in_raw_bottle_photos"),
+        (json.dumps(GOOD | {"note_txt": "slip"}), "no column note_txt"),
+    ],
+)
+def test_a_line_no_build_can_read_is_refused_and_nothing_goes(lake: Lake, hub, bad, said):
+    lake.connect_remote("someone/cellar")
+    fine, spoilt = note(lake, "one"), note(lake, "two")
+    whole = (lake.root / spoilt).read_bytes()
+    (lake.root / spoilt).write_bytes(whole + bad.encode() + b"\n" + whole.replace(b'"two"', b'"three"'))
+    here = {p: p.read_bytes() for p in lake.root.rglob("*.jsonl")}
+    build(lake)
+    sync = lake.push("Sync")
+    assert hub.commits == [] and sync.commit_url is None and not sync.complete
+    assert f"{spoilt} line 2" in sync.detail and said in sync.detail and fine not in sync.detail
+    assert here == {p: p.read_bytes() for p in lake.root.rglob("*.jsonl")}
+    (lake.root / spoilt).write_bytes(whole)
+    build(lake)
+    assert lake.push("Again").complete and {fine, spoilt} < set(hub.commits[0])
+
+
+def test_an_id_that_stands_twice_in_one_file_is_refused_with_the_file_and_the_id(lake: Lake, hub):
+    lake.connect_remote("someone/cellar")
+    path = note(lake, "one")
+    (lake.root / path).write_bytes((lake.root / path).read_bytes() * 2)
+    sync = lake.push("Sync")
+    assert hub.commits == [] and path in sync.detail and "note_id 'one'" in sync.detail
+
+
+def test_a_line_in_the_dataset_that_cannot_be_read_holds_up_no_other_line(lake: Lake, hub):
+    lake.connect_remote("someone/cellar")
+    photos = LINE.replace("tasting_notes", "extractions")
+    hub.files[photos] = b"{\n"
+    mine = note(lake, "one")
+    lake.pull()
+    assert lake.push("Sync").commit_url and hub.commits == [[mine]]
+
+
+def test_a_line_that_differs_from_the_one_in_the_dataset_is_refused(lake: Lake, hub):
+    lake.connect_remote("someone/cellar")
+    path = note(lake, "one")
+    hub.files[path] = b"{" + b" " * 9
+    note(lake, "two")
+    sync = lake.push("Sync")
+    assert hub.commits == [] and not sync.complete and path in sync.detail and "differ" in sync.detail
+    hub.files[path] = (lake.root / path).read_bytes()
+    assert lake.push("Again").commit_url
+
+
+def test_two_lines_that_say_something_else_under_one_id_are_named(tmp_path, hub):
+    first, second = Lake(tmp_path / "first"), Lake(tmp_path / "second")
+    for computer in (first, second):
+        computer.connect_remote("someone/cellar")
+    one = bought(first, 20.0)
+    first.push("One")
+    two = bought(second, 30.0)
+    assert second.push("Two").commit_url
+    unaware = "two computers said something different"
+    for computer, how in (
+        (first, "If you did not"),
+        (second, unaware),
+        (Lake(tmp_path / "third"), "If you did not"),
+    ):
+        computer.connect_remote("someone/cellar")
+        [said] = computer.pull().notes
+        assert "event_id 'from-the-file' (purchase_price_usd)" in said and how in said
+        assert said.index(one) < said.index(two) and "last" in said
+        assert computer.pull().notes == [], "it is said when the line arrives"
+        assert {one, two} <= held(computer)
+    bought(second, 25.0, event_id="another")
+    second.push("Another")
+    assert first.pull() == Pull(1, []), "nor is it said again when another line of that table arrives"
+
+
+def test_a_line_that_was_not_sent_yet_is_no_correction(tmp_path, hub):
+    first, second = Lake(tmp_path / "first"), Lake(tmp_path / "second")
+    first.connect_remote("someone/cellar")
+    second.connect_remote("someone/cellar")
+    bought(second, 30.0)
+    bought(first, 20.0)
+    first.push("One")
+    [said] = second.pull().notes
+    assert "two computers said something different" in said
+
+
+PHOTO = {
+    "photo_sha256": "0" * 64,
+    "hf_blob_uri": f"hf://datasets/someone/cellar/blobs/images/00/{'0' * 64}.jpg",
+    "media_type": "image/jpeg",
+    "photo_role": "front_label",
+    "extraction_status": "skipped",
+    "captured_at": datetime(2026, 1, 1),
+    "captured_at_source": "ingest",
+}
+
+
+def test_a_photo_read_on_two_computers_is_named_though_it_may_be_read_again(tmp_path, hub):
+    first, second = Lake(tmp_path / "first"), Lake(tmp_path / "second")
+    first.connect_remote("someone/cellar")
+    second.connect_remote("someone/cellar")
+    later(first, "raw_bottle_photos", PHOTO)
+    first.push("One")
+    later(second, "raw_bottle_photos", PHOTO, extraction_status="refused")
+    [said] = second.pull().notes
+    assert "two computers" in said and "(extraction_status)" in said
+
+
+def test_a_key_of_two_columns_is_compared_as_a_whole(tmp_path, hub):
+    first, second = Lake(tmp_path / "first"), Lake(tmp_path / "second")
+    first.connect_remote("someone/cellar")
+    later(first, "raw_bottle_photos", PHOTO)
+    for label, purpose in ((1, "cellar"), (2, "past"), (2, "drinking")):
+        later(
+            first, "raw_label_purposes", {"photo_sha256": "0" * 64, "photo_label": label, "purpose": purpose}
+        )
+    first.push("One")
+    second.connect_remote("someone/cellar")
+    [said] = second.pull().notes
+    assert "photo_label 2 (purpose)" in said and "photo_label 1" not in said
+
+
+def test_the_same_file_loaded_on_two_computers_is_no_contradiction(tmp_path, hub):
+    first, second = Lake(tmp_path / "first"), Lake(tmp_path / "second")
+    for computer in (first, second):
+        computer.connect_remote("someone/cellar")
+        bought(computer, 20.0)
+        assert computer.push("Load").commit_url
+    assert first.pull() == second.pull() == Pull(1, [])
+
+
+def test_what_was_said_of_when_it_happened_is_compared_too(tmp_path, hub):
+    first, second = Lake(tmp_path / "first"), Lake(tmp_path / "second")
+    for computer, day in ((first, 1), (second, 2)):
+        computer.connect_remote("someone/cellar")
+        bought(computer, 20.0, occurred_at=datetime(2026, 1, day))
+        computer.push("Load")
+    [said] = first.pull().notes
+    assert "(occurred_at)" in said
+
+
+def test_a_statement_that_was_taken_back_elsewhere_is_no_contradiction(tmp_path, hub):
+    first, second = Lake(tmp_path / "first"), Lake(tmp_path / "second")
+    said = {"origin_id": "o", "about_kind": "winery", "about": "Invented", "came_by": "gift"}
+    said |= {"words": "a gift", "taken_back": False}
+    first.connect_remote("someone/cellar")
+    later(first, "raw_bottle_origins", said)
+    first.push("Said")
+    second.connect_remote("someone/cellar")
+    second.pull()
+    later(second, "raw_bottle_origins", said, words=None, taken_back=True)
+    second.push("Taken back")
+    assert first.pull() == Pull(1, [])
+
+
+def test_a_contradiction_is_named_also_when_the_rest_did_not_arrive(lake: Lake, hub, tmp_path, monkeypatch):
+    other = Lake(tmp_path / "other")
+    for computer, price in ((lake, 20.0), (other, 30.0)):
+        computer.connect_remote("someone/cellar")
+        bought(computer, price)
+        computer.push("Load")
+    photo = other.put_blob(b"image", "jpg")[1].relative_to(other.root).as_posix()
+    other.push("Photo")
+    whole = hub.snapshot_download
+
+    def cut_off(*args, allow_patterns, **options):
+        whole(*args, allow_patterns=[name for name in allow_patterns if name != photo], **options)
+        raise NetworkDown("gone")
+
+    monkeypatch.setattr(hub, "snapshot_download", cut_off)
+    with pytest.raises(HubError, match="gone.*purchase_price_usd"):
+        lake.pull()
+
+
+def test_an_older_version_leaves_the_tables_and_says_to_update(two_computers, hub):
+    first, _ = two_computers
+    newer = "raw/of_a_newer_version/dt=2026-01-01/010203000000-0123abcd.jsonl"
+    hub.files[newer] = b"{}\n"
+    mine = note(first, "two")
+    build(first)
+    sync = first.push("Two")
+    assert hub.commits[1] == [mine], "the line goes all the same"
+    assert hub.files["warehouse/dim_wines.parquet"] == b"1" and hub.files[newer] == b"{}\n"
+    assert not sync.complete and newer in sync.detail and "git pull" in sync.detail
+
+
+def test_a_line_with_a_column_of_a_newer_version_keeps_the_tables_too(two_computers, hub):
+    first, _ = two_computers
+    hub.files[LINE] = json.dumps(GOOD | {"of_a_newer_version": 1}).encode()
+    first.pull()
+    mine = note(first, "two")
+    build(first)
+    sync = first.push("Two")
+    assert hub.commits[1] == [mine] and hub.files["warehouse/dim_wines.parquet"] == b"1"
+    assert not sync.complete and LINE in sync.detail and "git pull" in sync.detail
 
 
 # --- pull: the real client against a server on this computer -------------------------------------------------------

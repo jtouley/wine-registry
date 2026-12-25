@@ -21,12 +21,13 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import duckdb
@@ -42,6 +43,9 @@ _WHY_PRIVATE = "the cellar holds prices, places and photos. Make it private."
 _WHICH = (
     f"to keep this one, run `wine-registry sync --replace-settings`; to take the dataset's, move {PROFILE} out of the"
     " lake and run `wine-registry sync --pull`"
+)
+_UPDATE = (
+    "an older version of wine-registry than the one that wrote them. Update it: `git pull && make setup`"
 )
 _LONGEST_LINE = 64 * 2**20  # bytes; what the reader of a build takes
 
@@ -292,9 +296,14 @@ class Lake:
         with _hub(dataset):
             api = _api()
             state = _private(api, dataset)
-            there = _listed(api, dataset, state)
+            everything = _tree(api, dataset, state)
+            there = _known(everything)
             new = [name for name in added if name not in there]
-            kept, why = self._kept_here(there, replaced, replace_settings)
+            if refused := self._refused(new, there):
+                return Sync(None, f"not synced: {refused}")
+            kept, why = self._unknown_here(everything, replaced) or self._kept_here(
+                there, replaced, replace_settings
+            )
             sent = [*new, *(name for name in replaced if name not in kept)]
             said = [*why, *([f"left out, not files of the lake: {_few(strays)}"] if strays else [])]
             if not sent:
@@ -308,6 +317,27 @@ class Lake:
                 parent_commit=state,
             )
         return Sync(commit.commit_url, "; ".join([f"{len(new)} new files", *said]), complete=not why)
+
+    def _unknown_here(
+        self, everything: Iterable[str], replaceable: Sequence[str]
+    ) -> tuple[Sequence[str], list[str]] | None:
+        """Like _kept_here, for a dataset with raw files that this version could not put into its tables whole."""
+        unknown = [name for name in everything if name.startswith("raw/") and not _kinds().fullmatch(name)]
+        unknown += self._with_unknown_columns()
+        if not unknown:
+            return None
+        return replaceable, [
+            f"the dataset holds what this version does not know ({_few(unknown)}), so its tables and settings were left"
+            f" as they are: this is {_UPDATE}, then sync again. If it is up to date, those are no files of the lake"
+        ]
+
+    def _with_unknown_columns(self) -> Iterator[str]:
+        """The files with a column that a build here would leave out without a word."""
+        for table in contracts.names("raw"):
+            known = {*contracts.load(table).columns}
+            for path in self.files(table):
+                if any({*row} - known for row in _rows(path)):
+                    yield path.relative_to(self.root).as_posix()
 
     def _kept_here(
         self, there: Mapping[str, Any], replaceable: Sequence[str], replace_settings: bool
@@ -358,6 +388,89 @@ class Lake:
         replaced = [name for name in held if _is_regular(self.root / name)]
         return added, replaced, [name for name in (*found, *held) if name not in {*added, *replaced}]
 
+    # What a sync refuses, and what a pull names: two computers may have written what does not go together.
+
+    def _refused(self, new: Sequence[str], there: Mapping[str, Any]) -> str | None:
+        """Why nothing may be sent, if there is a reason: the dataset would keep a wrong line for good."""
+        lines = [name for name in there if name.endswith(".jsonl") and _is_there(self.root / name)]
+        if other := [name for name in lines if not _is_copy(self.root / name, there[name])]:
+            return (
+                f"{_few(other)} here and in the dataset differ, though no file of the lake is ever changed. Nothing was"
+                " sent. Find out which one is right, put it in the other's place, and sync again"
+            )
+        if bad := self._broken(new):
+            return (
+                f"{'; '.join(bad[:3])}{f'; and {len(bad) - 3} more files' if len(bad) > 3 else ''}. Nothing was sent, and"
+                " the files here are as they were. Put the line back as it was written, and sync again"
+            )
+        return None
+
+    def _broken(self, new: Iterable[str]) -> list[str]:
+        """The first line of each of these files that a build could not read, or that breaks a rule of its table."""
+        tables = {self.folder(table): table for table in contracts.names("raw")}
+        lines = [(tables[name.split("/dt=")[0]], self.root / name) for name in new if name.endswith(".jsonl")]
+        # The rules of one table read others, so first every new file has to be one that can be read.
+        for check in (_unreadable, self._breaks_a_rule):
+            if bad := [
+                f"{path.relative_to(self.root).as_posix()} {_first_line(table, path, check) or why}"
+                for table, path in lines
+                if (why := check(table, path))
+            ]:
+                return bad
+        return []
+
+    def _breaks_a_rule(self, table: str, path: Path) -> str | None:
+        try:
+            self._keeps_its_contract(table, {table: path})
+        except contracts.ContractError as e:
+            # This file could be read. One that came from the dataset could not, which is no fault of this one.
+            return None if isinstance(e.__cause__, duckdb.Error) else str(e)
+        return None
+
+    def _said_otherwise(self, arrived: Collection[str], there: Collection[str]) -> Iterator[str]:
+        """The ids under which a file that just arrived and another one say something different.
+
+        One that is written again to correct it looks the same from here, unless the line here was written later than the
+        one that arrives, or was never sent: then neither computer knew what the other had said.
+        """
+        for table in contracts.names("raw"):
+            if not any(name.startswith(f"{self.folder(table)}/") for name in arrived):
+                continue
+            again = []
+            for key, lines in self._by_key(table).items():
+                new = [line for line in lines if line.file in arrived]
+                old = [line for line in lines if line.file not in arrived]
+                files = ", ".join(line.file for line in lines)
+                if differ := _differ((a, b) for a in new for b in old if b.at > a.at or b.file not in there):
+                    yield (
+                        f"two computers said something different of one thing, {table} {key} ({differ}): {files}. The"
+                        " last of these counts. If it is not the right one, state the right one again"
+                    )
+                elif differ := _differ((a, b) for a in new for b in lines):
+                    again.append(f"{key} ({differ}): {files}")
+            if again and not contracts.load(table).custom("sameIdAgain"):
+                yield (
+                    f"{table} has several lines under one id, and the last counts, as when something was corrected."
+                    f" If you did not correct it, state the right one again: {'; '.join(again)}"
+                )
+
+    def _by_key(self, table: str) -> dict[str, list[_Line]]:
+        """The lines of a table that can be read, by the id they are about, the one that counts last."""
+        contract, found = (
+            contracts.load(table),
+            [
+                (path.relative_to(self.root).as_posix(), row)
+                for path in self.files(table)
+                for row in _rows(path)
+            ],
+        )
+        under: dict[str, list[_Line]] = {}
+        for file, row in found:
+            key = " ".join(f"{column} {row.get(column)!r}" for column in contract.primary_key)
+            line = _Line(str(row.get(contract.custom("latestBy"))), file, _said(table, row))
+            under.setdefault(key, []).append(line)
+        return {key: sorted(lines, key=lambda line: (line.at, line.file)) for key, lines in under.items()}
+
     def look(self, known: Held | None = None) -> Held:
         """What the dataset holds now. Raises when none is set, and HubError when it cannot be reached.
 
@@ -400,18 +513,28 @@ class Lake:
         notes = [] if held.private else [f"{dataset} is public: {_WHY_PRIVATE}"]
         if self._other_settings(there):
             notes.append(f"{PROFILE} here is not the one in the dataset. Yours was kept: {_WHICH}")
+        failed = None
         if missing:
-            with _hub(dataset):
-                _api().snapshot_download(
-                    dataset,
-                    repo_type="dataset",
-                    revision=held.commit,
-                    local_dir=self.root,
-                    allow_patterns=missing,
-                )
+            try:
+                with _hub(dataset):
+                    _api().snapshot_download(
+                        dataset,
+                        repo_type="dataset",
+                        revision=held.commit,
+                        local_dir=self.root,
+                        allow_patterns=missing,
+                    )
+            except HubError as e:
+                failed = e
         # The client gives an incomplete folder back, and only logs it, when the connection is lost on the way.
-        if lost := [name for name in missing if not _is_copy(self.root / name, there[name])]:
-            raise HubError(f"{dataset}: {_few(lost)} did not arrive; pull again")
+        lost = [name for name in missing if not _is_copy(self.root / name, there[name])]
+        if lost and not failed:
+            failed = HubError(f"{dataset}: {_few(lost)} did not arrive; pull again")
+        otherwise = [*self._said_otherwise({*missing} - {*lost}, there)]
+        if failed:
+            # What did arrive is here at the next pull, which would not name it any more.
+            raise HubError("; ".join([str(failed), *otherwise])) from failed.__cause__
+        notes += otherwise
         return Pull(sum(name.startswith("raw/") for name in missing), notes)
 
 
@@ -478,6 +601,74 @@ def _load(
         )
 
 
+def _rows(path: Path) -> Iterator[dict[str, Any]]:
+    """The lines of a file that can be read. A build names one that cannot."""
+    for line in path.read_bytes().splitlines():
+        with suppress(ValueError):
+            if isinstance(row := json.loads(line), dict):
+                yield row
+
+
+@dataclass(frozen=True)
+class _Line:
+    at: str  # when it was written
+    file: str
+    said: Mapping[str, Any]
+
+
+def _differ(pairs: Iterable[tuple[_Line, _Line]]) -> str:
+    """The columns in which the lines of any of these pairs differ."""
+    return ", ".join(dict.fromkeys(c for a, b in pairs for c in a.said if a.said[c] != b.said[c]))
+
+
+def _said(table: str, row: Mapping[str, Any]) -> dict[str, Any]:
+    """What a line says, without the time it was written, also where that stands in for a time nobody stated."""
+    contract = contracts.load(table)
+    written = row.get(contract.custom("latestBy"))
+    return {
+        column: None if kind == "TIMESTAMP" and _at_once(row.get(column), written) else row.get(column)
+        for column, kind in contract.columns.items()
+    }
+
+
+def _at_once(one: Any, other: Any) -> bool:
+    try:
+        return abs(datetime.fromisoformat(one) - datetime.fromisoformat(other)) < timedelta(seconds=1)
+    except (TypeError, ValueError):
+        return False
+
+
+def _unreadable(table: str, path: Path) -> str | None:
+    """Why a build could not read these lines, or would leave out a part of them."""
+    columns = contracts.load(table).columns
+    for line in path.read_bytes().splitlines():
+        try:
+            row = json.loads(line.decode())
+        except ValueError as e:
+            return f"is not JSON: {e}"
+        if not isinstance(row, dict):
+            return "is not JSON of one line of a table"
+        if other := [column for column in row if column not in columns]:
+            return f"has no column {', '.join(other)} in {table}: a slip, or this is {_UPDATE}"
+    try:
+        with duckdb.connect() as con:
+            _load(con, table, columns, [path])
+    except duckdb.Error as e:
+        return re.sub(r' in file ".*?"(, in line \d+)?', "", str(e).splitlines()[0])[:200]
+    return None
+
+
+def _first_line(table: str, path: Path, check: Callable[[str, Path], str | None]) -> str | None:
+    """The first line of a file that fails a check by itself, with its number. None when only several together do."""
+    with TemporaryDirectory() as folder:
+        alone = Path(folder) / "line.jsonl"
+        for number, line in enumerate(path.read_bytes().splitlines(), 1):
+            alone.write_bytes(line + b"\n")
+            if why := check(table, alone):
+                return f"line {number}: {why}"
+    return None
+
+
 @cache
 def _kinds() -> re.Pattern[str]:
     """The paths of photos and raw files. Only these are sent or fetched: the dataset's history keeps every mistake."""
@@ -531,8 +722,17 @@ def _private(api: Any, dataset: str) -> str | None:
 
 def _listed(api: Any, dataset: str, revision: str | None) -> dict[str, Any]:
     """The photos, raw files and settings in the dataset, by path."""
+    return _known(_tree(api, dataset, revision))
+
+
+def _tree(api: Any, dataset: str, revision: str | None) -> dict[str, Any]:
+    """All that lies in the dataset, by path: its folders have no size."""
     listed = api.list_repo_tree(dataset, recursive=True, revision=revision, repo_type="dataset")
-    return {f.path: f for f in listed if _kinds().fullmatch(f.path) or f.path == PROFILE}
+    return {f.path: f for f in listed if hasattr(f, "size")}
+
+
+def _known(everything: Mapping[str, Any]) -> dict[str, Any]:
+    return {name: f for name, f in everything.items() if _kinds().fullmatch(name) or name == PROFILE}
 
 
 @contextmanager
