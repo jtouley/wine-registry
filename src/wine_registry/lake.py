@@ -440,8 +440,9 @@ def _hub(dataset: str) -> Iterator[None]:
         raise
     except Exception as e:
         said = str(e)
-        shown = said
-        for word in _key().split():  # an HTTP library quotes the header it refuses, and the key with it
+        # An HTTP library quotes the header it refuses, and with it the key, be it HF_TOKEN or the saved login.
+        shown = re.sub("Bearer .*", "Bearer <the key>", said, flags=re.DOTALL)
+        for word in _key().split():
             shown = shown.replace(word, "<HF_TOKEN>")
         reason = (shown.strip().splitlines() or ["no reason given"])[0][:200]
         if type(e).__name__ == "RepositoryNotFoundError":
@@ -457,4 +458,5 @@ def _key() -> str:
 def _api() -> Any:
     from huggingface_hub import HfApi
 
-    return HfApi(library_name="wine-registry", token=_key() or None)
+    # True asks for the saved login by name: settings.py keeps the client from using it by itself.
+    return HfApi(library_name="wine-registry", token=_key() or True)
