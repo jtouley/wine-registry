@@ -37,8 +37,9 @@ def judge(
     limit: int | None = None,
 ) -> dict[str, Any]:
     """The best few of the wines on `labels` (raw_bottle_photos.extracted_json.labels), read from photos or typed, each with
-    a verdict; see contracts/shelf_verdicts. Beside them, in a line each: those that are at home already and those to skip.
-    The rest is counted; with a `limit` that many are given, whatever is known of them.
+    a verdict; see contracts/shelf_verdicts. Beside them, in a line each: those that are at home already, those to skip and,
+    in `look_at_the_label`, those that may be of a colour they don't want. The rest is counted; with a `limit` that many are
+    given, whatever is known of them.
 
     `likes` is what the person says they like, in their words: wines, places, grapes, how it should taste, a colour, a
     highest price. `liked_less` is the same for what they liked less. Without either the tag alone decides, where there is a
@@ -53,9 +54,10 @@ def judge(
     limits = _both(checked(asked or Limits()), liking.limits)
     found = bottles(con, labels, places)
     at_home = _at_home(con, found)
-    judged = in_order(
+    ranked = in_order(
         _judge_one(b, liking, limits, known, places) for b, known in zip(found, at_home, strict=True)
     )
+    judged, to_look_at = ([j for j in ranked if j.is_undecided is so] for so in (False, True))
     first = to_ask_first(liking.unclear, asked or Limits())
     if (likes or liked_less) and not first and limits == Limits() and all(j.points is None for j in judged):
         remarks.append(
@@ -64,6 +66,7 @@ def judge(
         liking = Liking()
     said_nothing = not liking and limits == Limits() and not first
     picked = judged[:limit] if limit else the_few(judged)
+    most = limit or config()["shelf"]["few"]
     verdicts, shared = _said_once([j.verdict for j in picked])
     return {
         "question": QUESTION if said_nothing else " ".join(first) or None,
@@ -75,11 +78,13 @@ def judge(
             f"{quoted(b.line)}: {known}" for b, known in zip(found, at_home, strict=True) if known
         ],
         "to_skip": to_skip(judged, picked),
+        "look_at_the_label": [_look_at(j) for j in to_look_at[:most]],
         "remarks": [
             *_what_it_goes_by(judged, said_nothing=said_nothing),
             *(r for r in remarks if r not in first),
             *shared,
             *_the_rest(judged, picked),
+            *_more_to_look_at(len(to_look_at) - most),
             *_not_judged(labels),
         ],
     }
@@ -134,7 +139,7 @@ def _judge_one(bottle: Bottle, liking: Liking, limits: Limits, at_home: str | No
             *_not_known(bottle, places),
         ],
     }
-    return Judged(verdict, points, times, is_far_above)
+    return Judged(verdict, points, times, is_far_above, _may_be_of_another_colour(bottle, limits, verdict))
 
 
 def _verdict(by_price: str, fit: Fit | None, *, is_faded: bool, nothing_said: bool) -> str:
@@ -157,7 +162,7 @@ def _against_the_limits(bottle: Bottle, limits: Limits, places: Places) -> str |
     most, colour = limits.max_price_usd, bottle.colour
     if most is not None and bottle.tag is not None and bottle.tag > most:
         return f"Over your budget: ${bottle.tag:.2f} against ${most:.2f}."
-    if colour and (colour in limits.not_colours or limits.colour not in (None, colour)):
+    if colour and _breaks_the_limit(colour, limits):
         return f"It is {colours_named([colour])}, not the colour you asked for."
     is_sparkling = bottle.is_sparkling
     if limits.sparkling not in (None, is_sparkling):
@@ -174,6 +179,20 @@ def _against_the_limits(bottle: Bottle, limits: Limits, places: Places) -> str |
     if left_out := next((n for n in limits.leave_out if _is_a(bottle, n, places)), None):
         return f"You wanted no {quoted(left_out, 40)}."
     return None
+
+
+def _may_be_of_another_colour(bottle: Bottle, limits: Limits, verdict: Mapping[str, Any]) -> bool:
+    """Than they want, since nobody knows its colour. What speaks against the wine anyway goes before that. A grape of a colour
+    that the place doesn't make tells that one of the two was misread."""
+    if bottle.colour or verdict["verdict"] not in ("BUY", "UNSURE"):
+        return False
+    made, grapes = made_in(bottle.path), [ontology.style(None, [g], None) for g in bottle.grapes]
+    possible = {*made, *(s["colour"] for s in grapes if s)} if made else contracts.enum("dim_wines", "colour")
+    return any(_breaks_the_limit(colour, limits) for colour in possible)
+
+
+def _breaks_the_limit(colour: str, limits: Limits) -> bool:
+    return colour in limits.not_colours or limits.colour not in (None, colour)
 
 
 def _is_a(bottle: Bottle, name: str, places: Places) -> bool:
@@ -434,6 +453,20 @@ def _the_rest(judged: Sequence[Judged], picked: Sequence[Judged]) -> list[str]:
     if not rest:
         return []
     return [f"{len(rest)} of the {len(judged)} wines are not listed: ask with a limit to see that many."]
+
+
+def _look_at(judged: Judged) -> str:
+    """With what else is known of it, for whoever stands before the shelf."""
+    known = [r for r in judged.verdict["reasons"] if r not in (_NO_PRICE, _NO_COMPARISON)]
+    return " ".join(
+        [f"{quoted(judged.verdict['label'])}: the colour isn't known, look at the label.", *known]
+    )
+
+
+def _more_to_look_at(count: int) -> list[str]:
+    return (
+        [f"The colour of {count} more isn't known either: ask with a limit to see them."] if count > 0 else []
+    )
 
 
 def _not_judged(labels: Sequence[Mapping[str, Any]]) -> list[str]:

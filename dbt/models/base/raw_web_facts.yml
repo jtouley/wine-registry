@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: raw_web_facts
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reading_id
     data_type: varchar
@@ -76,7 +76,8 @@ models:
     description: The wine and year as the page has it, when it is not this one.
   - name: producer
     data_type: varchar
-    description: Producer.
+    description: Who made the wine, as the page names it. On the producer's own page the publisher stands
+      for it when it is left out.
   - name: cuvee
     data_type: varchar
     description: The wine's own name as the page has it. It only completes a name that the label did not
@@ -117,8 +118,9 @@ models:
     description: Serving temperature, upper end, °C.
   - name: windows
     data_type: json
-    description: 'Drinking windows the page gives, one for each who states one. Only with a first and
-      a last year: "best after 2027" is no window, and stays in the quote.'
+    description: 'Drinking windows the page gives for a normal bottle, one for each who states one; never
+      that of a magnum. Only with a first and a last year: "best after 2027" is no window, and stays in
+      the quote. Both years stand in the words of quote, or are counted from them.'
   - name: taste_words
     data_type: varchar
     description: 'What the page says of this wine''s taste, in its exact words and only a few: "bright,
@@ -126,8 +128,9 @@ models:
       that describes another wine as well.'
   - name: quote
     data_type: varchar
-    description: 'The few words of the page that the other facts rest on. A page that counts has these
-      or taste_words: who has not read it can give neither.'
+    description: 'The few words of the page that the other facts rest on, with the years of a window,
+      the alcohol and the shares in them. A page that counts has these or taste_words: who has not read
+      it can give neither.'
   - name: taken_back
     data_type: boolean
     description: 'True for a reading that the person took back: it says nothing any more. Null otherwise.'
@@ -285,7 +288,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (enum_sweetness)') else not (value = 0.0) end
           union all
           select 'inside_windows__stated_by' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE len(list_filter(list_transform(list_filter(flatten(list_transform(list_filter(["windows"], lambda part: part IS NOT NULL), lambda part: json_extract(part, '$[*]'))), lambda part: part IS NOT NULL), lambda part: NULLIF(json_extract(part, '$."stated_by"'), 'null')), lambda part: (part IS NULL))) > 0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE len(list_filter(list_transform(list_filter(flatten(list_transform(list_filter(["windows"], lambda part: part IS NOT NULL), lambda part: json_extract(part, '$[*]'))), lambda part: part IS NOT NULL), lambda part: NULLIF(json_extract(part, '$."stated_by"'), 'null')), lambda part: (part IS NULL) OR (NOT regexp_matches(json_extract_string(part, '$'), '^[^\n"“”;:!?]{1,60}$')))) > 0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (inside_windows__stated_by)') else not (value = 0.0) end
           union all
           select 'enum_windows__voice' as rule, cast(value as double) as value

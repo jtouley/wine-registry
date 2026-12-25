@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: raw_bottle_events
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: event_id
     data_type: varchar
@@ -24,10 +24,12 @@ models:
     data_type: varchar
     description: 'What happened. Values: acquired = The bottle entered the cellar.; moved = It was put
       somewhere else.; corrected = A detail recorded earlier was wrong or missing.; opened; consumed;
-      gifted; flawed_premox = Found faulty, premature oxidation included.; entered_by_mistake = There
-      never was this bottle: none of its events and tastings counts.; ordered = It was bought and is not
-      here yet. acquired follows once it has arrived.; cancelled = It was ordered and will not come.;
-      arrived_broken = It was ordered and came broken, so it never was in the cellar..'
+      gifted; corked = Found faulty: cork taint.; flawed_premox = Found faulty: oxidised before its time.
+      In lines older than the other two values, any fault.; flawed_other = Found faulty in another way.
+      What it was is in the words of the tasting.; entered_by_mistake = There never was this bottle: none
+      of its events and tastings counts.; ordered = It was bought and is not here yet. acquired follows
+      once it has arrived.; cancelled = It was ordered and will not come.; arrived_broken = It was ordered
+      and came broken, so it never was in the cellar..'
   - name: occurred_at
     data_type: timestamp
     description: When it happened, UTC. Null when nobody said, which only an opened bottle, one that is
@@ -153,7 +155,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (pattern_bottle_id)') else not (value = 0.0) end
           union all
           select 'enum_event_type' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "event_type" IS NOT NULL AND "event_type" NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'flawed_premox', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "event_type" IS NOT NULL AND "event_type" NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_event_type)') else not (value = 0.0) end
           union all
           select 'pattern_order_id' as rule, cast(value as double) as value

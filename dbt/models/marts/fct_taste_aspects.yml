@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: fct_taste_aspects
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: aspect_id
     data_type: varchar
@@ -96,6 +96,10 @@ models:
     description: 'remark_id of the later remark whose reason counts for this wine instead of this one.
       Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place, an occasion,
       a dish.'
+  - name: is_faulty
+    data_type: boolean
+    description: 'It was said of a bottle that was found faulty (fct_tasting_notes has the same rule):
+      their words, and no liking or dislike of the wine.'
   data_tests:
   - odcs_checks:
       name: odcs__fct_taste_aspects
@@ -165,6 +169,10 @@ models:
           select 'not_null_quote' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "quote" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_quote)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_faulty' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_faulty" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_faulty)') else not (value = 0.0) end
           union all
           select 'wines_on_record' as rule, cast(value as double) as value
           from (select (SELECT COUNT(*) FROM (SELECT unnest(wine_ids) AS wine_id FROM {object}) WHERE wine_id NOT IN (SELECT wine_id FROM {raw_wine_records}))) as measured(value)

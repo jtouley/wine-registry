@@ -14,6 +14,7 @@ from PIL import Image
 from wine_registry import contracts, settings, warehouse
 from wine_registry.enrichment import openfoodfacts
 from wine_registry.ingest import cellar, mistakes, orders, undo, wines
+from wine_registry.ingest.change import TASTINGS
 from wine_registry.ingest.labels import ANOTHER, INSTEAD
 
 NOBODY = "a bottle that nobody has"
@@ -41,6 +42,12 @@ def picture(colour):
     return file.getvalue()
 
 
+def tasting(r):
+    words = {"score": [None, None, 7, 9], "notes": [None, "Salty.", "Flat."], "again": [None, None, True]}
+    day = {"occurred_at": [None, None, "2026-04-01"]}
+    return {k: r.choice(v) for k, v in (words | day).items()}
+
+
 def send_a_photo(lake, r):
     """And then once more without a word, which must change nothing."""
     bottles, count = [*cellar.bottles(lake)], r.choice([1, 1, 2, 3])
@@ -51,13 +58,15 @@ def send_a_photo(lake, r):
     if before and r.random() < 0.9:
         labels = before["extracted_json"]["labels"]
     numbers = range(1, len(labels) + 1)
-    meant = [ANOTHER] * 5 + [INSTEAD] + r.sample(bottles, min(len(bottles), 2))
+    meant = [ANOTHER] * 4 + [INSTEAD] * 2 + r.sample(bottles, min(len(bottles), 2))
+    tasted = [*wines.latest(lake, "raw_tasting_notes")]
+    meant += r.sample(tasted, min(len(tasted), 2))
     answers = {n: r.choice(meant) for n in numbers if r.random() < 0.4}
     by_label = {str(n): r.choice(PURPOSES[:-1]) for n in numbers if r.random() < 0.2}
     said = {"purpose": r.choice(PURPOSES), "purpose_by_label": by_label, "answers": answers}
     if said["purpose"] in ("drinking", "elsewhere", "past"):
         over = said["purpose"] == "drinking" and r.random() < 0.5
-        said["tasting"] = {"score": r.choice([None, 7, 9])} | ({"finished": True} if over else {})
+        said["tasting"] = tasting(r) | ({"finished": True} if over else {})
     role = before["photo_role"] if before else "haul_group"
     done = cellar.ingest_photo(lake, photo, role, reading={"labels": labels, "unread_bottles": 0}, **said)
     if sha256 in wines.latest(lake, "raw_bottle_photos"):
@@ -70,10 +79,11 @@ def send_a_photo(lake, r):
 
 def something_about_a_bottle(lake, r):
     bottle = r.choice([*cellar.bottles(lake)] or [NOBODY])
-    kind = r.choice(["opened", "consumed", "gifted", "flawed_premox"])
+    kind = r.choice(TASTINGS)
     change = r.choice([{"storage_unit": "kitchen_fridge"}, {"vintage": 2016}, {"no_year_on_label": True}])
+    said = {"score": r.choice([None, 8]), "instead": r.random() < 0.5}
     calls = {
-        "log": lambda: cellar.log_tasting(lake, bottle, kind, score=r.choice([None, 8])),
+        "log": lambda: cellar.log_tasting(lake, bottle, kind, **said),
         "update": lambda: cellar.update_bottle(lake, bottle, **change),
         "another wine": lambda: cellar.move_to_wine(lake, bottle, **stated(r, PRODUCERS)),
         "take back": lambda: mistakes.take_back_bottle(lake, bottle, confirmed=True),
@@ -133,8 +143,8 @@ def something_new(lake, r):
     calls = {
         "add": lambda: cellar.add_bottle(lake, **wine, storage_unit="basement_fridge_1"),
         "add, no place": lambda: cellar.add_bottle(lake, **wine),
-        "past": lambda: cellar.add_past_wines(lake, [wine]),
-        "drunk elsewhere": lambda: cellar.log_drunk_elsewhere(lake, **wine, score=r.choice([None, 8])),
+        "past": lambda: cellar.add_past_wines(lake, [wine | tasting(r)]),
+        "drunk elsewhere": lambda: cellar.log_drunk_elsewhere(lake, **wine | tasting(r)),
     }
     calls[name := r.choice([*calls])]()
     return [name]
@@ -207,13 +217,25 @@ def a_random_cellar(lake, monkeypatch):
             except ValueError:
                 did["refused"] += 1
                 assert every_line(lake) == written, "a call that was refused wrote something"
+        # The calls may leave none open, which depends on the seed and on each of them.
+        here = next(b for b, bottle in cellar.bottles(lake).items() if bottle["status"] == "in_cellar")
+        cellar.log_tasting(lake, here, "opened")
     return lake, did
 
 
 @pytest.mark.dbt
 def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_text_model):
     lake, did = a_random_cellar
-    kinds = {"new_bottle", "bottle_here", "drunk", "looked_at", "question", "taken_back", "refused"}
+    kinds = {
+        "new_bottle",
+        "bottle_here",
+        "drunk",
+        "already_drunk",
+        "looked_at",
+        "question",
+        "taken_back",
+        "refused",
+    }
     undone = {"bottle brought back", "tasting taken back", "undone", "undone and brought back"}
     assert kinds | {"another wine", *undone} <= did.keys()
     assert {"ordered", "arrived", "cancelled", "step taken back"} <= did.keys()
@@ -239,7 +261,9 @@ def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_
         ((b, *map(s.get, state[1:])) for b, s in bottles.items()), key=str
     )
     assert {b for (b,) in awaited} == {b for b, s in bottles.items() if s["status"] == "on_order"}
-    notes = [n for n in wines.latest(lake, "raw_tasting_notes").values() if not n["taken_back"]]
+    # What was said of a bottle that was taken back goes and comes with it.
+    kept = [n for n in wines.latest(lake, "raw_tasting_notes").values() if not n["taken_back"]]
+    notes = [n for n in kept if n["bottle_id"] is None or n["bottle_id"] in bottles]
     of_wine = {
         n["note_id"]: bottles[n["bottle_id"]]["wine_id"] if n["bottle_id"] else n["wine_id"] for n in notes
     }

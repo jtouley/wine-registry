@@ -32,6 +32,8 @@ layer_exceptions:
   int_wine_enriched: "reads the mart dim_appellations, and ontology reference files with staged()"
   int_wine_traits: "reads the mart dim_appellations, and ontology reference files with staged()"
   int_wine_gaps: "reads the mart dim_appellations"
+  int_faulty_bottles: "reads every line of raw_bottle_events with staged(): the base model keeps the last one, not when it was first said"
+  fct_tasting_notes: "reads every line of raw_tasting_notes with staged(): the base model keeps the last one, not when it was first said"
   mart_wine_embeddings: "reads the embeddings file with staged(); it has no staging model yet"
 workarounds:
   src/wine_registry/contracts.py:

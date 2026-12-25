@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import itertools
 import json
 import shutil
 import socket
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import duckdb
 import httpx2
@@ -23,7 +26,7 @@ from PIL import Image
 
 from wine_registry import contracts, finished, ontology, renewal, settings, warehouse
 from wine_registry import lake as lake_module
-from wine_registry.enrichment import embeddings, outside
+from wine_registry.enrichment import embeddings, openfoodfacts, outside
 from wine_registry.ingest import cellar
 from wine_registry.ingest.change import NEVER_HERE
 from wine_registry.lake import Lake
@@ -52,6 +55,12 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture
+def no_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A barcode that nobody knows."""
+    monkeypatch.setattr(openfoodfacts, "lookup", lambda code: None)
+
+
+@pytest.fixture
 def lake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
     """An empty lake in a temporary folder, with no remote."""
     root = tmp_path / "lake"
@@ -59,6 +68,21 @@ def lake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
     monkeypatch.setenv("WINE_REGISTRY_LAKE", str(root))
     monkeypatch.delenv("WINE_REGISTRY_AS_OF", raising=False)
     return Lake(root)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
+    """Set the time, as in "2026-10-01T21:30", where the owner lives: in the evening it is the next day in UTC."""
+    zone = "America/New_York"
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+
+    def at(text: str) -> None:
+        there = datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone))
+        now = there.astimezone(UTC).replace(tzinfo=None)
+        ticks = itertools.count()  # no two lines at one moment
+        monkeypatch.setattr(settings, "utcnow", lambda: now + timedelta(microseconds=next(ticks)))
+
+    return at
 
 
 @pytest.fixture(params=["HF_TOKEN", "a saved login"])

@@ -11,7 +11,7 @@ models:
       enforced: true
   meta:
     contract: fct_cellar_inventory
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: event_id
     data_type: varchar
@@ -25,8 +25,9 @@ models:
       an earlier date. Of a bottle that was ordered, what became of the order comes second.
   - name: event_type
     data_type: varchar
-    description: 'What happened. Values: acquired; moved; corrected; opened; consumed; gifted; flawed_premox;
-      entered_by_mistake = Not in this table: such a bottle is left out of it.; ordered; cancelled; arrived_broken.'
+    description: 'What happened. Values: acquired; moved; corrected; opened; consumed; gifted; corked;
+      flawed_premox; flawed_other; entered_by_mistake = Not in this table: such a bottle is left out of
+      it.; ordered; cancelled; arrived_broken.'
   - name: occurred_at
     data_type: timestamp
     description: When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered
@@ -134,7 +135,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (not_null_is_current)') else not (value = 0.0) end
           union all
           select 'inventory_conservation' as rule, cast(value as double) as value
-          from (select (SELECT COUNT(*) FROM {object} WHERE event_type IN ('opened', 'consumed', 'gifted', 'flawed_premox') AND COALESCE(prior_status, 'absent') NOT IN ('in_cellar', 'opened'))) as measured(value)
+          from (select (SELECT COUNT(*) FROM {object} WHERE event_type IN ('opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other') AND COALESCE(prior_status, 'absent') NOT IN ('in_cellar', 'opened'))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (inventory_conservation)') else not (value = 0.0) end
           union all
           select 'first_event_is_ordered_or_acquired' as rule, cast(value as double) as value
@@ -166,7 +167,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (wine_is_known_or_queued)') else not (value = 0.0) end
           union all
           select 'enum_event_type' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "event_type" IS NOT NULL AND "event_type" NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'flawed_premox', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "event_type" IS NOT NULL AND "event_type" NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_event_type)') else not (value = 0.0) end
           union all
           select 'enum_storage_unit' as rule, cast(value as double) as value
@@ -182,11 +183,11 @@ models:
           where case when value is null or not isfinite(value) then error('no number (enum_provenance_risk)') else not (value = 0.0) end
           union all
           select 'enum_prior_status' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "prior_status" IS NOT NULL AND "prior_status" NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'flawed_premox', 'on_order', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "prior_status" IS NOT NULL AND "prior_status" NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'on_order', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_prior_status)') else not (value = 0.0) end
           union all
           select 'enum_status' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "status" IS NOT NULL AND "status" NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'flawed_premox', 'on_order', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "status" IS NOT NULL AND "status" NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'on_order', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_status)') else not (value = 0.0) end
         reads:
           '{raw_bottle_photos}': raw_bottle_photos

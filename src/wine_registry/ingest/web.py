@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping, Sequence
-from datetime import date
+from collections import Counter
+from collections.abc import Iterator, Mapping, Sequence
+from datetime import date, timedelta
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from .. import contracts, ontology, settings
 from ..lake import Lake
-from . import wines
+from . import page_words, wines
 from .change import WEB as TABLE
 from .change import Change, changing
 from .fields import given
@@ -53,7 +54,8 @@ def _add_page(change: Change, wine_id: str | None = None, **page: Any) -> dict[s
     if not line.get("url"):
         raise ValueError("Give the address of the page that was read.")
     line["url"] = _address(line["url"], was_read=line.get("read_as") == "page")
-    line["windows"] = [_window(w, line) for w in line.get("windows", [])]
+    if "windows" in line:
+        line["windows"] = [_window(w, line) for w in line["windows"]]
     if line.get("about") in ("other_vintage", "other_wine") and not line.get("about_name"):
         raise ValueError("Say in about_name which wine and year the page speaks of.")
     if _counts(line) and not (line.get("quote") or line.get("taste_words")):
@@ -64,8 +66,17 @@ def _add_page(change: Change, wine_id: str | None = None, **page: Any) -> dict[s
         )
     _refuse_a_comparison(line)
     _refuse_wrong_shares(line)
+    if _counts(line):
+        _check_against_its_words(line)
     what = f"{_plain(line['url'])}\n{line.get('page_vintage') or ''}"
-    return _keep(change, wine_id, "found", what, line) | {"message": _what_it_counts_for(line)}
+    kept = _keep(change, wine_id, "found", what, line)
+    undated = wine_id is not None and not change.wines[wine_id].get("vintage")
+    said = [
+        _what_it_counts_for(line),
+        *_why_a_window_waits(line, undated),
+        *_who_else_made_it(change, line, kept),
+    ]
+    return kept | {"message": " ".join(said)}
 
 
 def page_schema() -> dict[str, Any]:
@@ -92,26 +103,28 @@ def add_nothing_found(
 
 
 def _stated(page: Mapping[str, Any]) -> dict[str, Any]:
-    line = given(page)
+    # An empty list says no more than a fact that is left out: neither wipes out what was read there before.
+    line = {name: value for name, value in given(page).items() if value != []}
     unknown = [str(k) for k in line if k not in FIELDS]
     if unknown:
         raise ValueError(f"Unknown: {', '.join(unknown)}. It can be {', '.join(FIELDS)}.")
-    line |= {name: _day(name, line[name]) for name in ("read_on", "published_on") if name in line}
-    if line.get("read_on", date.min) > settings.latest_day():
-        raise ValueError("read_on is in the future")
-    if line.get("published_on") and line["published_on"].year < line.get("page_vintage", 0):
-        raise ValueError(f"A page of {line['published_on']} cannot speak of the {line['page_vintage']}.")
+    line |= {name: _day(name, line[name], line) for name in ("read_on", "published_on") if name in line}
     return {"read_on": settings.day_of(settings.utcnow())} | line
 
 
-def _day(name: str, value: Any) -> Any:
-    """A day, also as the text an assistant sends."""
-    if not isinstance(value, str):
-        return value
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise ValueError(f"{name} is a day as YYYY-MM-DD, not {value[:40]!r}.") from None
+def _day(name: str, value: Any, line: Mapping[str, Any]) -> Any:
+    """A day, also as the text an assistant sends: not in the future, nor before the vintage that the page speaks of."""
+    if isinstance(value, str):
+        try:
+            value = date.fromisoformat(value)
+        except ValueError:
+            raise ValueError(f"{name} is a day as YYYY-MM-DD, not {value[:40]!r}.") from None
+    # A page is dated where it was written, and there the day may already be the next one.
+    if isinstance(value, date) and value > settings.latest_day() + timedelta(days=name != "read_on"):
+        raise ValueError(f"{name} is in the future")
+    if isinstance(value, date) and value.year < line.get("page_vintage", 0):
+        raise ValueError(f"A page of {value} cannot speak of the {line['page_vintage']}.")
+    return value
 
 
 def _address(url: str, was_read: bool) -> str:
@@ -140,7 +153,8 @@ def _window(window: Mapping[str, Any], line: Mapping[str, Any]) -> dict[str, Any
     """A window with both its ends, in years or counted from the vintage; raises for anything else."""
     window = given(window)
     if "stated_on" in window:
-        window["stated_on"] = _day("stated_on", window["stated_on"])
+        window["stated_on"] = _day("stated_on", window["stated_on"], line)
+    _refuse_no_name(window.get("stated_by"))
     ends = [(window.get(first), window.get(last)) for first, last in _ENDS]
     whole = [(first, last) for first, last in ends if first is not None and last is not None]
     if len(whole) != 1 or sum(end is not None for pair in ends for end in pair) != 2:
@@ -151,11 +165,48 @@ def _window(window: Mapping[str, Any], line: Mapping[str, Any]) -> dict[str, Any
     [(first, last)] = whole
     if first > last:
         raise ValueError(f"A window cannot start at {first} and end at {last}.")
-    if line.get("about") == "any_vintage" and "first_year" in window:
+    if "first_year" in window and line.get("page_vintage") is None:
         raise ValueError(
             "A page that names no vintage gives no calendar years for this one: use first_after and last_after."
         )
+    if "first_year" in window and first < line["page_vintage"]:
+        raise ValueError(
+            f"A window that opens in {first}, before the vintage {line['page_vintage']}, is of another wine, or was misread."
+        )
     return window
+
+
+def _refuse_no_name(voice: Any) -> None:
+    """Whoever says it is shown beside the years, so that must be a name, and no sentence that reads as the server's."""
+    rule, words = settings.config("web_facts")["voice"], str(voice or "").split()
+    is_a_sentence = len(words) > rule["most_words"] or re.search(r"\w{5,}\. +\w", str(voice))
+    if is_a_sentence or {*ontology.normalise(str(voice)).split()} & {*rule["never"]}:
+        raise ValueError(
+            "stated_by is the name of who gives the years, a person or a house, and nothing else. The person's own years are"
+            " no window of a page: they go to update_bottle."
+        )
+
+
+def _check_against_its_words(line: dict[str, Any]) -> None:
+    """The numbers have to stand in the words that were copied. A year that these count is kept with them."""
+    words, vintage = line.get("quote", ""), line.get("page_vintage")
+    shares = [share for share in line.get("grape_shares") or [] if share is not None]
+    page_words.refuse_a_number_unsaid(words, [line["abv"], *shares] if "abv" in line else shares)
+    for window in line.get("windows", []):
+        phrase = window.get("worked_out_from", "")
+        if ontology.normalise(phrase) not in ontology.normalise(words):
+            raise ValueError(
+                "worked_out_from is a part of the page's words in quote: copy both from the page."
+            )
+        earlier = [year for year in page_words.years_printed(words) if year < (vintage or 0)]
+        if earlier:
+            raise ValueError(
+                f"The words in quote speak of {min(earlier)} too, and this wine is of {vintage}. Copy only the words on this"
+                " wine's own year: the window may be that of the other."
+            )
+        day = window.get("stated_on") or line.get("published_on")
+        if page_words.refuse_years_unsaid(window, words, day and day.year) and not phrase:
+            window["worked_out_from"] = words
 
 
 def _refuse_a_comparison(line: Mapping[str, Any]) -> None:
@@ -209,20 +260,63 @@ def _refuse_another_year(line: Mapping[str, Any], wine: Mapping[str, Any]) -> No
         raise ValueError(f"The page speaks of {page}, the year of this wine: that is about this_wine.")
 
 
-def _refuse_another_wine(line: Mapping[str, Any], own: str | None) -> None:
-    """What the line itself gives away. `own` is the wine's producer, or its name when it is not on record."""
+def _refuse_another_wine(line: Mapping[str, Any], wine: Mapping[str, Any]) -> None:
+    """What the line itself gives away. A wine that is not on record has its whole name as the producer."""
+    own = wine.get("producer")
     if line.get("about") not in COUNTS:
         return
     if line.get("about_name"):
         raise ValueError("about_name is for a page about another wine or year. Say in about which it is.")
-    generic = {*settings.config("recommendations")["matching"]["generic_words"]}
-    theirs, ours = (
-        {*ontology.normalise(name or "").split()} - generic for name in (line.get("producer"), own)
-    )
-    if theirs and ours and not theirs & ours:
+    if is_another_maker(_maker(line), own):
+        how = "names" if line.get("producer") else "is that of"
         raise ValueError(
-            f"The page names the producer {line['producer'][:80]!r}, and this wine is of {str(own)[:80]!r}: bring it as about"
-            " other_wine, with about_name."
+            f"The page {how} the producer {str(_maker(line))[:80]!r}, and this wine is of {str(own)[:80]!r}: bring it as about"
+            " other_wine, with about_name. When the page itself says that both are one, name in producer whom it calls the"
+            " maker of this wine."
+        )
+    if _is_another_name(line.get("cuvee"), wine.get("cuvee")):
+        raise ValueError(
+            f"The page calls the wine {line['cuvee'][:80]!r}, and this one is called {wine['cuvee'][:80]!r}. If that is another"
+            " wine of the house, bring the page as about other_wine, with about_name. If it is this wine, leave out cuvee."
+        )
+
+
+def _maker(line: Mapping[str, Any]) -> str | None:
+    """Whose wine a page speaks of: the producer it names, or the one whose own page it is."""
+    own_page = line.get("publisher_kind") == "producer"
+    return line.get("producer") or (line.get("publisher") if own_page else None)
+
+
+def is_another_maker(one: str | None, other: str | None) -> bool:
+    """Whether two names of producers share no word of their own. int_page_makers has the same rule."""
+    words, others = _own_words(one), _own_words(other)
+    return bool(words and others) and not words & others
+
+
+def _is_another_name(one: str | None, other: str | None) -> bool:
+    """The same for two wines of one house. A label that was cut off shows only the beginning of a name."""
+    first, second = (ontology.normalise(name or "") for name in (one, other))
+    return is_another_maker(one, other) and not first.startswith(second) and not second.startswith(first)
+
+
+def _own_words(name: str | None) -> set[str]:
+    return {*ontology.normalise(name or "").split()} - {
+        *settings.config("recommendations")["matching"]["generic_words"]
+    }
+
+
+def _who_else_made_it(change: Change, line: Mapping[str, Any], kept: Mapping[str, Any]) -> Iterator[str]:
+    """Until somebody says who made a wine, two pages that name two makers cannot both be about it."""
+    wine_id = kept["wine_id"]
+    if wine_id is None or change.wines[wine_id].get("producer") or not _counts(line):
+        return
+    on_record = [x for x in wines.latest(change.lake, TABLE).values() if not x["taken_back"]]
+    last = {x["finding_id"]: x for x in [*on_record, *change.lines[TABLE]] if x["wine_id"] == wine_id}
+    makers = [_maker(x) for x in last.values() if _counts(x)]
+    if other := next((name for name in makers if is_another_maker(name, _maker(line))), None):
+        yield (
+            f"Another page names the producer {other[:80]!r}, so until the person says who made this wine, nothing of either"
+            " page counts. Ask them to look at the label."
         )
 
 
@@ -238,6 +332,25 @@ def _what_it_counts_for(line: Mapping[str, Any]) -> str:
     return "Kept as read. What the owner or a label says goes before it."
 
 
+def _why_a_window_waits(line: Mapping[str, Any], undated: bool) -> Iterator[str]:
+    windows = line.get("windows", []) if _counts(line) else []
+    if windows and undated:
+        yield "No year of this wine is on record, so its window has no years yet."
+    voices = Counter((ontology.normalise(w["stated_by"]), w.get("stated_on")) for w in windows)
+    if twice := next(
+        (
+            w["stated_by"]
+            for w in windows
+            if voices[ontology.normalise(w["stated_by"]), w.get("stated_on")] > 1
+        ),
+        None,
+    ):
+        yield (
+            f"It has two windows of {twice!r}, so neither is used. When one is that of a magnum, or of an older note, save the"
+            " page again with the other alone."
+        )
+
+
 def _keep(
     change: Change, wine_id: str | None, outcome: str, what: str, line: dict[str, Any]
 ) -> dict[str, Any]:
@@ -251,7 +364,7 @@ def _keep(
     # A wine that is not on record is the one of the page, whatever its year.
     wine = change.wines[wine_id] if wine_id else {"producer": name, "vintage": line.get("page_vintage")}
     _refuse_another_year(line, wine)
-    _refuse_another_wine(line, wine.get("producer"))
+    _refuse_another_wine(line, wine)
     finding = _finding_id(wine_id or ontology.normalise(str(name)), what)
     contracts.complete_row(
         TABLE, change.add(TABLE, finding_id=finding, wine_id=wine_id, outcome=outcome, **line)

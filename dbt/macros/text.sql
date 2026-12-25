@@ -24,6 +24,15 @@
     ))
 {%- endmacro %}
 
+{#- The words that tell one producer from another: without "Domaine", "Weingut" and what else many have (matching.generic_words in
+    config/recommendations.yaml). -#}
+{% macro maker_words(name) -%}
+    coalesce(list_filter(
+        string_split({{ normalise(name) }}, ' '),
+        lambda w: w <> '' and not list_contains({{ var("recommendations")["matching"]["generic_words"] }}, w)
+    ), [])
+{%- endmacro %}
+
 {#- The letters that normalise leaves out because they are not Latin. -#}
 {% macro other_letters(text) -%}
     regexp_replace(lower({{ text }}), '[\p{Latin}\P{L}ªº]+', '', 'g')

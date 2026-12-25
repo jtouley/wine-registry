@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: fct_tasting_notes
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: note_id
     data_type: varchar
@@ -72,6 +72,11 @@ models:
   - name: menu_price_for
     data_type: varchar
     description: What that price buys. Null when nobody said.
+  - name: is_faulty
+    data_type: boolean
+    description: 'It was said of a faulty bottle: that tells nothing about the wine, and mart_palate leaves
+      it out. False for what was said of it on an earlier day, before anybody found a fault, and for a
+      wine drunk elsewhere, which has no bottle here.'
   data_tests:
   - odcs_checks:
       name: odcs__fct_tasting_notes
@@ -125,6 +130,10 @@ models:
           select 'between_menu_price_usd' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "menu_price_usd" < 0.0)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_menu_price_usd)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_faulty' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_faulty" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_faulty)') else not (value = 0.0) end
           union all
           select 'bottle_exists' as rule, cast(value as double) as value
           from (select (SELECT COUNT(*) FROM {object} AS n WHERE n.bottle_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {fct_cellar_inventory} AS b WHERE b.bottle_id = n.bottle_id))) as measured(value)

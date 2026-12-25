@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: mart_cellar_current
-    contract_version: 0.2.0
+    contract_version: 0.2.1
   columns:
   - name: bottle_id
     data_type: varchar
@@ -140,8 +140,8 @@ models:
     description: The same for drink_by.
   - name: computed_peak_start
     data_type: integer
-    description: 'The peak worked out without the owner''s years: from the curve and the vintage chart,
-      or from Vivino. The same as peak_start when the owner set none.'
+    description: 'The peak worked out without the owner''s years or a published window: from the curve
+      and the vintage chart, or from Vivino. The same as peak_start when there is neither.'
   - name: computed_peak_end
     data_type: integer
     description: The same for the last peak year.

@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_review_queue
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: item_id
     data_type: varchar
@@ -27,23 +27,26 @@ models:
       from a place known for still ones. It has no drinking window until the owner states one.; missing_peak_year
       = The owner stated only the first or only the last peak year, and no curve gives the other, so the
       wine has no drinking window.; contradictory_peak = The peak years stated in several lines lie before
-      the vintage or cross. The stronger one stands, the other was left out.; contradictory_event = An
-      event of the bottle contradicts its other events: drunk twice, opened before it was acquired, never
-      acquired, both arrived and cancelled, or moved while it was on order. What cannot have happened
-      was left out of its history.; mistake_in_doubt = A bottle that was taken back as entered by mistake,
-      and arrived, was opened, drunk or tasted by an entry written after that, on another computer. It
-      stays out of the cellar until it is brought back.; note_without_bottle = A tasting note about a
-      bottle that is not on record. It was left out of fct_tasting_notes.; grape_not_authorised = A stated
-      grape is not in the EU register''s list for the appellation: a misread label, or a gap in the ontology.
-      The list is only compared where it is every grape the rules allow (dim_appellations.prescribed_is_complete).;
-      unplaced_bottle = No storage unit recorded.; storage_name_taken = Two storage units were given one
-      name, each on another computer. The one that got it last has it; the other has none until it gets
-      another.; missing_price; missing_merchant; no_photo = No photo linked to the bottle.; near_duplicate_photo
-      = The photo looks like an earlier one: the same bottle twice?; unread_photo = The photo was refused,
-      failed, illegible or not read.; missing_producer = A label of a wine the owner has, had or drank
-      names no producer, and nobody said who made it. No wine was recorded for it.; overdue_order = What
-      is still on order was to arrive by now, as it was said. An order of which nobody said when it is
-      to arrive is not asked about..'
+      the vintage or cross. The stronger one stands, the other was left out.; published_windows_disagree
+      = Published drinking windows share no year, or one page has two of the same voice, so none is used,
+      or none of theirs meets the peak the owner stated, which stands.; page_of_another_producer = A page
+      names another producer than the one on record, or two pages name two while nobody stated one. Nothing
+      of such a page is used.; contradictory_event = An event of the bottle contradicts its other events:
+      drunk twice, opened before it was acquired, never acquired, both arrived and cancelled, or moved
+      while it was on order. What cannot have happened was left out of its history.; mistake_in_doubt
+      = A bottle that was taken back as entered by mistake, and arrived, was opened, drunk or tasted by
+      an entry written after that, on another computer. It stays out of the cellar until it is brought
+      back.; note_without_bottle = A tasting note about a bottle that is not on record. It was left out
+      of fct_tasting_notes.; grape_not_authorised = A stated grape is not in the EU register''s list for
+      the appellation: a misread label, or a gap in the ontology. The list is only compared where it is
+      every grape the rules allow (dim_appellations.prescribed_is_complete).; unplaced_bottle = No storage
+      unit recorded.; storage_name_taken = Two storage units were given one name, each on another computer.
+      The one that got it last has it; the other has none until it gets another.; missing_price; missing_merchant;
+      no_photo = No photo linked to the bottle.; near_duplicate_photo = The photo looks like an earlier
+      one: the same bottle twice?; unread_photo = The photo was refused, failed, illegible or not read.;
+      missing_producer = A label of a wine the owner has, had or drank names no producer, and nobody said
+      who made it. No wine was recorded for it.; overdue_order = What is still on order was to arrive
+      by now, as it was said. An order of which nobody said when it is to arrive is not asked about..'
   - name: severity
     data_type: varchar
     description: How much rests on it.
@@ -89,7 +92,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (not_null_detail)') else not (value = 0.0) end
           union all
           select 'enum_kind' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "kind" IS NOT NULL AND "kind" NOT IN ('unmatched_appellation', 'unknown_vintage', 'unknown_colour', 'unknown_grape', 'grape_not_stated', 'no_ageing_curve', 'missing_peak_year', 'contradictory_peak', 'contradictory_event', 'mistake_in_doubt', 'note_without_bottle', 'grape_not_authorised', 'unplaced_bottle', 'storage_name_taken', 'missing_price', 'missing_merchant', 'no_photo', 'near_duplicate_photo', 'unread_photo', 'missing_producer', 'overdue_order')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "kind" IS NOT NULL AND "kind" NOT IN ('unmatched_appellation', 'unknown_vintage', 'unknown_colour', 'unknown_grape', 'grape_not_stated', 'no_ageing_curve', 'missing_peak_year', 'contradictory_peak', 'published_windows_disagree', 'page_of_another_producer', 'contradictory_event', 'mistake_in_doubt', 'note_without_bottle', 'grape_not_authorised', 'unplaced_bottle', 'storage_name_taken', 'missing_price', 'missing_merchant', 'no_photo', 'near_duplicate_photo', 'unread_photo', 'missing_producer', 'overdue_order')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_kind)') else not (value = 0.0) end
           union all
           select 'enum_severity' as rule, cast(value as double) as value
