@@ -10,7 +10,7 @@ import json
 import re
 import sys
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
@@ -273,6 +273,23 @@ def _annotation(p: Mapping[str, Any], name: str) -> Any:
     return _PYDANTIC_TYPES[p["logicalType"]]
 
 
+def json_schema(prop: Mapping[str, Any]) -> dict[str, Any]:
+    """A column as an assistant is told of it. Without "this or null": some apps refuse that, and what may be null can be
+    left out."""
+    kind = prop["logicalType"]
+    said = [prop.get("description", "")]
+    schema: dict[str, Any] = {"type": "string", "format": "date"} if kind == "date" else {"type": kind}
+    if allowed := enum_of(prop):
+        schema["enum"] = list(allowed)
+        said += [f"{e['value']}: {e['description']}" for e in prop["enum"] if e.get("description")]
+    if items := prop.get("items"):
+        schema["items"] = json_schema(items)
+    if fields := prop.get("properties"):
+        schema["properties"] = {p["name"]: json_schema(p) for p in fields}
+        schema["required"] = [p["name"] for p in fields if p.get("required")]
+    return schema | ({"description": text} if (text := " ".join(filter(None, said))) else {})
+
+
 def null_out_of_range(prop: Mapping[str, Any], value: Any) -> Any:
     """`value` with every number outside its contract's limits set to null, at any depth.
 
@@ -399,8 +416,14 @@ def _sql_rule(table: str, rule: Mapping[str, Any], column: str = "") -> Check:
     return Check(table, rule["id"], rule["description"], broken, rows)
 
 
-def broken_rules(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[str]:
-    """Run every rule of `tables` on a connection that has them as tables or views; one line per broken rule."""
+def broken_rules(
+    con: duckdb.DuckDBPyConnection, tables: Iterable[str], *, apart_from: str = "", skip: str = ""
+) -> list[str]:
+    """Run every rule of `tables` on a connection that has them as tables or views; one line per broken rule.
+
+    `apart_from` names a table with the keys of rows that are there to be pointed to, and are not judged themselves. The
+    rule with the id `skip` is not run.
+    """
     broken = []
     for table in tables:
         want = list(load(table).columns.items())
@@ -410,7 +433,7 @@ def broken_rules(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[
             absent = [f"{c} {t}" for c, t in want if (c, t) not in have]
             broken.append(f"{table}: columns are {wrong}, the contract says {absent or 'otherwise'}")
             continue
-        for check in checks(table):
+        for check in [_of_the_others(check, apart_from) for check in checks(table) if check.id != skip]:
             row = con.execute(check.sql).fetchone()
             if row and row[0]:
                 which = "; ".join(_named_rows(con, check))
@@ -418,6 +441,16 @@ def broken_rules(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[
                     f"{table}.{check.id}: {row[0]} rows break it ({check.description}){which and f': {which}'}"
                 )
     return broken
+
+
+def _of_the_others(check: Check, known: str) -> Check:
+    """The rule without the rows whose key is in the table `known`. A rule that cannot name its rows stays as it is."""
+    if not (known and check.rows):
+        return check
+    key = ", ".join(load(check.table).primary_key)
+    # A row without a key is in no table, so it is judged.
+    rows = f"SELECT * FROM ({check.rows}) WHERE (({key}) IN (SELECT ({key}) FROM {known})) IS NOT TRUE"
+    return replace(check, sql=f"{_COUNT}({rows})", rows=rows)
 
 
 def _named_rows(con: duckdb.DuckDBPyConnection, check: Check) -> list[str]:

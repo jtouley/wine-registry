@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
-from . import finished, warehouse
+from . import finished, settings, warehouse
 from .enrichment import outside
 from .ingest import wines
 from .lake import HubError, Lake, Sync
@@ -116,11 +116,7 @@ class Renewal:
             if lost := finished.would_lose(self._lake):
                 return self._left_as_they_are(lost, unreachable)
             warehouse.ensure_fresh(self._lake)
-            sync = (
-                None
-                if unreachable or not self._lake.remote
-                else self._lake.push("The tables, worked out again")
-            )
+            sync = self._sent(unreachable)
             finished.look_again(self._lake)
             with self._state:
                 self._changes -= held
@@ -132,7 +128,21 @@ class Renewal:
                 return None
             # Refused when another computer sent lines meanwhile, so tables never replace those made from more lines.
             detail = "more changes came" if more or sync is None else sync.detail
+            if self._waits_for_somebody(sync) and not more:
+                break
         return f"the tables are not in the dataset yet: {detail}"
+
+    def _sent(self, unreachable: str | None) -> Sync | None:
+        if unreachable or not self._lake.remote:
+            return None
+        sync = self._lake.push("The tables, worked out again", replace_tables=settings.owns_tables())
+        if sync.overruled:
+            _log.warning("the tables in the dataset were replaced, although %s", sync.overruled)
+        return sync
+
+    def _waits_for_somebody(self, sync: Sync | None) -> bool:
+        """Whether another push would end the same way until somebody has put something right."""
+        return sync is not None and sync.tables_stay is not None
 
     def _settled(self) -> int:
         """Wait until no change has come for a moment. How many are waiting then."""
@@ -206,7 +216,7 @@ def in_no_table(lake: Lake, manifest: Mapping[str, Any]) -> list[str]:
 
     def called(line: Mapping[str, Any]) -> str:
         wine_id = line["wine_id"] or bottled.get(line.get("bottle_id"))
-        return wines.name(known.get(wine_id or "", {})) or "a wine without a name"
+        return wines.name(known.get(wine_id or "", {})) or line.get("wine_name") or "a wine without a name"
 
     said = Counter(f"{called(line)} ({did})" for line, did in _new_lines(lake, new, bottled))
     lines = [f"{count} x {what}" if count > 1 else what for what, count in said.items()]
@@ -228,8 +238,13 @@ def _new_lines(
     events = lines.get(lake.folder("raw_bottle_events"), [])
     yield from ((event, _DID[event["event_type"]]) for event in events)
     named = {event["wine_id"] or bottled.get(event["bottle_id"]) for event in events}
-    for table, did in (("raw_tasting_notes", "tasted"), ("raw_wine_records", "described")):
+    for table, did in (
+        ("raw_tasting_notes", "tasted"),
+        ("raw_wine_records", "described"),
+        ("raw_web_facts", "read about"),
+    ):
         for line in lines.get(lake.folder(table), []):
-            if line["wine_id"] not in named:
-                named.add(line["wine_id"])
+            wine = line["wine_id"] or line.get("wine_name")
+            if wine not in named:
+                named.add(wine)
                 yield line, did

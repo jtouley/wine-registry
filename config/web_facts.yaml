@@ -1,0 +1,5 @@
+# Pages that the owner's assistant read (contracts/raw_web_facts).
+
+# Parts of an address that only say where a link was clicked, by how their names begin. Two addresses that differ in nothing
+# else are one page.
+ignored_in_addresses: [utm_, gclid, fbclid, msclkid, srsltid, mc_]

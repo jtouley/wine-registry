@@ -146,7 +146,10 @@ def test_a_price_and_a_colour_are_limits(places):
         ("not from France, light", [], ("France",)),
         ("crisp, not Italian", [], ("Italy",)),
         ("I can't get enough of Chablis", ["Chablis"], ()),
-        ("no oaky Chardonnay", ["Chardonnay"], ()),
+        ("no oaky Chardonnay", [], ()),  # as "no big reds" asks neither for a red nor for none
+        ("I wouldn't want a Chablis", [], ("Chablis",)),
+        ("Chardonnay isn't my thing, Chablis is", ["Chablis"], ("Chardonnay",)),
+        ("neither Chablis nor Sancerre", [], ("Chablis", "Sancerre")),
     ],
 )
 def test_a_name_behind_a_not_is_left_out_and_not_liked(places, likes, named, left_out):
