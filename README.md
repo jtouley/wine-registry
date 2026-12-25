@@ -14,7 +14,7 @@ server, so you talk to it through Claude or any other MCP client.
 
 ## Start
 
-Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it is missing.
+Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it is missing. On a Mac: macOS 15 or newer.
 
 ```sh
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
