@@ -114,6 +114,7 @@ schema:
       - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "What the curve and vintage chart give, kept beside an owner's override."}
       - {name: vintage_shift_years, logicalType: integer, physicalType: INTEGER, required: true, description: "Years the vintage chart moves the window; 0 when it says nothing."}
       - {name: window_note, logicalType: string, physicalType: VARCHAR, description: "The owner's reason for an override, or the vintage chart's note."}
+      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone. Null when they gave none, also where window_note then holds the chart's note."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
       - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
