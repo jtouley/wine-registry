@@ -17,7 +17,7 @@ import pytest
 import yaml
 
 from wine_registry import contracts, ontology, settings
-from wine_registry.enrichment import SnapshotWarning, pdo, snapshot_path
+from wine_registry.enrichment import SnapshotWarning, outside
 from wine_registry.lake import Lake
 
 PELAVERGA = "it-piedmont-langhe-verduno-pelaverga"
@@ -481,7 +481,8 @@ def test_a_vintage_moves_every_place_of_its_region(lake: Lake, tmp_path: Path):
 def register(lake: Lake, *wines: tuple[str, ...]) -> None:
     """A snapshot with these rows of (PDOid, PDOnam, WineNam, Color, Main_var, Second_var), every column text. The last
     may be left out."""
-    path = snapshot_path(lake, pdo.SNAPSHOT)
+    path = outside.snapshot_path(lake, "eambrosia_pdo")
+    assert path
     path.parent.mkdir(parents=True)
     columns = ("PDOid", "PDOnam", "WineNam", "Color", "Main_var", "Second_var")
     rows = [dict(zip(columns, (*w, "na"), strict=False)) | {"Country": w[0][4:6]} for w in wines]
@@ -583,6 +584,43 @@ def test_a_label_may_give_a_grape_a_shorter_name(
     assert (grape, may_mean) in meant and (grape, never) not in meant and (may_mean, grape) not in meant
 
 
+@pytest.mark.parametrize(
+    ("label", "colour", "grape", "whole"),
+    [
+        # Every grape the rules allow is known.
+        ("Colline Inventée", "red", "montepulciano", True),
+        ("Côte Inventée", "red", None, True),  # but Cabernet Sauvignon and Gamay don't age alike
+        # The rules leave room for others, and the usual ones age alike.
+        ("Rosso Piceno", "red", "montepulciano", False),
+        ("Offida", "red", "montepulciano", False),  # its first grapes are white
+        ("Bolgheri", "white", "vermentino", False),  # which only the register names
+        ("Bolgheri", "red", None, False),  # Cabernet Sauvignon and Merlot don't
+        # No rule names their grapes, though Barolo is planted with one alone.
+        ("Napa Valley", "red", None, False),
+        ("Barolo", "red", None, False),
+        ("Bolgheri", "rose", None, False),  # there the colour tells it, not the place
+    ],
+)
+def test_a_place_tells_how_a_wine_ages_only_where_its_grapes_age_alike(
+    lake: Lake, tmp_path: Path, label: str, colour: str, grape: str | None, whole: bool
+):
+    register(
+        lake,
+        ("PDO-FR-A9998", "Colline Inventée", "Colline Inventée", "Red", "Montepulciano N; Sangiovese N"),
+        ("PDO-FR-A9997", "Côte Inventée", "Côte Inventée", "Red", "Cabernet-Sauvignon N; Gamay N"),
+        ("PDO-IT-A0427", "Rosso Piceno", "Rosso Piceno", "Red", "Montepulciano N", "Sangiovese N"),
+        ("PDO-IT-A0477", "Offida", "Offida", "Red", "Montepulciano N", "Pecorino B"),
+        ("PDO-IT-A1348", "Bolgheri", "Bolgheri", "Red", "Cabernet Sauvignon N; Vermentino B"),
+    )
+    tables, place = staged(lake, tmp_path), ontology.resolve(label)
+    node = next(n for n in tables("ontology_appellations") if n["appellation_id"] == place)
+    assert node["prescribed_is_complete"] is whole
+    rows = [
+        r for r in tables("ontology_implied_grapes") if (r["appellation_id"], r["colour"]) == (place, colour)
+    ]
+    assert [r["grape_id"] for r in rows] == ([grape] if grape else [])
+
+
 def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):
     new = ("PDO-IT-A9999", "Collina Inventata/Inventata")
     register(
@@ -661,9 +699,10 @@ def test_a_name_of_ours_beats_the_same_name_in_the_register(lake: Lake):
 
 def test_another_version_of_the_register_is_left_out_with_a_warning(lake: Lake, tmp_path: Path):
     register(lake, ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", "na"))
-    stored = snapshot_path(lake, pdo.SNAPSHOT)
-    stored.rename(stored.with_name(f"{pdo.SNAPSHOT}-0123456789ab.parquet"))
-    with pytest.warns(SnapshotWarning, match="wine-registry fetch"):
+    stored = outside.snapshot_path(lake, "eambrosia_pdo")
+    assert stored
+    stored.rename(stored.with_name("eambrosia_pdo-0123456789ab.parquet"))
+    with pytest.warns(SnapshotWarning, match="wine-registry refresh"):
         nodes = staged(lake, tmp_path)("ontology_appellations")
     assert {n["source"] for n in nodes} == {"ontology"}
 
@@ -713,9 +752,13 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
         "grapes": {
             "made_as": {},
             "cut_name_letters": 5,
+            "implied_within_years": 2,
+            "serve_c_by_colour": dict.fromkeys(contracts.enum("dim_wines", "colour"), [10, 12]),
             "not_in_register": [],
             "never_cut_off": [],
             "compared_by_words": [],
+            "blends_on_labels": {},
+            "after_a_blend": [],
             "grapes": [{"id": i, "name": i, "colour": "red"} for i in ("testone", "testtwo")],
             "legal_blends": [
                 {"appellation": "tl-burgundy-hill", "colour": "red", "grape": "testone", "min_percent": 100}
@@ -786,6 +829,7 @@ def negation(**fields: Any) -> Edit:
         ("regions_hierarchy", lambda f: f["rose_of_black_grapes"].append("tl-burgundy"), "makes rosé"),
         ("regions_hierarchy", lambda f: f["rules_name_every_grape"].update({"xx": "?"}), "names the node xx"),
         ("grapes", lambda f: f["compared_by_words"].append("Testfour"), "Testfour is not the name"),
+        ("grapes", lambda f: f["blends_on_labels"].update(testone=["Testone"]), "testone is not a blend"),
         ("grapes", grape(id="testone"), "grape testone is there twice"),
         ("grapes", grape(aliases=["Testóne"]), "the name 'testone' could be grape testone or testtwo"),
         ("grapes", grape(colour="green"), "unknown colour green"),
@@ -795,6 +839,12 @@ def negation(**fields: Any) -> Edit:
         ("grapes", lambda f: f["grapes"][0].update(styles={"mauve": "testtwo"}), "unknown colour mauve"),
         ("grapes", lambda f: f["grapes"][0].pop("colour"), "unknown colour None"),
         ("grapes", lambda f: f["legal_blends"][0].update(appellation="tl-moor"), "the node tl-moor"),
+        (
+            "grapes",
+            lambda f: f["serve_c_by_colour"].pop("orange"),
+            "its colours are not those of the contract",
+        ),
+        ("grapes", lambda f: f["serve_c_by_colour"].update(red=[18, 14]), "red: serve_c [18, 14] is not 2"),
         ("soils_and_climate", lambda f: f["node_soils"].update({"tl-burgundy": ["cheese"]}), "cheese"),
         ("soils_and_climate", lambda f: f["node_climates"].update({"tl-moor": "alpine"}), "the node tl-moor"),
         ("soils_and_climate", lambda f: f.update(soils={"cheese": {}}), "its soils are not those"),

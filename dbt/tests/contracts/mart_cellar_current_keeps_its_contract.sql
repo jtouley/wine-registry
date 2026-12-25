@@ -13,6 +13,8 @@ select 'is_sparkling_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cella
 union all
 select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE grapes IS NULL) as broken_rows
 union all
+select 'usual_grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE usual_grapes IS NULL) as broken_rows
+union all
 select 'status_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status IS NULL) as broken_rows
 union all
 select 'status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status NOT IN ('in_cellar', 'opened')) as broken_rows
@@ -46,6 +48,8 @@ union all
 select 'a_name_means_one_unit' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM (SELECT storage_name FROM {{ ref('mart_cellar_current') }} WHERE storage_name IS NOT NULL GROUP BY storage_name HAVING COUNT(DISTINCT storage_unit) > 1)) AS q(n)) as broken_rows
 union all
 select 'every_bottle_is_listed' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_cellar_inventory') }} AS f WHERE f.is_current AND f.status IN ('in_cellar', 'opened') AND NOT EXISTS (SELECT 1 FROM {{ ref('mart_cellar_current') }} AS c WHERE c.bottle_id = f.bottle_id)) AS q(n)) as broken_rows
+union all
+select 'only_bottles_that_are_here' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} AS c WHERE NOT EXISTS (SELECT 1 FROM {{ ref('fct_cellar_inventory') }} AS f WHERE f.bottle_id = c.bottle_id AND f.is_current AND f.status IN ('in_cellar', 'opened'))) AS q(n)) as broken_rows
 union all
 select 'every_year_says_whether_it_is_an_estimate' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE (drink_from IS NULL) != (drink_from_is_estimate IS NULL) OR (peak_start IS NULL) != (peak_start_is_estimate IS NULL) OR (peak_end IS NULL) != (peak_end_is_estimate IS NULL) OR (drink_by IS NULL) != (drink_by_is_estimate IS NULL)) AS q(n)) as broken_rows
 union all

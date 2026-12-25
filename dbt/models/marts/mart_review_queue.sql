@@ -2,26 +2,25 @@ with bottles as (
     select * from {{ ref('mart_cellar_current') }}
 ),
 
--- Wines a bottle is known to be now, or was to the last: one the owner re-identified is not asked about again.
+-- Wines a bottle is known to be now, or was to the last: one the owner re-identified is not asked about again. One on
+-- order is among them; one whose order came to nothing is not.
 known as (
     select *
-    from {{ ref('int_wine_enriched') }}
-    where wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+    from {{ ref('int_wine_gaps') }}
+    where wine_id in (
+        select wine_id from {{ ref('int_bottle_states') }} where is_current and status not in ('cancelled', 'arrived_broken')
+    )
 ),
 
--- Those with a bottle left. Nobody can look at the label of the others any more.
+-- Those with a bottle left in the cellar. Nobody can look at the label of the others any more.
 wines as (
     select * from known where wine_id in (select wine_id from bottles)
 ),
 
--- What is wrong with the stated grapes: not in the ontology, or not in the list of the place, where that is whole. A list
--- with gaps says nothing of a grape that isn't in it, and an American viticultural area has none.
+-- Stated grapes that are not in the list of the place, where that is whole. A list with gaps says nothing of a grape that
+-- isn't in it, and an American viticultural area has none.
 odd_grapes as (
-    select w.wine_id, u.name as grape, 'is not a name the grape list knows' as problem
-    from wines as w
-    inner join {{ ref('int_wine_grapes') }} as g on g.wine_id = w.wine_id, unnest(g.unknown_names) as u (name)
-    union all
-    select w.wine_id, o.name, 'is not in the EU register''s list of grapes for ' || n.name
+    select w.wine_id, o.name as grape, n.name as place_name
     from wines as w
     inner join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
     cross join unnest(w.grapes) as s (grape_id)
@@ -51,7 +50,7 @@ mistakes as (
     select bottle_id from {{ ref('raw_bottle_events') }} where event_type = 'entered_by_mistake'
 ),
 
--- One computer took the bottle back, and what another one wrote after that says that it was drunk.
+-- One computer took the bottle back, and what another one wrote after that says that it was drunk, or that it arrived.
 mistakes_in_doubt as (
     select m.bottle_id, m.wine_id, string_agg(l.what, ', ' order by l.recorded_at, l.what) as entries
     from (
@@ -66,7 +65,7 @@ mistakes_in_doubt as (
     inner join (
         select bottle_id, recorded_at, event_type as what
         from {{ ref('raw_bottle_events') }}
-        where event_type in ('opened', 'consumed', 'gifted', 'flawed_premox')
+        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'flawed_premox')
         union all by name
         select bottle_id, recorded_at, 'a tasting' as what
         from {{ ref('raw_tasting_notes') }}
@@ -123,12 +122,50 @@ photos as (
     where p.photo_sha256 not in (select photo_sha256 from photos_of_no_bottle)
 ),
 
+-- What was recorded of a photo, and of which of its labels. The number counts for the reading on record: an earlier one
+-- had its own. Null is a photo that was sent as one of a bottle, so all that is on it is of that bottle.
+recorded_of_photos as (
+    select photo_sha256, photo_label, recorded_at, photo_label is null as is_of_the_whole from {{ ref('raw_bottle_events') }}
+    union all
+    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_tasting_notes') }}
+    union all
+    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_wine_records') }}
+),
+
+-- Labels without a producer, of a wine the owner has, had or drank: no wine was recorded for them. Once somebody said who
+-- made it, or which bottle or tasting it is of, an event, a tasting or a statement about a wine names the label.
+nameless as (
+    select
+        l.photo_sha256,
+        string_agg(nullif(concat_ws(' ', l.vintage, l.appellation_label, l.cuvee), ''), '; ' order by l.label_number) as labels
+    from (select *, count(*) over (partition by photo_sha256) as labels_on_it from {{ ref('stg_extractions') }}) as l
+    inner join {{ ref('raw_bottle_photos') }} as f on f.photo_sha256 = l.photo_sha256
+    inner join {{ ref('raw_label_purposes') }} as p
+        on p.photo_sha256 = l.photo_sha256 and p.photo_label = l.label_number and p.purpose not in ('looking', 'ordered')
+    where
+        l.producer is null and l.not_wine is null
+        and not exists (
+            select *
+            from recorded_of_photos as r
+            where
+                r.photo_sha256 = l.photo_sha256
+                and (
+                    r.is_of_the_whole
+                    or (r.photo_label = l.label_number and r.recorded_at > f.ingested_at)
+                    or (l.labels_on_it = 1 and f.photo_role <> 'haul_group')
+                )
+        )
+    group by l.photo_sha256
+),
+
 -- Events that contradict others of the same bottle, one row per bottle.
 contradictions as (
     select
         e.bottle_id,
         any_value(coalesce(b.wine_id, e.wine_id)) as wine_id,
         bool_or(e.contradiction = 'never_acquired') as was_never_acquired,
+        any_value(e.settled_type) filter (where e.contradiction = 'settled_otherwise' and e.event_type <> e.settled_type) as disputed,
+        bool_or(e.contradiction = 'before_it_arrived') as has_not_arrived,
         bool_and(e.is_possible) as counts,
         string_agg(
             replace(e.event_type, '_', ' ') || ' on ' || coalesce({{ minute('e.occurred_at') }}, 'a day nobody named')
@@ -136,6 +173,12 @@ contradictions as (
                 when 'after_the_end' then ', after it was ' || replace(e.end_type, '_', ' ') || ' on '
                     || coalesce({{ minute('e.end_at') }}, 'a day nobody named')
                 when 'acquired_again' then ', though it was acquired before'
+                when 'ordered_again' then ', though it was ordered before'
+                when 'never_ordered' then ', though it was never on order'
+                when 'before_it_arrived' then ', though it has not arrived'
+                when 'settled_otherwise' then ', though it ' || {{ order_came_to('e.settled_type') }} || ' on '
+                    || coalesce({{ minute('e.settled_at') }}, 'a day nobody named')
+                when 'before_it_was_ordered' then ', before it was ordered on ' || {{ minute('e.ordered_at') }}
                 when 'before_it_was_acquired' then ', before it was acquired on ' || {{ minute('e.acquired_at') }}
                 else ''
             end
@@ -148,6 +191,21 @@ contradictions as (
     group by e.bottle_id
 ),
 
+-- The last day on which an order may still come, as exactly as somebody said it: of a year or a month its end.
+awaited as (
+    select
+        b.*,
+        w.display_name,
+        case length(b.expected_arrival)
+            when 4 then last_day(try_cast(b.expected_arrival || '-12-01' as date))
+            when 7 then last_day(try_cast(b.expected_arrival || '-01' as date))
+            else try_cast(b.expected_arrival as date)
+        end as expected_by
+    from {{ ref('int_bottle_states') }} as b
+    left join {{ ref('int_wine_enriched') }} as w on w.wine_id = b.wine_id
+    where b.is_current and b.status = 'on_order'
+),
+
 items as (
     select
         'unmatched_appellation' as kind,
@@ -155,71 +213,89 @@ items as (
         wine_id,
         null as bottle_id,
         null as photo_sha256,
+        null as order_id,
         case
             when appellation_label is null then display_name || ' has no appellation on record.'
             else '"' || appellation_label || '" (' || display_name || ') is not an appellation the ontology knows.'
         end as detail
     from known
     -- A name the ontology lacks can be added to it without the bottle, and puts the wine in dim_wines.
-    where appellation_id is null and (appellation_label is not null or wine_id in (select wine_id from wines))
+    where
+        list_contains(questions, 'unmatched_appellation') and (appellation_label is not null or wine_id in (select wine_id from wines))
     union all by name
     select
         'unknown_vintage' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        w.display_name || ' has neither a vintage nor NV on record, so '
+        wine_id,
+        display_name || ' has neither a vintage nor NV on record, so '
         || case
-            when d.window_source = 'none' then 'it has no drinking window.'
+            when window_source = 'none' then 'it has no drinking window.'
             else 'the peak years the owner stated cannot be compared with an ageing curve.'
         end as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    where w.vintage_status = 'unknown'
+    from wines
+    where list_contains(questions, 'unknown_vintage')
     union all by name
     select
         'unknown_colour' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        'The colour of ' || w.display_name || ' is not on record, and its label does not tell'
+        wine_id,
+        'The colour of ' || display_name || ' is not on record, and its label does not tell'
         || case
-            when len(n.colours) > 1
-                then ': ' || n.name || ' can be '
-                    || replace(array_to_string(n.colours[:-2], ', ') || ' or ' || n.colours[-1], 'rose', 'rosé')
-            when len(n.colours) = 1 then ': ' || n.name || ' makes only ' || n.colours[1] || ' wine, of other grapes'
+            when len(place_colours) > 1
+                then ': ' || place_name || ' can be '
+                    || replace(array_to_string(place_colours[:-2], ', ') || ' or ' || place_colours[-1], 'rose', 'rosé')
+            when len(place_colours) = 1 then ': ' || place_name || ' makes only ' || place_colours[1] || ' wine, of other grapes'
             else ''
         end
-        || '. Until it is stated, the wine has no structure'
+        || '. Until it' || case when grapes_basis <> 'stated' then ' or the grape' else '' end || ' is stated, the wine has '
+        || coalesce(nullif(lacking, ''), 'only what was stated for it') || '.' as detail
+    from wines
+    where list_contains(questions, 'unknown_colour')
+    union all by name
+    select
+        'unknown_grape' as kind,
+        case when list_contains(questions, 'unknown_grape') then 'blocks_enrichment' else 'check' end as severity,
+        wine_id,
+        {{ names_of('unknown_grapes') }} || ' (' || display_name || ') is not a grape the ontology knows'
+        || case when list_contains(questions, 'unknown_grape') then ', so the wine has ' || lacking else '' end
+        || '. State the grape again as the label spells it, or add the name to the ontology.'
         || case
-            when d.window_source = 'none' and w.vintage_status in ('stated', 'unknown') then ' and no drinking window.'
-            else '.'
+            when list_contains(questions, 'unknown_grape')
+                then coalesce(' The ' || missing_peak_year || ' year of its peak would give a window too.', '')
+            else ''
         end as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    left join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
-    where w.colour is null
+    from wines
+    where unknown_grapes <> []
+    union all by name
+    select
+        'grape_not_stated' as kind,
+        'blocks_enrichment' as severity,
+        wine_id,
+        'Nobody stated the grape of ' || display_name || ' (' || replace(colour, 'rose', 'rosé') || '), and ' || place_name
+        || ' does not tell it, so the wine has ' || lacking || '.'
+        || coalesce(' The ' || missing_peak_year || ' year of its peak would give a window too.', '') as detail
+    from wines
+    where list_contains(questions, 'grape_not_stated')
     union all by name
     select
         'no_ageing_curve' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        'No ageing curve covers ' || w.display_name || ' ('
-        || case when w.is_sparkling then 'sparkling ' else '' end || replace(w.colour, 'rose', 'rosé')
-        || '), so it has no drinking window. State the first and the last year of its peak'
-        || case when w.grapes_basis = 'unknown' and not w.is_sparkling then ', or its main grape.' else '.' end as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    where d.lacks_a_curve
+        wine_id,
+        'No ageing curve covers ' || display_name || ' (' || case when is_sparkling then 'sparkling ' else '' end
+        || replace(colour, 'rose', 'rosé') || '), so it has no drinking window. State the first and the last year of its peak.'
+            as detail
+    from wines
+    where list_contains(questions, 'no_ageing_curve')
     union all by name
     select
         'missing_peak_year' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        'The ' || d.missing_peak_year || ' year of the peak of ' || w.display_name || ' is missing: only '
-        || d.a_stated_peak_year || ' was stated, as the ' || case d.missing_peak_year when 'last' then 'first' else 'last' end
+        wine_id,
+        'The ' || missing_peak_year || ' year of the peak of ' || display_name || ' is missing: only '
+        || a_stated_peak_year || ' was stated, as the ' || case missing_peak_year when 'last' then 'first' else 'last' end
         || ' year, and no ageing curve gives the other, so it has no drinking window.' as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    where d.missing_peak_year is not null
+    from wines
+    where list_contains(questions, 'missing_peak_year')
     union all by name
     select
         'contradictory_peak' as kind,
@@ -247,6 +323,11 @@ items as (
         || case
             when c.was_never_acquired
                 then 'It was never acquired, so it is left out of the cellar. Add its acquired event, or add these again with the right bottle_id'
+            when c.disputed is not null
+                then 'Did the bottle come? Until somebody says otherwise it ' || {{ order_came_to('c.disputed') }}
+                    || ', and the rest is left out. Add the wrong event again as corrected to take it back'
+            when c.has_not_arrived
+                then 'What happens to a bottle that is not here is left out. Record that it arrived, or add these again with the right bottle_id'
             when c.counts then 'It counts all the same, but one of the dates is wrong. Add that event again with the right one'
             else 'What cannot have happened is left out. Add the wrong event again as it should have been, or as corrected to take it back'
         end
@@ -280,7 +361,8 @@ items as (
         'grape_not_authorised' as kind,
         'check' as severity,
         wine_id,
-        any_value(w.display_name) || ': ' || string_agg(g.grape || ' ' || g.problem, '; ' order by g.grape) || '.' as detail
+        any_value(w.display_name) || ': ' || string_agg(g.grape, ', ' order by g.grape)
+        || ' is not in the EU register''s list of grapes for ' || any_value(g.place_name) || '.' as detail
     from odd_grapes as g
     inner join wines as w using (wine_id)
     group by wine_id
@@ -364,14 +446,35 @@ items as (
     where
         (extraction_status <> 'read' and not is_of_the_gone)
         or (extraction_status = 'read' and photo_role = 'haul_group' and coalesce(unread_bottles, 1) > 0)
+    union all by name
+    select
+        'missing_producer' as kind,
+        'check' as severity,
+        photo_sha256,
+        'No producer could be read on the label of ' || coalesce(labels, 'a wine')
+        || ', so no wine was recorded. Who made it? Send the photo again with the producer.' as detail
+    from nameless
+    union all by name
+    select
+        'overdue_order' as kind,
+        'check' as severity,
+        order_id,
+        count(*) || case when count(*) = 1 then ' bottle' else ' bottles' end || ' on order'
+        || coalesce(' from ' || any_value(merchant), '') || coalesce(' since ' || min(purchase_date), '') || ' ('
+        || string_agg(distinct display_name, '; ' order by display_name) || ') should have come by ' || max(expected_by)
+        || '. Did they? Record the arrival, a cancellation, or when it is expected now.' as detail
+    from awaited
+    group by order_id
+    having max(expected_by) < date '{{ var("as_of") }}'
 )
 
 select
-    kind || ':' || coalesce(photo_sha256, bottle_id, wine_id, storage_unit) as item_id,
+    kind || ':' || coalesce(photo_sha256, bottle_id, order_id, wine_id, storage_unit) as item_id,
     kind,
     severity,
     wine_id,
     bottle_id,
     photo_sha256,
+    order_id,
     detail
 from items

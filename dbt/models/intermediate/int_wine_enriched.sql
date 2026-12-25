@@ -75,7 +75,10 @@ select
     coalesce(n.country, c.country_label) as country,
     coalesce(n.region, c.region_label) as region,
     t.grapes,
+    t.usual_grapes,
     t.grapes_basis,
+    t.unknown_grapes,
+    s.lacks_grape,
     t.soils,
     c.oak_regime,
     c.abv,
@@ -100,6 +103,8 @@ select
     -- A stated end of the range moves the other one only when they would cross.
     coalesce(c.serve_temp_min_c, least(s.serve_temp_min_c, c.serve_temp_max_c)) as serve_temp_min_c,
     coalesce(c.serve_temp_max_c, greatest(s.serve_temp_max_c, c.serve_temp_min_c)) as serve_temp_max_c,
+    case when coalesce(c.serve_temp_min_c, c.serve_temp_max_c) is not null then 'stated' else s.serve_temp_basis end
+        as serve_temp_basis,
     coalesce(c.decant_minutes, s.decant_minutes) as decant_minutes,
     c.decant_minutes is not null as decant_is_stated,
     s.glass,

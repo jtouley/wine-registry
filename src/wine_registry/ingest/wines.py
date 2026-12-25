@@ -17,11 +17,11 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from .. import contracts, ontology, settings
-from ..lake import Lake
+from ..lake import Lake, LakeError
 
 Facts = dict[str, Any]
 RECORDS = "raw_wine_records"
-_ABOUT_THE_LINE = ("record_id", "wine_id", "source", "photo_sha256", "recorded_at")
+_ABOUT_THE_LINE = ("record_id", "wine_id", "source", "photo_sha256", "photo_label", "recorded_at")
 FIELDS = tuple(c for c in contracts.load(RECORDS).columns if c not in _ABOUT_THE_LINE)
 NAMES = ("producer", "cuvee", "appellation_label", "classification")
 # Two wines may share their names and vintage. When both state one of these and it differs, they are two all the same.
@@ -77,10 +77,10 @@ def overlay(wine: Facts, stated: Mapping[str, Any]) -> None:
 
 
 def names_before(records: Iterable[Mapping[str, Any]]) -> dict[str, list[Facts]]:
-    """The names that were read on one photo and corrected from a later one, by wine_id. A label can show only a part of
-    a name, and another photo of it still shows that part."""
+    """The names that were read on one photo or on an order and corrected from a later photo, by wine_id. A label can
+    show only a part of a name, and another photo of it still shows that part; so does the next order of the shop."""
     records = sorted(records, key=lambda r: r["recorded_at"])
-    now, read = merged(records), [r for r in records if r["source"] == "extraction"]
+    now, read = merged(records), [r for r in records if r["source"] in ("extraction", "order")]
     found: dict[str, list[Facts]] = {}
     for n, line in enumerate(read):
         later = [r for r in read[n + 1 :] if r["wine_id"] == line["wine_id"]]
@@ -99,13 +99,16 @@ def on_record(lake: Lake) -> dict[str, Facts]:
 
 def latest(lake: Lake, table: str) -> dict[Any, dict[str, Any]]:
     """The rows of a raw table by key, as the tables hold them: of several lines with one key, the latest. A key of
-    several columns is a tuple."""
+    several columns is a tuple. Raises for a lake of a newer version: what this one does not know it could only misread,
+    and write more on top."""
     contract = contracts.load(table)
     key, newest = itemgetter(*contract.primary_key), contract.custom("latestBy")
     rows: dict[Any, dict[str, Any]] = {}
     for line in lake.rows(table):
         if key(line) not in rows or line[newest] >= rows[key(line)][newest]:
             rows[key(line)] = line
+    if unknown := contracts.unknown_values(table, rows.values()):
+        raise LakeError(f"{contracts.NEWER} ({table}: {', '.join(unknown)})")
     return rows
 
 

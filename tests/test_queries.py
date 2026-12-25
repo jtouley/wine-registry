@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import pytest
 
@@ -13,13 +14,26 @@ def bottle(n: int, **fields):
         "status": "in_cellar",
     }
     return (
-        base | {"grapes": [], "is_sparkling": False, "provenance_risk": None, "needs_review": False} | fields
+        base
+        | {
+            "grapes": [],
+            "usual_grapes": [],
+            "is_sparkling": False,
+            "provenance_risk": None,
+            "needs_review": False,
+        }
+        | fields
     )
 
 
 CELLAR = [
     bottle(
-        1, region="Burgundy", country="France", appellation="Chablis", colour="white", grapes=["chardonnay"]
+        1,
+        region="Burgundy",
+        country="France",
+        appellation="Chablis",
+        colour="white",
+        usual_grapes=["chardonnay"],
     )
     | {
         "purchase_price_usd": 40.0,
@@ -111,6 +125,7 @@ def test_the_queue_keeps_its_order_and_takes_a_style(con):
     assert ids(queries.drink_now(con, limit=1)) == ["bottle-3"]
     assert ids(queries.drink_now(con, style="white")) == ["bottle-1"]
     assert ids(queries.drink_now(con, style="Nebbiolo")) == ["bottle-2"]
+    assert ids(queries.drink_now(con, style="Chardonnay")) == ["bottle-1"], "the usual grape of its place"
     assert ids(queries.drink_now(con, style="France")) == ["bottle-3", "bottle-1"]
     assert queries.drink_now(con, style="sparkling") == []
     for limit in (0, -1, 10**20):
@@ -125,6 +140,19 @@ def test_the_audit_counts_what_is_there_and_what_is_not(con):
     assert sum(r["share"] for r in found["by_region"]) == pytest.approx(1, abs=0.01)
     assert found["palate"] == [] and found["drink_immediately"] == [], "none of the queue is urgent"
     json.dumps(found)
+
+
+def test_what_is_on_order_stands_beside_the_cellar_and_in_none_of_its_counts(tables):
+    ordered = {"wine_id": "w", "display_name": "2023 Domaine Imaginaire Chablis"}
+    days = (date(2026, 3, 1), date(2026, 2, 1), None)
+    awaited = [ordered | {"bottle_id": f"b{n}", "ordered_on": day} for n, day in enumerate(days)]
+    awaited[0]["expected_arrival"] = "2027-03"
+    found = queries.audit(tables(mart_on_order=awaited))
+    assert (
+        found["on_order"] == [ordered | {"bottles": 3, "since": "2026-02-01", "expected": ["2027-03"]}]
+        and found["totals"]["bottles"] == 0
+    )
+    assert found["by_region"] == [] and found["palate"] is None
 
 
 def test_an_empty_cellar_answers_with_nothing(tables):

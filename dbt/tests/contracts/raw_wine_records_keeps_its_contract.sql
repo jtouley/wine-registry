@@ -11,9 +11,11 @@ select 'wine_id_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records
 union all
 select 'source_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE source IS NULL) as broken_rows
 union all
-select 'source_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE source NOT IN ('owner', 'seed', 'extraction', 'openfoodfacts')) as broken_rows
+select 'source_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE source NOT IN ('owner', 'seed', 'extraction', 'order', 'openfoodfacts')) as broken_rows
 union all
 select 'photo_sha256_exists_in_raw_bottle_photos' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE photo_sha256 IS NOT NULL AND photo_sha256 NOT IN (SELECT photo_sha256 FROM {{ ref('raw_bottle_photos') }} WHERE photo_sha256 IS NOT NULL)) as broken_rows
+union all
+select 'photo_label_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE photo_label < 1) as broken_rows
 union all
 select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE recorded_at IS NULL) as broken_rows
 union all

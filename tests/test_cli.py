@@ -6,7 +6,7 @@ from conftest import export
 from PIL import Image
 
 from wine_registry import cli, settings, warehouse
-from wine_registry.enrichment import corpora, embeddings, pdo, vivino
+from wine_registry.enrichment import embeddings, outside, vivino
 from wine_registry.ingest import api_reader, cellar, extract, wines
 from wine_registry.lake import Lake, Pull, Sync
 
@@ -154,18 +154,22 @@ def test_a_reading_that_cannot_be_taken_is_refused(
     assert problem in capsys.readouterr().err and not list(lake.rows("raw_bottle_photos")) and builds == []
 
 
-def test_fetch_gets_the_datasets_even_when_the_text_model_does_not_arrive(lake, monkeypatch, capsys):
-    monkeypatch.setattr(pdo, "fetch", lambda lake: "register")
-    monkeypatch.setattr(corpora, "fetch", lambda lake: "reviews")
+def test_fetch_brings_the_data_even_when_the_text_model_does_not_arrive(lake, monkeypatch, capsys):
+    here = {"reviews": True, "register": True}
+    monkeypatch.setattr(outside, "fetch", lambda lake: here)
     monkeypatch.setattr(embeddings, "fetch", lambda: "invented/model@1")
     assert cli.main(["fetch"]) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "pdo: register",
-        "corpora: reviews",
+        "reviews: here",
+        "register: here",
         "text model: invented/model@1",
     ]
     assert cli.main(["fetch", "model"]) == 0
     assert capsys.readouterr().out == "text model: invented/model@1\n"
+
+    here["register"] = False
+    assert cli.main(["fetch", "data"]) == 1
+    assert "register: not stored yet: `wine-registry refresh register`" in capsys.readouterr().out
 
     def fails():
         raise embeddings.ModelMissing("the text model could not be downloaded")
@@ -173,7 +177,28 @@ def test_fetch_gets_the_datasets_even_when_the_text_model_does_not_arrive(lake, 
     monkeypatch.setattr(embeddings, "fetch", fails)
     assert cli.main(["fetch"]) == 1
     out, err = capsys.readouterr()
-    assert "corpora: reviews" in out and "could not be downloaded" in err
+    assert "reviews: here" in out and "could not be downloaded" in err
+
+
+def test_a_refresh_sends_what_it_stored(lake, hub, monkeypatch, capsys, tmp_path):
+    def refresh(lake, source, folder):
+        lake.put_outside(f"{source} from {folder}".encode())
+        return {"wines": "stored"}
+
+    monkeypatch.setattr(outside, "refresh", refresh)
+    monkeypatch.setattr(outside, "check", lambda sources: None)
+    monkeypatch.setattr(warehouse, "ensure_fresh", lambda lake: None)
+    assert cli.main(["refresh", "reviews", "--from", str(tmp_path)]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "reviews, wines: stored",
+        "on this computer only: no dataset is set",
+    ]
+    lake.connect_remote("someone/cellar")
+    assert cli.main(["refresh", "reviews", "register"]) == 0
+    assert "register, wines: stored" in capsys.readouterr().out
+    assert set(hub.files.values()) == {
+        f"{name}".encode() for name in (f"reviews from {tmp_path}", "reviews from None", "register from None")
+    }
 
 
 def test_nothing_is_built_when_no_photo_was_taken_in(lake, builds, capsys):
@@ -270,7 +295,7 @@ def test_what_an_answer_lacks_is_said_beside_it(lake, hub, builds, tables, capsy
     lake.append("raw_tasting_notes", [line])
     assert cli.main(["drink-now"]) == 0 and builds == [lake.root]
     out, err = capsys.readouterr()
-    assert json.loads(out) == []
+    assert json.loads(out)["queue"] == []
     assert "1 files recorded here are not in the dataset yet" in err
 
 
@@ -354,6 +379,19 @@ def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model
     bottles.write_bytes(b"not a table")
     assert cli.main(["validate"]) == 1
     assert capsys.readouterr().err.startswith("wine-registry validate: ")
+
+
+@pytest.mark.dbt
+def test_a_bottle_without_a_vintage_asks_for_a_photo(lake, no_text_model, capsys):
+    assert cli.main(["seed", "seeds/example.yaml"]) == 0 and cli.main(["build"]) == 0
+    capsys.readouterr()
+    assert cli.main(["reminders"]) == 0
+    [asked] = json.loads(capsys.readouterr().out)
+    assert "neck label" in asked["text"]
+    assert cli.main(["drink-now"]) == 0
+    answer = json.loads(capsys.readouterr().out)
+    [undated] = answer["without_a_window"]
+    assert [r["wine_id"] for r in answer["reminders"]] == [asked["wine_id"]] == [undated["wine_id"]]
 
 
 def test_a_day_is_written_year_first(lake, capsys):

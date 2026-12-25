@@ -31,8 +31,8 @@ from typing import Any
 import duckdb
 
 from . import contracts, ontology, settings
-from .enrichment import SnapshotWarning, corpora, embeddings, stored_snapshot, vivino
-from .lake import Lake, fingerprint_of
+from .enrichment import SnapshotWarning, corpora, embeddings, outside, vivino
+from .lake import Lake, LakeError, fingerprint_of
 from .taste import vocabulary
 
 LOCK_SECONDS = 300.0
@@ -156,8 +156,8 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
     ontology.stage(lake, staged)
     vocabulary.stage(lake, staged)
     vivino.stage(lake, staged)
-    snapshots = sorted((lake.root / "raw" / "external_snapshots").glob("*.parquet"))
-    unless_same("corpus", [*snapshots, staged / "vivino_wines.parquet"], corpora.stage)
+    tables = [path for source in outside.sources() if (path := outside.table(lake, source))]
+    unless_same("corpus", [*tables, staged / "vivino_wines.parquet"], corpora.stage)
     for table in contracts.names("raw"):
         lake.stage(table, staged / f"{table}.parquet")
     texts = [staged / f"{name}.parquet" for name in embeddings.TEXTS]
@@ -191,7 +191,8 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         # Staging a corpus is skipped when nothing changed, so what it would warn about is asked for again.
         said = dict.fromkeys([*(str(w.message) for w in caught), *_left_out(lake)])
         sources, left_out = _sources(staged), list(said)
-    except (ValueError, OSError, duckdb.Error) as e:
+        came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
+    except (ValueError, OSError, LakeError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
     keys = {
         mart: _key(inputs["definitions_sha256"], [staged / f"{name}.parquet" for name in files])
@@ -214,6 +215,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "raw_files": [*read],
         "sha256": combined,
         "sources": sources,
+        "outside": came_from,
         "warnings": left_out,
         "tables": tables,
     }
@@ -225,11 +227,11 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
 
 
 def _sources(staged: Path) -> dict[str, int | None]:
-    """How many rows each source of config/corpora.yaml gave, None for one that gave nothing.
+    """How many rows each source gave, None for one that gave nothing.
 
-    Counted in the files dbt reads: a snapshot that is in the lake but was not read must not pass for one in use.
+    Counted in the files dbt reads: a source that is in the lake but was not read must not pass for one in use.
     """
-    config = settings.config("corpora")
+    mapped = settings.config("corpora")["corpora"]
     with duckdb.connect() as con:
 
         def rows(file: str, where: str = "true") -> int | None:
@@ -238,20 +240,22 @@ def _sources(staged: Path) -> dict[str, int | None]:
             return row[0] or None if row else None
 
         # A register adds the nodes that are not written by hand.
-        found = {name: rows("ontology_appellations", "source <> 'ontology'") for name in config["registers"]}
-        for name, spec in config["corpora"].items():
+        found = {
+            name: rows("ontology_appellations", "source <> 'ontology'")
+            for name in outside.sources()
+            if name not in mapped
+        }
+        for name, spec in mapped.items():
             found[name] = rows(spec["staged"]) if "staged" in spec else rows("corpus", f"corpus = '{name}'")
     return found
 
 
 def _left_out(lake: Lake) -> list[str]:
-    """What there is to say about sources the lake has, but not in the version config/corpora.yaml names."""
-    config = settings.config("corpora")
+    """What there is to say about sources the lake has, but not in the version catalog/ names."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        for name, spec in {**config["registers"], **config["corpora"]}.items():
-            if "staged" not in spec:
-                stored_snapshot(lake, name)
+        for source in outside.sources():
+            outside.table(lake, source)
     return [str(w.message) for w in caught]
 
 
@@ -355,8 +359,21 @@ def _reasons(results: Path, database: Path, output: str) -> list[str]:
         with duckdb.connect(str(database), read_only=True) as con:
             # Where the views find the staged files, as dbt did.
             con.execute("SET file_search_path = ?", [str(database.parent)])
+            if newer := _unknown_values(con, tables):
+                return [f"{contracts.NEWER} ({', '.join(newer)})"]
             reasons += contracts.broken_rules(con, sorted(tables))
     return reasons
+
+
+def _unknown_values(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[str]:
+    """The columns in which a line of the lake has a value that this version does not know (contracts.unknown_values)."""
+    checks = [c for t in tables if t in contracts.names("raw") for c in contracts.checks(t)]
+    told = [c for c in checks if c.id.endswith("_allowed_values")]
+    return [
+        f"{c.table}: {c.id.removesuffix('_allowed_values')}"
+        for c in told
+        if con.execute(c.sql).fetchall() != [(0,)]
+    ]
 
 
 def _export(
@@ -399,8 +416,8 @@ def _export(
 def definitions(lake: Lake) -> str:
     """One hash of everything besides the raw files that shapes the tables, this package's code included."""
     files = [lake.root / "profile.yaml"]
-    folders = (settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT, Path(__file__).parent)
-    for folder in folders:
+    named = (settings.CATALOG, settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT)
+    for folder in (*named, Path(__file__).parent):
         files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql", ".py")]
     return _key("", [p for p in files if p.exists()])
 

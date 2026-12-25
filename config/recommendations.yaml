@@ -5,6 +5,20 @@
 # score = weights.structure * cosine(structure vectors) + weights.notes * cosine(note embeddings)
 weights: {structure: 0.5, notes: 0.5} # spec
 
+# Reviews of a wine that was never for sale: with one of these in its name it is not recommended. In lower case, without signs.
+not_sold: [barrel sample]
+
+# Share of the words typical of a wine's grape and place in its note similarity; the rest is its review. Of 0.3, 0.5 and 0.7,
+# equally good on 300 outside wines (each a seed by its place, grape and colour alone), the one that lists most wines with a
+# review of their own.
+typical_words: 0.3
+
+# A wine whose taste is not on record, as when its grape is not known, is judged by the average of the outside wines of its
+# colour from the nearest place around it that has at least this many of them. An estimate. Tried on 600 outside wines of
+# places without prescribed grapes and twelve dishes: the pairing score is then 8 points off on average, against 17 for
+# calling each of them indifferent, and such a bottle is among the first three of ten about as often as others (35% to 31%).
+likely: {min_wines: 30}
+
 # What the person says about wine (contracts/raw_taste_remarks.odcs.yaml).
 taste:
   # True: an opinion on wine is noted without asking for a yes each time. The person is told what was noted and can take
@@ -36,18 +50,14 @@ taste:
     reasons: 3 # at most this many are given for a wine,
     reason_from: 0.05 # each for a part that adds at least this much
 
-# A wine above either limit is never recommended. A wine whose value is not known passes. Null switches a limit off.
-hard_filters:
-  max_abv: 15.0 # percent by volume
-  max_oak_level: 4.0 # 0 to 5
-
 # At most this many wines of one grape and of one producer in one list, so that one style does not fill it.
 diversity: {per_grape: 2, per_producer: 1}
 
 shortlist: 100 # rows of mart_recommendations
 
 # Getting a bottle from where it is kept to its serving temperature, by Newton's law of cooling:
-# T(t) = surroundings + (start - surroundings) * exp(-t / time constant).
+# T(t) = surroundings + (start - surroundings) * exp(-t / time constant). An answer gives the span in which the wine is in its
+# serving range, and calls it an estimate.
 # The time constants are rough estimates for a full 75 cl glass bottle; nobody measured them here.
 serving:
   room_temp_c: 21.0
@@ -65,16 +75,26 @@ prices:
   winemag: {factor: 1.37, age: "review price from 2017 or earlier"} # 336.040 / 244.955 (June 2017)
   vivino: {factor: 1.0, age: "offer on the day it was looked up"}
 
-# Food pairing. A score runs from 0 to 100; 50 is indifferent.
+# Food pairing. The points run from 0 to 100; 50 is indifferent. They only give the order: an answer says "a very good match",
+# "a good match", "it'll do" or "a poor match", and never a number. The three limits are estimates: with them, over twenty
+# dishes and a cellar of sixty wines, one bottle in twelve is a very good match and about half are a poor one.
 pairing:
+  # None for a bottle that is to be drunk soon only because it stood on a warm shelf: that is a risk, no merit.
   status_points: {HOLD: -12, EARLY_WINDOW: 0, PEAK: 0, DRINK_SOON: 4, PAST_PEAK: 0}
+  # These only give the order of bottles that suit about equally. Estimates.
+  early_points: 5 # taken from one at the start of its window, so that one at its peak goes first
+  liking_points: 4 # at most, for one near to what the person says they like, or taken from one far from it
   open_bottle_points: 4
   poor_below: 60 # the best bottle under this is offered with the advice to look elsewhere
   good_from: 75
+  very_good_from: 85 # a photo of such a bottle without a vintage is asked for in firm words, before it is opened
   reason_from: 0.3 # a match this far from 0 is worth a sentence
   prior_weight: 1.0 # weight of an indifferent rule in every score, so that a dish that says little scores near 50
   min_known: 0.5 # share of the rules' weight that must be answerable for a bottle to be scored
   min_wines_to_buy: 10 # reference wines a grape needs to be suggested
+
+# How many days an opened bottle is taken to keep. An estimate: a sturdy red lasts longer, a sparkling wine not so long.
+open_bottle: {days: 5, days_sweet: 21}
 
 # When two producer names are the same producer. Words that many names share are dropped before they are compared.
 matching:
@@ -99,22 +119,38 @@ matching:
 explain:
   shared_from: 0.6 # product of two axes' distances from the middle of the scale, from which they count as alike
   differs_from: 0.75 # smallest difference on an axis worth naming
+  clearly_from: 1.5 # estimate; a smaller one is "a bit"
   words:
     acidity: {high: high acidity, low: soft acidity, more: more acidity, less: less acidity}
     minerality: {high: a mineral edge, low: little minerality, more: more mineral, less: less mineral}
-    body: {high: full body, low: light body, more: fuller body, less: lighter body}
+    body: {high: full body, low: light body, more: fuller, less: lighter}
     tannin: {high: firm tannin, low: little tannin, more: more tannin, less: less tannin}
     oak_level: {high: marked oak, low: little or no oak, more: more oak, less: less oak}
-    fruit_ripeness: {high: ripe fruit, low: restrained fruit, more: riper fruit, less: leaner fruit}
+    fruit_ripeness: {high: ripe fruit, low: restrained fruit, more: riper, less: leaner}
     aromatic_spice: {high: aromatic and spicy, low: quiet aromas, more: spicier, less: less spicy}
 
 # The verdict on a bottle in a shop.
 shelf:
-  # Each cosine is mapped from this range onto 0 to 1 before the two are weighed into the fit. Tried on 165,660
-  # public reviews: note cosines run from 0.31 (1st percentile) to 0.73 (99th).
-  similarity_range: {structure: [0.0, 1.0], notes: [0.2, 0.8]}
-  fit_good: 0.6 # from here on it fits
+  dearer_from: 1.25 # estimate; a tag above this multiple of the usual price is no good buy, whatever it is compared with
   # The tag is too high above this multiple of the usual price: the vaguer the comparison, the more room it leaves.
-  overpriced_factor: {vivino_offer: 1.25, same_wine: 1.35, same_appellation: 1.75, same_grape: 2.5}
-  min_prices: 5 # prices a median of an appellation or a grape needs
-  order: [BUY, OVERPRICED, UNSURE, PASS]
+  overpriced_factor: {vivino_offer: 1.25, same_wine: 1.6, same_producer: 1.6}
+  min_prices: 3 # reviews of the wine with a price, or other wines of its maker; a single old one is no usual price
+  one_price: 1.6 # the dearest of those against the cheapest, up to which they are about one price
+  place_from: 88 # likeness, 0 to 100, from which a misspelt place gets a suggestion
+  order: [BUY, UNSURE, OVERPRICED, PASS]
+  few: 5 # wines that an answer names when nobody asks for more
+
+# How near a wine comes to what the person says they like, on the scale of the food pairing. All estimates.
+liking:
+  # Of a maker, a place or a grape they named. "Alike" is a wine that tastes exactly like one of a place they named; each step
+  # away from it, averaged over the seven axes, takes points, and so does another colour, or bubbles where there were none.
+  maker: 95
+  place: 92
+  grape: 85
+  alike: 90
+  per_step: 35
+  other_kind: 25
+  liked_less: 20 # taken from a wine like the one they liked less
+  elsewhere: 45 # a wine from outside the country they named
+  by_age: 5 # taken from an older white when they want it crisp: a tendency, so it is little
+  older_from: 0.75 # how far into its best years, from their first to their last, a white counts as older
