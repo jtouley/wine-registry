@@ -131,7 +131,7 @@ command line and only with `--read-with-api`.
 3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
    grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
    but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
-4. **Traits are filled in** where nobody stated them: soil and authorised grapes from the appellation; structure, serving and ageing
+4. **Traits are filled in** where nobody stated them: soil and usual grapes from the appellation; structure, serving and ageing
    curve from the appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is
    for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
 5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed

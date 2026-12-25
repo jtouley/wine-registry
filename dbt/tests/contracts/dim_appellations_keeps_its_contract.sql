@@ -25,6 +25,12 @@ select 'colours_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellation
 union all
 select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE grapes IS NULL) as broken_rows
 union all
+select 'prescribed_grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE prescribed_grapes IS NULL) as broken_rows
+union all
+select 'prescribed_unknown_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE prescribed_unknown IS NULL) as broken_rows
+union all
+select 'prescribed_is_complete_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE prescribed_is_complete IS NULL) as broken_rows
+union all
 select 'soils_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE soils IS NULL) as broken_rows
 union all
 select 'soils_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE NOT list_has_all(['kimmeridgian_limestone', 'portlandian_limestone', 'clay_limestone', 'fissured_limestone', 'gravel', 'gravel_limestone', 'sand', 'clay', 'granite', 'pink_granite', 'schist', 'slate', 'volcanic', 'chalk', 'calcareous_marl', 'sandstone', 'loess', 'alluvial', 'galets_roules', 'flint'], soils)) as broken_rows
@@ -36,5 +42,7 @@ union all
 select 'source_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE source IS NULL) as broken_rows
 union all
 select 'source_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE source NOT IN ('ontology', 'pdo_register')) as broken_rows
+union all
+select 'usual_grapes_are_allowed' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE prescribed_is_complete AND NOT list_has_all(prescribed_grapes, grapes)) AS q(n)) as broken_rows
 )
 where broken_rows > 0

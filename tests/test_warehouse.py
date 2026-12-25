@@ -38,6 +38,7 @@ stage_ontology = ontology.stage  # the real one: `patched` puts another in its p
 # --- an invented piece of ontology, added to the real one ------------------------------------------------------------
 
 HILL = {"country": "Testland", "hierarchy": "Testland → Hill of Test", "aliases": [], "source": "ontology"}
+HILL_RULES = {"prescribed_grapes": ["testone"], "prescribed_unknown": [], "prescribed_is_complete": True}
 NODES = [
     HILL
     | {
@@ -46,17 +47,23 @@ NODES = [
         "level": "country",
         "colours": [],
         "grapes": [],
+        "prescribed_grapes": [],
+        "prescribed_unknown": [],
+        "prescribed_is_complete": False,
         "soils": [],
     },
     HILL
     | {"appellation_id": "tl-hill", "name": "Hill of Test", "level": "appellation", "parent_id": "tl"}
-    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]},
+    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]}
+    | HILL_RULES,
     HILL
     | {"appellation_id": "tl-hill-crag", "name": "Crag", "level": "climat", "parent_id": "tl-hill"}
-    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]},
+    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]}
+    | HILL_RULES,
     HILL
     | {"appellation_id": "tl-vale", "name": "Vale of Test", "level": "appellation", "parent_id": "tl"}
-    | {"colours": ["white", "red"], "grapes": ["testone", "testtwo"], "soils": []},
+    | {"colours": ["white", "red"], "grapes": ["testtwo"], "soils": []}
+    | {"prescribed_grapes": ["testtwo"], "prescribed_unknown": ["Tset N"], "prescribed_is_complete": False},
 ]
 NAMES = {
     "Hill of Test": ("tl-hill", 2),
@@ -64,7 +71,8 @@ NAMES = {
     "Vale of Test": ("tl-vale", 2),
 }
 GRAPES = [("testone", "white", False), ("testtwo", "red", False), ("testthree", "red", False)]
-GRAPES += [("testblend", "white", True)]
+# Testmix is a name for blends of any colour, and in an outside source for a red one.
+GRAPES += [("testblend", "white", True), ("testmix", None, True)]
 WORDS = [("zing", "acidity", 0.5), ("plank", "oak_level", 1.0), ("no plank", "oak_level", -1.0)]
 
 
@@ -117,9 +125,14 @@ def with_invented(real_stage: Any) -> Any:
         ]
         add(staged / "ontology_names.parquet", names)
         add(staged / "ontology_styles.parquet", STYLES)
-        grapes = [{"grape_id": g, "name": g, "colour": c, "is_blend": b} for g, c, b in GRAPES]
+        grapes = [
+            {"grape_id": g, "name": g, "colour": c, "is_blend": b, "colour_in_reviews": None if c else "red"}
+            for g, c, b in GRAPES
+        ]
         add(staged / "ontology_grapes.parquet", grapes)
         add(staged / "ontology_grape_names.parquet", [{"name_norm": g, "grape_id": g} for g, _, _ in GRAPES])
+        # A label may say Testthree for short, and mean Testone.
+        add(staged / "ontology_short_names.parquet", [{"grape_id": "testthree", "may_mean": "testone"}])
         shifts = [
             {"appellation_id": i, "colour": "white", "vintage": v, "shift_years": s, "note": n}
             for i, v, s, n in SHIFTS
@@ -153,6 +166,8 @@ CORPUS = [
     outside("both", "Testtwo", "no plank but plank", colour="red"),
     outside("mine", "Testone", "quillo marn", producer="Château Têst"),
     outside("my-blend", "Testblend", "quillo marn", producer="Two-Grape House"),
+    outside("my-mix", "Testblend", "quillo marn", producer="Mix House"),
+    outside("unsaid", "Testmix", "quillo"),
     outside("strong", "Testone", "quillo marn", abv=15.5),
     outside("wooden", "Testthree", "plank"),
     outside("strange", "Nobody's Grape", "quillo marn"),
@@ -339,7 +354,8 @@ CLAIMS = [
     | {"vintage": 2021, "peak_start": 2026, "peak_end": 2046, "oak_regime": "stainless_steel_only"},
     # One wine, four voices: the strongest wins field by field, then the latest.
     says("voices", "extraction", 9, producer="Chateau Tset", vintage=2016, abv=13.0, importer="Read Imports"),
-    says("voices", "seed", 1, producer="Château Test", grapes=["Testtwo", "Mystery Grape"], colour="white"),
+    says("voices", "seed", 1, producer="Château Test", colour="white")
+    | {"grapes": ["Testtwo", "Testthree", "Testblend", "Mystery Grape"]},
     says("voices", "owner", 2, vintage=2022, appellation_label="Hill of Test", cuvee="Crag", acidity=3.0),
     says("voices", "owner", 5, is_nv=False, serve_temp_max_c=9.0, oak_regime="unoaked", grapes=[]),
     says("voices", "openfoodfacts", 9, abv=99.0 / 9, barcode="12345678"),
@@ -347,6 +363,8 @@ CLAIMS = [
     says("nv-by-owner", "owner", 1, is_nv=True),
     says("blend", producer="Two Grape House", appellation_label="Vale of Test", colour="white", vintage=2022)
     | {"grapes": ["Testone", "Testtwo"]},
+    says("mix", producer="Mix House", appellation_label="Vale of Test", colour="white", vintage=2022)
+    | {"grapes": ["Testmix"]},
     says(
         "nowhere",
         producer="Somebody\u202e",
@@ -369,7 +387,10 @@ SHOTS += ("cider", "cider-again", "too-big", "no-list")
 SHA = {n: warehouse._sha256(n.encode()) for n in SHOTS}
 EVENTS = [
     *(event(wine, "acquired", -9, wine, photo_sha256=SHA["label"], **FULL) for wine in WINDOWS),
-    *(event(w, "acquired", -9, w, **FULL) for w in ("chablis", "voices", "nv-by-owner", "blend", "nowhere")),
+    *(
+        event(w, "acquired", -9, w, **FULL)
+        for w in ("chablis", "voices", "nv-by-owner", "blend", "mix", "nowhere")
+    ),
     event("ghost", "acquired", -9, "never-described", **FULL),
     # Carried forward, moved, corrected.
     event("traveller", "acquired", -8, "peak", purchase_price_usd=30.0),
@@ -1469,10 +1490,12 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
         f"unread_photo:{SHA['haul']}",
     ):
         assert id_ in items
-    # No list of grapes is broken by a blend, and two photos of a glass say nothing about bottles.
+    # A list with a gap speaks against no grape, and two photos of a glass say nothing about bottles.
     assert "grape_not_authorised:blend" not in items and f"near_duplicate_photo:{SHA['glass']}" not in items
     detail = items["grape_not_authorised:voices"]["detail"]
-    assert "Mystery Grape" in detail and "testtwo" in detail
+    assert "Mystery Grape" in detail and "testtwo is not in the EU register's list" in detail
+    assert "testthree" not in detail  # by which a label may mean another grape
+    assert "testblend" not in detail  # no list names a blend
     # Without a vintage there is no window, unless the owner stated one: then the item must not deny it.
     assert items["unknown_vintage:undated"]["detail"].endswith("so it has no drinking window.")
     stated_window = items["unknown_vintage:undated-owner"]["detail"]
@@ -1537,6 +1560,7 @@ def test_the_title_states_the_colour_before_the_grape_does_and_after_the_source(
     wines = {w["title"]: w for w in built_cellar.first.all("dim_reference_wines")}
     assert {title: wines[title]["colour"] for title in TITLED} == TITLED
     assert wines["Rosato 2014 Testthree"]["colour"] == "red"  # its maker is called so
+    assert wines["unsaid"]["colour"] == "red"
     assert wines["Rosé, says the title"]["colour"] == "red"
     assert wines["Quillo Sparkling Red"]["colour"] == "red"
     # A rosé of a white blend keeps the structure of the blend; no other colour is given another's.
@@ -1569,7 +1593,7 @@ def test_recommendations_keep_the_filters_and_the_caps(built_cellar: BuiltCellar
         titles = [r["title"] for r in ranked]
         assert titles[0] == "close" and "further" not in titles  # one per producer
         # Owned, a blend of a house whose blend is owned, too strong, too much oak, grape not known.
-        assert not {"mine", "my-blend", "strong", "wooden", "strange"} & set(titles)
+        assert not {"mine", "my-blend", "my-mix", "strong", "wooden", "strange"} & set(titles)
         assert sum(r["grape_id"] == "testone" for r in ranked) == 3  # the owner's profile says 3
         assert [r["rank"] for r in ranked] == list(range(1, len(ranked) + 1))
 
