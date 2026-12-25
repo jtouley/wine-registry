@@ -23,7 +23,8 @@ Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
 make setup
 uv run wine-registry init      # a lake in ./lake, on this computer only
-uv run wine-registry fetch     # open datasets, and the small model that compares tasting notes
+uv run wine-registry fetch model                             # the small model that compares tasting notes
+uv run wine-registry refresh winemag xwines eambrosia_pdo    # outside wines and place names, stored once in your lake
 uv run wine-registry seed --check seeds/mine.yaml    # optional: bottles you have, in a file like seeds/example.yaml
 uv run wine-registry seed seeds/mine.yaml            # the same, recorded
 uv run wine-registry build
@@ -55,7 +56,7 @@ uv run wine-registry init --remote <you>/wine-registry-data --create
 uv run wine-registry sync
 ```
 
-After `fetch` the first sync is about 240 MB, since the open datasets go along; without them it is under 1 MB.
+With the open datasets the first sync is about 290 MB, without them under 1 MB.
 
 Another computer, or a cloud session that starts empty, can ask at once: it fetches the finished tables it needs, and builds
 nothing. Get the rest too **before you add anything** there:
