@@ -63,7 +63,7 @@ the server with `WINE_REGISTRY_MCP_WRITES=1`.
 
 | Tool | What it does |
 |---|---|
-| `ingest_bottle_photo` | Stores a photo and what the assistant read on it, adds the bottle |
+| `ingest_bottle_photo` | Takes what the assistant read on a photo, and records what you say it is: a bottle to keep, one you are drinking, one you drank elsewhere |
 | `update_bottle` | Places a bottle; corrects or fills in a detail |
 | `log_tasting_event` | Opened, drunk, given away or faulty, with your score and note |
 | `query_cellar` | Finds bottles by region, grape, fridge, drinking status or your own SQL condition |

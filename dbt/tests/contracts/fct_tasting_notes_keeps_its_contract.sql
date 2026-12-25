@@ -5,8 +5,6 @@ select 'primary_key_unique' as rule, (SELECT COUNT(*) FROM (SELECT note_id FROM 
 union all
 select 'note_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE note_id IS NULL) as broken_rows
 union all
-select 'bottle_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE bottle_id IS NULL) as broken_rows
-union all
 select 'wine_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE wine_id IS NULL) as broken_rows
 union all
 select 'opened_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE opened_at IS NULL) as broken_rows
@@ -25,6 +23,10 @@ select 'finish_length_limits' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting
 union all
 select 'personal_score_10_limits' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE personal_score_10 < 0 OR personal_score_10 > 10) as broken_rows
 union all
-select 'bottle_exists' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} AS n WHERE NOT EXISTS (SELECT 1 FROM {{ ref('fct_cellar_inventory') }} AS b WHERE b.bottle_id = n.bottle_id)) AS q(n)) as broken_rows
+select 'menu_price_usd_limits' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE menu_price_usd < 0) as broken_rows
+union all
+select 'menu_price_for_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} WHERE menu_price_for NOT IN ('glass', 'bottle')) as broken_rows
+union all
+select 'bottle_exists' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('fct_tasting_notes') }} AS n WHERE n.bottle_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {{ ref('fct_cellar_inventory') }} AS b WHERE b.bottle_id = n.bottle_id)) AS q(n)) as broken_rows
 )
 where broken_rows > 0

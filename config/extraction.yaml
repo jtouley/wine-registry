@@ -30,6 +30,18 @@ prompt_versions:
   v3: a05fc33f5968a61cbf9daf00421a0aaa9d239b85fc293af14aad058554658643
   v4: c870a2bc46c9fe49da43589294411badae8d3b60941de0aaa02fd3bafc451af5
 
+# What the wine on a photo is to the person. Nothing is written until they said: a missing answer is asked for with these
+# words, never taken to mean a new bottle.
+purpose:
+  question: >-
+    What is this wine to you? One answer is enough for the whole photo; name the bottles it does not hold for. If a bottle
+    looks open or empty, ask about that too.
+  choices:
+    cellar: A bottle of theirs to keep. It is added to the cellar, or found there.
+    drinking: A bottle of theirs that they are drinking now. It is marked as opened, and never added.
+    elsewhere: Drunk in a restaurant, in a bar or at friends'. The wine and the tasting are recorded, no bottle.
+    looking: Only looked at, in a shop or on a list. Nothing is recorded.
+
 max_text_characters: 200 # a longer string is not a name on a label, and is dropped
 
 # When is a wine one the cellar already knows? Same vintage; producer, cuvée, appellation and classification the same

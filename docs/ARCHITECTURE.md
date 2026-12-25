@@ -63,6 +63,22 @@ refused by name, a number that cannot be becomes null, and text is data. The ser
   because nothing would remember which of them were done.
 - **A dry run** gives the same answer with nothing written and nothing looked up, for the question before the change.
 
+## What the wine is to the person
+
+A photo of a label does not say it, so the person is asked, and until they said, nothing is written (`purpose`, with the choices in
+`config/extraction.yaml`). One answer holds for the whole photo, but for the labels that are named.
+
+| Answer | What is recorded |
+|---|---|
+| `cellar` | A bottle to keep: one that is here, or a new one |
+| `drinking` | Their bottle is opened or consumed. One that never was in the cellar is not added: the next row holds for it |
+| `elsewhere` | The wine and the tasting, with where it was drunk and the price on the menu if they said so. No bottle |
+| `looking` | Nothing |
+
+A wine that was never in the cellar has its `wine_id` in `raw_tasting_notes` in place of a `bottle_id`. With a score it counts for
+the palate. It is not in the inventory, the drinking queue, the counts or the review queue, and it may still be recommended.
+Without a score it was drunk, and no more is concluded from it.
+
 ## Which wine, which bottle
 
 - **One wine** has one producer, cuvée, appellation, classification and vintage, but for spelling, and no colour, sweetness,

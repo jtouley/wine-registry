@@ -407,7 +407,7 @@ models:
     data_type: BOOLEAN
     description: True for the bottle's latest event.
 - name: fct_tasting_notes
-  description: Every tasting with the wine that was in the bottle.
+  description: Every tasting with the wine it was of, from the cellar or drunk elsewhere.
   config:
     contract:
       enforced: true
@@ -417,16 +417,16 @@ models:
     description: UUID of the note.
   - name: bottle_id
     data_type: VARCHAR
-    description: The bottle tasted.
+    description: The bottle tasted. Null for a wine that was never in the cellar.
   - name: wine_id
     data_type: VARCHAR
-    description: The wine in it.
+    description: The wine tasted.
   - name: opened_at
     data_type: TIMESTAMP
-    description: When it was opened, UTC.
+    description: When it was opened, or drunk elsewhere, UTC.
   - name: photo_sha256
     data_type: VARCHAR
-    description: Photo of the wine in the glass.
+    description: Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.
   - name: acidity
     data_type: DOUBLE
     description: Perceived, 0 to 5.
@@ -454,6 +454,16 @@ models:
   - name: paired_dish
     data_type: VARCHAR
     description: What it was drunk with.
+  - name: venue
+    data_type: VARCHAR
+    description: 'Where a wine was drunk that did not come from the cellar: a restaurant, a bar, a friend''s. Private,
+      like a shop.'
+  - name: menu_price_usd
+    data_type: DOUBLE
+    description: Price asked there, US dollars. Not a shop's price, and never compared with one.
+  - name: menu_price_for
+    data_type: VARCHAR
+    description: What that price buys. Null when nobody said.
 - name: mart_cellar_current
   description: One row per bottle still in the cellar or open, with where it is, what it cost and where it stands
     in its window.
