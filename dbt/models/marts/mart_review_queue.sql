@@ -14,14 +14,27 @@ wines as (
     select * from known where wine_id in (select wine_id from bottles)
 ),
 
--- What is wrong with the stated grapes: not allowed by the rules of the place, where they name any, or not in the ontology.
--- A grape that is only unusual somewhere breaks no rule: an American viticultural area prescribes none.
-odd_grapes as (
-    select w.wine_id, u.name as grape, 'is not a name the grape list knows' as problem
+-- What a wine has not, by what is not known about it. All of it is told in one line.
+gaps as (
+    select
+        w.*,
+        n.name as place_name,
+        n.colours as place_colours,
+        d.lacks_a_curve,
+        d.window_source = 'none' and w.vintage_status <> 'non_vintage' as lacks_a_window,
+        w.structure_basis = 'unknown' as lacks_structure,
+        concat_ws(
+            ' and ', case when lacks_structure then 'no structure' end, case when lacks_a_window then 'no drinking window' end
+        ) as lacking
     from wines as w
-    inner join {{ ref('int_wine_grapes') }} as g on g.wine_id = w.wine_id, unnest(g.unknown_names) as u (name)
-    union all
-    select w.wine_id, o.name, 'is not among the grapes the rules of ' || n.name || ' allow'
+    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
+    left join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
+),
+
+-- Stated grapes that the rules of the place do not allow, where they name any. A grape that is only unusual somewhere
+-- breaks no rule: an American viticultural area prescribes none.
+odd_grapes as (
+    select w.wine_id, o.name as grape, n.name as place_name
     from wines as w
     inner join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
     cross join unnest(w.grapes) as s (grape_id)
@@ -130,36 +143,51 @@ items as (
     select
         'unknown_colour' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        'The colour of ' || w.display_name || ' is not on record, and its label does not tell'
+        wine_id,
+        'The colour of ' || display_name || ' is not on record, and its label does not tell'
         || case
-            when len(n.colours) > 1
-                then ': ' || n.name || ' can be '
-                    || replace(array_to_string(n.colours[:-2], ', ') || ' or ' || n.colours[-1], 'rose', 'rosé')
-            when len(n.colours) = 1 then ': ' || n.name || ' makes only ' || n.colours[1] || ' wine, of other grapes'
+            when len(place_colours) > 1
+                then ': ' || place_name || ' can be '
+                    || replace(array_to_string(place_colours[:-2], ', ') || ' or ' || place_colours[-1], 'rose', 'rosé')
+            when len(place_colours) = 1 then ': ' || place_name || ' makes only ' || place_colours[1] || ' wine, of other grapes'
             else ''
         end
-        || '. Until it is stated, the wine has no structure'
-        || case
-            when d.window_source = 'none' and w.vintage_status <> 'non_vintage' then ' and no drinking window.'
-            else '.'
-        end as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    left join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
-    where w.colour is null
+        || '. Until it' || case when grapes_basis <> 'stated' then ' or the grape' else '' end || ' is stated, the wine has '
+        || coalesce(nullif(lacking, ''), 'only what was stated for it') || '.' as detail
+    from gaps
+    where colour is null and unknown_grapes = []
+    union all by name
+    select
+        'unknown_grape' as kind,
+        case when lacking <> '' and grapes = [] then 'blocks_enrichment' else 'check' end as severity,
+        wine_id,
+        {{ names_of('unknown_grapes') }} || ' (' || display_name || ') is not a grape the ontology knows'
+        || case when lacking <> '' and grapes = [] then ', so the wine has ' || lacking else '' end
+        || '. State the grape again as the label spells it, or add the name to the ontology.' as detail
+    from gaps
+    where unknown_grapes <> []
+    union all by name
+    select
+        'grape_not_stated' as kind,
+        'blocks_enrichment' as severity,
+        wine_id,
+        'Nobody stated the grape of ' || display_name || ' (' || replace(colour, 'rose', 'rosé') || '), and ' || place_name
+        || ' does not tell it, so the wine has ' || lacking || '.' as detail
+    from gaps
+    -- Without a known appellation or a colour the wine has its line above, and that is asked first.
+    where
+        lacks_grape and appellation_id is not null and colour is not null and unknown_grapes = []
+        and (lacks_a_curve or lacks_structure)
     union all by name
     select
         'no_ageing_curve' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        'No ageing curve covers ' || w.display_name || ' ('
-        || case when w.is_sparkling then 'sparkling ' else '' end || replace(w.colour, 'rose', 'rosé')
-        || '), so it has no drinking window. State the first and the last year of its peak'
-        || case when w.grapes_basis = 'unknown' and not w.is_sparkling then ', or its main grape.' else '.' end as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    where d.lacks_a_curve
+        wine_id,
+        'No ageing curve covers ' || display_name || ' (' || case when is_sparkling then 'sparkling ' else '' end
+        || replace(colour, 'rose', 'rosé') || '), so it has no drinking window. State the first and the last year of its peak.'
+            as detail
+    from gaps
+    where lacks_a_curve and not lacks_grape
     union all by name
     select
         'missing_peak_year' as kind,
@@ -220,7 +248,8 @@ items as (
         'grape_not_authorised' as kind,
         'check' as severity,
         wine_id,
-        any_value(w.display_name) || ': ' || string_agg(g.grape || ' ' || g.problem, '; ' order by g.grape) || '.' as detail
+        any_value(w.display_name) || ': ' || string_agg(g.grape, ', ' order by g.grape)
+        || ' is not among the grapes the rules of ' || any_value(g.place_name) || ' allow.' as detail
     from odd_grapes as g
     inner join wines as w using (wine_id)
     group by wine_id

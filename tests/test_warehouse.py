@@ -57,12 +57,20 @@ NODES = [
     HILL
     | {"appellation_id": "tl-vale", "name": "Vale of Test", "level": "appellation", "parent_id": "tl"}
     | {"colours": ["white", "red"], "grapes": ["testtwo"], "prescribed_grapes": [], "soils": []},
+    # Its rules prescribe the grapes, and it has no style of its own.
+    HILL
+    | {"appellation_id": "tl-mere", "name": "Mere of Test", "level": "appellation", "parent_id": "tl"}
+    | {"colours": ["white", "red"], "grapes": ["testone", "testtwo"], "soils": []}
+    | {"prescribed_grapes": ["testone", "testtwo"]},
 ]
 NAMES = {
     "Hill of Test": ("tl-hill", 2),
     "Hill of Test Crag": ("tl-hill-crag", 3),
     "Vale of Test": ("tl-vale", 2),
+    "Mere of Test": ("tl-mere", 2),
 }
+IMPLIED = [("tl-hill", "white", "testone"), ("tl-hill-crag", "white", "testone")]
+IMPLIED += [("tl-mere", "white", "testone"), ("tl-mere", "red", "testtwo")]
 GRAPES = [("testone", "white", False), ("testtwo", "red", False), ("testthree", "red", False)]
 GRAPES += [("testblend", "white", True)]
 WORDS = [("zing", "acidity", 0.5), ("plank", "oak_level", 1.0), ("no plank", "oak_level", -1.0)]
@@ -120,6 +128,8 @@ def with_invented(real_stage: Any) -> Any:
         grapes = [{"grape_id": g, "name": g, "colour": c, "is_blend": b} for g, c, b in GRAPES]
         add(staged / "ontology_grapes.parquet", grapes)
         add(staged / "ontology_grape_names.parquet", [{"name_norm": g, "grape_id": g} for g, _, _ in GRAPES])
+        implied = [{"appellation_id": i, "colour": c, "grape_id": g} for i, c, g in IMPLIED]
+        add(staged / "ontology_implied_grapes.parquet", implied)
         shifts = [
             {"appellation_id": i, "colour": "white", "vintage": v, "shift_years": s, "note": n}
             for i, v, s, n in SHIFTS
@@ -153,6 +163,7 @@ CORPUS = [
     outside("both", "Testtwo", "no plank but plank", colour="red"),
     outside("mine", "Testone", "quillo marn", producer="Château Têst"),
     outside("my-blend", "Testblend", "quillo marn", producer="Two-Grape House"),
+    outside("riddle", "Testone", "quillo marn", producer="Riddle House", colour="white"),
     outside("strong", "Testone", "quillo marn", abv=15.5),
     outside("wooden", "Testthree", "plank"),
     outside("strange", "Nobody's Grape", "quillo marn"),
@@ -293,6 +304,10 @@ def vale(wine: str, **fields: Any) -> Row:
     return says(wine, producer="Vale House", appellation_label="Vale of Test", colour="red", **fields)
 
 
+def mere(wine: str, **fields: Any) -> Row:
+    return says(wine, producer="Mere House", appellation_label="Mere of Test", colour="red", **fields)
+
+
 # Wine: what is said of it, and the window it must get (drink_from, peak_start, peak_end, drink_by, source).
 WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
     "hold": (hill("hold", vintage=2025), (2027, 2029, 2033, 2037, "appellation")),
@@ -324,8 +339,28 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
         (2024, 2024, 2028, 2028, "owner_override"),
     ),
     "undated": (hill("undated"), (None, None, None, None, "none")),
-    "vivino-window": (vale("vivino-window", vintage=2021), (2024, 2024, 2030, 2030, "vivino")),
-    "grape-window": (vale("grape-window", vintage=2021), (2023, 2024, 2025, 2027, "grape")),
+    "vivino-window": (mere("vivino-window", vintage=2021), (2024, 2024, 2030, 2030, "vivino")),
+    "grape-window": (
+        vale("grape-window", vintage=2021, grapes=["Testtwo"]),
+        (2023, 2024, 2025, 2027, "grape"),
+    ),
+    # Nobody stated a grape: the place tells it only where its rules prescribe grapes.
+    "implied": (mere("implied", vintage=2021), (2023, 2024, 2025, 2027, "grape")),
+    "no-grape": (vale("no-grape", vintage=2021), (None, None, None, None, "none")),
+    # Nothing stands in for a stated grape that is not known. Another stated one does, and so does the place's own curve.
+    "unread-grape": (
+        mere("unread-grape", vintage=2021, grapes=["Mystery Grape"]),
+        (None, None, None, None, "none"),
+    ),
+    "half-read": (
+        mere("half-read", vintage=2021, grapes=["Mystery Grape", "Testtwo"]),
+        (2023, 2024, 2025, 2027, "grape"),
+    ),
+    "riddle": (
+        says("riddle", producer="Riddle House", appellation_label="Hill of Test", grapes=["Mystery Grape"])
+        | {"vintage": 2021},
+        (2023, 2025, 2029, 2033, "appellation"),
+    ),
 }
 CLAIMS = [
     *(claim for claim, _ in WINDOWS.values()),
@@ -648,7 +683,7 @@ TOLD: dict[str, tuple[Row, tuple[Any, ...]]] = {
     ),
     "no-curve": (
         {"appellation_label": "Vin de France", "colour": "red", "vintage": 2023},
-        ("red", "stated", False, None, NO_CURVE),
+        ("red", "stated", False, None, {"grape_not_stated"}),
     ),
     "vouvray": (
         {"appellation_label": "Vouvray", "vintage": 2016},
@@ -673,7 +708,7 @@ NO_WINDOW = {
     "provence-untold": "its colour is not known.",
     "champagne-black-grapes": "its colour is not known.",
     "undated-uncoloured": "its vintage and its colour are not known.",
-    "no-curve": "no ageing curve covers this wine.",
+    "no-curve": "nobody stated its grape.",
     "vouvray-brut": "no ageing curve covers this sparkling wine.",
     "nv": "it is a non-vintage wine.",
     "placeless": "it has no appellation on record.",
@@ -813,7 +848,7 @@ def test_the_queue_says_which_word_is_missing(odd_cellar: OddCellar):
 
     assert detail("unknown_colour:rioja") == (
         "The colour of 2022 Mas Essai Rioja is not on record, and its label does not tell: Rioja can be white, red or"
-        " rosé. Until it is stated, the wine has no structure and no drinking window."
+        " rosé. Until it or the grape is stated, the wine has no structure and no drinking window."
     )
     assert "can be white or rosé" in detail("unknown_colour:champagne-black-grapes")
     assert ": Chablis makes only white wine, of other grapes." in detail(
@@ -824,7 +859,10 @@ def test_the_queue_says_which_word_is_missing(odd_cellar: OddCellar):
         "No ageing curve covers 2016 Mas Essai Vouvray Brut (sparkling white), so it has no drinking window."
         " State the first and the last year of its peak."
     )
-    assert detail("no_ageing_curve:no-curve").endswith("or its main grape.")
+    assert detail("grape_not_stated:no-curve") == (
+        "Nobody stated the grape of 2023 Mas Essai Vin de France (red), and Vin de France does not tell it, so the wine"
+        " has no structure and no drinking window."
+    )
 
 
 @dbt
@@ -1021,6 +1059,8 @@ ESTIMATED = {  # as of 2026: the reason, for a window worked out from a curve
     "soon": "Its estimated peak ended in 2023 and its estimated window ends in 2027.",
     "past": "Its estimated window ended in 2022.",
     "vivino-window": "At its estimated peak until 2030.",
+    "no-grape": "No drinking window: nobody stated its grape.",
+    "unread-grape": 'No drinking window: the grape on record, "Mystery Grape", is not one the ontology knows.',
 }
 
 
@@ -1160,6 +1200,51 @@ def test_what_nobody_stated_comes_from_vivino_the_appellation_or_the_grape(built
     assert built_cellar.first.one("dim_wines", wine_id="peak")["structure_basis"] == "appellation"
 
 
+# Wine: its grapes and how they are known, where its structure and its serving temperature come from, and what is asked.
+GRAPES_KNOWN: dict[str, tuple[Any, ...]] = {
+    "grape-window": (["testtwo"], "stated", "grape", "grape", None),
+    "implied": (["testtwo"], "appellation", "grape", "grape", None),
+    "no-grape": ([], "unknown", "unknown", "colour", ("grape_not_stated", "blocks_enrichment")),
+    "unread-grape": ([], "unknown", "unknown", "colour", ("unknown_grape", "blocks_enrichment")),
+    "half-read": (["testtwo"], "stated", "grape", "grape", ("unknown_grape", "check")),
+    "riddle": ([], "unknown", "appellation", "appellation", ("unknown_grape", "check")),
+}
+
+
+@dbt
+@pytest.mark.parametrize("name", GRAPES_KNOWN)
+def test_a_grape_nobody_can_tell_is_not_guessed_and_asked_for_once(built_cellar: BuiltCellar, name: str):
+    *known, asked = GRAPES_KNOWN[name]
+    wine = built_cellar.first.one("dim_wines", wine_id=name)
+    columns = ("grapes", "grapes_basis", "structure_basis", "serve_temp_basis")
+    assert [wine[c] for c in columns] == known
+    if wine["serve_temp_basis"] == "colour":
+        assert [wine["serve_temp_min_c"], wine["serve_temp_max_c"]] == (
+            settings.ontology("grapes")["serve_c_by_colour"]["red"]
+        )
+    about_the_wine = built_cellar.first.all("mart_review_queue", wine_id=name, bottle_id=None)
+    assert [(r["kind"], r["severity"]) for r in about_the_wine] == ([asked] if asked else [])
+
+
+@dbt
+def test_an_unknown_grape_is_named_with_what_is_missing_because_of_it(built_cellar: BuiltCellar):
+    def detail(wine: str) -> str:
+        return built_cellar.first.one("mart_review_queue", item_id=f"unknown_grape:{wine}")["detail"]
+
+    settle = ". State the grape again as the label spells it, or add the name to the ontology."
+    unread = '"Mystery Grape" (2021 Mere House Mere of Test) is not a grape the ontology knows'
+    assert detail("unread-grape") == f"{unread}, so the wine has no structure and no drinking window{settle}"
+    assert detail("half-read") == f"{unread}{settle}"
+
+
+@dbt
+def test_a_bottle_without_a_window_is_offered_before_one_that_is_not_ready(built_cellar: BuiltCellar):
+    queue = sorted(built_cellar.first.tables["mart_drink_now"], key=lambda r: r["queue_position"])
+    on_hold = [r["drink_status"] == "HOLD" for r in queue if r["bottle_id"] != bottle("open")]
+    assert on_hold == sorted(on_hold)
+    assert {bottle("no-grape"), bottle("nv")} <= {r["bottle_id"] for r in queue}
+
+
 @dbt
 def test_an_unresolved_wine_waits_in_the_queue_and_its_bottle_stays_listed(built_cellar: BuiltCellar):
     assert built_cellar.first.all("dim_wines", wine_id="nowhere") == []
@@ -1184,7 +1269,7 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
     traveller = bottle("traveller")
     for id_ in (
         "unknown_vintage:undated",
-        "grape_not_authorised:voices",
+        "unknown_grape:voices",
         f"missing_merchant:{traveller}",
         f"no_photo:{traveller}",
         f"near_duplicate_photo:{SHA['again']}",
@@ -1194,8 +1279,9 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
         assert id_ in items
     # A grape that is only unusual breaks no rule, and two photos of a glass say nothing about bottles.
     assert "grape_not_authorised:blend" not in items and f"near_duplicate_photo:{SHA['glass']}" not in items
+    # Testtwo is a grape, and not one of the hill's. The other one is not known to be anything.
     detail = items["grape_not_authorised:voices"]["detail"]
-    assert "Mystery Grape" in detail and "testtwo" in detail
+    assert "testtwo" in detail and "Mystery Grape" not in detail
     # Without a vintage there is no window, unless the owner stated one: then the item must not deny it.
     assert items["unknown_vintage:undated"]["detail"].endswith("so it has no drinking window.")
     stated_window = items["unknown_vintage:undated-owner"]["detail"]
@@ -1292,7 +1378,8 @@ def test_recommendations_keep_the_filters_and_the_caps(built_cellar: BuiltCellar
         titles = [r["title"] for r in ranked]
         assert titles[0] == "close" and "further" not in titles  # one per producer
         # Owned, a blend of a house whose blend is owned, too strong, too much oak, grape not known.
-        assert not {"mine", "my-blend", "strong", "wooden", "strange"} & set(titles)
+        # Of a house whose bottle has a grape nobody can tell, every wine of its colour.
+        assert not {"mine", "my-blend", "strong", "wooden", "strange", "riddle"} & set(titles)
         assert sum(r["grape_id"] == "testone" for r in ranked) == 3  # the owner's profile says 3
         assert [r["rank"] for r in ranked] == list(range(1, len(ranked) + 1))
 
@@ -1681,13 +1768,19 @@ def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(tmp_
     con.execute(
         "CREATE TABLE int_wine_traits AS SELECT unnest(['plain', 'cask']) AS wine_id,"
         " unnest(['tl-other', 'tl-cask']) AS appellation_id, 'white' AS colour, ['testone'] AS grapes,"
-        " NULL::BOOLEAN AS told_sparkling"
+        " 'stated' AS grapes_basis, []::VARCHAR[] AS unknown_grapes, NULL::BOOLEAN AS told_sparkling,"
+        " false AS is_sparkling"
     )
-    con.execute(f"CREATE TABLE ontology_styles AS FROM read_parquet('{tmp_path}/ontology_styles.parquet')")
+    for table in ("ontology_styles", "ontology_implied_grapes", "ontology_serving"):
+        con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
     sql = rendered(Path(_path("int_wine_styles")).read_text())
     found = {row["wine_id"]: row for row in con.sql(sql).to_arrow_table().to_pylist()}
     assert (found["plain"]["structure_basis"], found["plain"]["curve"]) == ("grape", [1, 2, 3, 5])
-    assert {k: v for k, v in found["cask"].items() if v is not None} == {"wine_id": "cask"}
+    # Not even the serving temperature of its colour, and no grape is asked for: it would not help.
+    assert {k: v for k, v in found["cask"].items() if v is not None} == {
+        "wine_id": "cask",
+        "lacks_grape": False,
+    }
 
 
 DENIED = [

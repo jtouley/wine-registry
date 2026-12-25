@@ -57,13 +57,13 @@ schema:
       - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva."}
       - {name: country, logicalType: string, physicalType: VARCHAR, required: true, description: "Country."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region of the resolved node, else as stated."}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids, main one first. May be empty.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids, main one first. Empty when nobody stated one the ontology knows and the place prescribes none.", items: {logicalType: string}}
       - name: grapes_basis
         logicalType: string
         physicalType: VARCHAR
         required: true
         description: "Where the grapes come from."
-        enum: [{value: stated}, {value: appellation, description: "The grapes usual in the appellation, not this wine's actual blend."}, {value: unknown}]
+        enum: [{value: stated}, {value: appellation, description: "Nobody stated them: the usual ones of an appellation whose rules prescribe grapes, not this wine's actual blend."}, {value: unknown, description: "Nobody stated them and the place prescribes none, or what was stated is not in the ontology."}]
       - {name: soils, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Soil ids: stated for the wine, else those of its appellation. May be empty.", items: {logicalType: string}}
       - name: oak_regime
         logicalType: string
@@ -116,6 +116,11 @@ schema:
       - {name: window_note, logicalType: string, physicalType: VARCHAR, description: "The owner's reason for an override, or the vintage chart's note."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
+      - name: serve_temp_basis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where the serving temperature comes from; null without one."
+        enum: [{value: stated}, {value: appellation, description: "The style of its appellation."}, {value: grape, description: "The style of its grape."}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
       - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
       - name: glass
         logicalType: string

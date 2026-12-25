@@ -1,5 +1,6 @@
 -- Colour, sparkling or still, grapes and soils of every wine: what was stated, else what its label says, else what its
--- appellation implies. The grapes come last, when they share a colour and the appellation makes such a wine: Champagne is
+-- appellation implies: its usual grapes only where its rules prescribe grapes, and never for a stated one that the
+-- ontology does not know. For the colour the grapes come last, when they share a colour and the appellation makes such a wine: Champagne is
 -- made of black grapes too, and so is the rosé of Provence. A colour that nothing tells stays null, and
 -- mart_review_queue asks for it. ontology.style() in Python reads the appellation and the grapes alike.
 -- A wine whose appellation does not resolve is here too, with a null appellation_id.
@@ -13,8 +14,9 @@ with placed as (
         ' ' || {{ normalise("concat_ws(' ', c.cuvee, c.classification)") }} || ' ' as cuvee,
         {{ spaced_words("concat_ws(' ', c.appellation_label, c.cuvee, c.classification)") }} as title,
         coalesce(n.colours, []) as node_colours,
-        coalesce(n.grapes, []) as node_grapes,
         coalesce(g.grape_ids, []) as stated_grapes,
+        coalesce(g.unknown_names, []) as unknown_grapes,
+        case when unknown_grapes = [] and n.prescribed_grapes <> [] then n.grapes else [] end as node_grapes,
         case when c.soil is not null then [c.soil] else coalesce(n.soils, []) end as soils
     from {{ ref('int_wine_claims') }} as c
     left join {{ ref('int_wine_appellations') }} as r on r.wine_id = c.wine_id
@@ -123,6 +125,7 @@ select
     case when t.stated_grapes <> [] then t.stated_grapes else coalesce(o.grape_ids, t.node_grapes) end as grapes,
     case when t.stated_grapes <> [] then 'stated' when t.node_grapes <> [] then 'appellation' else 'unknown' end
         as grapes_basis,
+    t.unknown_grapes,
     t.soils
 from typed as t
 left join own_colour as o on o.wine_id = t.wine_id

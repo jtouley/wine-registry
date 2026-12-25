@@ -537,6 +537,37 @@ def test_a_rule_allows_what_a_label_may_call_the_grape(
     assert allowed <= set(node["prescribed_grapes"]) and not_allowed not in node["prescribed_grapes"]
 
 
+@pytest.mark.parametrize(
+    ("label", "colour", "grape"),
+    [
+        ("Rosso Piceno", "red", "montepulciano"),  # Montepulciano and Sangiovese age alike
+        ("Offida", "red", "montepulciano"),  # its first grapes are white
+        ("Bolgheri", "white", "vermentino"),  # which only the register names
+        ("Bolgheri", "red", None),  # Cabernet Sauvignon and Merlot do not
+        ("Bolgheri", "rose", "rose"),  # made the same way of any grape
+        ("Napa Valley", "red", None),  # no rule names its grapes
+        ("Napa Valley", "rose", "rose"),
+        ("Rosso Piceno", None, None),
+        (None, "red", None),
+    ],
+)
+def test_a_place_implies_a_grape_only_where_that_is_no_guess(
+    lake: Lake, tmp_path: Path, label: str | None, colour: str | None, grape: str | None
+):
+    register(
+        lake,
+        ("PDO-IT-A0427", "Rosso Piceno", "Rosso Piceno", "Red", "Montepulciano N", "Sangiovese N"),
+        ("PDO-IT-A0477", "Offida", "Offida", "Red", "Montepulciano N", "Pecorino B"),
+        ("PDO-IT-A1348", "Bolgheri", "Bolgheri", "Red", "Cabernet Sauvignon N; Vermentino B"),
+    )
+    rows = staged(lake, tmp_path)("ontology_implied_grapes")
+    place = ontology.resolve(label)
+    assert ontology.implied_grape(place, colour) == grape
+    assert [r["grape_id"] for r in rows if (r["appellation_id"], r["colour"]) == (place, colour)] == (
+        [grape] if grape else []
+    )
+
+
 def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):
     new = ("PDO-IT-A9999", "Collina Inventata/Inventata")
     register(
@@ -666,6 +697,8 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
         "grapes": {
             "made_as": {},
             "cut_name_letters": 5,
+            "implied_within_years": 2,
+            "serve_c_by_colour": dict.fromkeys(contracts.enum("dim_wines", "colour"), [10, 12]),
             "not_in_register": [],
             "grapes": [{"id": i, "name": i, "colour": "red"} for i in ("testone", "testtwo")],
             "legal_blends": [
@@ -743,6 +776,12 @@ def negation(**fields: Any) -> Edit:
         ("grapes", lambda f: f["grapes"][0].update(styles={"mauve": "testtwo"}), "unknown colour mauve"),
         ("grapes", lambda f: f["grapes"][0].pop("colour"), "unknown colour None"),
         ("grapes", lambda f: f["legal_blends"][0].update(appellation="tl-moor"), "the node tl-moor"),
+        (
+            "grapes",
+            lambda f: f["serve_c_by_colour"].pop("orange"),
+            "its colours are not those of the contract",
+        ),
+        ("grapes", lambda f: f["serve_c_by_colour"].update(red=[18, 14]), "red: serve_c [18, 14] is not 2"),
         ("soils_and_climate", lambda f: f["node_soils"].update({"tl-burgundy": ["cheese"]}), "cheese"),
         ("soils_and_climate", lambda f: f["node_climates"].update({"tl-moor": "alpine"}), "the node tl-moor"),
         ("soils_and_climate", lambda f: f.update(soils={"cheese": {}}), "its soils are not those"),

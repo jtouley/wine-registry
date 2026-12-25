@@ -42,6 +42,7 @@ select
     d.window_note,
     w.serve_temp_min_c,
     w.serve_temp_max_c,
+    w.serve_temp_basis,
     w.decant_minutes,
     w.glass
 from {{ ref('int_wine_enriched') }} as w

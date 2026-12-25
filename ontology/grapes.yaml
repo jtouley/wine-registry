@@ -35,6 +35,15 @@ not_in_register: [Pelaverga, Bonarda]
 # taken for another grape: Albillo for Albillo Mayor.
 cut_name_letters: 5
 
+# How many years the curves of a place's usual grapes of one colour may lie apart, at any point, for the first of them
+# to stand in for a grape nobody stated. Only where the rules of the place prescribe its grapes. Hiding the stated grape
+# of 127,000 reviewed wines, the guess was within 2 years of that grape's curve for 95 % of them, and 5 years off for 1 %.
+# Without this condition it was 5 years off for 24 %.
+implied_within_years: 2
+
+# Serving temperatures by colour, for a still wine of which no more is known: the span of most grapes of the colour below.
+serve_c_by_colour: {white: [8, 12], red: [14, 18], rose: [8, 10], orange: [11, 13]}
+
 grapes:
   # Red grapes: pale, fresh and aromatic
   - {id: pelaverga_piccolo, name: Pelaverga Piccolo, colour: red, aliases: [Pelaverga, Pelaverga di Verduno], window: [1, 2, 7, 9], structure: {acidity: 4.5, minerality: 2.5, body: 2, tannin: 2, oak_level: 0, fruit_ripeness: 2.5, aromatic_spice: 5}, serve_c: [13, 14], decant_minutes: 0, glass: burgundy_bowl, style_text: 'pale ruby, wild strawberry, raspberry and red cherry, white pepper, dried herbs and violet, light bodied, juicy acidity, soft tannins'}  # spec

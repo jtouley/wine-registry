@@ -19,7 +19,7 @@ schema:
     customProperties: [{property: layer, value: mart}]
     properties:
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the bottle.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: mart_cellar_current.bottle_id}]}
-      - {name: queue_position, logicalType: integer, physicalType: BIGINT, required: true, unique: true, description: "1 is the most urgent: open bottles, then storage risks, then past peak, then the nearest end of window.", logicalTypeOptions: {minimum: 1}}
+      - {name: queue_position, logicalType: integer, physicalType: BIGINT, required: true, unique: true, description: "1 is the most urgent: open bottles, then storage risks, then past peak, then the nearest end of window, then those without a window, and those on hold last.", logicalTypeOptions: {minimum: 1}}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
       - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation and cuvée."}
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour."}
@@ -46,6 +46,11 @@ schema:
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
       - {name: serve_temp_min_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °F."}
       - {name: serve_temp_max_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °F."}
+      - name: serve_temp_basis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where the serving temperature comes from; null without one."
+        enum: [{value: stated}, {value: appellation}, {value: grape}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
       - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
       - {name: glass, logicalType: string, physicalType: VARCHAR, description: "Glass to use (dim_wines.glass)."}
       - {name: reason, logicalType: string, physicalType: VARCHAR, required: true, description: "Why it stands where it does, in words. A year the owner did not state is called an estimate. Days are those of the same clock as as_of."}

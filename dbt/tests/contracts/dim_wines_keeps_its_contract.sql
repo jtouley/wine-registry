@@ -67,6 +67,8 @@ select 'window_source_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim
 union all
 select 'vintage_shift_years_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE vintage_shift_years IS NULL) as broken_rows
 union all
+select 'serve_temp_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE serve_temp_basis NOT IN ('stated', 'appellation', 'grape', 'colour')) as broken_rows
+union all
 select 'glass_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE glass NOT IN ('burgundy_bowl', 'ap_white', 'bordeaux', 'universal', 'tulip', 'dessert')) as broken_rows
 union all
 select 'window_monotonicity' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE window_source <> 'none' AND NOT COALESCE(drink_from <= peak_start AND peak_start <= peak_end AND peak_end <= drink_by, FALSE)) AS q(n)) as broken_rows

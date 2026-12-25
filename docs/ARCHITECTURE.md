@@ -75,9 +75,15 @@ out, and `mart_review_queue` names it and says how to correct it.
 3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
    grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
    but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
-4. **Traits are filled in** where nobody stated them: soil and usual grapes from the appellation; structure, serving and ageing
-   curve from the appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is
-   for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
+4. **Traits are filled in** where nobody stated them: soil from the appellation; structure, serving and ageing curve from the
+   appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is for one
+   colour, and still or sparkling: a sparkling wine never gets a still wine's.
+   - **A grape nobody stated** is taken from the place only where its rules prescribe grapes and those usual there in that colour
+     age alike (`implied_within_years` in `ontology/grapes.yaml`). Elsewhere the first usual grape is a guess, and too often a
+     wrong one: the wine then has no window and no structure, unless the place has a style of its own.
+   - **A stated grape the ontology does not know** is never replaced by those of the place.
+   - The queue says once per wine which grape would help. The bottle stays in every list, and is served at the usual temperature
+     of its colour (`serve_temp_basis`).
 5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
    ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is

@@ -15,12 +15,15 @@ bottles as (
         coalesce(c.drink_status = 'PAST_PEAK', false) as is_past,
         w.vintage_status,
         w.appellation_id,
+        w.lacks_grape,
+        w.unknown_grapes,
         -- A year the owner did not state is called what it is.
         case when c.peak_start_is_estimate then 'estimated peak' else 'peak' end as peak_from,
         case when c.peak_end_is_estimate then 'estimated peak' else 'peak' end as peak_to,
         case when c.drink_by_is_estimate then 'estimated window' else 'window' end as window_to,
         w.serve_temp_min_c,
         w.serve_temp_max_c,
+        w.serve_temp_basis,
         w.decant_minutes,
         w.glass
     from {{ ref('mart_cellar_current') }} as c
@@ -36,6 +39,8 @@ select
             case when is_open then opened_at end,
             at_risk desc,
             is_past desc,
+            -- A bottle nothing is known about may be ready, one that is on hold is not.
+            coalesce(drink_status = 'HOLD', false),
             drink_by nulls last,
             peak_end nulls last,
             bottle_id
@@ -62,6 +67,7 @@ select
     serve_temp_max_c,
     round(serve_temp_min_c * 9 / 5 + 32, 1) as serve_temp_min_f,
     round(serve_temp_max_c * 9 / 5 + 32, 1) as serve_temp_max_f,
+    serve_temp_basis,
     decant_minutes,
     glass,
     case
@@ -82,8 +88,11 @@ select
         when vintage_status = 'non_vintage' then 'No drinking window: it is a non-vintage wine.'
         when appellation is null then 'No drinking window: it has no appellation on record.'
         when appellation_id is null then 'No drinking window: its appellation is not in the ontology.'
+        when lacks_grape and unknown_grapes <> []
+            then 'No drinking window: the grape on record, ' || {{ names_of('unknown_grapes') }} || ', is not one the ontology knows.'
         when colour is null then 'No drinking window: its colour is not known.'
         when is_sparkling then 'No drinking window: no ageing curve covers this sparkling wine.'
+        when lacks_grape then 'No drinking window: nobody stated its grape.'
         else 'No drinking window: no ageing curve covers this wine.'
     end as reason,
     case

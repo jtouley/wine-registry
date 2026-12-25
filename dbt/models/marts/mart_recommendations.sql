@@ -57,14 +57,17 @@ producers as (
     from (select distinct producer from scored where producer is not null)
 ),
 
--- Known already: the producer with the same grape, or with a blend of the colour of a blend of theirs, bought once.
+-- Known already: the producer with the same grape, or with a blend of the colour of a blend of theirs, bought once. Of a
+-- wine whose grape is not known, every wine of the producer in its colour.
 owned_already as (
     select s.reference_id
     from scored as s
     inner join producers as p on p.producer = s.producer
     inner join owned as o on o.producer_norm = p.producer_norm
     left join {{ staged('ontology_grapes') }} as g on g.grape_id = s.grape_id
-    where list_contains(o.grapes, s.grape_id) or (g.is_blend and len(o.grapes) > 1 and o.colour = s.colour)
+    where
+        list_contains(o.grapes, s.grape_id)
+        or (o.colour = s.colour and (o.grapes = [] or (g.is_blend and len(o.grapes) > 1)))
 ),
 
 best_of_producer as (

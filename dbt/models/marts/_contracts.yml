@@ -281,7 +281,8 @@ models:
     description: Region of the resolved node, else as stated.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grape ids, main one first. May be empty.
+    description: Grape ids, main one first. Empty when nobody stated one the ontology knows and the place prescribes
+      none.
   - name: grapes_basis
     data_type: VARCHAR
     description: Where the grapes come from.
@@ -370,6 +371,9 @@ models:
   - name: serve_temp_max_c
     data_type: DOUBLE
     description: Serving temperature, upper end, °C.
+  - name: serve_temp_basis
+    data_type: VARCHAR
+    description: Where the serving temperature comes from; null without one.
   - name: decant_minutes
     data_type: INTEGER
     description: Decanting time; 0 for none.
@@ -528,7 +532,7 @@ models:
     description: Path from the country to the appellation.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grape ids. May be empty.
+    description: Grape ids, as in dim_wines. Empty when nobody stated one and the place prescribes none.
   - name: status
     data_type: VARCHAR
     description: In the cellar or open.
@@ -634,7 +638,7 @@ models:
   - name: queue_position
     data_type: BIGINT
     description: '1 is the most urgent: open bottles, then storage risks, then past peak, then the nearest end of
-      window.'
+      window, then those without a window, and those on hold last.'
   - name: wine_id
     data_type: VARCHAR
     description: The wine.
@@ -686,6 +690,9 @@ models:
   - name: serve_temp_max_f
     data_type: DOUBLE
     description: Serving temperature, upper end, °F.
+  - name: serve_temp_basis
+    data_type: VARCHAR
+    description: Where the serving temperature comes from; null without one.
   - name: decant_minutes
     data_type: INTEGER
     description: Decanting time; 0 for none.

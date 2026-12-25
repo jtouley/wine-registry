@@ -1,11 +1,28 @@
--- What the style of each wine implies: that of its appellation in its colour, else that of its main grape, field by
--- field. The main grape is the first one with a style in that colour. It says nothing about a wine from a place that
--- makes another kind of wine than its grapes suggest (unlike_grape: sweet, fortified or aged under flor).
--- The style of a still wine says nothing about a sparkling one, nor the other way round.
+-- What the style of each wine implies: that of its appellation in its colour, else that of its grape, field by field.
+-- The grape is the first stated one with a style in that colour. When nobody stated any, it is the one the place implies,
+-- where that is no guess (_implied in ontology.py). Nothing stands in for a stated grape the ontology does not know.
+-- It says nothing about a wine from a place that makes another kind of wine than its grapes suggest (unlike_grape: sweet,
+-- fortified or aged under flor). The style of a still wine says nothing about a sparkling one, nor the other way round.
 {% set curve = ["drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years"] %}
-with grape_styles as (
+with wines as (
+    select * from {{ ref('int_wine_traits') }}
+),
+
+grapes as (
+    select w.wine_id, g.grape_id, g.place
+    from wines as w, unnest(w.grapes) with ordinality as g (grape_id, place)
+    where w.grapes_basis = 'stated'
+    union all
+    select w.wine_id, i.grape_id, 1
+    from wines as w
+    inner join {{ staged('ontology_implied_grapes') }} as i on i.appellation_id = w.appellation_id and i.colour = w.colour
+    where w.grapes_basis <> 'stated' and w.unknown_grapes = []
+),
+
+grape_styles as (
     select w.wine_id, s.*
-    from {{ ref('int_wine_traits') }} as w, unnest(w.grapes) with ordinality as g (grape_id, place)
+    from wines as w
+    inner join grapes as g on g.wine_id = w.wine_id
     inner join {{ staged('ontology_styles') }} as s
         on s.scope = 'grape' and s.scope_id = g.grape_id and s.colour = w.colour
         and coalesce(s.is_sparkling = w.told_sparkling, true)
@@ -14,7 +31,7 @@ with grape_styles as (
 
 select
     w.wine_id,
-    {% for field in axes() + ["serve_temp_min_c", "serve_temp_max_c", "decant_minutes", "glass", "text_sha"] %}
+    {% for field in axes() + ["decant_minutes", "glass", "text_sha"] %}
     coalesce(a.{{ field }}, g.{{ field }}) as {{ field }},
     {% endfor %}
     case
@@ -29,9 +46,21 @@ select
     case curve_source
         when 'appellation' then [a.{{ curve | join(", a.") }}]
         when 'grape' then [g.{{ curve | join(", g.") }}]
-    end as curve
-from {{ ref('int_wine_traits') }} as w
+    end as curve,
+    coalesce(a.serve_temp_min_c, g.serve_temp_min_c, c.serve_temp_min_c) as serve_temp_min_c,
+    coalesce(a.serve_temp_max_c, g.serve_temp_max_c, c.serve_temp_max_c) as serve_temp_max_c,
+    case
+        when a.serve_temp_min_c is not null then 'appellation'
+        when g.serve_temp_min_c is not null then 'grape'
+        when c.serve_temp_min_c is not null then 'colour'
+    end as serve_temp_basis,
+    -- A known grape would tell more about it.
+    w.grapes_basis <> 'stated' and not w.is_sparkling and a.unlike_grape is not true
+        and (structure_basis is null or curve_source is null) as lacks_grape
+from wines as w
 left join {{ staged('ontology_styles') }} as a
     on a.scope = 'appellation' and a.scope_id = w.appellation_id and a.colour = w.colour
     and (a.unlike_grape or coalesce(a.is_sparkling = w.told_sparkling, true))
 left join grape_styles as g on g.wine_id = w.wine_id and a.unlike_grape is not true
+-- The usual range of the colour, for a still wine of which no more is known.
+left join {{ staged('ontology_serving') }} as c on c.colour = w.colour and not w.is_sparkling and a.unlike_grape is not true
