@@ -30,6 +30,8 @@ amounts:
   most_of_it: [mostly, mainly, predominantly, largely, chiefly, most of it, most of them]
   half_of_it: [half, half of it, half of them]
   a_little_less: [a little less, a bit less, slightly less, a little fewer, a bit fewer, slightly fewer, one less, one fewer, one bottle less of, not quite so much, not quite so many, not quite as much, not quite as many]
+  fewer: [fewer, less]
+  more: [more, extra, additional]
   a_little_more: [a little more, a bit more, slightly more, some more, one more, one bottle more of]
   words: {"no": 0, none: 0, zero: 0, a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, half a dozen: 6, a dozen: 12}
 # A sum with one of these beside it is for all the bottles together: "$300 in total".
@@ -42,8 +44,10 @@ around_a_wish: [
   something, anything, everything, nothing, things, stuff, kind, kinds, sort, sorts, style, styles, good, nice, great, lovely, best, fine, better, next, new, now, today, tonight, time, what, which, when, where, how, no, not, dont, only, idea, ideas, happy, open, anywhere, usual,
   monday, tuesday, wednesday, thursday, friday, saturday, sunday, weekend, christmas, easter, thanksgiving,
 ]
+# "The white we had" and "a red" speak of one wine, and "some whites" of all that they want.
+one_of_them: [the, that, this, a, an]
 # These ask for a better bottle than the others, and nothing on record tells which one is.
-a_better_one: [really good, very good, special, splurge, fancy, treat, impressive, posh, top bottle, best bottle, great bottle, better bottle]
+a_better_one: [really good, very good, really special, very special, special, splurge, fancy, treat, impressive, posh, top bottle, best bottle, great bottle, better bottle]
 # In the name of an offer: no bottle that a line can stand for, and none that can be bought.
 other_sizes: [half bottle, half bottles, half size, 187 ml, 187ml, 250 ml, 250ml, 375 ml, 375ml, 37.5 cl, 37.5cl, 500 ml, 500ml, 50 cl, 50cl, magnum, 1.5 l, 1.5l, 1500 ml, 1500ml, 150 cl, 150cl, double magnum, jeroboam, 3 l, 3l, can, cans, bag in box]
 sold_out: [sold out, out of stock, not in stock, no stock, unavailable, not available, no longer available, discontinued]

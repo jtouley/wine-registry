@@ -178,6 +178,8 @@ def _number(buyer: Buyer, asked: Asked, i: int, candidates: Mapping[str, Candida
     bottles = Range(total.least, total.most)
     if total.change:
         wanted = had + total.change
+        if total.least:  # "2 fewer", and not "a little less"
+            return Number(total.said, Range(max(0, wanted), max(0, wanted)), names, had, total.change)
         # "A little less" of it is not none of it, and of what isn't there nothing goes.
         bottles = (
             Range(wanted, None) if total.change > 0 else Range(min(1, had), max(1, wanted) if had else None)

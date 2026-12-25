@@ -210,6 +210,8 @@ def _why(candidate: Candidate, outcome: Outcome) -> Iterator[str]:
         yield f"{'Of such wines you' if candidate.wine else 'You'} have {count.said}."
     if candidate.let_down:
         yield f"It is near to {candidate.let_down}, which let you down."
+    if candidate.may_hold:
+        yield f"Whether {candidate.may_hold} is in it can't be told: nobody named its grapes."
     for rule, unknown in candidate.not_known:
         yield f"Probably within your rule {quoted(rule.words, 300)}, but {unknown}."
     yield from _when(candidate, outcome)
@@ -267,7 +269,10 @@ def _price(candidate: Candidate, most: float | None) -> tuple[float | None, str]
         bought = wine.paid["bought"]
         return candidate.usd, f"What you paid for it{f' in {bought.year}' if bought else ''}."
     if price is None:
-        return None, "Too few prices are on record."
+        limit = (
+            f": whether it is within {dollars(most)} is not known" if candidate.price_is_open and most else ""
+        )
+        return None, f"Too few prices are on record{limit}."
     those = f", of those within {dollars(most)}" if most is not None and price.affordable < 1 else ""
     few = f", from only {price.count} prices" if price.count < config()["case"]["few_prices"] else ""
     return candidate.usd, f"Usual price{those}{few}: an estimate."

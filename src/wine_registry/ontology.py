@@ -728,6 +728,16 @@ def is_blend(grape: str) -> bool:
     return bool(entry("grape", grape).get("is_blend"))
 
 
+def grapes_in(blend: str) -> frozenset[str]:
+    """The grapes that the names of a blend speak of: Cabernet Sauvignon and Merlot of a Bordeaux-style red."""
+    known = entry("grape", blend)
+    if not known.get("is_blend"):
+        return frozenset()
+    names = (known["name"], *known.get("aliases", []))
+    parts = {part for name in names for part in re.split(r"[-,]", name.replace("Blend", ""))}
+    return frozenset(g for part in parts if (g := grape_meant(part)) and not is_blend(g))
+
+
 def all_names(kind: str) -> dict[str, str]:
     """Every normalised name of the grapes or the places, to the id it stands for."""
     graph = _current()

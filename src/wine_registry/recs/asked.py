@@ -54,6 +54,11 @@ def read_request(places: Places, asked: Asked, numbers: Sequence[str]) -> Reques
     kinds = [_without_taste(places, name) for name in asked.only_from]
     tastes += [name for name, kind in zip(asked.only_from, kinds, strict=True) if name != kind]
     likes, of_words, late = _out_of_words(places, asked)
+    if not asked.keep:
+        late += _too_early(totals)
+        # Without a case "2 more Muscadet" is two of it.
+        totals = [_as_a_number(t) for t in totals if t.change >= 0]
+    late += [x for text in (asked.likes, *numbers) for x in _better_ones(text or "")]
     given = {one_kind(t.what, places) for t in totals}
     totals += [t for t in of_words if one_kind(t.what, places) not in given - {None}]
     most_of_one = of_any_one(totals)
@@ -95,7 +100,8 @@ def _handed_in(places: Places, numbers: Sequence[str], asked: Asked) -> tuple[li
 def _without_taste(places: Places, name: str) -> str:
     """ "Light reds" names a kind and says how its wines should taste."""
     words = name.split()
-    start = next((i for i, w in enumerate(words) if not is_a_taste(w)), 0)
+    better = {w for phrase in settings.ontology("wine_wishes")["a_better_one"] for w in phrase.split()}
+    start = next((i for i, w in enumerate(words) if not (is_a_taste(w) or w.lower() in better)), 0)
     rest = " ".join(words[start:])
     return rest if one_kind(name, places) is None and one_kind(rest, places) else name
 
@@ -111,10 +117,28 @@ def _out_of_words(places: Places, asked: Asked) -> tuple[str, list[Total], list[
         is_a_taste,
         has_a_case=bool(asked.keep),
     )
-    late = [f"“{t.said}”: there is no case yet of which it could be less" for t in totals if t.change < 0]
     if asked.keep:
         return likes, totals, []
-    return likes, [t for t in totals if not t.change], late
+    return likes, [t for t in totals if not t.change], _too_early(totals)
+
+
+def _as_a_number(total: Total) -> Total:
+    return replace(total, change=0, least=total.change, most=total.change) if total.change else total
+
+
+def _too_early(totals: Sequence[Total]) -> list[str]:
+    return [f"“{t.said}”: there is no case yet of which it could be less" for t in totals if t.change < 0]
+
+
+def _better_ones(text: str) -> list[str]:
+    """ "One really special red": what they want of that bottle, where there is no word for it on record."""
+    better = settings.ontology("wine_wishes")["a_better_one"]
+    clauses = (c.strip() for c in re.split(r"[;!?\n,]+|\.(?!\d)|\band\b", text))
+    return [
+        f"{quoted(c, 80)}: nothing on record tells which bottle that is"
+        for c in clauses
+        if any(re.search(rf"\b{p}\b", c.lower()) for p in better)
+    ]
 
 
 def is_a_taste(word: str) -> bool:
@@ -193,6 +217,17 @@ def nothing_else(said: Said, places: Places) -> list[Wanted]:
     if not (is_said or any(u.or_else for u in said.wishes.unclear)):
         return []
     return [w for i in looks if (w := one_kind(" ".join(words[i.start : i.end]), places))]
+
+
+def one_colour(said: Said, size: int) -> list[Wanted]:
+    """The colour of "whites, nothing sweet". A white they once had asks for none, nor does one white of several bottles."""
+    colour, words, known = said.wishes.limits.colour, said.text.split(), settings.ontology("wine_wishes")
+    looks = [i for i in said.wishes.items if i.trait == "colour" and i.start not in said.wishes.not_wanted]
+    of_one = {*known["a_few"], *(known["one_of_them"] if size > 1 else ())}
+    is_of_one = any(
+        words[k].isdigit() or words[k] in of_one for i in looks for k in range(max(i.start - 3, 0), i.start)
+    )
+    return [] if said.named or colour is None or is_of_one else [Wanted(colour=colour)]
 
 
 def _is_all_they_want(words: Sequence[str], look: Item, known: Mapping[str, Any]) -> bool:

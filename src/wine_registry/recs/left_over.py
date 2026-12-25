@@ -57,8 +57,9 @@ def _asks_for_something(text: str) -> bool:
     """Whether a word is in it beside those that people say around a wish, or a sum."""
     file = settings.ontology("wine_wishes")
     words = {w for w in words_of(text) if w != "," and not w.isdigit()}
-    asks_for_a_better_one = any(p in text.lower() for p in file["a_better_one"])
-    return asks_for_a_better_one or bool(_SUM.search(text)) or not words <= {*file["around_a_wish"]}
+    if any(p in text.lower() for p in file["a_better_one"]):
+        return False  # that is named with the numbers
+    return bool(_SUM.search(text)) or not words <= {*file["around_a_wish"]}
 
 
 def _unknown_names(places: Places, text: str, is_a_maker: Callable[[str], bool]) -> list[str]:

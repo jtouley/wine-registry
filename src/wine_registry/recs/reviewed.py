@@ -83,6 +83,8 @@ class Kind:
 
 class AskedFor(Protocol):
     @property
+    def place(self) -> str | None: ...
+    @property
     def grape(self) -> str | None: ...
     def holds(self, kind: Kind) -> bool: ...
 
@@ -107,6 +109,14 @@ def kinds(
     of its reviews use each word of `told_by`."""
     limits = Limits(leave_out=tuple(leave_out))
     atlas = Atlas(con, limits)
+    wide = {w.place for w in asked_for if w.place and places.nodes[w.place]["level"] == "country"}
+    countries = {row["country"]: places.called(row["country"]) for row in atlas.labels}
+    atlas.labels = [
+        row | {"place": countries[row["country"]]}
+        if row["place"] is None and countries[row["country"]] in wide
+        else row
+        for row in atlas.labels
+    ]
     wines, params = wines_sql(limits, atlas, styles(con, atlas.nodes, None))
     kind = "place, colour, is_sparkling, sweetness, grape_id"
     within = "true" if max_price is None else "price_today <= $most"
@@ -150,9 +160,18 @@ ORDER BY c.wines DESC, {kind}
         replace(_kind(row, places, max_price), called_so=dict(zip(told_by, row["called_so"], strict=True)))
         for row in found
     ]
-    kept = _made(listed, places, named, asked_for)
+    kept = _made([k for k in listed if not _is_told_apart(k, listed, wide)], places, named, asked_for)
     # "Bourgogne, Aligoté" and "Bourgogne Aligoté" are one: the one that is reviewed most stands for both.
     return list({frozenset(plain_words(k.called)): k for k in reversed(kept)}.values())[::-1]
+
+
+def _is_told_apart(kind: Kind, listed: Sequence[Kind], wide: Collection[str | None]) -> bool:
+    """The wines of regions that nobody here knows stand for their country, as long as no narrower place there makes such."""
+    look = kind.look_there[1:]
+    return kind.place in wide and any(
+        k.is_well_known and k.place != kind.place and kind.place in k.path and k.look_there[1:] == look
+        for k in listed
+    )
 
 
 def _made(

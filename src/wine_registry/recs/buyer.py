@@ -10,15 +10,15 @@ from statistics import median
 
 import duckdb
 
-from .. import contracts
+from .. import contracts, ontology
 from ..taste import buying
 from . import FAIR, GOOD, VERY_GOOD, clean, config, dollars, fit_of, plain_words, quoted
-from .asked import Asked, but_for, let_in, names_of, nothing_else, one_kind, together
+from .asked import Asked, but_for, let_in, names_of, nothing_else, one_colour, one_kind, together
 from .case import Option
 from .colour import colour_name
 from .left_over import left_over
 from .liked import Liked, Namer, Target, liked
-from .liking import Fit, Liking, Named, Places, clauses, likeness, may_name_maker, names_maker
+from .liking import Fit, Liking, Named, Places, Said, clauses, likeness, may_name_maker, names_maker
 from .liking import read as read_liking
 from .refusals import REFUSED
 from .reviewed import Kind, kinds
@@ -45,6 +45,10 @@ class Candidate:
     comes_and_goes: str | None = None  # how that is known, as a sentence
     is_new: bool = False  # neither a bottle nor a word of theirs is on record about it
     not_known: Sequence[tuple[buying.Rule, str]] = ()  # why nobody can tell whether a rule allows it
+    may_hold: str | None = (
+        None  # a grape they don't want today, which a blend of nobody knows what may be made with
+    )
+    price_is_open: bool = False  # they gave a highest price or a budget, and what it costs is not known
 
     @property
     def usd(self) -> float | None:
@@ -126,7 +130,7 @@ class Buyer:
         """What they say now goes before what they said earlier."""
         asked, before = self.asked, self.before
         liking, remarks = read_liking(self.places, asked.likes, asked.liked_less)
-        self.nothing_else = nothing_else(liking.likes, self.places)
+        self.nothing_else = nothing_else(liking.likes, self.places) or self._one_colour(liking.likes)
         self.requests = self.requests or self.nothing_else
         self.asks = [u.question for u in liking.unclear if not u.is_a_must]
         self.asks += [r for r in remarks if r.endswith("?") and r not in {u.question for u in liking.unclear}]
@@ -151,6 +155,7 @@ class Buyer:
         self._let_in = [w for u in liking.unclear if (w := let_in(u, self.places))]
         if self.refused or self.limits.not_colours:
             self._let_in += but_for(asked.likes or "", liking.likes, self.places)
+        self._let_in = list(dict.fromkeys(self._let_in))
         self._only_makers_less = not liking.less.named
         self.most = asked.most
         self._refused_colours = _refused_colours(liking)
@@ -193,6 +198,12 @@ class Buyer:
         self.said_now = liking.likes.named
         self._spoken_of = {n.place or n.grape for n in (*told, *self._regions)}
         self._spoken_of |= {t.place for t in (*self._mine, *self._less)}
+
+    def _one_colour(self, likes: Said) -> list[Wanted]:
+        """Unless the kinds they ask for say another one."""
+        found = one_colour(likes, self.asked.size)
+        colours = {w.colour for w in self.requests if w.colour}
+        return [] if any({w.colour} != colours for w in found if colours) else found
 
     def _knows_maker(self, namer: Namer) -> Callable[[str], bool]:
         earlier = [m.name for m in (*self.before.makers, *self.before.makers_less)]
@@ -249,6 +260,8 @@ class Buyer:
             comes_and_goes=None if wine else self._comes_and_goes(kind, count),
             is_new=not wine and not self._is_known(kind),
             not_known=[(rule, why) for rule, a in answers if a.allowed is None for why in a.unknown],
+            may_hold=next((n.name for n in self.refused if _may_hold(kind, n)), None),
+            price_is_open=self._price_is_open(kind, wine),
         )
 
     def _is_known(self, kind: Kind) -> bool:
@@ -322,17 +335,20 @@ class Buyer:
         broken = next((r for r in self.rules if self._breaks(candidate.kind, r)), None)
         if broken:
             return Against(f"your rule {quoted(broken.words, 300)} leaves it out", broken)
-        return None if is_kept else self._little(candidate)
+        return self._unpriced(candidate) or (None if is_kept else self._little(candidate))
 
     def _beyond_a_limit(self, candidate: Candidate) -> str | None:
         """Their words of today and the price hold for all, also for what they gave a number of or had in the case."""
         kind = candidate.kind
-        if self.requests and not any(r.holds(kind) for r in self.requests):
+        if self._is_outside_the_requests(kind):
             return f"it is not among the kinds you asked for: {' or '.join(r.called for r in self.requests)}"
-        if self.nothing_else and not any(w.holds(kind) for w in self.nothing_else):
+        numbered = [w for w in self.numbers if w and (w.colour or w.sparkling)]
+        if self.nothing_else and not any(w.holds(kind) for w in (*self.nothing_else, *numbered)):
             return f"you want {' or '.join(w.described for w in self.nothing_else)} this time"
         if self._is_refused(candidate):
             return "you said you don't want it"
+        if grape := self._refused_in_it(kind):
+            return f"it is usually made with {grape}, which you don't want"
         if candidate.name in self._liked_earlier and (now := self._goes_against(candidate)):
             return now
         if self.asked.only_new and self.stock.has_record_of(kind):
@@ -341,6 +357,11 @@ class Buyer:
             None if candidate.wine else self._not_as_sweet_as_asked(kind)
         )
 
+    def _is_outside_the_requests(self, kind: Kind) -> bool:
+        """The colours they want this time are looked at by themselves."""
+        is_given = self.requests and self.requests != self.nothing_else
+        return bool(is_given) and not any(r.holds(kind) for r in self.requests)
+
     def _beyond_the_price(self, candidate: Candidate) -> str | None:
         if self.most is None:
             return None
@@ -348,8 +369,7 @@ class Buyer:
             return (
                 f"you paid {dollars(candidate.usd or 0)} for it, and a bottle may cost {dollars(self.most)}"
             )
-        price = candidate.kind.price
-        if price and price.affordable < config()["case"]["affordable_from"]:
+        if not _is_within(candidate.kind):
             return f"few of them cost {dollars(self.most)} or less"
         return None
 
@@ -382,13 +402,29 @@ class Buyer:
                 f"nobody can tell whether your rule {quoted(candidate.not_known[0][0].words, 300)} allows it",
                 level=NOT_KNOWN,
             )
-        if candidate.wine:
+        if candidate.may_hold:
+            return Against(f"nobody can tell whether {candidate.may_hold} is in it", level=NOT_KNOWN)
+        if candidate.wine or kind.is_well_known:
             return None
-        if not kind.is_well_known:
-            return Against("too little is on record of it", level=_LITTLE_KNOWN)
-        if (self.most or self.asked.budget) is not None and kind.price is None:
-            return Against("what it costs is not known", level=_LITTLE_KNOWN)
-        return None
+        return Against("too little is on record of it", level=_LITTLE_KNOWN)
+
+    def _price_is_open(self, kind: Kind, wine: Liked | None) -> bool:
+        has_a_limit = self.most is not None or self.asked.budget is not None
+        return has_a_limit and kind.price is None and not (wine and wine.paid)
+
+    def _unpriced(self, candidate: Candidate) -> Against | None:
+        """A limit that nobody can check is only met by what they ask for by name, and not where others like it cost more."""
+        if not candidate.price_is_open:
+            return None
+        kind = candidate.kind
+        if not candidate.wine and not self._asks_for(kind, kind.place, kind.grape):
+            return Against("what it costs is not known")
+        others = [k for k in self.found if k.price and k.look_there == kind.look_there]
+        if self.most is not None and others and not any(_is_within(k) for k in others):
+            return Against(
+                f"what it costs is not known, and others from there cost more than {dollars(self.most)}"
+            )
+        return Against("what it costs is not known", level=_LITTLE_KNOWN)
 
     def _is_narrow(self, kind: Kind) -> bool:
         """Whether a number asks for such a wine, and not for all that comes from a country."""
@@ -420,6 +456,13 @@ class Buyer:
         if wine and self._is_by_a_refused(wine):
             return True
         return any(n.holds(kind.as_wine()) for n in self.refused) or any(w.holds(kind) for w in self._pairs)
+
+    def _refused_in_it(self, kind: Kind) -> str | None:
+        """The Merlot of a Bordeaux blend."""
+        if kind.grape in config()["case"]["unnamed_grapes"] or any(w.holds(kind) for w in self._let_in):
+            return None
+        inside = ontology.grapes_in(kind.grape) if kind.grape else ()
+        return next((n.name for n in self.refused if n.grape and not n.place and n.grape in inside), None)
 
     def _is_by_a_refused(self, wine: Liked | Target) -> bool:
         """Then others may still make a wine of that kind for them."""
@@ -678,7 +721,29 @@ def _called(named: Named) -> str:
 
 
 def _habit_of(kind: Kind, habits: Iterable[Habit]) -> Habit | None:
-    return next((h for h in habits if _as_wanted(h.kind).holds(kind)), None)
+    return next(
+        (h for h in habits if _as_wanted(h.kind).holds(kind) or _is_the_wider_name(kind, h.kind)), None
+    )
+
+
+def _is_the_wider_name(kind: Kind, of: buying.Kind) -> bool:
+    """Whether a label with this place may well mean that one: Barossa, for the Barossa Valley."""
+    if not of.place or kind.place not in ontology.path(of.place)[:-1]:
+        return False
+    is_part = f"{ontology.name('place', of.place)} ".startswith(f"{kind.place_name} ")
+    return is_part and replace(_as_wanted(of), place=kind.place).holds(kind)
+
+
+def _is_within(kind: Kind) -> bool:
+    """Whether enough of its bottles cost no more than the highest price."""
+    return kind.price is None or kind.price.affordable >= config()["case"]["affordable_from"]
+
+
+def _may_hold(kind: Kind, refused: Named) -> bool:
+    """Whether a blend whose grapes nobody named can be made with that one."""
+    if not refused.grape or refused.place or kind.grape not in config()["case"]["unnamed_grapes"]:
+        return False
+    return kind.is_sparkling or ontology.entry("grape", refused.grape).get("colour") == kind.colour
 
 
 def _key(target: Target) -> tuple[object, ...]:

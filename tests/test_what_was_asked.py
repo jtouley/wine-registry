@@ -27,9 +27,10 @@ def colours(answer):
     """How many bottles of each look, a sparkling one by itself."""
     found: dict[str, int] = {}
     for line in answer["case"]:
-        look = re.search(
-            r"sparkling (?:white|rosé|red)|white|rosé|red|orange", line["kind"].partition(",")[2]
+        kind = {"Vole Barolo": "Barolo, red", "Vole Chablis": "Chablis, white"}.get(
+            line["kind"], line["kind"]
         )
+        look = re.search(r"sparkling (?:white|rosé|red)|white|rosé|red|orange", kind.partition(",")[2])
         found[look[0]] = found.get(look[0], 0) + line["bottles"]
     return found
 
@@ -102,6 +103,18 @@ def test_what_can_not_be_met_together_is_asked_and_no_case_is_made(person, asked
     assert "As you asked" not in json.dumps(answer)
 
 
+def test_a_country_whose_regions_are_not_known_has_wines_all_the_same(person):
+    """Its reviews name places that nobody here knows. They stand for the country, as long as nothing narrower does."""
+    reds = [
+        r | {"appellation_label": "Unbekannt", "region": "Unbekannt"}
+        for r in reviews_of("Tokaj", "blaufrankisch", "red", 30)
+    ]
+    con = person(others=[*reds, *reviews_of("Tokaj", "furmint", "white", 30)])
+    answer = suggest(con, numbers=["1 Hungarian red", "2 Hungarian white"], bottles=4)
+    kinds = {x["kind"]: x["bottles"] for x in answer["case"]}
+    assert kinds["Hungary, red, Blaufränkisch"] == 1 and kinds["Tokaj, white, Furmint"] == 2
+
+
 def test_a_number_counts_no_wine_that_its_place_does_not_make(person):
     """Reviews have a few of them all the same: names that were misread."""
     wrong = [
@@ -128,6 +141,34 @@ def test_a_number_lifts_no_other_limit(person):
     assert colours(no_reds) == {"white": 6} and countries(no_reds) == {"Spain"}
 
 
+@pytest.mark.parametrize(
+    ("said", "colour"),
+    [
+        ("reds, but no Merlot", "red"),
+        ("whites, not Sauvignon Blanc and nothing sweet", "white"),
+        ("white wine please", "white"),
+        ("crisp whites", "white"),
+    ],
+)
+def test_a_colour_alone_is_the_colour_of_the_case(person, said, colour):
+    loved_both = person(
+        (1, "consumed", "Vole", "Barolo", 2018, 60),
+        (1, "consumed", "Vole", "Chablis", 2022, 30),
+        said=[loved("w0", "Vole Barolo"), loved("w1", "Vole Chablis")],
+    )
+    for con in (person(), loved_both):
+        answer = suggest(con, likes=said, bottles=6)
+        assert answer["bottles"] == colours(answer).get(colour, 0) == 6
+    more = suggest(person(others=ROSE), likes=said, bottles=6, numbers=["2 rosé"])
+    assert colours(more) == {colour: 4, "rosé": 2}, "a number is asked for as well"
+
+
+def test_a_number_with_a_word_between_it_and_its_kind(person):
+    answer = suggest(person(), likes="crisp whites, and one really special red", bottles=6)
+    assert colours(answer) == {"white": 5, "red": 1}
+    assert any("really special" in x for x in answer["not_followed"])
+
+
 def test_at_most_so_many_of_any_one_wine(person):
     for given in ({"numbers": ["at most 1 of any wine"]}, {"likes": "no more than one bottle of any wine"}):
         answer = suggest(person(), bottles=9, **given)
@@ -148,6 +189,18 @@ def test_more_of_one_line_leaves_the_case_as_large_as_it_was(person, size):
     assert more["bottles"] == size and of(more, line["kind"])["bottles"] == line["bottles"] + 1
     whole = suggest(con, likes="crisp whites", keep=kept(first), numbers=[f"{size + 1} {line['kind']}"])
     assert is_asked_instead(whole, f"the case has {size}")
+
+
+@pytest.mark.parametrize(
+    ("said", "reds"),
+    [("a bit less red", 5), ("2 fewer reds", 4), ("1 more red", 7), ("one bottle of red less", 5)],
+)
+def test_a_change_is_told_as_a_number_of_the_case_before(person, said, reds):
+    con = person()
+    first = suggest(con, numbers=["6 red", "6 white"])
+    answer = suggest(con, keep=kept(first), numbers=[said])
+    assert answer["bottles"] == 12 and colours(answer)["red"] == reds
+    assert "0 instead" not in json.dumps(answer)
 
 
 # --- limits -----------------------------------------------------------------------------------------------------------
@@ -172,6 +225,22 @@ def test_what_costs_an_unknown_sum_fills_no_case_with_a_highest_price(person):
     unknown = reviews_of("Tavel", "grenache", "red", None)
     answer = suggest(person(others=unknown), numbers=["2 Chablis"], max_price_usd=45, bottles=6)
     assert answer["bottles"] == 6 and all(x["usual_price_usd"] <= 45 for x in answer["case"])
+
+
+def test_a_price_that_is_not_known_meets_no_limit(person):
+    """Only of what they ask for by name, and then it is said. Where the others from there cost more, it is not taken either."""
+    unpriced = [*reviews_of("Pouilly-Fumé", "sauvignon_blanc", "white", None)]
+    assert is_asked_instead(suggest(person(others=unpriced), budget_usd=36), "$36")
+    asked = {"numbers": ["1 Pouilly-Fumé"], "bottles": 3, "max_price_usd": 25}
+    named = suggest(person(others=unpriced), **asked)
+    line = of(named, "Pouilly-Fumé")
+    assert line["usual_price_usd"] is None and "whether it is within $25" in line["price_basis"]
+    dear = [*unpriced, *reviews_of("Pouilly-Fumé", "chasselas", "white", 60)]
+    assert is_asked_instead(suggest(person(others=dear), **asked), "1 Pouilly-Fumé", "$25")
+    had = suggest(person(others=unpriced), numbers=["2 Pouilly-Fumé"], bottles=6)
+    now = suggest(person(others=unpriced), keep=kept(had), budget_usd=240)
+    assert now["bottles"] == 6 and not of(now, "Pouilly-Fumé")
+    assert any("Pouilly-Fumé" in x and "not known" in x for x in now["left_out"])
 
 
 def test_a_refusal_and_a_price_hold_for_the_lines_they_had(person):
@@ -233,6 +302,13 @@ def test_the_first_reasons_are_there_after_the_second_call(person):
     assert {x["kind"]: (x["part"], x["why"]) for x in again["case"]} == {
         x["kind"]: (x["part"], x["why"]) for x in first["case"]
     }
+
+
+def test_what_there_is_less_of_after_a_new_budget_is_not_made_up_with_one_wine_alone(person):
+    con = person()
+    first = suggest(con, numbers=["6 red", "6 white"])
+    answer = suggest(con, keep=kept(first), budget_usd=300)
+    assert answer["bottles"] == 12 and max(x["bottles"] for x in answer["case"]) <= 3
 
 
 # --- makers -----------------------------------------------------------------------------------------------------------
@@ -402,6 +478,25 @@ def test_a_loved_wine_that_stays_put_is_not_bought_without_a_word(person):
     answer = suggest(con, bottles=6)
     assert not of(answer, "Barolo") and any("stays put" in x for x in answer["left_out"])
     assert of(suggest(con, bottles=6, likes="more of the Vole Barolo please"), "Barolo")
+
+
+def test_what_stays_put_does_so_by_the_wider_name_of_its_place_as_well(person):
+    """Many a label says Barossa for the Barossa Valley."""
+    shiraz = [
+        *reviews_of("Barossa", "syrah", "red", 30),
+        *reviews_of("Barossa Valley", "syrah", "red", 30),
+    ]
+    con = person(others=shiraz, habits=habit("The Barossa stays put", stays=[("Barossa Valley",)]))
+    answer = suggest(con, only_from=["Australia", "Rioja"], bottles=4)
+    assert not of(answer, "Barossa")
+
+
+def test_a_grape_they_refuse_is_not_taken_in_a_blend_that_is_made_with_it(person):
+    answer = suggest(person(), likes="reds, but no Merlot", only_from=["Pauillac", "Rioja"], bottles=2)
+    assert not of(answer, "Pauillac") and of(answer, "Rioja")
+    assert any("Pauillac" in x and "Merlot" in x for x in answer["left_out"])
+    asked = suggest(person(), likes="no Merlot", numbers=["2 Pauillac"], bottles=4)
+    assert is_asked_instead(asked, "Merlot")
 
 
 def test_what_they_drink_all_the_time_is_filled_up_before_it_is_out(person):

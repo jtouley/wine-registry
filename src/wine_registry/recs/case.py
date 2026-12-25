@@ -52,13 +52,13 @@ class Case:
     def __post_init__(self) -> None:
         self.room = self._found_room({})
 
-    def _found_room(self, bottles: Mapping[str, int]) -> Room | None:
+    def _found_room(self, bottles: Mapping[str, int], *, is_free: bool = True) -> Room | None:
         """What the bottles beside these are counted on: a few each of what is near to what they like, and more of each, or of
-        anything, only when a case can't be made otherwise."""
+        anything, only when a case can't be made otherwise. When not `is_free` never more than the rules want."""
         rules, every = config()["case"], list(self.options.values())
         near = [o for o in every if o.is_near or o.is_liked]
         steps = [(near, rules["others"]), (near, rules["most"]), (every, rules["most"])]
-        steps += [(every, most) for most in range(rules["most"] + 1, self.size + 1)]
+        steps += [(every, most) for most in range(rules["most"] + 1, self.size + 1) if is_free]
         for options, most in steps:
             room = Room(options, self.size, self.numbers, min(most, self.most_of_one or most), self._even)
             if self._can_be_filled(room, bottles):
@@ -172,16 +172,20 @@ class Case:
 
     def keep(self, former: Mapping[str, int]) -> None:
         """The case as it was, less what is no option any more, and what their numbers, the size or the budget leave no room
-        for."""
+        for. One bottle less of a line goes before a case that is filled up with too many of another."""
         most = self.most_of_one or self.size
-        self.bottles = {name: min(n, most) for name, n in former.items() if n and name in self.options}
-        while self.bottles and not (room := self._found_room(self.bottles)):
-            self._take_one(self._in_the_way())
-        self.room = room if self.bottles else self.room
+        had = {name: min(n, most) for name, n in former.items() if n and name in self.options}
+        for is_free in (False, True):
+            self.bottles, room = dict(had), None
+            while self.bottles and not (room := self._found_room(self.bottles, is_free=is_free)):
+                self._take_one(self._in_the_way(is_free=is_free))
+            if room:
+                self.room = room
+                return
 
-    def _in_the_way(self) -> list[str]:
+    def _in_the_way(self, *, is_free: bool) -> list[str]:
         """The lines one of which has to go: any that makes room at once, else what there is too much of."""
-        if helps := [name for name in self.bottles if self._found_room(self._without(name))]:
+        if helps := [name for name in self.bottles if self._found_room(self._without(name), is_free=is_free)]:
             return helps
         for i, (number, has) in enumerate(zip(self.numbers, self._counts(self.bottles), strict=True)):
             of_it = [name for name in self.bottles if i in self.options[name].counted]

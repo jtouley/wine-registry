@@ -40,6 +40,9 @@ def total(line: str, size: int) -> Total:
     said = " ".join(line.split())
     if share := _patterns()["share"].fullmatch(said):
         return _share(share, size)
+    for kind in ("change", "changed_behind"):
+        if change := _patterns()[kind].fullmatch(said):
+            return replace(_change(change), said=said, what=change["what"])
     match = _patterns()["number"].fullmatch(said)
     if not match or not match["what"]:
         raise ValueError(f"{quoted(line, 80)} has no number before it, as in '3 Chablis'")
@@ -86,6 +89,7 @@ def said_in(
         "limited": _limited,
         "part": partial(_share, size=size),
         "change": _change,
+        "better": _alone,
         "alone": _alone,
     }
     for kind, build in kinds.items():
@@ -112,7 +116,11 @@ def _share(match: re.Match[str], size: int) -> Total:
 
 
 def _change(match: re.Match[str]) -> Total:
-    return Total("", "", change=-1 if match["less"] else 1)
+    """With a number, "2 fewer", exactly so many."""
+    given = match.groupdict()
+    number = _number(given["n"]) if given["n"] else 0
+    is_less = given.get("less") or (given["way"] or "").lower() in _words()["fewer"]
+    return Total("", "", number, number or None, (number or 1) * (-1 if is_less else 1))
 
 
 def _number(said: str) -> int:
@@ -138,9 +146,11 @@ def _patterns() -> dict[str, re.Pattern[str]]:
         listed = sorted((w for k in kinds for w in words[k]), key=len, reverse=True)
         return "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in listed)
 
+    better = "|".join(sorted(settings.ontology("wine_wishes")["a_better_one"], key=len, reverse=True))
     n = rf"\d{{1,3}}(?!\d)|(?:{any_of('words')})\b"
     limit, behind = any_of("at_least", "at_most"), any_of("at_least_behind", "at_most_behind")
     of_it = r"(?:(?:bottles?|wines?)\s+(?:(?:of|from)\s+)?|(?:of|from)\s+)?"
+    way = any_of("fewer", "more")
     rest, less, most_of_it = r"(?P<what>[^,.;:!?()\n]+)", any_of("a_little_less"), any_of("most_of_it")
     number = rf"(?:(?P<limit>{limit}|{any_of('exactly')})\s+)?(?P<n>{n})(?:\s*(?:-|–|to)\s*(?P<to>{n}))?"
     share = rf"(?:(?P<most_of_it>{most_of_it})|{any_of('half_of_it')})\s+(?:of\s+)?"
@@ -149,7 +159,10 @@ def _patterns() -> dict[str, re.Pattern[str]]:
         "share": rf"{share}(?P<what>.+)",
         "limited": rf"\b(?P<limit>{limit})\s+(?P<n>{n})\s+{of_it}{rest}",
         "part": rf"\b{share}{rest}",
+        "better": rf"\b(?P<n>(?!no|zero|a\b|an\b)(?:{n}))\s+(?:{better})\s+{rest}",
         "alone": rf"(?:(?<=[,.;:!?\n])|^)\s*(?!(?:an?|one|no|none|zero)\b)(?P<n>{n})\s+{of_it}{rest}(?=[,.;:!?\n]|$)",
-        "change": rf"\b(?:(?P<less>{less})|{any_of('a_little_more')})\s+(?:of\s+)?(?:the\s+)?{rest}",
+        "change": rf"\b(?:(?P<less>{less})|{any_of('a_little_more')}|(?!no|zero)(?P<n>{n})\s+(?:bottles?\s+)?(?P<way>{way}))"
+        rf"\s+(?:bottles?\s+)?(?:of\s+)?(?:the\s+)?{rest}",
+        "changed_behind": rf"(?!no|zero)(?P<n>{n})\s+{of_it}(?P<what>.+?)\s+(?P<way>{way})",
     }
     return {name: re.compile(pattern, re.IGNORECASE) for name, pattern in patterns.items()}
