@@ -120,12 +120,19 @@ class Lake:
     def put_blob(self, data: bytes, extension: str) -> tuple[str, Path]:
         """Store image bytes under their SHA-256; storing the same bytes again changes nothing."""
         sha = hashlib.sha256(data).hexdigest()
-        folder = self.root / "blobs" / "images" / sha[:2]
-        stored = [p for p in sorted(folder.glob(f"{sha}.*")) if p.suffix != _PARTIAL]
-        path = stored[0] if stored else folder / f"{sha}.{extension}"
-        if not stored or path.read_bytes() != data:  # a file that is not what its name says is a damaged one
+        path = self.blob_path(sha, extension)
+        if not path.exists() or path.read_bytes() != data:  # a file that is not what its name says is damaged
             _add(path, data)
         return sha, path
+
+    def blob_path(self, sha: str, extension: str) -> Path:
+        """Where the image with this SHA-256 is stored, or would be."""
+        return self.stored_blob(sha) or self.root / "blobs" / "images" / sha[:2] / f"{sha}.{extension}"
+
+    def stored_blob(self, sha: str) -> Path | None:
+        """The stored image with this SHA-256. What a writer that was cut off left behind is none."""
+        found = sorted((self.root / "blobs" / "images" / sha[:2]).glob(f"{sha}.*"))
+        return next((path for path in found if path.suffix != _PARTIAL), None)
 
     def blob_uri(self, path: Path) -> str:
         """The photo's address. Without a dataset it holds a stand-in, which `stage` replaces once there is one."""
