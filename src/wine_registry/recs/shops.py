@@ -18,6 +18,7 @@ from ..queries import check_limit, rows
 from . import clean, plain_words, quoted
 from .liking import Named, Places
 from .liking import read as read_liking
+from .wishes import Wishes
 
 _ZIP = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
 _HOST = re.compile(r"https?://(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[:/?#]|$)", re.IGNORECASE)
@@ -377,9 +378,9 @@ def _kind(con: duckdb.DuckDBPyConnection, looking_for: str | None) -> tuple[str 
     places = Places(con)
     liking, remarks = read_liking(places, looking_for)
     said = liking.likes
-    limits = said.wishes.limits
-    traits = [limits.sweetness, "sparkling" if limits.sparkling else None, limits.colour]
-    parts = [config()["said_as"].get(trait, trait) for trait in traits if trait]
+    settled = {u.question for u in liking.unclear if u.or_else}  # the search words name both
+    remarks = [r for r in remarks if r not in settled]
+    parts = _looks(said.wishes, is_named=bool(said.named))
     parts += _places_and_grapes(places, said.named) or (["wine"] if parts else [])
     kind = " ".join(parts) or None
     if kind is None:
@@ -387,6 +388,22 @@ def _kind(con: duckdb.DuckDBPyConnection, looking_for: str | None) -> tuple[str 
     if said.words or said.years:
         remarks = [*remarks, f"The search words name {kind} only. Makers, years and the rest are left out."]
     return kind, remarks
+
+
+def _looks(wishes: Wishes, *, is_named: bool) -> list[str]:
+    """How sweet, which colour, and bubbles, with each "or" of theirs. Red or white, and nothing more, is any wine."""
+    of = {t: [v for trait, v in wishes.looks if trait == t] for t in ("sweetness", "sparkling", "colour")}
+    bubbles = ["sparkling"] if any(of["sparkling"]) else []
+    if {"red", "white"} <= {*of["colour"]} and not (of["sweetness"] or bubbles or wishes.tastes or is_named):
+        return []
+    either = any(u.or_else for u in wishes.unclear)
+    looks = [[*of["colour"], *bubbles]] if either else [bubbles, of["colour"]]
+    names = config()["said_as"]
+    return [
+        " or ".join(names.get(w, w) for w in dict.fromkeys(some))
+        for some in (of["sweetness"], *looks)
+        if some
+    ]
 
 
 def _places_and_grapes(places: Places, named: Iterable[Named]) -> list[str]:

@@ -108,6 +108,12 @@ asked again for some days.
 `wine-registry vivino-fill --max-credits N` looks up the cellar's own wines first, then loads the listings in the plan. It needs
 `FIRECRAWL_API_KEY`. The client was written from Firecrawl's documentation and has not yet run against the live service.
 
+## Pages the assistant reads
+
+When a fact is missing, the assistant the person talks to may search the web with its own tools. This code sends no request of
+its own there. The lake keeps the facts, the address, the publisher, the day and at most a very short quote, never a copied
+review, and any address with "vivino" in it is refused. What is found stays in the private lake.
+
 ## Limits worth knowing
 
 - Reviews end in 2017, and their prices with them. We found no dataset with a stated licence that has tasting text

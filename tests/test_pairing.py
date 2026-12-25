@@ -113,6 +113,53 @@ def test_an_unknown_dish_gets_a_question_and_no_bottle(cellar):
     assert "blorp" in answer["advice"] and answer["advice"].endswith("?")
 
 
+def test_an_unknown_main_ingredient_is_asked_about_and_the_side_gets_no_wine(cellar):
+    answer = pair(cellar(), "grilled zlorp with garlic")
+    assert answer["pairings"] == []
+    assert answer["advice"].startswith('I don\'t know "zlorp"') and "main ingredient" in answer["advice"]
+
+
+def test_what_a_misspelt_word_was_taken_for_comes_first(cellar):
+    answer = pair(cellar(), "steamed muscles with garlic bread")
+    assert answer["advice"].startswith('I took "muscles" for mussels. ')
+    assert names(answer)[0] == names(pair(cellar(), "steamed mussels with garlic bread"))[0]
+
+
+@pytest.mark.parametrize(
+    ("words", "asked", "question"),
+    [
+        ("pork, but I don't hate reds", None, "whether you want reds or not"),
+        ("steak, no reds except Pelaverga", None, "any wine but the ones you refused?"),
+        ("steak with a red or something sparkling", None, "which shall it be"),
+        ("steak with a red or something sparkling", Limits(colour="red"), None),
+    ],
+)
+def test_a_wish_that_may_be_a_refusal_gets_a_question_and_no_bottle(cellar, words, asked, question):
+    answer = pair(cellar(), words, asked=asked, in_cellar_only=False)
+    assert bool(answer["pairings"]) is (question is None) and answer["to_buy"] == []
+    assert question is None or (question in answer["advice"] and answer["advice"].endswith("?"))
+
+
+@pytest.mark.parametrize(
+    "words", ["I wouldn't want a red with pork", "pork, red wouldn't be right", "pork, anything but red"]
+)
+def test_a_colour_that_is_refused_is_in_no_answer(cellar, words):
+    answer = pair(cellar(), words, limit=7)
+    assert names(answer) and "Verduno Pelaverga" not in names(answer)
+
+
+@pytest.mark.parametrize("words", ["Emma's cheese plate", "barbecue at Dave's", "grilled asparagus for Bob"])
+def test_a_person_is_no_main_ingredient(cellar, words):
+    answer = pair(cellar(), words)
+    assert names(answer) and "Not understood: " in answer["advice"]
+
+
+def test_the_name_of_a_maker_at_home_is_no_slip_of_the_pen(cellar):
+    con = cellar(change={"Graves Blanc": {"producer": "Sardane"}})
+    answer = pair(con, "roast chicken with the Sardane")
+    assert "sardine" not in str(answer["dish"]["understood"]) + answer["advice"]
+
+
 def test_a_partly_understood_dish_says_what_was_ignored(cellar):
     assert "Not understood: blorp." in pair(cellar(), "roast chicken with blorp")["advice"]
 

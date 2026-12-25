@@ -788,6 +788,14 @@ def window(style_row: Mapping[str, Any], appellation_id: str | None, vintage: in
     return [max(vintage, vintage + year + shift) for year in years]
 
 
+def _can_be_read(pattern: str, replacement: str) -> bool:
+    try:
+        re.compile(pattern).sub(replacement, "")
+    except re.error:
+        return False
+    return True
+
+
 @cache
 def _terms() -> dict[str, tuple[str, float]]:
     by_axis = settings.ontology("tasting_taxonomy")["terms"]
@@ -800,21 +808,30 @@ def _negation() -> tuple[float, frozenset[str], frozenset[str]]:
     return rule["factor"], frozenset(rule["negating"]), frozenset(rule["passed_over"])
 
 
-def text_axes(text: str) -> dict[str, float]:
+def text_axes(text: str, *, mentions: bool = True) -> dict[str, float]:
     """The axes a description speaks about, 0 to 5: the middle of the scale moved by its words.
 
-    The rules are those of the dbt model int_reference_words: a two-word term uses up its words, a term behind a
-    negating word counts the other way, and either counts once however often it is written. An axis no word speaks
-    about is left out.
+    The rules are those of the dbt model int_reference_words: what is said another way ("far from crisp") is first put into
+    the usual words, a two-word term uses up its words, a term behind a negating word counts the other way, and either
+    counts once however often it is written. An axis no word speaks about is left out.
+
+    Without `mentions`, a word that only names the acidity says nothing of how much there is. That is the reading for the
+    words of a web page, where silence is better than a guess.
     """
     terms = _terms()
     factor, negating, passed_over = _negation()
-    words = [w for w in re.findall("[a-z0-9]+", _plain(text)) if w not in passed_over]
+    text = " ".join(re.findall("[a-z0-9]+", _plain(text)))
+    for pattern, replacement in settings.ontology("tasting_taxonomy")["negation"]["steps"]:
+        text = re.sub(pattern, replacement, text)
+    words = [w for w in text.split() if w not in passed_over]
     found = {i: f"{a} {b}" for i, (a, b) in enumerate(pairwise(words)) if f"{a} {b}" in terms}
     used = {place for i in found for place in (i, i + 1)}
     found |= {i: w for i, w in enumerate(words) if i not in used and w in terms}
+    only_named = () if mentions else settings.ontology("tasting_taxonomy")["mentions"]
     moved: dict[str, float] = {}
     for term, denied in {(term, words[i - 1] in negating if i else False) for i, term in found.items()}:
+        if term in only_named and not denied:
+            continue
         axis, effect = terms[term]
         moved[axis] = moved.get(axis, 0) + effect * (factor if denied else 1)
     return {a: round(min(_HIGH, max(_LOW, _MIDDLE + moved[a])), 3) for a in axes() if a in moved}
@@ -1225,6 +1242,11 @@ def _taxonomy_problems(file: Mapping[str, Any]) -> Iterator[str]:
         if not re.fullmatch("[a-z0-9]+( [a-z0-9]+)?", term)
     )
     yield from (f"tasting_taxonomy.yaml: {term!r} is there twice" for term in _repeated(terms))
+    yield from (
+        f"tasting_taxonomy.yaml: mentions: {word!r} is not a term"
+        for word in file["mentions"]
+        if word not in terms
+    )
     negation = file["negation"]
     words = [*negation["negating"], *negation["passed_over"]]
     yield from (
@@ -1234,6 +1256,11 @@ def _taxonomy_problems(file: Mapping[str, Any]) -> Iterator[str]:
         if not re.fullmatch("[a-z0-9]+", str(word)) or not isinstance(word, str)
     )
     yield from (f"tasting_taxonomy.yaml: negation: {word!r} is there twice" for word in _repeated(words))
+    yield from (
+        f"tasting_taxonomy.yaml: negation: the step {step!r} is not a pattern and what it is read as"
+        for step in negation["steps"]
+        if len(step) != 2 or not _can_be_read(*step)
+    )
     yield from (
         f"tasting_taxonomy.yaml: {term!r} is never found, because one of its words is passed over"
         for term in terms

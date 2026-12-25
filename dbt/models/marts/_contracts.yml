@@ -1173,6 +1173,40 @@ models:
   - name: detail
     data_type: VARCHAR
     description: What to look at, in words.
+- name: mart_wine_descriptions
+  description: What a winery's, a shop's or a critic's page says of one wine's taste, in the page's own words and
+    with its address, so that a wine that is described can go before one that isn't.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: finding_id
+    data_type: VARCHAR
+    description: The page, the wine and the year (raw_web_facts).
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine, when it is on record.
+  - name: wine_name
+    data_type: VARCHAR
+    description: 'Producer and wine: as the page has them, or the display name of a wine on record.'
+  - name: vintage
+    data_type: INTEGER
+    description: The vintage the page speaks of. Null when it names none and describes the wine whatever the year.
+  - name: taste_words
+    data_type: VARCHAR
+    description: The exact words of the page on its taste.
+  - name: url
+    data_type: VARCHAR
+    description: Address of the page.
+  - name: publisher
+    data_type: VARCHAR
+    description: Who publishes it.
+  - name: publisher_kind
+    data_type: VARCHAR
+    description: Whose word it is.
+  - name: read_on
+    data_type: DATE
+    description: The day the words were read.
 - name: mart_wine_embeddings
   description: 'One vector per distinct text: reviews of the outside wines, the owner''s own notes and the style
     descriptions of the cellar''s wines.'

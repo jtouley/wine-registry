@@ -15,9 +15,9 @@ from typing import Any
 from .. import contracts
 from ..lake import Lake
 from . import wines
-from .change import EVENTS, MISTAKE, NOTES, WINES, Change, changing
+from .change import EVENTS, MISTAKE, NOTES, WEB, WINES, Change, changing
 
-TABLES = (EVENTS, NOTES, WINES)
+TABLES = (EVENTS, NOTES, WINES, WEB)
 _ONE_CHANGE = timedelta(milliseconds=1)  # its lines are a microsecond apart (Change.add)
 
 Row = Mapping[str, Any]
@@ -40,6 +40,7 @@ class TakenBack:
     bottles: dict[str, Pair]
     wines: dict[str, Pair]
     notes: int  # what was said of a taste, and goes along
+    pages: list[tuple[str, bool]]  # each page's wine, and whether what was read there counts again
 
 
 def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = False) -> TakenBack:
@@ -62,8 +63,8 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
                 change.again(table, earlier)
             elif _is_the_first_of_a_bottle(change, line):
                 change.event(line["bottle_id"], MISTAKE)
-            elif table == NOTES:
-                change.again(NOTES, line, taken_back=True)
+            elif table in (NOTES, WEB):
+                change.again(table, line, taken_back=True)
             elif table == EVENTS and line["bottle_id"] not in added:
                 _never_happened(change, line)
         _refuse_contradictions(change)
@@ -80,6 +81,11 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
                 for w in sorted({line["wine_id"] for t, line in taken if t == WINES})
             },
             sum(table == NOTES for table, _ in taken),
+            [
+                (line.get("wine_name") or wines.name(now.get(line["wine_id"], {})), bool(line["taken_back"]))
+                for table, line in taken
+                if table == WEB
+            ],
         )
 
 
@@ -108,7 +114,12 @@ def _key(table: str) -> str:
 
 
 def _refuse_when_changed_since(change: Change, taken: list[tuple[str, dict[str, Any]]]) -> None:
-    on_record = {EVENTS: change.events, NOTES: change.noted, WINES: {r["record_id"]: r for r in change.said}}
+    on_record = {
+        EVENTS: change.events,
+        NOTES: change.noted,
+        WINES: {r["record_id"]: r for r in change.said},
+        WEB: wines.latest(change.lake, WEB),
+    }
     for table, line in taken:
         gone = table == EVENTS and line["event_type"] != MISTAKE and line["bottle_id"] not in change.bottles
         if gone or on_record[table][line[_key(table)]]["recorded_at"] != line["recorded_at"]:
