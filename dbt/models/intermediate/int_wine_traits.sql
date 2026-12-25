@@ -43,9 +43,9 @@ told as (
     group by p.wine_id
 ),
 
--- The kind of blend the label names, such as a Meritage. The longest name counts. A stated grape says more.
+-- The kind of blend the label names, such as a Meritage. A stated grape says more.
 label_blends as (
-    select p.wine_id, list(b.grape_id order by length(b.name_norm) desc, b.name_norm)[1] as grape_id
+    select p.wine_id, min(b.grape_id) as grape_id
     from placed as p
     inner join {{ staged('ontology_label_blends') }} as b on contains(p.cuvee, ' ' || b.name_norm || ' ')
     where p.stated_grapes = []

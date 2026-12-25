@@ -85,8 +85,15 @@ NAMES = {
     "Mere of Test": ("tl-mere", 2),
     "Moor of Test": ("tl-moor", 2),
 }
-IMPLIED = [("tl-hill", "white", "testone"), ("tl-hill-crag", "white", "testone")]
-IMPLIED += [("tl-mere", "white", "testone"), ("tl-mere", "red", "testtwo")]
+IMPLIED: list[Row] = [
+    {"appellation_id": place, "colour": colour, "grape_id": grape, "basis": "appellation"}
+    for place, colour, grape in (
+        ("tl-hill", "white", "testone"),
+        ("tl-hill-crag", "white", "testone"),
+        ("tl-mere", "white", "testone"),
+        ("tl-mere", "red", "testtwo"),
+    )
+]
 GRAPES = [("testone", "white", False), ("testtwo", "red", False), ("testthree", "red", False)]
 # Testmix is a name for blends of any colour, and in an outside source for a red one.
 GRAPES += [("testblend", "white", True), ("testmix", None, True)]
@@ -148,10 +155,7 @@ def with_invented(real_stage: Any) -> Any:
         ]
         add(staged / "ontology_grapes.parquet", grapes)
         add(staged / "ontology_grape_names.parquet", [{"name_norm": g, "grape_id": g} for g, _, _ in GRAPES])
-        implied = [
-            {"appellation_id": i, "colour": c, "grape_id": g, "basis": "appellation"} for i, c, g in IMPLIED
-        ]
-        add(staged / "ontology_implied_grapes.parquet", implied)
+        add(staged / "ontology_implied_grapes.parquet", IMPLIED)
         # A label may say Testthree for short, and mean Testone.
         add(staged / "ontology_short_names.parquet", [{"grape_id": "testthree", "may_mean": "testone"}])
         shifts = [
@@ -2156,21 +2160,38 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
         assert got.get(i) == ontology.resolve(*pair), pair
 
 
-def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(tmp_path: Path, lake: Lake):
-    stage_ontology(lake, tmp_path)
-    cask = {"scope": "appellation", "scope_id": "tl-cask", "colour": "white", "unlike_grape": True}
-    add(tmp_path / "ontology_styles.parquet", [*STYLES, cask])
+def styled(lake: Lake, folder: Path, styles: list[Row], *wines: Row) -> dict[str, Row]:
+    """What int_wine_styles makes of still white wines, each given by what is known of it."""
+    stage_ontology(lake, folder)
+    add(folder / "ontology_styles.parquet", styles)
+    add(folder / "ontology_implied_grapes.parquet", IMPLIED)
     con = duckdb.connect()
     con.execute(
-        "CREATE TABLE int_wine_traits AS SELECT unnest(['plain', 'cask']) AS wine_id,"
-        " unnest(['tl-other', 'tl-cask']) AS appellation_id, 'white' AS colour, ['testone'] AS grapes,"
-        " 'stated' AS grapes_basis, []::VARCHAR[] AS unknown_grapes, NULL::VARCHAR AS label_blend,"
-        " NULL::BOOLEAN AS told_sparkling, false AS is_sparkling"
+        "CREATE TABLE int_wine_traits (wine_id VARCHAR, appellation_id VARCHAR, colour VARCHAR DEFAULT 'white',"
+        " grapes VARCHAR[] DEFAULT [], grapes_basis VARCHAR DEFAULT 'appellation', label_blend VARCHAR,"
+        " unknown_grapes VARCHAR[] DEFAULT [], told_sparkling BOOLEAN, is_sparkling BOOLEAN DEFAULT false)"
     )
+    for wine in wines:
+        con.execute(
+            f"INSERT INTO int_wine_traits ({', '.join(wine)}) VALUES ({', '.join('?' * len(wine))})",
+            list(wine.values()),
+        )
     for table in ("ontology_styles", "ontology_implied_grapes", "ontology_serving"):
-        con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
+        con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{folder}/{table}.parquet')")
     sql = rendered(Path(_path("int_wine_styles")).read_text())
-    found = {row["wine_id"]: row for row in con.sql(sql).to_arrow_table().to_pylist()}
+    return {row["wine_id"]: row for row in con.sql(sql).to_arrow_table().to_pylist()}
+
+
+def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(tmp_path: Path, lake: Lake):
+    cask = {"scope": "appellation", "scope_id": "tl-cask", "colour": "white", "unlike_grape": True}
+    stated = {"grapes": ["testone"], "grapes_basis": "stated"}
+    found = styled(
+        lake,
+        tmp_path,
+        [*STYLES, cask],
+        {"wine_id": "plain", "appellation_id": "tl-other"} | stated,
+        {"wine_id": "cask", "appellation_id": "tl-cask"} | stated,
+    )
     assert (found["plain"]["structure_basis"], found["plain"]["curve"]) == ("grape", [1, 2, 3, 5])
     # Not even the serving temperature of its colour, and no grape is asked for: it would not help.
     assert {k: v for k, v in found["cask"].items() if v is not None} == {
@@ -2178,6 +2199,19 @@ def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(tmp_
         "place_has_a_curve": False,
         "lacks_grape": False,
     }
+
+
+def test_the_main_grape_of_the_place_adds_nothing_to_a_blend_the_label_names(tmp_path: Path, lake: Lake):
+    found = styled(
+        lake,
+        tmp_path,
+        STYLES,
+        {"wine_id": "untold", "appellation_id": "tl-mere"},
+        {"wine_id": "blend", "appellation_id": "tl-mere", "label_blend": "testblend"},
+    )
+    assert (found["untold"]["curve_source"], found["untold"]["curve"]) == ("appellation", [1, 2, 3, 5])
+    # No ageing curve of that blend is known.
+    assert (found["blend"]["structure_basis"], found["blend"]["curve"]) == ("label", None)
 
 
 DENIED = [

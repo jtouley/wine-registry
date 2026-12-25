@@ -52,9 +52,9 @@ compared_by_words:
 # grapes. Of 169 reviewed wines with such a name, 94 % were classed as a blend. "Blend" alone is not here: it does not
 # say of what, and of 595 reviewed wines with it in the name only 73 % were classed as one.
 blends_on_labels:
-  [Meritage, Red Meritage, White Meritage, Claret, Bordeaux Blend, Bordeaux Red Blend, Bordeaux White Blend,
-   Bordeaux-style Red Blend, Bordeaux-style White Blend, GSM, G-S-M, Rhône Blend, Rhône Red Blend, Rhône White Blend,
-   Rhône-style Red Blend, Rhône-style White Blend]
+  [Meritage, Claret, Bordeaux Blend, Bordeaux Red Blend, Bordeaux White Blend, Bordeaux-style Red Blend,
+   Bordeaux-style White Blend, GSM, G-S-M, Rhône Blend, Rhône Red Blend, Rhône White Blend, Rhône-style Red Blend,
+   Rhône-style White Blend]
 
 # How many years the curves of a place's usual grapes of one colour may lie apart, at any point, for the first of them
 # to tell how a wine ages whose grape nobody stated. Only where the rules of the place name grapes. With the stated grape
