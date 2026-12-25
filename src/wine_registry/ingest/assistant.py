@@ -6,7 +6,7 @@ the same checks as the answer of a model asked through the API.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -57,7 +57,9 @@ def to_read(
 def handed_in(answer: Mapping[str, Any], role: str, version: str | None = None) -> Reading:
     """The reading an assistant hands in, checked. `version` is the prompt_version it was given, if it was given one.
 
-    What is left out counts as not read. Raises ValueError naming every value that the contract does not allow.
+    What is left out counts as not read. A shelf handed in without a version may be a list that the person typed: there
+    was nothing to misread, and no bottle that could not be. Raises ValueError naming every value that the contract does
+    not allow.
     """
     prompt(role)
     config = settings.config("extraction")
@@ -69,7 +71,10 @@ def handed_in(answer: Mapping[str, Any], role: str, version: str | None = None) 
         )
     spec = contracts.load("raw_bottle_photos").spec("extracted_json")
     try:
-        parsed = model().model_validate(_whole(spec, answer))
+        whole = _whole(spec, answer)
+        parsed = model().model_validate(
+            _as_typed(whole) if role == "shelf_scan" and version is None else whole
+        )
     except ValidationError as e:
         problems = "; ".join(f"{_place(error['loc'])}: {error['msg']}" for error in e.errors()[:_NAMED])
         if e.error_count() > _NAMED:
@@ -94,6 +99,28 @@ def _whole(spec: Mapping[str, Any], value: Any) -> Any:
         if name in full:
             full[name] = _whole(field, full[name])
     return full
+
+
+def _as_typed(answer: Any) -> Any:
+    if not isinstance(answer, Mapping) or not isinstance(answer.get("labels"), list):
+        return answer
+    labels = [{"legibility": "clear", **v} if isinstance(v, Mapping) else v for v in answer["labels"]]
+    return {"unread_bottles": 0, **answer, "labels": labels}
+
+
+def shelf_handed_in(
+    readings: Sequence[Mapping[str, Any]], version: str | None = None
+) -> tuple[list[dict[str, Any]], int]:
+    """The labels of every photo of one shop, or of a typed list, and how many bottles could not be read."""
+    labels, unread = [], 0
+    for number, answer in enumerate(readings, 1):
+        try:
+            data = handed_in(answer, "shelf_scan", version).data or {}
+        except ValueError as e:
+            raise ValueError(f"Reading {number} of {len(readings)}: {e}") from e
+        labels += data["labels"]
+        unread += data["unread_bottles"]
+    return labels, unread
 
 
 def _place(path: tuple[int | str, ...]) -> str:

@@ -33,6 +33,7 @@ FILES = (
     "grapes",
     "tasting_taxonomy",
     "vintage_charts",
+    "serving",
 )
 
 # The ends of an ageing curve, in the order of a `window`.
@@ -609,6 +610,13 @@ def _label_words() -> tuple[tuple[str, ...], frozenset[str]]:
     return tuple(normalise(tier) for tier in words["cru_words"]), frozenset(words["added_words"])
 
 
+@cache
+def countries() -> frozenset[str]:
+    """Their names, normalised. `resolve` knows none of them: a country tells no place of a wine."""
+    nodes = _current().nodes.values()
+    return frozenset(normalise(n["name"]) for n in nodes if n["level"] == "country")
+
+
 def _readings(label: str, cuvee: str | None) -> list[str]:
     """The names a label may give, normalised: that of the appellation with the cuvée behind it; with the tier that
     the cuvée states, for a climat not known here ("Chablis" and "Les Inconnus Premier Cru"); and alone."""
@@ -701,6 +709,23 @@ def style(appellation_id: str | None, grape_ids: Sequence[str], colour: str | No
         found = own or grape
         return dict(found) if found else None
     return {column: grape[column] if value is None else value for column, value in own.items()}
+
+
+def window(style_row: Mapping[str, Any], appellation_id: str | None, vintage: int) -> list[int] | None:
+    """Ready, best from, best until, drink by: the ageing curve of a style, moved by the vintage chart nearest to the place
+    but never to before the vintage, as in dbt's int_drink_windows. None without a curve."""
+    years = [style_row[column] for column in _CURVE]
+    if None in years:
+        return None
+    graph = _current()
+    charts = [
+        chart
+        for above in reversed(graph.paths.get(appellation_id or "", ()))
+        for chart in settings.ontology("vintage_charts")["charts"]
+        if chart["node"] == above and style_row["colour"] in chart["colours"] and vintage in chart["vintages"]
+    ]
+    shift = charts[0]["shift_years"] if charts else 0
+    return [max(vintage, vintage + year + shift) for year in years]
 
 
 @cache
@@ -895,6 +920,7 @@ def _problems(folder: Path) -> tuple[str, ...]:
         *_style_problems(regions, graph),
         *_reference_problems(files, graph),
         *_taxonomy_problems(files["tasting_taxonomy"]),
+        *_serving_problems(files["serving"]["after_peak"]),
     )
 
 
@@ -1062,6 +1088,16 @@ def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str
     yield from (
         f"vintage chart of {node}: {c} {vintage} is there twice" for node, c, vintage in _repeated(entries)
     )
+
+
+def _serving_problems(rule: Mapping[str, Any]) -> Iterator[str]:
+    where, minutes = "serving.yaml: after_peak", rule["decant_minutes"]
+    known = contracts.enum("dim_wines", "colour")
+    yield from (f"{where}: unknown colour {c}" for c in rule["colours"] if c not in known)
+    if minutes is not None and (type(minutes) is not int or minutes < 0):
+        yield f"{where}: decant_minutes {minutes!r} is not a whole number from 0"
+    if not rule["advice"]:
+        yield f"{where}: no advice"
 
 
 def _taxonomy_problems(file: Mapping[str, Any]) -> Iterator[str]:

@@ -102,6 +102,17 @@ like any other: a newer one changes the name or the temperature it states (`inge
   is kept in (`config/storage.yaml`); else the owner is asked.
 - **A bottle without a place** stays without one, and the queue lists it.
 
+## What comes from health-data-registry
+
+`upstream.py` is the only module that imports the [health-data-registry](https://github.com/jtouley/health-data-registry)
+package (Apache-2.0). The package is pinned to one version, since some of what is used is not its public interface:
+`tests/test_upstream.py` names each such part. Moving up is a change of its own.
+
+- **A SELECT that someone typed** (`upstream.select`): its guard reads the query and writes it anew, so nothing runs but one
+  SELECT over the tables it was given, with functions from a list. The check and the query share a process of their own, which
+  has no keys in its environment and is ended at the limits of `config/sql.yaml`. A few run at a time, the next waits. On macOS
+  the system does not hold the memory limit of the process; the database's own limit still counts there, not for the check.
+
 ## Who reads a label
 
 The assistant the person is talking to. `ingest/assistant.py` gives it a copy of the photo that fits a tool result, the prompt
@@ -188,9 +199,11 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
 - **Told first:** each step has a `dry_run`, which returns the same answer with nothing written. `take_back` has `confirmed`.
 - **An order that is late** is in the review queue, one line for the order, once the day, month or year by which it was said to come
   has passed. Of an order without such a day nobody is reminded.
-- **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked for its
-  place, photo, price or year. The audit names what is on order beside its totals. It cannot be opened, placed or photographed. Recommendations take it for bought, so they do not
-  offer it again. A cancelled bottle and one that came broken are only in the history (`fct_cellar_inventory`).
+- **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked
+  for its place, photo, price or year. The audit names what is on order beside its totals. It cannot be opened, placed or
+  photographed. Recommendations and similar wines take it for bought, so they do not offer it again, and in a shop the answer
+  says that it is on order. A cancelled bottle and one that came broken are only in the history (`fct_cellar_inventory`): nobody
+  had them before.
 - **A label of a wine that is on order** asks whether it is one of those, instead of adding a bottle.
 - **What was wrong** is taken back step by step (`take_back`, after the person confirmed it), by writing the event again as one that
   states nothing. `correct_order` puts right the shop, the day or the costs.
@@ -279,20 +292,39 @@ bottles. None of this changes the cellar.
 5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
    ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
-   DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other.
+   DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
+   one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).
 
 The tables are rebuilt when a line was added, a setting changed or the day is new.
 
 ## Engines
 
-- **Pairing** (`recs/pairing.py`) reads a dish with the word list in `ontology/food_pairing_rules.yaml` and scores every bottle with the
-  rules beside it. No model is involved, so the same question gets the same answer, with its reasons.
-- **Similar wines** (`recs/similar.py`) adds two cosines, half each: the seven structure axes, and the embedding of tasting text.
-  The scan is exact; an approximate index would save nothing at this size.
-- **Shelf** (`recs/shelf.py`) reads the labels, compares each with the palate profile, and its price with what the wine or its
-  appellation usually costs.
-- **Palate** (`mart_palate`) is the weighted mean of the wines scored well. Until there is one, it is the mean of everything bought,
-  and answers say so.
+Answers are in words: "a very good match", "a bit lighter". The points and likenesses behind them give the order and are never shown,
+and nothing asks for a score. An engine goes by what it was told in the question: a dish, a wine, words about taste. What someone bought
+is not what they like, so the cellar itself is never read as a taste.
+
+- **Pairing** (`recs/pairing.py`) reads the question with two word lists, `ontology/food_pairing_rules.yaml` for the dish (`recs/dish.py`)
+  and `ontology/wine_wishes.yaml` for what is asked of the wine (`recs/wishes.py`), and compares every bottle by the rules beside the
+  first. No model is involved, so the same question gets the same answer, with its reasons. "No red", "something sparkling" or "under
+  $30" is a limit that is kept to and repeated; "not too heavy" is weighed. Of a trait of the wine one thing is said, for it or against
+  it. Two dishes get one wine that does for both, or one for each. What the person says they like, and whether a bottle is at its peak,
+  decides between bottles that suit about equally. One whose window has ended is not counted on. One whose taste is not on record, as when
+  its grape is not known, is judged by the average of the outside wines of its colour and place (`recs/likely.py`), and the answer says so.
+- **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
+  which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
+- **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,
+  which is the wine's review and the words typical of its place and grape. The scan is exact; an approximate index would save nothing
+  at this size. A list keeps to the colour of the wine asked about, to still or sparkling and to dry or sweet, unless told otherwise,
+  and repeats every limit. A place or a grape in the words is where the search starts, and the region of that place is where it looks.
+  Kinds of wine that the ontology describes alike come beside it; they are no bottles. Only a taste put in words needs the text model;
+  without it, the words are looked for as they are, and the answer says so.
+- **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
+  grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
+  before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
+  place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price, and it says that. The
+  answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
+  taste, it has the one question to ask first.
+- **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Safety
 
