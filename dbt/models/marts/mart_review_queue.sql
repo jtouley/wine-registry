@@ -320,8 +320,8 @@ items as (
         'check' as severity,
         w.wine_id,
         case
-            when p.is_disputed
-                then 'The drinking windows published for ' || w.display_name || ' share no year, so none is used: '
+            when p.why_unused is not null
+                then 'The drinking windows published for ' || w.display_name || ' are not used, because ' || p.why_unused || ': '
             else 'The peak stated for ' || w.display_name || ', ' || d.peak_start || ' to ' || d.peak_end
                 || ', lies outside every published drinking window. The owner''s years stand. Published: '
         end
@@ -329,7 +329,20 @@ items as (
     from wines as w
     inner join {{ ref('int_published_windows') }} as p on p.wine_id = w.wine_id
     inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    where p.is_disputed or (d.window_source = 'owner_override' and (d.peak_end < p.span[1] or d.peak_start > p.span[4]))
+    where p.why_unused is not null or (d.window_source = 'owner_override' and (d.peak_end < p.span[1] or d.peak_start > p.span[4]))
+    union all by name
+    select
+        'page_of_another_producer' as kind,
+        'check' as severity,
+        w.wine_id,
+        'Nothing is used of what these pages say of ' || w.display_name || ', because they name '
+        || case when w.producer is null then 'different producers' else 'another producer than ' || w.producer end || ': '
+        || array_to_string(list_sort(list(distinct '"' || replace(p.maker, '"', '''') || '" (' || p.url || ')')), '; ')
+        || '. Look at the label, and say who made it.' as detail
+    from wines as w
+    inner join {{ ref('int_page_makers') }} as p on p.wine_id = w.wine_id
+    where p.is_of_another
+    group by w.wine_id, w.display_name, w.producer
     union all by name
     select
         'contradictory_event' as kind,

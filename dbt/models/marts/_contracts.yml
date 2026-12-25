@@ -448,7 +448,8 @@ models:
       when they are those of one grape and that isn''t plain: it is not the main part of the wine or not the grape
       that was named first, or there is as much of another. Beside an owner''s peak year this is said of the other
       years. For published years it names each window with whose it is, when they said so and the page, in place
-      of the chart''s note, and then the years worked out here when those are others.'
+      of the chart''s note, and then the years worked out here, or Vivino''s, when those are others. Published windows
+      that are not used are named with the reason.'
   - name: window_override_reason
     data_type: VARCHAR
     description: The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for

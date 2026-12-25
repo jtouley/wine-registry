@@ -1268,18 +1268,20 @@ async def save_web_pages(
 ) -> dict[str, Any] | InputRequiredResult:
     """Keep what you read about wines on the web, each fact with its page, so that it is there the next time.
 
-    Search with your own tools, by the wine's name alone, and open the pages, the producer's own first; never vivino.com. Bring
-    all pages in one call. A wine of theirs goes by the wine_id that look_up_wine or explain_bottle gives, any other by its
-    wine_name. Copy a few exact words, never your summary. A page about another year is other_vintage, however well the rest
-    fits: its facts are not this wine's. What only a search result or an AI's answer says settles nothing: mark it so. If a page
-    did not open, say so, and never give a search result's words as the page's.
+    Search with your own tools, by the wine's name alone, and open the pages, the producer's own first; never vivino.com.
+    Bring all pages in one call. A wine of theirs goes by the wine_id that look_up_wine or explain_bottle gives, any other
+    by its wine_name. Copy a few exact words, never your summary: the years of a window, the alcohol and the shares stand in
+    them. A page about another year is other_vintage, however well the rest fits: its facts are not this wine's. What only a
+    search result or an AI's answer says settles nothing: mark it so. If a page did not open, say so, and never give a
+    search result's words as the page's.
 
     When it matters how wines taste, as with a crisp one to buy, open the page of each wine that is left to choose from and bring
     its taste_words. Put a wine that is described so before one that nobody described, and say whose words they are: a shop
     praises what it sells. A wine without a description is unknown, not worse.
 
     A drinking window that a critic, the producer or a shop gives for this wine goes into windows, with whose it is. It counts
-    before the years worked out here, and after the person's own.
+    before the years worked out here, and after the person's own. "Now" is the year the page was written: without a day on the page
+    there are no years, so say that instead.
 
     It shows them what it saves and waits for a yes. It is saved only when the answer has `recorded`. When a page
     turns out to be about something else, save it again with what it is about.
@@ -1335,7 +1337,11 @@ def _window_in_words(window: Mapping[str, Any]) -> str:
         if window.get("first_year")
         else f"{window['first_after']} to {window['last_after']} years after the vintage"
     )
-    return f"{years}, says {window['stated_by']}"
+    day = f" on {window['stated_on']}" if window.get("stated_on") else ""
+    words = (
+        f', worked out from the words "{window["worked_out_from"]}"' if window.get("worked_out_from") else ""
+    )
+    return f'{years}, says the {window["voice"]} "{window["stated_by"]}"{day}{words}'
 
 
 def _as_it_is(lake: Lake, bottle_id: str) -> str:

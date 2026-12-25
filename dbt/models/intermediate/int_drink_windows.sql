@@ -18,7 +18,8 @@ with known as (
         [v.window_start, v.window_start, v.window_end, v.window_end] as vivino_window,
         m.shift_years,
         m.note as chart_note,
-        case when not p.is_disputed then p.span end as published_window,
+        case when p.why_unused is null then p.span end as published_window,
+        p.why_unused,
         p.published_by,
         p.said as published_as,
         case
@@ -95,18 +96,24 @@ select
         coalesce(
             -- Their own words, as they are; with a full stop only when a sentence follows.
             if(
-                coalesce(grape_note, published_note) is null,
+                coalesce(grape_note, published_as) is null,
                 window_override_reason,
                 regexp_replace(window_override_reason, '([^.!?])$', '\1.')
             ),
             case when on_curve and published_window is null then chart_note end
         ),
         grape_note,
-        case when published_note is not null then 'Published: ' || published_as || '.' end,
-        -- Theirs count, and whoever reads it is told that ours are other years.
+        -- Named also where they don't count, or the answer would keep them from the owner.
+        case
+            when published_note is not null then 'Published: '
+            when why_unused is not null then 'Published, but not used, because ' || why_unused || ': '
+            else 'Published, beside the owner''s years, which stand: '
+        end || published_as || '.',
+        -- Theirs count, and whoever reads it is told that the next best are other years.
         case
             when published_note is not null and [computed_window[1], computed_window[4]] != [published_window[1], published_window[4]]
-                then 'Worked out here it would be ' || computed_window[1] || ' to ' || computed_window[4] || '.'
+                then if(computed_source = 'vivino', 'Vivino has ', 'Worked out here it would be ')
+                    || computed_window[1] || ' to ' || computed_window[4] || '.'
         end
     ), '') as window_note,
     -- The one peak year still to be asked for, when the owner gave the other and nothing else tells it.

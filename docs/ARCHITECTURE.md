@@ -402,6 +402,9 @@ for all of them.
 - **A page read again adds to what was read there before.** Every reading is a line of its own, and the table picks the words: the last
   ones from the page itself, whatever came after them. A page that turns out to be about something else is brought again with that,
   and `take_back` undoes the last call as it does any other change.
+- **A page counts only as long as it speaks of this producer's wine.** When the owner or a label names another one later, nothing of
+  the page is used any more, and `mart_review_queue` says so. While nobody has named one, two pages that name two producers cannot
+  both be right, and neither counts. Two names are taken for one producer when they share a word that isn't common to many.
 - **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
   `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
   nobody described. `ontology.text_axes` reads the words, without counting a bare mention of the acidity: on a page, saying

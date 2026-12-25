@@ -22,7 +22,11 @@ bottles as (
         -- A year the owner did not state is called what it is.
         case when c.peak_start_is_estimate then 'estimated peak' else 'peak' end as peak_from,
         case when c.peak_end_is_estimate then 'estimated peak' else 'peak' end as peak_to,
-        case when c.drink_by_is_estimate then 'estimated window' else 'window' end as window_to,
+        case
+            when c.window_source = 'published' then 'published window' when c.drink_by_is_estimate then 'estimated window' else 'window'
+        end as window_to,
+        -- Who publishes one window says when to drink a wine, and nothing of a peak inside it.
+        c.window_source = 'published' and c.peak_start = c.drink_from and c.peak_end = c.drink_by as has_no_peak,
         w.serve_temp_min_c,
         w.serve_temp_max_c,
         w.serve_temp_basis,
@@ -92,7 +96,9 @@ select
         when at_risk then 'It stood on a warm shop shelf before it was bought, so it may have aged early.'
         when is_past then 'Its ' || window_to || ' ended in ' || drink_by || '.'
         when drink_status = 'DRINK_SOON' then 'Its ' || peak_to || ' ended in ' || peak_end || ' and its ' || window_to || ' ends in ' || drink_by || '.'
-        when drink_status = 'PEAK' and peak_end = this_year then 'This is the last year of its ' || peak_to || '.'
+        when drink_status = 'PEAK' and peak_end = this_year
+            then 'This is the last year of its ' || if(has_no_peak, window_to, peak_to) || '.'
+        when drink_status = 'PEAK' and has_no_peak then 'In its ' || window_to || ' until ' || drink_by || '.'
         when drink_status = 'PEAK' then 'At its ' || peak_to || ' until ' || peak_end || '.'
         when drink_status = 'EARLY_WINDOW'
             then 'Ready to drink' || case when drink_from_is_estimate then ' by the estimate' else '' end || '; its ' || peak_from

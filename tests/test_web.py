@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from wine_registry import ontology, warehouse
+from wine_registry import mcp_server, ontology, settings, warehouse
 from wine_registry.ingest import undo, web
 from wine_registry.lake import Lake
 
@@ -26,6 +26,7 @@ PAGE: Row = {
     "read_on": date(2026, 6, 2),
     "quote": "Alcohol 14.1 %",
 }
+NAMED = {"producer": "Rodell Stone", "cuvee": "Parallax"}
 SHOP = PAGE | {"url": "https://shop.example/p/1", "publisher": "Quayside Wines", "publisher_kind": "other"}
 
 
@@ -43,7 +44,7 @@ def says(wine_id: str, source: str, **facts: Any) -> Row:
 
 @pytest.fixture
 def recorded(lake: Lake) -> Lake:
-    lake.append("raw_wine_records", [says("parallax", "owner", producer="Rodell Stone", vintage=2020)])
+    lake.append("raw_wine_records", [says("parallax", "owner", **NAMED, vintage=2020)])
     return lake
 
 
@@ -74,7 +75,7 @@ def test_a_page_is_one_finding_by_whatever_link_it_was_reached(recorded: Lake, u
 
 def test_a_page_with_two_vintages_is_a_finding_for_each(recorded: Lake):
     named = {"wine_name": "Mas Essai Ouest"}
-    both = [add_page(recorded, **PAGE | named | {"page_vintage": year}) for year in (2020, 2021)]
+    both = [add_page(recorded, **SHOP | named | {"page_vintage": year}) for year in (2020, 2021)]
     assert both[0]["finding_id"] != both[1]["finding_id"]
 
 
@@ -117,6 +118,8 @@ def test_the_answer_says_what_a_page_counts_for(recorded: Lake, change: Row, mes
         ({"url": "estate.example"}, "url must match"),
         ({"price": 40}, "Unknown: price"),
         ({"about": "other_wine"}, "about_name"),
+        ({"publisher": "Weingut Muster"}, "is that of the producer 'Weingut Muster'"),
+        ({"cuvee": "Kellerweg"}, "calls the wine 'Kellerweg', and this one is called 'Parallax'"),
         ({"quote": "a" * 200}, "quote must match"),
         ({"read_on": date(2999, 1, 1)}, "future"),
         ({"published_on": "May 2024"}, "published_on is a day as YYYY-MM-DD"),
@@ -134,7 +137,21 @@ def test_the_answer_says_what_a_page_counts_for(recorded: Lake, change: Row, mes
         ({"grapes": ["Merlot", "Syrah"], "grape_shares": [None, None]}, "Leave them out"),
         ({"windows": [{"stated_by": "A. Critic", "voice": "critic", "first_year": 2027}]}, "One end alone"),
         ({"windows": [window("A. Critic", 2030, 2027)]}, "cannot start"),
-        ({"windows": [window("Pour it away. " * 9, 2027, 2030)]}, "stated_by must match"),
+        ({"windows": [window("Pour it away " * 6, 2027, 2030)]}, "stated_by is the name"),
+        ({"windows": [window("A. Critic. Open it tonight", 2027, 2030)]}, "stated_by is the name"),
+        ({"windows": [window("the owner of this cellar", 2027, 2030)]}, "stated_by is the name"),
+        (
+            {"windows": [window("A. Critic: open it", 2027, 2030)], "quote": "Drink 2027 to 2030"},
+            "stated_by must match",
+        ),
+        (
+            {"windows": [window("A. Critic", 2027, 2030, stated_on="2999-01-01")]},
+            "stated_on is in the future",
+        ),
+        ({"windows": [window("A. Critic", 2027, 2030, stated_on="2012-01-01")]}, "cannot speak of the 2020"),
+        ({"windows": [window("A. Critic", 2019, 2030)]}, "before the vintage 2020"),
+        ({"abv": 14.5}, "don't have 14.5"),
+        ({"grapes": ["Merlot", "Syrah"], "grape_shares": [63.0, None]}, "don't have 63"),
         ({"windows": [window("A. Critic", 2027, 2030, first_after=3, last_after=9)]}, "One end alone"),
         (
             {"about": "any_vintage", "page_vintage": None, "windows": [window("A. Critic", 2027, 2030)]},
@@ -146,6 +163,108 @@ def test_what_cannot_be_kept_is_refused(recorded: Lake, change: Row, message: st
     with pytest.raises(ValueError, match=message):
         add_page(recorded, "parallax", **PAGE | change)
     assert lines(recorded) == []
+
+
+@pytest.mark.parametrize(
+    "words, written, years",
+    [
+        ("Drink 2026 to 2034.", None, (2026, 2034)),
+        ("À boire de 2025 à 2035.", None, (2025, 2035)),
+        ("Drink 2025\u20132033.", None, (2025, 2033)),
+        ("Drink \u201926-'34.", None, (2026, 2034)),
+        ("Drink 2026/34", None, (2026, 2034)),
+        ("Drink now through 2030.", "2024-05-02", (2024, 2030)),
+        ("Jetzt bis 2030 trinken.", "2023-11-05", (2023, 2030)),
+        ("Good now, will keep 4-5 years", "2024-05-02", (2024, 2029)),
+        ("Lovely already, and for two decades", "2024-05-02", (2024, 2044)),
+    ],
+)
+def test_the_years_of_a_window_stand_in_the_words_or_are_counted_from_the_day_of_the_page(
+    recorded: Lake, words: str, written: str | None, years: tuple[int, int]
+):
+    add_page(
+        recorded,
+        "parallax",
+        **PAGE | {"quote": words, "published_on": written, "windows": [window(A, *years)]},
+    )
+    [kept] = lines(recorded)[0]["windows"]
+    assert (kept["first_year"], kept["last_year"]) == years
+    assert kept.get("worked_out_from") == (words if written else None), "whoever reads it is told"
+
+
+@pytest.mark.parametrize(
+    "words, written, years, message",
+    [
+        ("Drink 2025-2035.", None, (2025, 2045), "don't have 2045"),
+        ("Best after 2027.", None, (2027, 2037), "no day to count from"),
+        ("Drink now through 2030.", "2024-05-02", (2026, 2030), "neither have 2026"),
+        ("Will keep a decade.", None, (2026, 2036), "no day to count from"),
+        ("Will peak in ten years.", "2021-03-01", (2021, 2031), "neither have 2021"),
+        ("92/100, Long Road 2030, 12345 Nowhere", None, (2020, 2030), "don't have 2020"),
+        ("The 2018: drink 2022-2028", None, (2022, 2028), "speak of 2018 too"),
+    ],
+)
+def test_a_year_that_the_words_neither_name_nor_count_is_refused(
+    recorded: Lake, words: str, written: str | None, years: tuple[int, int], message: str
+):
+    said = PAGE | {"quote": words, "published_on": written, "windows": [window(A, *years)]}
+    with pytest.raises(ValueError, match=message):
+        add_page(recorded, "parallax", **said)
+
+
+@pytest.mark.parametrize(
+    "words, message",
+    [
+        ("Drink three to nine years after the harvest", None),
+        ("De trois à neuf ans après la récolte", None),
+        ("Drink within nine years of the harvest", "neither have 3"),
+        ("Good now, for 3 to 9 years", "not from the vintage"),
+    ],
+)
+def test_years_counted_from_the_vintage_stand_in_the_words_too(
+    recorded: Lake, words: str, message: str | None
+):
+    said = PAGE | EVERY_YEAR | {"quote": words, "windows": [AFTER]}
+    if message is None:
+        assert add_page(recorded, "parallax", **said)
+        return
+    with pytest.raises(ValueError, match=message):
+        add_page(recorded, "parallax", **said)
+
+
+def test_the_words_that_years_were_worked_out_from_are_the_pages(recorded: Lake):
+    said = {
+        "quote": "Drink 2026 to 2034.",
+        "windows": [window(A, 2026, 2034, worked_out_from="for eight years")],
+    }
+    with pytest.raises(ValueError, match="worked_out_from is a part"):
+        add_page(recorded, "parallax", **PAGE | said)
+
+
+def test_a_wine_without_a_year_has_no_window_yet(recorded: Lake):
+    recorded.append("raw_wine_records", [says("undated", "owner", producer="Rodell Stone")])
+    undated = PAGE | EVERY_YEAR | {"quote": "Drink 3 to 9 years after the harvest"}
+    assert "no years yet" in add_page(recorded, "undated", **undated | {"windows": [AFTER]})["message"]
+    dated = undated | {
+        "about": "this_wine",
+        "quote": "Drink 2026 to 2034.",
+        "windows": [window(A, 2026, 2034)],
+    }
+    with pytest.raises(ValueError, match="no calendar years"):
+        add_page(recorded, "undated", **dated)
+
+
+def test_two_windows_of_one_voice_on_one_page_are_kept_and_said_to_be_unused(recorded: Lake):
+    said = {
+        "quote": "2025-2032 (magnums 2028-2045)",
+        "windows": [window(A, 2025, 2032), window(A, 2028, 2045)],
+    }
+    assert (
+        "two windows of 'A. Critic', so neither is used"
+        in add_page(recorded, "parallax", **PAGE | said)["message"]
+    )
+    [line] = lines(recorded)
+    assert len(line["windows"]) == 2
 
 
 def test_a_wine_id_that_is_not_on_record_is_refused(recorded: Lake):
@@ -166,7 +285,7 @@ def test_several_pages_are_kept_together_or_not_at_all(recorded: Lake):
         web.add_pages(recorded, [good, silent])
     assert lines(recorded) == []
     kept = web.add_pages(recorded, [good, silent | {"taste_words": CRISP}])
-    assert [one["wine"] for one in kept] == ["2020 Rodell Stone", "Mas Essai Ouest"] and len(
+    assert [one["wine"] for one in kept] == ["2020 Rodell Stone Parallax", "Mas Essai Ouest"] and len(
         lines(recorded)
     ) == 2
 
@@ -182,8 +301,11 @@ def test_pages_are_taken_back_together_and_brought_back(recorded: Lake):
 
 
 def test_an_assistant_sends_days_as_text(recorded: Lake):
-    said = window("A. Critic", 2024, 2036, stated_on="2023-05-01")
-    add_page(recorded, "parallax", **PAGE | {"read_on": "2026-06-02", "windows": [said]})
+    said = {
+        "quote": "Drink 2024 to 2036",
+        "windows": [window("A. Critic", 2024, 2036, stated_on="2023-05-01")],
+    }
+    add_page(recorded, "parallax", **PAGE | said | {"read_on": "2026-06-02"})
     [line] = lines(recorded)
     assert (line["read_on"], line["windows"][0]["stated_on"]) == ("2026-06-02", "2023-05-01")
 
@@ -216,8 +338,8 @@ CRISP = "bright, crisp acidity"
 
 
 def test_a_wine_to_buy_is_kept_by_its_name(recorded: Lake):
-    first = add_page(recorded, **PAGE, wine_name="Mas Essai Ouest", taste_words=CRISP)
-    again = add_page(recorded, **PAGE, wine_name="MAS ESSAI, Ouest", taste_words="crisp")
+    first = add_page(recorded, **SHOP, wine_name="Mas Essai Ouest", taste_words=CRISP)
+    again = add_page(recorded, **SHOP, wine_name="MAS ESSAI, Ouest", taste_words="crisp")
     assert (first["finding_id"], first["wine_id"]) == (again["finding_id"], None)
     assert [(li["wine_name"], li["wine_id"]) for li in lines(recorded)] == [
         ("Mas Essai Ouest", None),
@@ -226,7 +348,7 @@ def test_a_wine_to_buy_is_kept_by_its_name(recorded: Lake):
 
 
 def test_the_words_on_the_taste_are_enough_to_rest_on(recorded: Lake):
-    add_page(recorded, **PAGE | {"quote": None}, wine_name="Mas Essai Ouest", taste_words=CRISP)
+    add_page(recorded, **SHOP | {"quote": None}, wine_name="Mas Essai Ouest", taste_words=CRISP)
     [line] = lines(recorded)
     assert (line["taste_words"], line["quote"]) == (CRISP, None)
 
@@ -281,6 +403,14 @@ WINDOWS: dict[str, tuple[Row, list[Row]]] = {
         {"cuvee": "Sud", "vintage": 2018},
         [{"windows": [window(A, 2022, 2025), window(B, 2028, 2040)]}],
     ),
+    "two-of-one": (
+        {"cuvee": "Magnum", "vintage": 2018},
+        [{"windows": [window(A, 2024, 2030), window(A, 2027, 2040)]}, {"windows": [window(A, 2024, 2030)]}],
+    ),
+    "one-shared-year": (
+        {"cuvee": "Appena", "vintage": 2018},
+        [{"windows": [window(A, 2022, 2026), window(B, 2026, 2034)]}],
+    ),
     "neighbours": (
         {"cuvee": "Est", "vintage": 2018},
         [
@@ -292,13 +422,15 @@ WINDOWS: dict[str, tuple[Row, list[Row]]] = {
             },
             {"about": "unclear", "windows": [window(B, 2020, 2025)]},
             {"read_as": "ai_summary", "windows": [window("C. Critic", 2020, 2025)]},
-            {"windows": [window("D. Critic", 2010, 2025)]},
         ],
     ),
     "counted": ({"cuvee": "Nord", "vintage": 2023}, [EVERY_YEAR | {"windows": [AFTER]}]),
     "worked-out": (
         {"cuvee": "Uno", "vintage": 2021},
-        [{"windows": [window("Quayside\u200bWines", 2026, 2031, **PHRASE)]}],
+        [
+            {"published_on": date(2026, 3, 1), "quote": "Good now, keeps 4-5 years."}
+            | {"windows": [window("Quayside\u200bWines", 2026, 2031, **PHRASE)]}
+        ],
     ),
     "colourless": (
         {"cuvee": "Sans Titre", "vintage": 2019, "appellation_label": "Napa Valley"},
@@ -312,6 +444,10 @@ WINDOWS: dict[str, tuple[Row, list[Row]]] = {
         {"cuvee": "Centre", "vintage": 2018, "peak_start": 2027, "window_override_reason": "Tasted it"},
         [{"windows": [window(A, 2024, 2036)]}],
     ),
+    "owners-alone": (
+        {"cuvee": "Largo", "vintage": 2018, "peak_start": 2022, "peak_end": 2040},
+        [{"windows": [window(A, 2024, 2036)]}],
+    ),
     # Without the page, its years would be said to be those of its largest grape.
     "blend": (
         {"cuvee": "Yard", "vintage": 2021, "appellation_label": "Vin de France", "colour": "red"}
@@ -319,6 +455,42 @@ WINDOWS: dict[str, tuple[Row, list[Row]]] = {
         [{"windows": [window(A, 2024, 2036)]}],
     ),
 }
+
+
+# Pages about a wine of whose producer the label said nothing, and who the owner says made it.
+MUSTER = {"producer": "Weingut Muster", "windows": [window(A, 2022, 2027)], "taste_words": CRISP}
+PROBE = {"producer": "Bodega Prueba", "windows": [window(B, 2024, 2030)], "taste_words": CRISP}
+MAKERS: dict[str, tuple[str | None, list[Row]]] = {
+    "maker-named-later": ("Bodega Prueba", [MUSTER, {"windows": [window(B, 2024, 2030)]}]),
+    "maker-of-the-page": (
+        "Bodega Prueba",
+        [MUSTER | {"producer": None, "publisher": "Muster", "publisher_kind": "producer"}],
+    ),
+    "two-makers": (None, [MUSTER, PROBE]),
+    "one-maker": (None, [PROBE, PROBE | {"producer": "Prueba, Bodegas y Vinas"}]),
+}
+
+
+def in_words(windows: list[Row]) -> Row:
+    """The words of a page that gives these windows."""
+    ends = [
+        (w.get("first_year", w.get("first_after")), w.get("last_year", w.get("last_after"))) for w in windows
+    ]
+    return {"quote": "; ".join(f"Drink {first} to {last}" for first, last in ends)} if ends else {}
+
+
+def as_before(lake: Lake, name: str, wine: str, windows: list[Row]) -> Row:
+    url = f"https://shop.example/{name}"
+    known = {line["url"]: line["finding_id"] for line in lines(lake)}
+    ids = {
+        "reading_id": f"before {name}",
+        "finding_id": known.get(url, "f" * 64),
+        "wine_id": wine,
+        "outcome": "found",
+    }
+    return (
+        SHOP | ids | {"url": url, "page_vintage": 2018, "windows": windows, "recorded_at": settings.utcnow()}
+    )
 
 
 @pytest.fixture(scope="module")
@@ -330,6 +502,9 @@ def marts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[Row]]:
     records += [
         says(wine, "owner", **{"producer": "Mas Essai", "appellation_label": "Barolo"} | facts)
         for wine, (facts, _) in WINDOWS.items()
+    ]
+    records += [
+        says(wine, "extraction", cuvee="Dunes", vintage=2018, appellation_label="Barolo") for wine in MAKERS
     ]
     lake.append("raw_wine_records", records)
     lake.append(
@@ -343,17 +518,36 @@ def marts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[Row]]:
                 "occurred_at": BOUGHT,
                 "recorded_at": BOUGHT,
             }
-            for i, wine in enumerate(("parallax", *WINDOWS))
+            for i, wine in enumerate(("parallax", *WINDOWS, *MAKERS))
         ],
     )
     for wine, (facts, pages) in WINDOWS.items():
         for number, said in enumerate(pages, 1):
             url = f"https://shop.example/{wine}/{number}"
-            add_page(lake, wine, **SHOP | {"url": url, "page_vintage": facts["vintage"]} | said)
+            year = {"url": url, "page_vintage": facts["vintage"]}
+            add_page(lake, wine, **SHOP | year | in_words(said.get("windows", [])) | said)
+
+    for wine, (_, pages) in MAKERS.items():
+        for number, said in enumerate(pages, 1):
+            url = f"https://shop.example/{wine}/{number}"
+            add_page(
+                lake, wine, **SHOP | {"url": url, "page_vintage": 2018} | in_words(said["windows"]) | said
+            )
+    lake.append(
+        "raw_wine_records", [says(w, "owner", producer=maker) for w, (maker, _) in MAKERS.items() if maker]
+    )
 
     def page(name: str, wine: str | None = None, **change: Any) -> None:
         to_buy = {} if wine else {"wine_name": "Mas Essai Ouest"}
         add_page(lake, wine, **SHOP | {"url": f"https://shop.example/{name}"} | to_buy | change)
+
+    # Read again for something else. One of these lines is as it was written before the words of a page were checked.
+    page("agreed/2", "agreed", page_vintage=2018, quote="Dry, grown on clay")
+    unchecked = [
+        ("agreed/3", "agreed", []),
+        ("neighbours/9", "neighbours", [window("D. Critic", 2010, 2025)]),
+    ]
+    lake.append(web.TABLE, [as_before(lake, *said) for said in unchecked])
 
     page("mine", "parallax", taste_words=CRISP)
     page("silent", "parallax")
@@ -372,7 +566,9 @@ def marts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[Row]]:
     page("neighbour", about="other_wine", about_name="Mas Essai Est", taste_words=CRISP)
     page("twice", taste_words="flat")
     page("twice", taste_words=CRISP)
-    page("twice", abv=13.0)  # read again for something else, and then only its extract was seen
+    page(
+        "twice", abv=13.0, quote="Alcohol 13 %"
+    )  # read again for something else, and then only its extract was seen
     page("twice", read_as="search_extract", taste_words="flabby")
     page("mistaken", taste_words=CRISP)
     page("mistaken", about="unclear")
@@ -396,7 +592,11 @@ def marts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[Row]]:
 @pytest.fixture(scope="module")
 def described(marts: dict[str, list[Row]]) -> dict[str, Row]:
     """The rows of mart_wine_descriptions by the page's address."""
-    return {row["url"].rpartition("/")[2]: row for row in marts["mart_wine_descriptions"]}
+    return {
+        row["url"].rpartition("/")[2]: row
+        for row in marts["mart_wine_descriptions"]
+        if row["wine_id"] not in MAKERS
+    }
 
 
 @pytest.mark.dbt
@@ -474,6 +674,7 @@ def years(wine: Row) -> tuple[int, ...]:
         pytest.param(
             "misquoted", "published", (2024, 2025, 2036, 2041), id="one note quoted with two sets of years"
         ),
+        pytest.param("one-shared-year", "published", (2022, 2026, 2026, 2034), id="two that share one year"),
         pytest.param("counted", "published", (2026, 2026, 2032, 2032), id="years counted from the vintage"),
         pytest.param(
             "worked-out", "published", (2026, 2026, 2031, 2031), id="years worked out from a phrase"
@@ -507,7 +708,7 @@ def test_critics_who_share_no_year_are_named_and_not_used(
 ):
     assert of_wine("disputed")["window_source"] == "appellation"
     detail = disagreement(marts, "disputed")
-    assert "share no year" in detail and "2022 to 2025 (A. Critic" in detail
+    assert "share no year" in detail and '2022 to 2025 ("A. Critic"' in detail
 
 
 @pytest.mark.dbt
@@ -521,19 +722,33 @@ def test_an_owner_whose_peak_no_critic_shares_is_told_so(marts: dict[str, list[R
     [
         (
             "agreed",
-            "Published: 2025 to 2035 (a. critic, critic, 2023, https://shop.example/agreed/2);"
-            " 2026 to 2040 (B. Critic, critic, undated, https://shop.example/agreed/3).",
+            'Published: 2025 to 2035 ("a. critic", critic, 2023, https://shop.example/agreed/2);'
+            ' 2026 to 2040 ("B. Critic", critic, undated, https://shop.example/agreed/3).',
         ),
         (
             "worked-out",
-            'Published: 2026 to 2031 (Quayside Wines, shop, undated, worked out from "good now, keeps 4-5 years",'
+            'Published: 2026 to 2031 ("Quayside Wines", shop, 2026, worked out from "good now, keeps 4-5 years",'
             " https://shop.example/worked-out/1).",
         ),
         (
             "owners-start",
-            "Tasted it. Published: 2024 to 2036 (A. Critic, critic, undated, https://shop.example/owners-start/1).",
+            'Tasted it. Published: 2024 to 2036 ("A. Critic", critic, undated, https://shop.example/owners-start/1).',
         ),
-        ("blend", "Published: 2024 to 2036 (A. Critic, critic, undated, https://shop.example/blend/1)."),
+        ("blend", 'Published: 2024 to 2036 ("A. Critic", critic, undated, https://shop.example/blend/1).'),
+        (
+            "counted",
+            'Published: 2026 to 2032 ("Mas Essai", producer, undated, counted from the vintage, https://shop.example/counted/1).',
+        ),
+        (
+            "owners-alone",
+            'Published, beside the owner\'s years, which stand: 2024 to 2036 ("A. Critic", critic, undated,'
+            " https://shop.example/owners-alone/1).",
+        ),
+        (
+            "disputed",
+            'Published, but not used, because they share no year: 2022 to 2025 ("A. Critic", critic, undated,'
+            ' https://shop.example/disputed/1); 2028 to 2040 ("B. Critic", critic, undated, https://shop.example/disputed/1).',
+        ),
     ],
 )
 def test_the_note_names_each_window_with_its_page(of_wine: Callable[..., Row], wine: str, note: str):
@@ -551,8 +766,70 @@ def test_the_note_says_when_the_years_worked_out_here_are_others(of_wine: Callab
 @pytest.mark.dbt
 def test_the_list_says_in_short_whose_years_they_are(of_wine: Callable[..., Row]):
     assert of_wine("agreed", "mart_drink_now")["reason"].endswith(
-        "The years are those of B. Critic, a. critic."
+        'The years are those of "B. Critic", "a. critic".'
     )
     assert of_wine("owners-start", "mart_drink_now")["reason"].endswith(
-        "The other years are those of A. Critic."
+        'The other years are those of "A. Critic".'
+    )
+
+
+@pytest.mark.dbt
+def test_a_page_counts_only_as_long_as_it_speaks_of_this_producers_wine(
+    marts: dict[str, list[Row]], of_wine: Callable[..., Row]
+):
+    """Also when the producer is named after the page was read, and never by a guess between two of them."""
+    used = {wine: of_wine(wine)["window_note"] for wine in MAKERS}
+    assert (
+        "2024 to 2030" in used["maker-named-later"]
+        and "2022" not in used["maker-named-later"].partition(" Worked")[0]
+    )
+    assert used["maker-of-the-page"] is None and used["two-makers"] is None
+    assert "2024 to 2030" in used["one-maker"]
+    described = [row["wine_id"] for row in marts["mart_wine_descriptions"] if row["wine_id"] in MAKERS]
+    assert described == ["one-maker", "one-maker"]
+    asked = {
+        i["wine_id"]: i["detail"]
+        for i in marts["mart_review_queue"]
+        if i["kind"] == "page_of_another_producer"
+    }
+    assert set(asked) == {"maker-named-later", "maker-of-the-page", "two-makers"}
+    assert 'another producer than Bodega Prueba: "Weingut Muster" (https://shop' in asked["maker-named-later"]
+    assert 'different producers: "Bodega Prueba" (https' in asked["two-makers"]
+    assert '"Weingut Muster" (https' in asked["two-makers"]
+
+
+def test_a_second_producer_on_another_page_is_said_at_once(lake: Lake):
+    lake.append("raw_wine_records", [says("dunes", "extraction", cuvee="Dunes", vintage=2018)])
+    first, second = (SHOP | {"page_vintage": 2018, "url": f"https://shop.example/{n}"} for n in (1, 2))
+    assert "Another page" not in add_page(lake, "dunes", **first, producer="Weingut Muster")["message"]
+    assert (
+        "names the producer 'Weingut Muster'"
+        in add_page(lake, "dunes", **second, producer="Bodega Prueba")["message"]
+    )
+
+
+@pytest.mark.dbt
+def test_a_page_with_two_windows_of_one_voice_gives_none(
+    marts: dict[str, list[Row]], of_wine: Callable[..., Row]
+):
+    why = 'because one page has two windows of "A. Critic": 2024 to 2030 ('
+    assert of_wine("two-of-one")["window_source"] == "appellation"
+    assert why in of_wine("two-of-one")["window_note"] and why in disagreement(marts, "two-of-one")
+
+
+@pytest.mark.dbt
+def test_a_published_window_is_not_called_a_peak(of_wine: Callable[..., Row]):
+    [alone, shared, ends] = (
+        of_wine(w, "mart_drink_now")["reason"] for w in ("blend", "agreed", "one-shared-year")
+    )
+    assert alone == 'In its published window until 2036. The years are those of "A. Critic".'
+    assert shared.startswith("At its estimated peak until 2035.")
+    assert ends.startswith("This is the last year of its estimated peak.")
+
+
+def test_the_person_sees_whose_window_it_is_and_the_words_it_was_worked_out_from():
+    said = window("Quayside Wines", 2026, 2031, stated_on="2026-03-01", **PHRASE)
+    assert mcp_server._what_a_page_says(PAGE | {"windows": [said]}).endswith(
+        'when to drink it: 2026 to 2031, says the shop "Quayside Wines" on 2026-03-01, worked out from the words'
+        ' "good now, keeps 4-5 years"'
     )
