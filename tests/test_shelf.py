@@ -131,12 +131,13 @@ def test_what_they_refuse_in_their_words_is_passed_by(shop):
 
 
 @pytest.mark.parametrize(
-    ("likes", "liked_less"), [("Chablis", "Domaine Durand"), ("Chablis", "the 2021 Durand was flat")]
+    ("likes", "liked_less"), [("Pauillac", "Château Songe"), ("Pauillac", "the 2021 Songe was dull")]
 )
 def test_what_they_liked_less_goes_behind(shop, likes, liked_less):
-    theirs, others = label(vintage=2021), label(producer="Maison Vole", vintage=2020)
+    theirs = pauillac(vintage=2021)
+    others = label(producer="Maison Vole", appellation_label="Pauillac", vintage=2020)
     first, last = judge(shop(), [theirs, others], likes=likes, liked_less=liked_less)["verdicts"]
-    assert "Maison Vole" in first["label"] and "less." in said(last) and "Durand" in last["label"]
+    assert "Maison Vole" in first["label"] and "less." in said(last) and "Songe" in last["label"]
 
 
 def test_a_limit_in_the_words_or_asked_for_is_a_pass_that_says_so(shop):
@@ -563,6 +564,70 @@ def test_a_colour_nobody_knows_is_named_as_missing(shop):
     verdict = only(judge(shop(), [label(appellation_label="Sancerre")], likes="Chablis"))
     assert (verdict["verdict"], verdict["fit"]) == ("UNSURE", None)
     assert "Its colour is not known: Sancerre is made in white, red and rosé." in verdict["reasons"]
+
+
+@pytest.mark.parametrize("place", ["Sancerre", "Burgundy", "Nowhere", None])
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"likes": "I love Domaine Durand, no reds"},
+        {"likes": "I love Domaine Durand, only white"},
+        {"likes": "Domaine Durand", "asked": Limits(not_colours=("red",))},
+        {"likes": "Domaine Durand", "asked": Limits(colour="white")},
+    ],
+    ids=["no reds", "only white", "not red", "white"],
+)
+def test_a_colour_they_limit_and_nobody_knows_is_no_buy_and_stands_apart(shop, place, limits):
+    unknown = label(appellation_label=place)
+    answer = judge(shop(), [unknown], **limits)
+    assert answer["verdicts"] == [] and answer["best_buy"] is None
+    [line] = answer["look_at_the_label"]
+    assert (
+        line.startswith(f'"{THIS_YEAR - 3} Domaine Durand') and "By Domaine Durand, whom you named." in line
+    )
+    assert "the colour isn't known, look at the label" in line
+    assert ("Sancerre is made in white, red and rosé" in line) is (place == "Sancerre")
+    first, *others = judge(shop(), [unknown, label()], **limits)["verdicts"]
+    assert first["verdict"] == "BUY" and "Chablis" in first["label"] and not others
+
+
+def test_a_wine_of_unknown_colour_is_not_named_beside_the_best_buy_either(shop):
+    shelf = [label(shelf_price_usd=20.0), label(appellation_label="Sancerre")]
+    best = judge(shop(), shelf, likes="Domaine Durand, no reds")["best_buy"]
+    assert "Chablis" in best["label"] and "Sancerre" not in best["why"]
+
+
+def test_an_unknown_colour_counts_only_where_they_limit_it(shop):
+    answer = judge(shop(), [label(appellation_label="Sancerre")], likes="Domaine Durand")
+    assert only(answer)["verdict"] == "BUY" and answer["look_at_the_label"] == []
+
+
+def test_a_low_tag_does_not_speak_for_a_colour_nobody_knows(shop):
+    offer = {"vivino_key": "1:all", "vivino_wine_id": 1, "name": "Valley", "producer": "Durand", "foods": []}
+    offer |= {"grapes": [], "price_usd": 50.0, "fetched_at": "2026-12-01 10:00:00"}
+    con, wine = shop(offers=[offer]), label(appellation_label="Valley")
+    assert only(judge(con, [wine]))["verdict"] == "BUY"
+    answer = judge(con, [wine], asked=Limits(not_colours=("red",)))
+    assert answer["verdicts"] == [] and len(answer["look_at_the_label"]) == 1
+
+
+def test_what_speaks_against_a_wine_goes_before_its_unknown_colour(shop):
+    dear = label(appellation_label="Sancerre", shelf_price_usd=80.0)
+    answer = judge(shop(), [dear], likes="Domaine Durand, no reds, under $50")
+    assert only(answer)["verdict"] == "PASS" and answer["look_at_the_label"] == []
+
+
+def test_of_many_unknown_colours_a_few_are_listed_and_the_rest_is_counted(shop):
+    shelf = [label(appellation_label="Sancerre", cuvee=f"Parcelle {i:03}") for i in range(20)]
+    answer = judge(shop(), [*shelf, label()], likes="Domaine Durand, no reds")
+    few = config()["shelf"]["few"]
+    assert len(answer["look_at_the_label"]) == few and len(answer["verdicts"]) == 1
+    assert (
+        f"The colour of {20 - few} more isn't known either: ask with a limit to see them."
+        in answer["remarks"]
+    )
+    more = judge(shop(), [*shelf, label()], likes="Domaine Durand, no reds", limit=20)
+    assert len(more["look_at_the_label"]) == 20 and "isn't known either" not in " ".join(more["remarks"])
 
 
 def test_a_wine_made_in_two_colours_is_not_guessed(shop):

@@ -481,7 +481,9 @@ is not what they like, so the cellar itself is never read as a taste.
   `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
-  before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
+  before one that only tastes like it. When they want no red, or only white, a wine whose colour nobody knows gets no verdict, unless
+  something else speaks against it: it stands apart, with the advice to look at the label. A tag is only compared with prices of the
+  same wine, or of its maker's other wines of the same
   place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
   wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.

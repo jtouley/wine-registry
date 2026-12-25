@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The shape of what scan_wine_shelf answers for each bottle it can read in a shelf photo."
   usage: "An interface, not a stored table: the scan writes nothing."
-  limitations: "A verdict goes by what the person says they like and by the tag. Without the first only a fair comparison of the price can give one. The place or the grape alone makes no fair comparison."
+  limitations: "A verdict goes by what the person says they like and by the tag. Without the first only a fair comparison of the price can give one. The place or the grape alone makes no fair comparison. Where they limit the colour, a wine whose colour nobody knows gets none, unless something else speaks against it: the answer names it apart."
 schema:
   - name: shelf_verdicts
     physicalName: shelf_verdicts
