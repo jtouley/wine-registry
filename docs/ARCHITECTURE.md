@@ -478,9 +478,8 @@ the owner clicks.
   again gets the same answer and saves nothing more. The key and the used values are in memory alone, so after a restart the same
   question is asked again. The server cannot check that the assistant asked in between.
 - A tool's description and its answers carry the rules that matter, since some apps do not pass the server's instructions on.
-- `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
-  and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
-  that a single value takes is not limited.
+- SQL that someone typed never runs in the server. `query_cellar`'s condition goes the way of a typed SELECT
+  (`upstream.select`, above), over a copy of the cellar table and nothing else.
 - A photo is kept byte for byte, and so with the place where it was taken, if the camera wrote that into it. A sync sends it like
   that to the owner's private dataset, and nowhere else.
 - The copy given to whoever reads a photo is made anew from the pixels: smaller, and without location or any other metadata. It
