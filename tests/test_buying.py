@@ -321,6 +321,39 @@ def test_an_older_rule_that_comes_back_is_named(lake: Lake):
     assert habits.take_back(lake, first)["noted"] == "Taken back: “Only Chile”. No rule for buying holds now."
 
 
+def test_the_lines_tell_from_when_to_when_it_held(lake: Lake):
+    """A history can be told from them: what was said, and the days it was said, confirmed, replaced and taken back."""
+    today = settings.today()
+    days = [today - timedelta(days=back) for back in (30, 20, 10)]
+    first = habits.say(lake, "Only Chile", only("Chile"), said_on=days[0])["statement_id"]
+    second = habits.say(
+        lake, "Greece, then Austria", only("Greece", "Austria"), said_on=days[0], replaces=[first]
+    )
+    third = habits.say(lake, "Only Italy", only("Italy"), said_on=days[0], said_by="another assistant")[
+        "statement_id"
+    ]
+    noted_at = habits.standing(lake)[third][0]["noted_at"]
+    habits.confirm(lake, third, said_on=days[1], replaces=[second["statement_id"]])
+    with pytest.raises(ValueError, match="before they said it, or still to come"):
+        habits.take_back(lake, third, said_on=today + timedelta(days=1))
+    habits.take_back(lake, third, words=" forget Italy ", said_on=days[2])
+    *_, last = lake.rows(habits.HABITS)
+    kept = {
+        name: last[name]
+        for name in ("said_on", "confirmed_on", "taken_back_on", "taken_back_words", "noted_at")
+    }
+    assert kept == {
+        "said_on": days[0].isoformat(),
+        "confirmed_on": days[1].isoformat(),
+        "taken_back_on": days[2].isoformat(),
+        "taken_back_words": "forget Italy",
+        "noted_at": noted_at,
+    }
+    assert last["recorded_at"] > noted_at and last["replaces"] == [second["statement_id"]]
+    [again] = habits.standing(lake).values()
+    assert [line["place"] for line in again] == ["gr", "at"], "in the order they were said"
+
+
 def test_a_later_word_counts_though_the_clock_is_behind(lake: Lake, monkeypatch: pytest.MonkeyPatch):
     kept = habits.say(lake, "Only Greece please", only("Greece"), said_by="another assistant")["statement_id"]
     monkeypatch.setattr(settings, "utcnow", lambda: datetime(2020, 1, 1))
@@ -429,6 +462,11 @@ def test_nothing_is_done_to_a_statement_that_does_not_hold(lake: Lake):
         {"habit": "except"},
         {"replaces": ["s"]},
         {"until": date(2025, 1, 1)},
+        {"confirmed_on": date(2025, 1, 1)},
+        {"confirmed_on": date(2026, 1, 1), "to_confirm": "Until when?"},
+        {"taken_back": True},
+        {"taken_back_on": date(2026, 1, 1)},
+        {"taken_back_words": "forget that"},
     ],
 )
 def test_the_contract_refuses_a_line_that_makes_no_sense(lake: Lake, wrong: dict[str, Any]):
@@ -438,7 +476,15 @@ def test_the_contract_refuses_a_line_that_makes_no_sense(lake: Lake, wrong: dict
         "said_on": date(2026, 1, 1),
         "recorded_at": datetime(2026, 1, 1),
     }
-    line |= {"words": "Only Greece", "part": 1, "habit": "only", "place": "gr", "taken_back": False}
+    line |= {
+        "words": "Only Greece",
+        "part": 1,
+        "position": 1,
+        "habit": "only",
+        "place": "gr",
+        "taken_back": False,
+    }
+    line |= {"noted_at": datetime(2026, 1, 1)}
     with pytest.raises(ContractError):
         lake.append(habits.HABITS, [line | wrong])
     lake.append(habits.HABITS, [line])

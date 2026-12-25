@@ -171,6 +171,10 @@ models:
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
+  - name: noted_at
+    data_type: TIMESTAMP
+    description: When the statement was first written, UTC. Its later lines, for a yes or for taking it back, keep
+      it.
   - name: said_on
     data_type: DATE
     description: Day it was said, by the owner's calendar.
@@ -188,6 +192,9 @@ models:
     data_type: INTEGER
     description: 'Number of the limit within the statement: `of German wine only Riesling, and everything else from
       Italy` has two.'
+  - name: position
+    data_type: INTEGER
+    description: Place of this kind of wine in the statement, as it was said.
   - name: habit
     data_type: VARCHAR
     description: What this kind of wine is to them, or in the rule.
@@ -211,12 +218,21 @@ models:
     data_type: VARCHAR
     description: 'Why the statement doesn''t count yet: the question to put to them. The same in all its lines,
       and null once they said yes.'
+  - name: confirmed_on
+    data_type: DATE
+    description: Day they said yes to what they were asked. Null while they haven't, and when nothing was asked.
   - name: replaces
     data_type: VARCHAR[]
     description: statement_ids of the statements that this one takes the place of.
   - name: taken_back
     data_type: BOOLEAN
     description: 'True in the lines that take the statement back: it no longer counts.'
+  - name: taken_back_on
+    data_type: DATE
+    description: Day they took it back.
+  - name: taken_back_words
+    data_type: VARCHAR
+    description: What they said when they took it back. Null when it was not kept.
 - name: raw_label_purposes
   description: 'What the owner said that a wine on a photo is to them: to keep, being drunk, had once, drunk elsewhere,
     only looked at or on order. It holds when the photo comes again and nobody says it once more.'

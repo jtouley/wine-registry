@@ -9,6 +9,8 @@ select 'statement_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying
 union all
 select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE recorded_at IS NULL) as broken_rows
 union all
+select 'noted_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE noted_at IS NULL) as broken_rows
+union all
 select 'said_on_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE said_on IS NULL) as broken_rows
 union all
 select 'words_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE words IS NULL) as broken_rows
@@ -16,6 +18,10 @@ union all
 select 'part_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE part IS NULL) as broken_rows
 union all
 select 'part_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE part < 1) as broken_rows
+union all
+select 'position_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE position IS NULL) as broken_rows
+union all
+select 'position_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE position < 1) as broken_rows
 union all
 select 'habit_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE habit IS NULL) as broken_rows
 union all
@@ -31,6 +37,6 @@ select 'replaces_another' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) 
 union all
 select 'a_limit_is_whole' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM (SELECT list(habit) AS roles FROM {{ ref('raw_buying_habits') }} GROUP BY statement_id, part) AS p WHERE (list_contains(roles, 'within') AND NOT list_has_any(roles, ['only', 'never'])) OR (list_contains(roles, 'except') AND NOT list_contains(roles, 'never'))) AS q(n)) as broken_rows
 union all
-select 'it_ends_after_it_was_said' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE until < said_on) AS q(n)) as broken_rows
+select 'days_in_their_order' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_buying_habits') }} WHERE least(until, confirmed_on, taken_back_on) < said_on OR (confirmed_on IS NOT NULL AND to_confirm IS NOT NULL) OR taken_back <> (taken_back_on IS NOT NULL) OR (taken_back_words IS NOT NULL AND (NOT taken_back OR trim(taken_back_words) = ''))) AS q(n)) as broken_rows
 )
 where broken_rows > 0

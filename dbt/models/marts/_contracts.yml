@@ -429,6 +429,9 @@ models:
   - name: part
     data_type: INTEGER
     description: Number of the limit within the statement.
+  - name: position
+    data_type: INTEGER
+    description: Place of this kind of wine in the statement, as it was said.
   - name: habit
     data_type: VARCHAR
     description: What this kind of wine is to them, or in the rule.
@@ -450,6 +453,9 @@ models:
   - name: not_known
     data_type: VARCHAR
     description: What they called a place or a grape that the ontology lacks.
+  - name: confirmed_on
+    data_type: DATE
+    description: Day they said yes to what they were asked.
   - name: to_confirm
     data_type: VARCHAR
     description: The question that the statement waits on; null when it counts.

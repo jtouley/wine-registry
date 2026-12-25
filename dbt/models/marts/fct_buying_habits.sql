@@ -49,6 +49,7 @@ select
     s.said_by,
     s.until,
     s.part,
+    s.position,
     s.habit,
     s.place,
     p.name as place_name,
@@ -56,6 +57,7 @@ select
     s.colour,
     s.is_sparkling,
     s.not_known,
+    s.confirmed_on,
     s.to_confirm
 from said as s
 inner join standing as h on h.statement_id = s.statement_id

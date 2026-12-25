@@ -25,6 +25,7 @@ schema:
       - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner."}
       - {name: until, logicalType: date, physicalType: DATE, description: "Last day it holds; null when it was not said for a time."}
       - {name: part, logicalType: integer, physicalType: INTEGER, required: true, description: "Number of the limit within the statement."}
+      - {name: position, logicalType: integer, physicalType: INTEGER, required: true, description: "Place of this kind of wine in the statement, as it was said."}
       - name: habit
         logicalType: string
         physicalType: VARCHAR
@@ -45,4 +46,5 @@ schema:
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour."}
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for sparkling wine, false for still wine, null when they said neither."}
       - {name: not_known, logicalType: string, physicalType: VARCHAR, description: "What they called a place or a grape that the ontology lacks."}
+      - {name: confirmed_on, logicalType: date, physicalType: DATE, description: "Day they said yes to what they were asked."}
       - {name: to_confirm, logicalType: string, physicalType: VARCHAR, description: "The question that the statement waits on; null when it counts."}

@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "What the owner said of the wine they buy, keep and drink up, in their own words: rules (only this, never that) and habits (this is soon drunk, that is left lying)."
-  usage: "One line per kind of wine that a statement names; all lines of a statement are written, confirmed and taken back together. A rule limits what is suggested for buying, and never what is suggested from the cellar. An `only` without `within`, in a statement that has others with it, is about everything else. A later statement takes the place of those named in `replaces`, once it counts itself; of several that go back to the same one, the latest counts."
+  usage: "One line per kind of wine that a statement names; all lines of a statement are written, confirmed and taken back together. A rule limits what is suggested for buying, and never what is suggested from the cellar. An `only` without `within`, in a statement that has others with it, is about everything else. A later statement takes the place of those named in `replaces`, once it counts itself; of several that go back to the same one, the latest counts. A statement holds from `confirmed_on`, or from `said_on` when nothing was asked, to the day that another took its place or to `taken_back_on`."
   limitations: "No liking and no dislike: what stays in the cellar isn't disliked. Only what was said. Nothing is worked out from the events of the cellar: the day a bottle was recorded is not the day it was bought, and one that left may have been given away. No rule on price or sweetness."
 schema:
   - name: raw_buying_habits
@@ -24,11 +24,13 @@ schema:
       - {name: habit_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the row.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the statement: the same for every kind of wine it names."}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the statement was first written, UTC. Its later lines, for a yes or for taking it back, keep it."}
       - {name: said_on, logicalType: date, physicalType: DATE, required: true, description: "Day it was said, by the owner's calendar."}
       - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The words, as they were said."}
       - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner: another assistant, say, whose text they passed on. A rule of that sort is a proposal until they confirm it. Null: the owner."}
       - {name: until, logicalType: date, physicalType: DATE, description: "Last day it holds, when they said it for a time. Null: until they say otherwise."}
       - {name: part, logicalType: integer, physicalType: INTEGER, required: true, description: "Number of the limit within the statement: `of German wine only Riesling, and everything else from Italy` has two.", logicalTypeOptions: {minimum: 1}}
+      - {name: position, logicalType: integer, physicalType: INTEGER, required: true, description: "Place of this kind of wine in the statement, as it was said.", logicalTypeOptions: {minimum: 1}}
       - name: habit
         logicalType: string
         physicalType: VARCHAR
@@ -53,8 +55,11 @@ schema:
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for sparkling wine, false for still wine, null when they said neither."}
       - {name: not_known, logicalType: string, physicalType: VARCHAR, description: "What they called a place or a grape that the ontology lacks. Nothing can be held against it, and they are told."}
       - {name: to_confirm, logicalType: string, physicalType: VARCHAR, description: "Why the statement doesn't count yet: the question to put to them. The same in all its lines, and null once they said yes."}
+      - {name: confirmed_on, logicalType: date, physicalType: DATE, description: "Day they said yes to what they were asked. Null while they haven't, and when nothing was asked."}
       - {name: replaces, logicalType: array, physicalType: "VARCHAR[]", description: "statement_ids of the statements that this one takes the place of.", items: {logicalType: string}}
       - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True in the lines that take the statement back: it no longer counts."}
+      - {name: taken_back_on, logicalType: date, physicalType: DATE, description: "Day they took it back."}
+      - {name: taken_back_words, logicalType: string, physicalType: VARCHAR, description: "What they said when they took it back. Null when it was not kept."}
     quality:
       - id: a_kind_of_wine
         dimension: completeness
@@ -77,10 +82,10 @@ schema:
         description: "A scope belongs to a rule, and an exception to a `never`."
         query: "SELECT COUNT(*) FROM (SELECT list(habit) AS roles FROM {object} GROUP BY statement_id, part) AS p WHERE (list_contains(roles, 'within') AND NOT list_has_any(roles, ['only', 'never'])) OR (list_contains(roles, 'except') AND NOT list_contains(roles, 'never'))"
         mustBe: 0
-      - id: it_ends_after_it_was_said
+      - id: days_in_their_order
         dimension: consistency
         severity: error
         type: sql
-        description: "What holds for a time ends on the day it was said or later."
-        query: "SELECT COUNT(*) FROM {object} WHERE until < said_on"
+        description: "It ends, is confirmed and is taken back on the day it was said or later. A yes leaves nothing to ask, and what was taken back has its day."
+        query: "SELECT COUNT(*) FROM {object} WHERE least(until, confirmed_on, taken_back_on) < said_on OR (confirmed_on IS NOT NULL AND to_confirm IS NOT NULL) OR taken_back <> (taken_back_on IS NOT NULL) OR (taken_back_words IS NOT NULL AND (NOT taken_back OR trim(taken_back_words) = ''))"
         mustBe: 0

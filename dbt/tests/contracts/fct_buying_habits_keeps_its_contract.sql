@@ -13,6 +13,8 @@ select 'words_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_buying_habits
 union all
 select 'part_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_buying_habits') }} WHERE part IS NULL) as broken_rows
 union all
+select 'position_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_buying_habits') }} WHERE position IS NULL) as broken_rows
+union all
 select 'habit_required' as rule, (SELECT COUNT(*) FROM {{ ref('fct_buying_habits') }} WHERE habit IS NULL) as broken_rows
 union all
 select 'habit_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('fct_buying_habits') }} WHERE habit NOT IN ('within', 'only', 'never', 'except', 'usually', 'seldom', 'comes_and_goes', 'stays')) as broken_rows

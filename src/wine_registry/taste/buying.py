@@ -201,7 +201,7 @@ def rules(con: duckdb.DuckDBPyConnection) -> list[Rule]:
     """The rules in force today, which all have to hold."""
     sql = (
         "FROM fct_buying_habits WHERE to_confirm IS NULL AND (until IS NULL OR until >= ?)"
-        " ORDER BY said_on, statement_id, part, habit_id"
+        " ORDER BY said_on, statement_id, position"
     )
     held = queries.rows(con, sql, [settings.today()])
     return [

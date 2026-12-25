@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from .. import contracts, ontology, settings
@@ -82,16 +82,22 @@ def say(
         others = {i: at for i, at in held.items() if i not in line["replaces"]}
         questions = [*_questions(words, rows, asked, until, said_by), *_clashes(rows, others)]
         line["to_confirm"] = " ".join(questions) or None
-        line["recorded_at"] = settings.utcnow()
-        lake.append(HABITS, [{**row, **line, "habit_id": str(uuid.uuid4())} for row in rows])
+        line["recorded_at"] = line["noted_at"] = settings.utcnow()
+        each = ({"habit_id": str(uuid.uuid4()), "position": number} for number in range(1, len(rows) + 1))
+        lake.append(HABITS, [{**row, **line, **own} for row, own in zip(rows, each, strict=True)])
         noted = f"Kept, and not counted yet: {_said(rows)}." if questions else _noted(rows)
         return _answer(held, standing(lake), line["statement_id"], noted)
 
 
 def confirm(
-    lake: Lake, statement_id: str, *, until: date | None = None, replaces: Sequence[str] = ()
+    lake: Lake,
+    statement_id: str,
+    *,
+    said_on: date | None = None,
+    until: date | None = None,
+    replaces: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """They said yes to all that was asked about it: it counts from now on. `until` is their answer to until when, and
+    """They said yes to all that was asked about it: it counts from the day they said so. `until` is their answer to until when, and
     `replaces` the statements that no longer hold beside it. For a no, take it back."""
     with change.alone(lake):
         held = standing(lake)
@@ -109,18 +115,24 @@ def confirm(
                 f"Nothing was written: beside {_quoted(_counting(others).values())} that would leave nothing to buy. Ask"
                 " which of them still holds: give the one that doesn't in `replaces`, or take this one back."
             )
-        _again(lake, lines, to_confirm=None, until=until, replaces=gone)
+        _again(lake, lines, to_confirm=None, confirmed_on=_since(lines, said_on), until=until, replaces=gone)
         return _answer(held, standing(lake), statement_id, _noted(lines))
 
 
-def take_back(lake: Lake, statement_id: str) -> dict[str, Any]:
-    """It no longer counts. What it took the place of holds again, and is named."""
+def take_back(
+    lake: Lake, statement_id: str, *, words: str | None = None, said_on: date | None = None
+) -> dict[str, Any]:
+    """It no longer counts. What it took the place of holds again, and is named. `words` is how they said it."""
     with change.alone(lake):
         held = standing(lake)
         lines = _held(held, statement_id)
         for at in held.values():  # on another computer the same may have been said as well: they mean both
             if at is lines or (at[0]["words"], _content(at)) == (lines[0]["words"], _content(lines)):
-                _again(lake, at, taken_back=True)
+                gone = {
+                    "taken_back_on": _since(at, said_on),
+                    "taken_back_words": (words or "").strip() or None,
+                }
+                _again(lake, at, taken_back=True, **gone)
         return _answer(held, standing(lake), statement_id, f"Taken back: “{lines[0]['words']}”.")
 
 
@@ -131,7 +143,7 @@ def standing(lake: Lake) -> dict[str, list[dict[str, Any]]]:
     counts. fct_buying_habits has the same rule."""
     said: dict[str, list[dict[str, Any]]] = {}
     for line in sorted(
-        wines.latest(lake, HABITS).values(), key=lambda one: (one["recorded_at"], one["part"])
+        wines.latest(lake, HABITS).values(), key=lambda one: (one["noted_at"], one["position"])
     ):
         if not line["taken_back"]:
             said.setdefault(line["statement_id"], []).append(line)
@@ -301,9 +313,18 @@ def _is_kept_so(
 
 
 def _again(lake: Lake, lines: Statement, **changed: Any) -> None:
-    same = {name: _day(lines[0][name]) for name in ("said_on", "until")}
-    same["recorded_at"] = after(lines)
-    lake.append(HABITS, [{**line, **same, **changed} for line in lines])
+    """The same lines once more, later than they were, with what changed."""
+    same = {name: _day(lines[0][name]) for name in ("said_on", "until", "confirmed_on")}
+    times = {"noted_at": datetime.fromisoformat(lines[0]["noted_at"]), "recorded_at": after(lines)}
+    lake.append(HABITS, [{**line, **same, **times, **changed} for line in lines])
+
+
+def _since(lines: Statement, said_on: date | None) -> date:
+    """The day of a later word about a statement."""
+    day, first = said_on or settings.today(), date.fromisoformat(lines[0]["said_on"])
+    if not first <= day <= settings.today():
+        raise ValueError(f"Nothing was written: {day} is before they said it, or still to come.")
+    return day
 
 
 def _day(value: str | None) -> date | None:
