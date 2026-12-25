@@ -52,7 +52,7 @@ validate-odcs:   ## contracts, ontology, generated dbt files and exported tables
 codegen:         ## write the dbt files that follow from the contracts
 	$(RUN) codegen --write
 
-fetch:           ## download the pinned open datasets and the text model
+fetch:           ## bring the outside data from your dataset, and the text model
 	$(RUN) fetch
 
 sync-hf:         ## send new files to the private dataset

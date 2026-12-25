@@ -30,7 +30,7 @@ from typing import Any, cast
 import duckdb
 
 from . import contracts, settings, warehouse
-from .lake import MANIFEST, PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
+from .lake import MANIFEST, OUTSIDE, PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
 from .warehouse import WarehouseError
 
 LOOK_AGAIN_AFTER = 300.0  # seconds until what another computer sent is looked for again
@@ -113,7 +113,7 @@ def _would_be_better(lake: Lake, sources: set[str], state: _State) -> bool:
     lost = state.made_of - sources
     if not lost:
         return sources > state.made_of or _of_another_year(state.manifest)
-    if not sources & state.made_of or any(name.startswith(f"{SNAPSHOTS}/") for name in lost):
+    if not sources & state.made_of or any(name.startswith((f"{SNAPSHOTS}/", f"{OUTSIDE}/")) for name in lost):
         return False  # a line more, and the rest of the cellar or all the outside data less
     return bool(sources - state.made_of)
 

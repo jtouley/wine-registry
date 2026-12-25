@@ -27,6 +27,7 @@ from PIL import Image
 
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
+from wine_registry.enrichment import outside as stored
 from wine_registry.ingest import cellar, change, mistakes, units
 from wine_registry.lake import Lake
 from wine_registry.recs import pairing, reminders
@@ -689,7 +690,7 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     lake.append("raw_wine_records", [crossed | later | {"peak_start": 2025, "peak_end": 2029}])
     snapshots = lake.root / "raw/external_snapshots"
     snapshots.mkdir()
-    for name in ("later", "xwines-older"):
+    for name in ("later", "xwines-older", Path(stored.entry("winemag")["snapshot"]["name"]).stem):
         shutil.copyfile(lake.root / "warehouse/mart_palate.parquet", snapshots / f"{name}.parquet")
     return BuiltCellar(lake, first, second, copy, failure.value, build(lake, LATER))
 
@@ -2126,6 +2127,18 @@ def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar
     assert built_cellar.repaired.one("dim_reference_wines", title="newcomer")
 
 
+@pytest.mark.parametrize("folder", ["CATALOG", "CONTRACTS", "ONTOLOGY", "CONFIG", "DBT"])
+def test_a_build_rests_on_every_file_that_shapes_the_tables(
+    lake: Lake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str
+):
+    before = warehouse.definitions(lake)
+    monkeypatch.setattr(settings, folder, shutil.copytree(getattr(settings, folder), tmp_path / folder))
+    assert warehouse.definitions(lake) == before
+    changed = next(p for p in getattr(settings, folder).rglob("*") if p.suffix in (".yaml", ".yml", ".sql"))
+    changed.write_text(changed.read_text() + "\n")
+    assert warehouse.definitions(lake) != before
+
+
 class DbtWouldRun(Exception):
     """Raised in place of running dbt, with the models it would leave out."""
 
@@ -2239,6 +2252,7 @@ def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     assert manifest["code_date"] == warehouse._code_date()
     assert manifest["all_vectors"] is True and manifest["columns"].keys() == manifest["tables"].keys()
     assert manifest["columns"]["dim_wines"] == [*contracts.load("dim_wines").columns]
+    assert {name: said["pin"] for name, said in manifest["outside"].items()} == {"winemag": "df95e59727a2"}
 
 
 @dbt
@@ -2494,6 +2508,17 @@ def test_a_dbt_that_ends_without_a_word_is_reported_with_its_log(
 def test_a_wrong_profile_is_reported_as_a_build_that_failed(lake: Lake):
     (lake.root / "profile.yaml").write_text("liking_treshold: 8\n")
     with pytest.raises(warehouse.WarehouseError, match="liking_treshold"):
+        warehouse.build(lake, AS_OF)
+
+
+def test_a_damaged_outside_file_is_reported_as_a_build_that_failed(lake: Lake):
+    [register] = stored.entry("eambrosia_pdo")["source"]["files"].values()
+    line = {"record_id": "1", "source": "eambrosia_pdo", "sha256": register["sha256"], "url": register["url"]}
+    line |= {"size": 7, "licence": "cc-by-4.0", "version": "2", "recorded_at": NOW}
+    lake.append("raw_outside_files", [line])
+    (kept := lake.root / "raw/outside" / register["sha256"]).parent.mkdir()
+    kept.write_bytes(b"damaged")
+    with pytest.raises(warehouse.WarehouseError, match="could not be prepared: damaged: raw/outside/"):
         warehouse.build(lake, AS_OF)
 
 

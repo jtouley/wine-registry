@@ -9,7 +9,8 @@ flowchart TD
     talk --> events[events, corrections, notes]
     ingest --> raw[(lake: blobs and append-only JSONL)]
     events --> raw
-    open[Open datasets, stored Vivino answers] --> raw
+    open[Open datasets, asked for once] --> raw
+    vivino[Vivino answers] --> raw
     ontology[ontology/ and config/] --> dbt
     contracts[contracts/ ODCS] -->|generate base models and tests| dbt
     raw --> dbt[dbt on DuckDB]
@@ -36,11 +37,14 @@ flowchart TD
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
 | `raw/vivino/` | Vivino answers, as received |
-| `raw/external_snapshots/` | Pinned open datasets |
+| `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
+| `raw/outside_files/` | Where each came from, when, and under which licence |
+| `raw/external_snapshots/` | Tables made of such files before those were stored |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above, and their checksums |
 
-Two processes can write at once, because each write is a new file. Changes to the cellar and paid Vivino calls take turns all the
-same, since what they write follows from what they found: on one computer, with a lock file in `.build/`.
+Two processes can write at once, because each write is a new file. Changes to the cellar, paid Vivino calls and refreshes of
+outside data take turns all the same, since what they write follows from what they found: on one computer, with a lock file in
+`.build/`. Times are UTC, in the lines and in `manifest.json`.
 
 A sync only ever adds raw files to the dataset, and sends nothing but the files above and the owner's `profile.yaml`; it names
 what else it found. Tables and settings can replace better ones, so they go along only from a computer that has every raw file
