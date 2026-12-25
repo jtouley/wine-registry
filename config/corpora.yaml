@@ -2,13 +2,16 @@
 # its licence are in catalog/<name>.yaml; docs/DATA_SOURCES.md has the reasons, and the datasets that were left out.
 #
 # keep, one_per, prefer which rows are staged: a filter, what makes a wine distinct, and which duplicate wins
+# collected             the year the source was gathered: what its prices and years are as old as
 # columns               staged column: SQL expression over the table of the source. A column left out is null.
 
-staged_columns: [reference_id, corpus, title, producer, vintage, variety, country, region, appellation_label, price_usd,
-  rating, abv, note_text, text_sha, acidity, body, tannin, colour]
+staged_columns: [reference_id, corpus, title, producer, vintage, vintages, variety, grapes, country, region, appellation_label,
+  price_usd, rating, abv, note_text, text_sha, acidity, body, tannin, colour]
 
 corpora:
   winemag:
+    collected: 2017
+    rating_out_of: 100
     # The dataset joins two collections; most wines of the older one, which has no titles, are also in the newer.
     one_per: [winery, designation, variety, province, region_1, description]
     prefer: title IS NULL, title
@@ -26,6 +29,8 @@ corpora:
       note_text: description
 
   xwines:
+    collected: 2022
+    rating_out_of: 5
     # Still wines only: the tables cannot say that a wine is sparkling or fortified, and would describe it by its grape.
     keep: "Type IN ('Red', 'White', 'Rosé')"
     one_per: [WineName, WineryName, RegionName, Type]
@@ -41,6 +46,9 @@ corpora:
         CASE WHEN Elaborate = 'Assemblage/Blend' THEN Type || ' Blend'
              WHEN starts_with(Elaborate, 'Assemblage/') THEN substr(Elaborate, 12)
              ELSE regexp_extract(Grapes, $$^\[['"](.+?)['"][,\]]$$, 1) END
+      # Both are written as lists of Python: "['Merlot', \"Nero d'Avola\"]", "[2016, 2015]", with 'N.V.' among the years.
+      grapes: "nullif(list_transform(regexp_extract_all(Grapes, $$'[^']*'|\"[^\"]*\"$$), lambda g: trim(g[2:-2])), [])"
+      vintages: "nullif(list_transform(regexp_extract_all(Vintages, '[0-9]{4}'), lambda y: CAST(y AS INTEGER)), [])"
       country: Country
       region: RegionName
       appellation_label: RegionName
@@ -51,6 +59,7 @@ corpora:
   # Not a download: the wines seen in the stored Vivino lookups (config/vivino.yaml), less the cellar's own.
   vivino:
     title: "Vivino, through Firecrawl Alexandria"
+    rating_out_of: 5
     home: https://alexandria.firecrawl.dev/providers/vivino-com
     licence: "Vivino's terms; private use only"
     staged: vivino_wines
@@ -65,6 +74,7 @@ corpora:
       producer: producer
       vintage: vintage
       # As for X-Wines: a blend is written as a blend, because the order of the grapes says nothing about their share.
+      grapes: nullif(grapes, [])
       variety: "CASE WHEN len(grapes) = 1 THEN grapes[1] WHEN len(grapes) > 1 THEN upper(wine_type[1]) || wine_type[2:] || ' Blend' END"
       country: country
       region: region

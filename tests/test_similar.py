@@ -374,6 +374,14 @@ def test_vintages_of_one_wine_are_one_entry(similar_cellar):
     assert len(found) == 1 and found[0]["vintages_seen"] == [2010, 2012, 2014]
 
 
+@pytest.mark.parametrize("listed", [None, [1990, 1991]])
+def test_the_vintages_seen_are_those_of_the_entries_whatever_else_a_source_lists(similar_cellar, listed):
+    """One source lists the years of a wine itself, and the others leave that column empty."""
+    entry = reference("a", "Alpha", vintage=2012) | {"vintages": listed}
+    [found] = recommend(similar_cellar([entry]), seed_wine_id="seed")["recommendations"]
+    assert found["vintages_seen"] == [2012]
+
+
 def test_one_grape_and_one_producer_do_not_fill_the_list(similar_cellar):
     references = [reference(f"g{i}", f"Maker {i}") for i in range(6)]
     references += [reference(f"p{i}", "One House", grape=f"grape{i}") for i in range(4)]

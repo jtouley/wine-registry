@@ -14,7 +14,6 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -38,20 +37,32 @@ LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
 # The marts that are kept, with the models that make them and the staged files those read.
-KEPT = {
-    "dim_reference_wines": (
-        ("int_reference_words", "dim_reference_wines"),
-        (
-            "corpus",
-            "ontology_grape_names",
-            "ontology_grapes",
-            "ontology_styles",
-            "taxonomy_negation",
-            "taxonomy_terms",
-        ),
+_OUTSIDE_WINES = (
+    ("int_reference_words", "dim_reference_wines", "mart_wine_names", "mart_wine_words"),
+    (
+        "corpus",
+        "ontology_appellations",
+        "ontology_grape_names",
+        "ontology_grapes",
+        "ontology_names",
+        "ontology_styles",
+        "taxonomy_negation",
+        "taxonomy_terms",
     ),
+)
+KEPT = {
+    "dim_reference_wines": _OUTSIDE_WINES,
+    "mart_wine_names": _OUTSIDE_WINES,
+    "mart_wine_words": _OUTSIDE_WINES,
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
+# What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
+SETTINGS = ("corpora", "recommendations", "search", "vivino")
+MODULES = (
+    *("contracts", "lake", "ontology", "settings", "warehouse"),
+    *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "vivino")),
+)
+NO_VECTORS = "new tasting texts have no vector"
 _TEST = "_keeps_its_contract"
 
 
@@ -114,7 +125,9 @@ def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
         for name in contracts.names("mart"):
             path = _exported(lake, name)
             if not path.exists():
-                raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
+                raise WarehouseError(
+                    "the tables have not been built yet, or another version of wine-registry built them: run `wine-registry build`"
+                )
             if not add_view(con, name, path):
                 raise WarehouseError(
                     "the tables were built by another version of wine-registry: run `wine-registry build` to rebuild them"
@@ -163,7 +176,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
         unless_same("embeddings", texts, partial(embeddings.stage, download=download))
     except embeddings.ModelMissing as e:  # raised before the note is written, so the next build tries again
         warnings.warn(
-            f"new tasting texts have no vector, so recommendations are missing or incomplete: {e}",
+            f"{NO_VECTORS}, so recommendations are missing or incomplete: {e}",
             embeddings.NoVectorWarning,
             stacklevel=2,
         )
@@ -202,7 +215,8 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     if not kept:
         for leftover in (database, database.with_suffix(".duckdb.wal")):
             leftover.unlink(missing_ok=True)
-    _run_dbt(folder, database, variables, [model for mart in kept for model in KEPT[mart][0]], lock)
+    skip = dict.fromkeys(model for mart in kept for model in KEPT[mart][0])
+    _run_dbt(folder, database, variables, list(skip), lock)
     tables = _export(lake, database, staged, folder / "export", kept)
     built_at = settings.utcnow()
     combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
@@ -215,6 +229,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "sources": sources,
         "outside": came_from,
         "warnings": left_out,
+        "all_vectors": not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught),
         "tables": tables,
     }
     _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
@@ -279,7 +294,9 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
+        "same_wine_without": settings.config("search")["same_wine_without"],
         "after_peak": settings.ontology("serving")["after_peak"],
+        "main_grape_from": settings.ontology("grapes")["main_grape_from"],
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),
@@ -287,10 +304,12 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
 
 
 def _time_zone() -> str:
-    """The zone of this computer's clock, which settings.today reads. Python knows its offset, DuckDB its name."""
+    """The zone settings.today goes by. Of this computer's clock Python knows the offset, DuckDB the name."""
+    if zone := settings.time_zone():
+        return zone.key
     with duckdb.connect() as con:
-        [(zone,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
-    return zone
+        [(name,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
+    return name
 
 
 def _run_dbt(
@@ -322,7 +341,7 @@ def _run_dbt(
         done = subprocess.run(
             command,
             cwd=folder,
-            env=os.environ | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"},
+            env=settings.without_keys() | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"},
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -412,11 +431,13 @@ def _export(
 
 
 def definitions(lake: Lake) -> str:
-    """One hash of everything besides the raw files that shapes the tables, this package's code included."""
-    files = [lake.root / "profile.yaml"]
-    named = (settings.CATALOG, settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT)
-    for folder in (*named, Path(__file__).parent):
-        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql", ".py")]
+    """One hash of everything besides the raw files that shapes the tables: the models, contracts and ontology, the
+    settings the build reads, and its own code. What only asks or records is left out, so changing that makes no table
+    look outdated."""
+    files = [lake.root / "profile.yaml", *(settings.CONFIG / f"{name}.yaml" for name in SETTINGS)]
+    for folder in (settings.CATALOG, settings.CONTRACTS, settings.ONTOLOGY, settings.DBT):
+        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql")]
+    files += [Path(__file__).parent / f"{name}.py" for name in MODULES]
     return _key("", [p for p in files if p.exists()])
 
 

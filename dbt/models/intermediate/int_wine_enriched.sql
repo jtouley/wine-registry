@@ -8,6 +8,7 @@ claims as (
     select
         c.*,
         g.only_name as grape,
+        g.shares,
         concat_ws(' ', c.producer, c.appellation_label, c.classification, c.cuvee, '') as said,
         string_split({{ normalise("g.only_name") }}, ' ') as grape_words,
         -- What tells the grape in a name: its first and its last word ("Barbera d'Asti", "Verduno Pelaverga"), but no
@@ -72,10 +73,12 @@ select
     c.classification,
     n.name as appellation_name,
     n.hierarchy,
-    coalesce(n.country, c.country_label) as country,
+    -- Where only a region is on record, the country is that of the region.
+    coalesce(n.country, c.country_label, r.country) as country,
     coalesce(n.region, c.region_label) as region,
     c.region_label,
     t.grapes,
+    c.shares as grape_shares,
     t.usual_grapes,
     t.grapes_basis,
     t.unknown_grapes,
@@ -114,4 +117,6 @@ from claims as c
 inner join {{ ref('int_wine_traits') }} as t on t.wine_id = c.wine_id
 inner join {{ ref('int_wine_styles') }} as s on s.wine_id = c.wine_id
 left join {{ ref('dim_appellations') }} as n on n.appellation_id = t.appellation_id
+left join {{ staged('ontology_names') }} as m on m.name_norm = {{ normalise("c.region_label") }}
+left join {{ ref('dim_appellations') }} as r on r.appellation_id = m.appellation_id
 left join {{ ref('int_vivino_matches') }} as v on v.wine_id = c.wine_id
