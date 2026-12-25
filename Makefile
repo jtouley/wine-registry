@@ -19,19 +19,15 @@ fmt:             ## fix lint findings and format the code
 	uv run ruff check --fix src scripts tests
 	uv run ruff format src scripts tests
 
+# `uv run covenant lint` runs every gate, `uv run covenant lint types` one of them; covenant's README lists them.
 sprawl:          ## no new test-to-test imports, duplicate fixtures, dead code, dead fixtures or copy-paste
-	uv run python scripts/check_sprawl.py --ci
-	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
-	uv run python scripts/check_jscpd_baseline.py
+	uv run covenant lint sprawl copies dead-fixtures
 
-sprawl-update:   ## after fixing findings: drop them from both baselines (never adds an entry)
-	uv run python scripts/check_sprawl.py --update
-	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
-	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline --silent
+sprawl-update:   ## after fixing findings: drop them from both baselines (never adds an entry); ruff fixes what it can
+	uv run covenant lint --fix sprawl copies dead-fixtures
 
 sprawl-accept-new: ## add today's new findings to both baselines and record changed settings (say why in the PR)
-	uv run python scripts/check_sprawl.py --accept-new
-	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
+	uv run covenant lint --accept-new sprawl copies dead-fixtures
 
 test:            ## every test
 	uv run pytest -n auto
@@ -49,7 +45,7 @@ dbt-build:       ## rebuild the tables and test every contract
 validate-odcs:   ## contracts, ontology, generated dbt files and exported tables
 	$(RUN) validate
 
-codegen:         ## write the dbt files that follow from the contracts
+codegen:         ## write the dbt files that follow from the contracts (covenant does, as covenant.yaml says)
 	$(RUN) codegen --write
 
 fetch:           ## bring the outside data from your dataset, and the text model

@@ -1886,10 +1886,8 @@ def _became(
 ) -> dict[str, Any]:
     if what == "changed":
         return _changed(lake, order_id, said, dry_run)
-    about = {k: said.get(k) for k in ("wine_id", "bottles", "besides")} | {
-        "order_id": order_id,
-        "shown": shown,
-    }
+    about: dict[str, Any] = {k: said.get(k) for k in ("wine_id", "bottles", "besides")}
+    about |= {"order_id": order_id, "shown": shown}
     if what == "cancelled":
         return orders.cancel_order(lake, **about, cancelled_on=said.get("day"), dry_run=dry_run)
     return orders.record_arrival(

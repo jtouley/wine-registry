@@ -2485,17 +2485,12 @@ def test_a_failed_build_names_the_broken_rules(built_cellar: BuiltCellar):
 
 @dbt
 def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar: BuiltCellar):
-    reference = {"int_reference_words", "dim_reference_wines", "dim_reference_wines_keeps_its_contract"}
-    reference |= {
-        "int_review_colours",
-        "mart_wine_names",
-        "mart_wine_words",
-        "mart_wine_names_keeps_its_contract",
-    }
+    reference = {"int_reference_words", "dim_reference_wines", "odcs__dim_reference_wines"}
+    reference |= {"int_review_colours", "mart_wine_names", "mart_wine_words", "odcs__mart_wine_names"}
     assert reference <= built_cellar.first.ran
     assert not reference & built_cellar.second.ran
-    assert "mart_recommendations_keeps_its_contract" in built_cellar.second.ran
-    assert "mart_wine_embeddings_keeps_its_contract" in built_cellar.second.ran  # a note was added
+    assert "odcs__mart_recommendations" in built_cellar.second.ran
+    assert "odcs__mart_wine_embeddings" in built_cellar.second.ran  # a note was added
     assert reference <= built_cellar.repaired.ran
     assert built_cellar.repaired.one("dim_reference_wines", title="newcomer")
 
