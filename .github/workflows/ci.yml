@@ -9,27 +9,16 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Every pre-commit hook on every file, covenant's gates among them. A pull request is compared with its merge base, a
+  # push to main with the commit main was at before it.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Full history: the complexipy hook compares each function with the merge base of the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with: {version: "0.13.5", python-version: "3.13"}  # the uv of the uv-lock hook
-      - run: uv sync --locked
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
-      # A pull request is compared with its merge base. A push to main is compared with the commit main was at before:
-      # two changes that each keep a function under the limit can go over it together. Zeros mean there was none.
-      - env:
-          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
-        run: |
-          if [ -n "${BEFORE//0/}" ]; then export COMPLEXITY_BASE="$BEFORE"; fi
-          make lint
+      - uses: jtouley/covenant/.github/actions/setup@b7163da81c3453ab32aa1ba1e50ea66c64287d3d
+      - uses: jtouley/covenant/.github/actions/lint@b7163da81c3453ab32aa1ba1e50ea66c64287d3d
       - run: make validate-odcs
 
   # Every test. No network, no secret, no real data.
@@ -39,10 +28,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with: {version: "0.13.5", python-version: "3.13"}  # the uv of the uv-lock hook
-      - run: uv sync --locked
+      - uses: jtouley/covenant/.github/actions/setup@b7163da81c3453ab32aa1ba1e50ea66c64287d3d
       - run: make test
-      # Every fixture some test requests, against .sprawl-baseline.json. It collects the whole suite, so it is not a
-      # commit hook; the lint job's hooks run the other sprawl checks.
-      - run: uv run python scripts/check_sprawl.py --only dead-fixtures
+      # Every fixture some test requests. It collects the whole suite, so it is not a commit hook.
+      - run: uv run --no-sync covenant lint dead-fixtures
+
+  # The one check to require. always(): GitHub counts a skipped required check as passed.
+  result:
+    name: CI result
+    needs: [lint, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then echo "A job ended with '$result': $RESULTS"; exit 1; fi
+          done

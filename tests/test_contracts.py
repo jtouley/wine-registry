@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import duckdb
 import pytest
+from covenant import quality
 
 from wine_registry import codegen, contracts, settings
 from wine_registry.lake import Lake
@@ -22,6 +23,37 @@ def test_contract_files_are_valid_odcs_and_follow_the_house_rules():
 
 def test_dbt_files_match_the_contracts():
     assert codegen.drift() == [], "run: uv run wine-registry codegen --write"
+
+
+def _limits(prop: dict) -> set[str]:
+    """The options of a column and of all that is inside it."""
+    inside = [*(prop.get("properties") or []), *([prop["items"]] if prop.get("items") else [])]
+    return set(prop.get("logicalTypeOptions", {})).union(*map(_limits, inside))
+
+
+def test_a_build_asks_each_table_what_a_line_is_asked_before_it_is_written():
+    """covenant writes the build's tests and `contracts.checks` the ones for a line. Neither may know a rule the other
+    does not: a line that only a build refuses would stop every later one. What a list or an object holds and how long
+    a text is, a line is asked in Python (`contracts._problems`)."""
+    tables = codegen.tables()
+    for name in (*contracts.names("raw"), *contracts.names("mart")):
+        ours, build = contracts.checks(name), quality.checks(tables[name], tables)
+        in_python = [c for c in build if "__" in c.name or c.name.startswith("max_length_")]
+        assert len(ours) == len(build) - len(in_python), name
+        own = {rule["id"] for rule in contracts.load(name).object.get("quality", [])}
+        assert own <= {check.id for check in ours} and own <= {check.name for check in build}, name
+        # A rule that only warns lets a line through. Only what a contract tolerates may do so.
+        lenient = {column.name for column in tables[name].columns if column.custom("tolerateUnreadable")}
+        assert {check.column for check in build if check.severity != "error"} == lenient, name
+    for name in contracts.names("raw"):
+        asked = set().union(*map(_limits, contracts.load(name).object["properties"]))
+        assert asked <= {"minimum", "maximum", "pattern", "maxLength"}, name
+
+
+def test_a_text_that_is_too_long_is_refused(lake: Lake):
+    named = {"storage_unit": "walk_in_cellar", "storage_name": "x" * 61, "recorded_at": datetime(2026, 1, 1)}
+    with pytest.raises(contracts.ContractError, match="storage_name must be at most 60 characters"):
+        lake.append("raw_storage_units", [named])
 
 
 def test_a_row_that_breaks_its_contract_is_refused_with_every_problem_and_nothing_is_written(lake: Lake):

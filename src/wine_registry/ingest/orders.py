@@ -464,7 +464,8 @@ def _already(
     count, was = len(same), "cancelled" if same[0]["event_type"] == "cancelled" else "arrived"
     known = f"{'1 bottle is' if count == 1 else f'{count} bottles are'} already on record as {was}, {_days_of(same)}"
     change.say(f"{known}, so nothing was added.")
-    answer = _now(change, [event["bottle_id"] for event in same]) | {"on_record": count, "not_recorded": []}
+    now = _now(change, [event["bottle_id"] for event in same])
+    answer: dict[str, Any] = now | {"on_record": count, "not_recorded": []}
     if day and not any(_may_be_of(event, day) for event in same if event["occurred_at"]):
         answer["not_recorded"] = [
             f"The day {day} was not recorded for them: one can't be added or changed yet."

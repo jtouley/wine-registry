@@ -87,7 +87,9 @@ places are tens of millions of rows, so what is stored is a file with the few th
   release, shops = "2026-12-16.0", settings.config("shops")
   duckdb.execute("INSTALL httpfs; LOAD httpfs")
   # The bucket is open to everyone. Without this, a key in the environment would be sent to it, and refused.
-  duckdb.execute("CREATE SECRET (TYPE s3, KEY_ID '', SECRET '', REGION 'us-west-2', SCOPE 's3://overturemaps-us-west-2')")
+  duckdb.execute(
+      "CREATE SECRET (TYPE s3, KEY_ID '', SECRET '', REGION 'us-west-2', SCOPE 's3://overturemaps-us-west-2')"
+  )
   files = contracts.literal(shops["made_from"].format(release=release))
   duckdb.sql(shops["made_with"].format(files=files)).write_parquet(f"overture_shops-{release}.parquet")
   ```

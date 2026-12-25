@@ -7,6 +7,9 @@ A wine cellar you can ask questions: photograph a label, and it knows what the b
 drink it, what to eat with it and what to buy next. It is an [MCP](https://modelcontextprotocol.io) server, so you talk to it
 through the assistant you already use.
 
+**Status:** for one person. The command line and the server answer and record today, on your computer or
+[online for you alone](docs/ONLINE.md). Food pairings, similar wines and shop shelves in the chat come with later changes.
+
 - **Your data stays yours.** Photos, prices and notes are plain files (JSONL, Parquet, images) on your computer and,
   if you want, in a private Hugging Face dataset. This repository holds only code, contracts and wine knowledge.
 - **Nothing is overwritten.** Every photo, reading, event and note is added once and kept. The tables are rebuilt from
@@ -22,34 +25,50 @@ Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it
 ```sh
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
 make setup
-uv run wine-registry init      # a lake in ./lake, on this computer only
-uv run wine-registry fetch model                             # the small model that compares tasting notes
+uv run wine-registry init                  # a lake in ./lake, on this computer only
+uv run wine-registry fetch model           # the small model that compares tasting notes
 uv run wine-registry refresh winemag xwines eambrosia_pdo    # outside wines and place names, stored once in your lake
-uv run wine-registry seed --check seeds/mine.yaml    # optional: bottles you have, in a file like seeds/example.yaml
-uv run wine-registry seed seeds/mine.yaml            # the same, recorded
+cp seeds/example.yaml seeds/mine.yaml      # then write your own bottles in it; git ignores this file
+uv run wine-registry seed --check seeds/mine.yaml    # shows what would be recorded, and what to look at
+uv run wine-registry seed seeds/mine.yaml            # records it
 uv run wine-registry build
 uv run wine-registry drink-now
 ```
 
-`seed --check` shows the bottles as they would be recorded, and what to look at. Once they are recorded, a change in the file
-changes nothing: `wine-registry correct <bottle_id> vintage=2022` does, with any field of the file. It shows old and new and
-asks first, and adds a line that counts from then on: what was recorded before stays on record.
+`drink-now` answers in JSON: what to open first (`queue`), what may be over (`past_their_window`), and the bottles whose
+window nobody knows (`without_a_window`). `uv run wine-registry reminders` lists the bottles without a vintage, and what to
+photograph.
 
-Labels are read by the assistant you talk to, with the subscription you have. No API key is needed. Give it the path of a photo
-and the photo is stored with the bottle; the assistant gets a smaller copy, without location or other metadata. Many chat apps do
-not pass a picture dropped into the chat on to a server like this one. The bottle is then recorded from what the assistant read,
-without a photo, and you can add the file later. A barcode read from a label is looked up at Open Food Facts, which gets the
-number only.
+The lake is `./lake`, or the folder `WINE_REGISTRY_LAKE` names. It holds all you ever recorded, so keep a copy: the private
+dataset below, or a backup of the folder. Nothing here can bring it back.
 
-`wine-registry ingest` stores a photo, for good since nothing is ever deleted, and does no more until you say what the wine is to
-you: with `--purpose cellar` the bottles it shows are added, and `drinking`, `elsewhere` and `past` are for wine you drank. A
-reading you have goes with one photo, with `--reading reading.json`. To read many photos without an assistant, `--read-with-api`
-asks the Claude API, which is paid for separately and never used unless you add that flag. It needs `ant auth login`
-([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or `ANTHROPIC_API_KEY`. The API may keep the
-copy it is sent for up to 30 days, and longer if it is flagged as a breach of the usage policy.
+### Correct a mistake
 
-To keep a private copy on Hugging Face (`uv run hf auth login` first). It refuses a dataset that is not private. Photos go there as they
-were taken, with the location if your camera stores one:
+`uv run wine-registry correct <bottle_id> vintage=2022` changes any field of the seed file, and shows old and new before it
+asks. `seed` prints each `bottle_id`, and so does `drink-now`. A change in the seed file itself does nothing once the bottles
+are recorded. The correction is a new line that counts from then on; what was recorded before stays on record.
+
+### Add photos
+
+`ingest` stores a photo, for good since nothing is ever deleted. `--role` says what it shows and `--purpose` what the wine is
+to you: `cellar` adds the bottles, and `drinking`, `elsewhere` and `past` are for wine you drank.
+
+```sh
+uv run wine-registry ingest label.jpg --role front_label --purpose cellar --reading reading.json
+```
+
+`reading.json` is what an assistant or you read on the label, for one photo. The easier way is to [talk to it](#talk-to-it):
+the assistant reads the label with the subscription you have, and no API key is needed. To read many photos without an
+assistant, `--read-with-api` asks the Claude API, which is paid for separately and never used unless you add that flag. It
+needs `ant auth login` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or
+`ANTHROPIC_API_KEY`. The API gets a smaller copy without location or other metadata. It may keep that copy for up to 30 days,
+and longer if it is flagged as a breach of the usage policy. A barcode read from a label is looked up at Open Food Facts,
+which gets the number only.
+
+### Keep a private copy, or use another computer
+
+`init --remote` and `sync` keep a private dataset on Hugging Face (`uv run hf auth login` first). They refuse to send to one
+that is public; `sync --pull` warns you of it. Photos go there as they were taken, with the location if your camera stores one.
 
 ```sh
 uv run wine-registry init --remote <you>/wine-registry-data --create
@@ -70,11 +89,13 @@ uv run wine-registry sync --pull   # before you add anything
 A computer that lacks files of the dataset can still send its own. It replaces neither the tables nor the settings there, and
 says so.
 
-To update, run `git pull && make setup`, on every computer that shares the lake before any of them uses something new. An older
+### Update
+
+Run `git pull && make setup`, on every computer that shares the lake before any of them uses something new. An older
 version cannot build a lake with, say, a bottle in a kind of storage unit it does not know. Its tables then stay as they were, and
 nothing is lost.
 
-### Talk to it
+## Talk to it
 
 It is meant for the assistant you already use, on your phone or in the browser, through an online version for you alone:
 [docs/ONLINE.md](docs/ONLINE.md) says what to click. It relies on nothing that only one app can do. On a computer you can also
@@ -85,6 +106,10 @@ Then send a photo of a bottle and say "add this one", or ask in your own words: 
 going by the date alone?", "where is that Chablis, and what do you know about it?", "we drank it yesterday", "no wait, that was
 the other one", "I ordered twelve of these", "they came, one was broken".
 
+The assistant reads the label itself. Give it the path of a photo and the photo is stored with the bottle; the assistant gets a
+smaller copy, without location or other metadata. Many chat apps do not pass a picture dropped into the chat on to a server like
+this one. The bottle is then recorded from what the assistant read, without a photo, and you can add the file later.
+
 Tools that change something show you every field first and wait for your yes: in a question of their own where your app can show
 one, else in the chat. A change counts as recorded once it is in your dataset, or on this computer if you set none. The tables
 follow within a minute or so, and an answer given before that names what it lacks. Whatever was saved can be taken back in one
@@ -93,7 +118,7 @@ sentence.
 "Today" is the day on the computer that runs the server. Where that is not your day, set `WINE_REGISTRY_TIME_ZONE`, for example to
 `Europe/Paris`.
 
-## Tools
+### Tools
 
 | Tool | What it does |
 |---|---|
@@ -130,12 +155,19 @@ Settings for your own taste (oak and alcohol limits, thresholds, room temperatur
 
 ## Develop
 
-Keep your own bottles out of commits: git ignores `lake/` and every file in `seeds/` but the example, and nothing else. A list
-of your cellar saved elsewhere, or written into `seeds/example.yaml`, would become public with a push.
+Keep your own bottles out of commits: of your own files git ignores `lake/`, `data/`, every file in `seeds/` but the example,
+and databases and Parquet files wherever they are. A list of your cellar saved elsewhere, or written into
+`seeds/example.yaml`, would become public with a push.
 
-`make hooks` once per clone installs the pre-commit hooks (the copy-paste check needs Node). `make help` lists the
-commands, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design,
-[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) the outside data and its licences. The code is MIT; the datasets it downloads
-have their own terms, some of them non-commercial.
+`make hooks` once per clone installs the pre-commit hooks (the copy-paste check needs Node 18 or later). `make help` lists the
+commands, and `uv run covenant lint` runs the code gates. [covenant](https://github.com/jtouley/covenant), the library the
+owner's data projects share, writes the dbt files from `contracts/` and chooses the versions of dbt, DuckDB and the tools;
+what it should do and does not is an issue there.
 
-Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately.
+[CLAUDE.md](CLAUDE.md) has the rules a change is held to, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) the design, and
+[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) the outside data and its licences.
+
+Something wrong? Open an [issue](https://github.com/jtouley/wine-registry/issues), without your own bottles in it. For a
+security problem, [SECURITY.md](SECURITY.md) says how to report it privately.
+
+The code is [MIT](LICENSE). The datasets it downloads have their own terms, some of them non-commercial.

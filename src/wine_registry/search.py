@@ -273,7 +273,7 @@ def _candidates(con: duckdb.DuckDBPyConnection, questions: Sequence[Question]) -
         [sorted({n for _, n in best})],
     )
     # What is usual in a place is known of the wines on record only: a source of outside wines states the grape.
-    wines = {row["wine_number"]: row | {"usual_grapes": []} for row in rows}
+    wines: dict[int, Wine] = {row["wine_number"]: row | {"usual_grapes": []} for row in rows}
     near: list[list[Wine]] = [[] for _ in questions]
     for question, number in sorted(best):
         near[question].append(wines[number])

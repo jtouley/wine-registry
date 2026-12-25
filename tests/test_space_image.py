@@ -31,6 +31,16 @@ def test_the_image_knows_how_old_its_code_is():
     assert checkout.endswith("&& git log -1 --format=%cI > CODE_DATE")
 
 
+def test_git_is_in_the_image_only_while_covenant_is_fetched():
+    """uv.lock names a commit of covenant's repository, which uv needs git for. The server has no use for git."""
+    [install] = [run for run in those("RUN") if "uv sync" in run]
+    steps = [
+        install.index(step)
+        for step in ("--no-install-recommends git", "uv sync --frozen", "--auto-remove git")
+    ]
+    assert steps == sorted(steps)
+
+
 def test_it_does_not_run_as_root():
     last = max(n for n, line in enumerate(LINES) if line.startswith("USER "))
     assert LINES[last] == "USER user"

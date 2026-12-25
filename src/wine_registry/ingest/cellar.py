@@ -529,7 +529,7 @@ def _one_of_several(
     tasting: Mapping[str, Any] | None,
     dry_run: bool,
 ) -> dict[str, Any]:
-    said = {"source": None, "purpose": purpose, "tasting": tasting, "dry_run": dry_run}
+    said: dict[str, Any] = {"source": None, "purpose": purpose, "tasting": tasting, "dry_run": dry_run}
     try:
         return ingest_photo(lake, **said | dict(photo))
     except (ValueError, TypeError) as e:
@@ -2440,7 +2440,7 @@ def _carry_over(change: Change, old_id: str, new_id: str, without: Iterable[str]
         if "grapes" not in facts or facts.get("grape_shares") not in (None, counted):
             facts = {k: v for k, v in facts.items() if k not in ("grapes", "grape_shares")}
         if facts:
-            photo = next((line for line in reversed(own) if line["photo_sha256"]), {})
+            photo: Mapping[str, Any] = next((line for line in reversed(own) if line["photo_sha256"]), {})
             of = {k: photo.get(k) for k in ("photo_sha256", "photo_label")}
             change.state(new_id, source, **of, **facts)
 
@@ -2645,7 +2645,7 @@ def _listed(change: Change, entry: seeds.Entry, bottle_id: str) -> dict[str, Any
     # What a unit is taken to have is not on record: only a temperature that was stated is shown.
     stated = {f: entry.details.get(f) for f in ("storage_temp_c", "note")}
     bottle = change.bottles[bottle_id] | stated
-    wine = change.wines.get(bottle["wine_id"], {})
+    wine = change.wines.get(bottle["wine_id"] or "", {})
     label = wine.get("appellation_label")
     look_at = [
         f"{name} is no grape on record" for name in wine.get("grapes") or [] if not ontology.grape_id(name)
