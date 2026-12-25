@@ -38,6 +38,7 @@ CELLAR = [
 def con(tables):
     queue = [
         {"bottle_id": b["bottle_id"], "queue_position": n, "urgency_tier": "HOLD", "reason": "because"}
+        | {"drink_by_is_estimate": b.get("drink_by_is_estimate")}
         for n, b in enumerate(reversed(CELLAR), 1)
     ]
     return tables(mart_cellar_current=CELLAR, mart_drink_now=queue)
@@ -116,6 +117,89 @@ def test_the_queue_keeps_its_order_and_takes_a_style(con):
     for limit in (0, -1, 10**20):
         with pytest.raises(queries.FilterError, match="limit must be from 1"):
             queries.drink_now(con, limit=limit)
+
+
+def test_words_narrow_the_cellar_down_whatever_their_order_and_accents(tables):
+    con = tables(
+        mart_cellar_current=[
+            bottle(1, display_name="Domaine Imaginé Les Tests", hierarchy="France → Burgundy → Chablis"),
+            bottle(2, display_name="Domaine Imaginé Nouvel Essai", grapes=["gamay"]),
+        ]
+    )
+    for words, expected in {
+        "tests imagine": ["bottle-1"],
+        "IMAGINE": ["bottle-1", "bottle-2"],
+        "imagine gamay": ["bottle-2"],
+        "chablis": ["bottle-1"],
+        "imagine barolo": [],
+        "none": [],
+    }.items():
+        assert ids(queries.query_cellar(con, words=words)) == expected, words
+    with pytest.raises(queries.FilterError, match="at least one word"):
+        queries.query_cellar(con, words="% _")
+
+
+def test_a_wine_is_looked_up_among_theirs_and_in_the_outside_data(tables):
+    outside = [
+        {"title": "Domaine Imaginé 2019 Les Tests (Chablis)", "vintage": 2019, "colour": "white"},
+        {"title": "Domaine Imaginé 2020 Les Tests (Chablis)", "vintage": 2020, "colour": "white"}
+        | {"note_text": "x" * 1000, "price_usd": 40.0},
+        {"title": "Domaine Imaginé 2020 Les Tests Rouge", "vintage": 2020, "colour": "red"},
+        {"title": "Weingut Erfunden 2020", "vintage": 2020, "colour": "white"},
+    ]
+    con = tables(
+        mart_cellar_current=[bottle(1, display_name="Domaine Imaginé Les Tests", colour="white")],
+        dim_reference_wines=outside,
+    )
+    found = queries.look_up(con, "imagine TESTS", vintage=2020, limit=2)
+    assert [b["no_year_on_record"] for b in found["in_the_cellar"]] == [True]
+    assert found["outside_wines_found"] == 3 and len(found["outside_wines"]) == 2
+    assert {w["vintage"] for w in found["outside_wines"]} == {2020}, "the year asked for comes first"
+    assert max(len(w.get("note_text", "")) for w in found["outside_wines"]) == 300
+    white = queries.look_up(con, "imagine", colour="white")
+    assert [w["vintage"] for w in white["outside_wines"]] == [2019, 2020]
+    red = queries.look_up(con, "imagine", colour="red")
+    assert red["in_the_cellar"] == [] and len(red["outside_wines"]) == 1
+
+
+def test_a_whole_cellar_is_short_and_counts_equal_bottles(tables):
+    known = {"region": "Burgundy", "vintage": 2020, "drink_by": 2030, "storage_unit": "basement_fridge_1"}
+    cellar = [
+        bottle(n, **known, producer="Domaine Imaginaire", cuvee=f"Les Tests {n // 2}", colour="white")
+        | {
+            "wine_id": f"wine-{n // 2}",
+            "display_name": f"2020 Domaine Imaginaire Les Tests {n // 2:02} Chablis",
+        }
+        for n in range(70)
+    ]
+    cellar[0] |= {"status": "opened"}
+    for twin in (cellar[2], cellar[3]):
+        twin |= {"vintage": None, "display_name": "Domaine Imaginaire sans Année"}
+    cellar[4] |= {"vintage": None, "display_name": "NV Domaine Imaginaire"}
+    cellar[69] |= {"storage_unit": None}
+    found = queries.query_cellar(tables(mart_cellar_current=cellar))
+    short = queries.in_short(found)
+    assert len(json.dumps(short)) < 5000 < len(json.dumps([queries.for_people(b) for b in found]))
+    here, unplaced = short["basement_fridge_1"], short["no place on record"]
+    assert len(here) == 37 and len(unplaced) == 1, "an open bottle is told apart from its twin"
+    assert here[1] == "2020 Domaine Imaginaire Les Tests 00 Chablis | white | drink by 2030 | open"
+    assert here[-1] == "NV Domaine Imaginaire | white | drink by 2030"
+    assert here[-2] == "Domaine Imaginaire sans Année | white | drink by 2030 | no year on record | 2 bottles"
+
+
+def test_the_queue_can_go_by_the_last_year_alone(tables):
+    con = tables(
+        mart_cellar_current=[bottle(n, colour="red", vintage=2020) for n in range(3)],
+        mart_drink_now=[
+            {"bottle_id": "bottle-0", "wine_id": "wine-0", "queue_position": 1, "drink_by": 2032},
+            {"bottle_id": "bottle-1", "wine_id": "wine-1", "queue_position": 2},
+            {"bottle_id": "bottle-2", "wine_id": "wine-2", "queue_position": 3, "drink_by": 2028},
+        ],
+    )
+    assert ids(queries.drink_now(con)) == ["bottle-0", "bottle-1", "bottle-2"]
+    by_date = queries.drink_now(con, by_date=True)
+    assert ids(by_date) == ["bottle-2", "bottle-0", "bottle-1"], "a wine whose years nobody knows comes last"
+    assert queries.queue_for_people(by_date)[2] == {"bottle_id": "bottle-1"}, "what is unknown is left out"
 
 
 def test_the_audit_counts_what_is_there_and_what_is_not(con):
