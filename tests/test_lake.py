@@ -352,13 +352,13 @@ def test_a_pull_whose_files_do_not_arrive_is_an_error(lake: Lake, dataset, monke
         lake.pull()
 
 
-@pytest.mark.parametrize("name", [LINE, BLOB])
-def test_a_pull_never_replaces_a_file_that_differs(lake: Lake, dataset, name):
+@pytest.mark.parametrize(("name", "only_lines"), [(LINE, False), (LINE, True), (BLOB, False)])
+def test_a_pull_never_replaces_a_file_that_differs(lake: Lake, dataset, name, only_lines):
     mine = lake.root / name
     mine.parent.mkdir(parents=True)
     mine.write_bytes(b"[]\n")
     with pytest.raises(LakeError, match=name):
-        lake.pull()
+        lake.pull(only_lines=only_lines)
     assert mine.read_bytes() == b"[]\n" and held(lake) == {name}
 
 

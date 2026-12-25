@@ -3,29 +3,76 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
+from functools import partial, reduce
 from typing import Any
 
 import duckdb
 
-from . import contracts, ontology
+from . import asked as asked_for
+from . import contracts, settings
+from .asked import likely_grapes as likely_grapes
 
 FILTER_SECONDS = 5.0
-_PLACES = "country, region, appellation, hierarchy"
-# With the EU register in the lake a Chablis is found under Chardonnay, though nobody stated it.
-_GRAPES = "list_concat(grapes, usual_grapes)"
 MOST = 10_000  # bottles in one answer
+WINDOW = ("drink_from", "peak_start", "peak_end", "drink_by")
+# What a list of bottles needs; the rest is there on request.
+_BRIEF = (
+    *("bottle_id", "display_name", "colour", "region", "status", "storage_unit", "storage_name", "rack_slot"),
+    *("grapes", "usual_grapes", "drink_status", *WINDOW, "purchase_price_usd", "no_year_on_record"),
+)
+_QUEUED = (
+    *(
+        "bottle_id",
+        "display_name",
+        "colour",
+        "storage_unit",
+        "storage_name",
+        "rack_slot",
+        "drink_status",
+        "drink_by",
+    ),
+    *(
+        "drink_by_is_estimate",
+        "years_left",
+        "reason",
+        "serve_temp_min_c",
+        "serve_temp_max_c",
+        "decant_minutes",
+    ),
+    *("serve_temp_basis", "glass", "serving_warning", "no_year_on_record"),
+)
+_OUTSIDE = (
+    *("title", "producer", "vintage", "variety", "colour", "country", "region", "appellation_label"),
+    *("price_usd", "rating", "abv", "note_text", "corpus"),
+)
+# What asked.folded does to a name, near enough: all of its steps on every outside wine would take seconds.
+_SPELLED = {
+    "-": " ",
+    ".": " ",
+    "/": " ",
+    ",": " ",
+    "''": "",
+    "’": "",
+    "saint": "st",
+    "premier cru": "1er cru",
+}
+_OUTSIDE_NAMES = reduce(
+    lambda sql, step: f"replace({sql}, '{step[0]}', '{step[1]}')",
+    _SPELLED.items(),
+    "strip_accents(lower(concat_ws(' ', '', title, producer, variety, country, region, appellation_label, '')))",
+)
+# A wine that has no vintage says so in its name, and dim_wines, which would say it too, lacks wines of unknown places.
+_NO_YEAR = "(vintage IS NULL AND NOT starts_with(display_name, 'NV '))"
+ONE_BY_ONE = 10  # bottles an answer shows one by one; more come as a short list
+_MOST_LINES = 200  # of a short list: chat apps cut a long answer off, or refuse it
+_NOTE_SHOWN = 300  # characters of an outside review
 
 
 class FilterError(ValueError):
     """A filter that cannot be applied, with what to write instead."""
-
-
-def likely_grapes(wine: Mapping[str, Any]) -> list[str]:
-    """The stated grapes, else those usual in its place: to find a wine or to know it again, never to say what it is
-    made of."""
-    return [*(wine["grapes"] or []), *(wine["usual_grapes"] or [])]
 
 
 def rows(
@@ -56,31 +103,150 @@ def query_cellar(
     grape: str | None = None,
     storage_unit: str | None = None,
     drink_status: str | None = None,
+    words: str | None = None,
     sql_filter: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Bottles in the cellar or open that meet every filter given."""
+    """Bottles in the cellar or open that meet every filter given. `words` are those of a wine, as in look_up."""
     _known("mart_cellar_current", "drink_status", drink_status)
     _known("fct_cellar_inventory", "storage_unit", storage_unit)
-    where, params = ["TRUE"], []
-    if region:
-        where.append(f"contains(strip_accents(lower(concat_ws(' ', {_PLACES}))), strip_accents(lower(?)))")
-        params.append(region.strip())
-    if grape:
-        where.append(f"list_contains({_GRAPES}, ?)")
-        params.append(ontology.grape_id(grape) or grape.strip().lower())
-    for column, value in (("storage_unit", storage_unit), ("drink_status", drink_status)):
-        if value:
-            where.append(f"{column} = ?")
-            params.append(value)
-    found = rows(
-        con,
-        f"SELECT * FROM mart_cellar_current WHERE {' AND '.join(where)} ORDER BY display_name",  # noqa: S608 - fixed conditions, values bound
-        params,
+    tests = _tests(
+        region=region, grape=grape, storage_unit=storage_unit, drink_status=drink_status, words=words
     )
+    found = [b for b in _all_bottles(con) if all(test(b) for test in tests.values())]
     if sql_filter and sql_filter.strip():
         keep = _bottles_matching(con, sql_filter)
         found = [r for r in found if r["bottle_id"] in keep]
     return found
+
+
+def nothing_found(con: duckdb.DuckDBPyConnection, **asked: str | None) -> dict[str, Any]:
+    """What to say beside a count of 0: what was searched, and what comes closest."""
+    given = {k: v for k, v in asked.items() if v and v.strip()}
+    said = {_CALLED.get(k, k): v for k, v in given.items()}
+    tests = {_CALLED.get(k, k): test for k, test in _tests(**given).items()}
+    return asked_for.nothing(_all_bottles(con), said, tests) if given else {}
+
+
+_CALLED = {"region": "place", "storage_unit": "kept in"}
+
+
+def _all_bottles(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
+    return rows(
+        con,
+        f"SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current ORDER BY display_name, bottle_id",  # noqa: S608 - a fixed query
+    )
+
+
+def _tests(**asked: str | None) -> dict[str, Callable[[Mapping[str, Any]], bool]]:
+    """For each thing asked for, whether a bottle is that."""
+    given = {name: value for name, value in asked.items() if value and value.strip()}
+    if (words := given.get("words")) and not asked_for.words_of(words):
+        raise FilterError("Give at least one word of the wine's name.")
+    return {name: partial(_meets, name, value) for name, value in given.items()}
+
+
+def _meets(name: str, value: str, bottle: Mapping[str, Any]) -> bool:
+    by_name = {"region": asked_for.is_from, "grape": asked_for.is_of}
+    if name in ("words", "style"):
+        return asked_for.is_called(bottle, value)
+    return by_name[name](bottle, value) if name in by_name else bool(bottle[name] == value)
+
+
+def for_people(bottle: Mapping[str, Any], *, full: bool = False) -> dict[str, Any]:
+    """A bottle without what is not known about it, in short or in full; and which years of its window are estimates."""
+    known = {**bottle, "no_year_on_record": bottle.get("no_year_on_record") or None}
+    shown = {k: v for k, v in known.items() if v not in (None, []) and (full or k in _BRIEF)}
+    flags = [f"{year}_is_estimate" for year in WINDOW]
+    kept = {k: v for k, v in shown.items() if k not in flags}
+    if "vivino_rating" in kept:
+        kept["vivino_rating"] = _of_scale("vivino", kept["vivino_rating"])
+    estimated = [year for year, flag in zip(WINDOW, flags, strict=True) if bottle.get(flag)]
+    return kept | ({"estimated_years": estimated} if estimated else {})
+
+
+def _of_scale(corpus: str, rating: float) -> str:
+    """A rating with its scale: 88 points and 4.1 stars stand side by side in one answer."""
+    return f"{rating:g} out of {settings.config('corpora')['corpora'][corpus]['rating_out_of']}"
+
+
+def listed(found: Sequence[Mapping[str, Any]], *, in_full: bool = False) -> dict[str, Any]:
+    """Bottles for an answer: a few one by one, more of them as a short list by place, which ends somewhere."""
+    if len(found) <= ONE_BY_ONE:
+        return {"count": len(found), "bottles": [for_people(b, full=in_full) for b in found]}
+    lines, room, left = in_short(found), _MOST_LINES, 0
+    for place, about in lines.items():
+        lines[place], left = about[:room], left + len(about[room:])
+        room -= len(lines[place])
+    narrow = "narrow it down by words, place or grape"
+    return {
+        "count": len(found),
+        "bottles_with_no_year_on_record": sum(b["no_year_on_record"] for b in found),
+        "wines": {place: about for place, about in lines.items() if about},
+        **({"lines_left_out": f"{left}: {narrow}"} if left else {}),
+        **({"not_in_full": f"only up to {ONE_BY_ONE} bottles are: {narrow}"} if in_full else {}),
+    }
+
+
+def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
+    """The wines in each place, one line each: name and year, colour, the last year to drink it, how many bottles."""
+    lines: dict[str, list[str]] = {}
+    alike = Counter(
+        (
+            b["storage_name"] or b["storage_unit"] or "no place on record",
+            b["display_name"],
+            b["colour"] or "colour unknown",
+            "drink by " + f"{b['drink_by']}{' (estimate)' if b['drink_by_is_estimate'] else ''}"
+            if b["drink_by"]
+            else "no drinking window",
+            "no year on record" if b["no_year_on_record"] else "",
+            "open" if b["status"] == "opened" else "",
+        )
+        for b in bottles
+    )
+    for (place, *about), count in sorted(alike.items()):
+        line = " | ".join(filter(None, [*about, f"{count} bottles" if count > 1 else ""]))
+        lines.setdefault(str(place), []).append(line)
+    return lines
+
+
+def look_up(
+    con: duckdb.DuckDBPyConnection,
+    words: str,
+    *,
+    vintage: int | None = None,
+    colour: str | None = None,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Wines whose name, place or grape has every one of these words: the owner's bottles, and wines of outside data.
+
+    Their spelling does not count (asked.py), and a word may be a part of one. An outside wine of the year asked for comes first,
+    then the one whose name says the least beside the words.
+    """
+    _known("dim_wines", "colour", colour)
+    mine = [b for b in query_cellar(con, words=words) if colour in (None, b["colour"])]
+    asked = [f" {word} " if len(word) < 3 else word for word in asked_for.words_of(words)]
+    where = [*("contains(names, ?)" for _ in asked), *(["colour = ?"] if colour else [])]
+    params = [*asked, *([colour] if colour else [])]
+    found = rows(
+        con,
+        f"WITH wines AS (SELECT *, {_OUTSIDE_NAMES} AS names FROM dim_reference_wines)"  # noqa: S608 - fixed names and conditions, values bound
+        f" SELECT {', '.join(_OUTSIDE)}, count(*) OVER () AS of FROM wines WHERE {' AND '.join(where)}"
+        " ORDER BY coalesce(vintage = ?, false) DESC, length(title), title, vintage DESC LIMIT ?",
+        [*params, vintage, limit],
+    )
+    outside = [{k: v for k, v in wine.items() if k != "of" and v is not None} for wine in found]
+    for wine in outside:
+        if "rating" in wine:
+            wine["rating"] = _of_scale(wine["corpus"], wine["rating"])
+        if "note_text" in wine:
+            wine["note_text"] = wine["note_text"][:_NOTE_SHOWN]
+    lacks = {} if mine else {"nothing_in_the_cellar": nothing_found(con, words=words, colour=colour)}
+    return {
+        "in_the_cellar": [for_people(b) for b in mine] if len(mine) <= ONE_BY_ONE else listed(mine),
+        **lacks,
+        "outside_wines": outside,
+        "outside_wines_found": found[0]["of"] if found else 0,
+    }
 
 
 def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str]:
@@ -123,33 +289,41 @@ def check_limit(limit: int) -> None:
 
 
 def drink_now(
-    con: duckdb.DuckDBPyConnection, *, limit: int = 10, style: str | None = None
+    con: duckdb.DuckDBPyConnection, *, limit: int = 10, style: str | None = None, by_date: bool = False
 ) -> list[dict[str, Any]]:
-    """The queue, most urgent first. `style` is a colour, 'sparkling', a grape or a place.
+    """The queue, most urgent first. `style` is a colour, 'sparkling', a grape, a place, or words of a wine. `by_date` goes by the last
+    year to drink it alone, whatever else speaks for a bottle, such as being open or badly stored.
 
     Beside drink_by it says whether that year is an estimate: it can be one when the owner stated the peak.
     """
     check_limit(limit)
-    where, params = "TRUE", []
-    if style and style.strip():
-        wanted, colour = style.strip().lower(), ontology.normalise(style)
-        if colour == "sparkling":
-            where = "c.is_sparkling"
-        elif colour in contracts.enum("dim_wines", "colour"):
-            where, params = "c.colour = ?", [colour]
-        else:
-            places = ", ".join(f"c.{p}" for p in _PLACES.split(", "))
-            where = (
-                f"(list_contains({_GRAPES}, ?) OR contains(strip_accents(lower(concat_ws(' ', {places}))),"
-                " strip_accents(?)))"
-            )
-            params = [ontology.grape_id(wanted) or wanted, wanted]
+    tests = _tests(style=style).values()
+    kept = [b["bottle_id"] for b in _all_bottles(con) if all(test(b) for test in tests)]
     return rows(
         con,
-        "SELECT q.*, c.drink_by_is_estimate FROM mart_drink_now AS q JOIN mart_cellar_current AS c USING (bottle_id)"  # noqa: S608 - fixed conditions, values bound
-        f" WHERE {where} ORDER BY q.queue_position LIMIT ?",
-        [*params, limit],
+        "SELECT q.*, c.storage_name, c.no_year_on_record FROM mart_drink_now AS q"  # noqa: S608 - fixed expressions, values bound
+        f" JOIN (SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current) AS c USING (bottle_id)"
+        " WHERE list_contains(?, bottle_id)"
+        f" ORDER BY {'q.drink_by NULLS LAST, ' if by_date else ''}q.queue_position LIMIT ?",
+        [kept, limit],
     )
+
+
+def queue_for_people(queue: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The queue without what is not known, nor what only a program needs."""
+    return [
+        {
+            k: contracts.meaning("dim_wines", k, b[k]) if k in ("glass", "serve_temp_basis") else b[k]
+            for k in _QUEUED
+            if _is_known(b.get(k))
+        }
+        for b in queue
+    ]
+
+
+def _is_known(value: Any) -> bool:
+    """False says nothing that needs saying here; 0 does, such as the last year of a window."""
+    return value is not None and value is not False
 
 
 def to_review(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
