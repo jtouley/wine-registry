@@ -1066,7 +1066,7 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
 
 
 @pytest.mark.dbt
-def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake):
+def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake, no_text_model):
     cellar.seed(lake, EXAMPLE)
 
     def message(method, params, id_=None):
@@ -1079,7 +1079,7 @@ def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake):
         "capabilities": {},
         "clientInfo": {"name": "test", "version": "1"},
     }
-    warehouse.build(lake)
+    warehouse.ensure_fresh(lake)
     server = subprocess.Popen(
         [sys.executable, "-m", "wine_registry.mcp_server"],
         stdin=subprocess.PIPE,
