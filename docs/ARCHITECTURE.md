@@ -393,8 +393,10 @@ is not what they like, so the cellar itself is never read as a taste.
 - **Shops near a place** (`recs/shops.py`) finds a town with its state, or a ZIP code, among the addresses of the shops in
   `dim_wine_shops`; one that is unknown or could be two is asked about. It knows shops, not their stock, which is always `unknown`. The
   assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of
-  colours, places and grapes. A maker, a year, a price or anything else the person said stays out of them. Whether they bought there
-  before goes by the shop's name in their records: only the same name is a yes, one that is like it is asked about (`evals/shops`).
+  colours, places and grapes. A year, a price or anything else the person said stays out of them, and so does a maker, but for the place in
+  a maker's name. Whether they bought there before goes by the shop's name in their records: only the same name that no other shop in the
+  country can have is a yes, one that is like it is asked about (`evals/shops`), and names that fit no shop near there are given back. While
+  no listing is stored there are no shops in the answer, but the search words are.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Safety

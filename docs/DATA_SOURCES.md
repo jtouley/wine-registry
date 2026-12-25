@@ -54,7 +54,8 @@ address, such as a cloud machine or an office, what others downloaded counts too
 - Open Food Facts contributors.
 - Overture Maps Foundation, overturemaps.org. Data from Meta, Microsoft, PinMeTo, Krick, RenderSEO, DAC, BrightQuery, Birdeye,
   Uberall and the OpenTravel Alliance (CDLA Permissive 2.0) and from AllThePlaces (CC0 1.0). Copyright 2024 Foursquare Labs, Inc. All
-  rights reserved (Apache 2.0). Every answer about shops carries the short form in `config/shops.yaml`.
+  rights reserved. Foursquare data was transformed to the Overture schema (Apache 2.0). Every
+  answer about shops carries the short form in `config/shops.yaml`.
 
 ## What the licences do and do not settle
 
