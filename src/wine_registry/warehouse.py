@@ -277,6 +277,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
+        "after_peak": settings.ontology("serving")["after_peak"],
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),

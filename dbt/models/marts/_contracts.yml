@@ -388,7 +388,8 @@ models:
     description: Serving temperature, upper end, °C.
   - name: decant_minutes
     data_type: INTEGER
-    description: Decanting time; 0 for none.
+    description: Decanting time as stated, else that of its style; 0 for none. For a red wine after its peak see
+      mart_drink_now.
   - name: glass
     data_type: VARCHAR
     description: Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style
@@ -440,7 +441,8 @@ models:
     description: What happened.
   - name: occurred_at
     data_type: TIMESTAMP
-    description: When it happened, UTC.
+    description: When it happened, UTC. Null when nobody said when the bottle was opened or gone; of acquired without
+      a purchase date it is the time that was recorded.
   - name: wine_id
     data_type: VARCHAR
     description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved.
@@ -563,7 +565,7 @@ models:
     data_type: DOUBLE
     description: How much it counts (config/recommendations.yaml, taste.profile). Null without a direction.
 - name: fct_tasting_notes
-  description: Every tasting with the wine that was in the bottle.
+  description: Every tasting with the wine it was of, from the cellar or drunk elsewhere.
   config:
     contract:
       enforced: true
@@ -573,16 +575,19 @@ models:
     description: UUID of the note.
   - name: bottle_id
     data_type: VARCHAR
-    description: The bottle tasted.
+    description: The bottle tasted. Null for a wine that was never in the cellar.
   - name: wine_id
     data_type: VARCHAR
-    description: The wine in it.
+    description: The wine tasted. A row of dim_wines only when its appellation resolved.
+  - name: display_name
+    data_type: VARCHAR
+    description: Its name, also when dim_wines lacks it.
   - name: opened_at
     data_type: TIMESTAMP
-    description: When it was opened, UTC.
+    description: When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said.
   - name: photo_sha256
     data_type: VARCHAR
-    description: Photo of the wine in the glass.
+    description: Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.
   - name: acidity
     data_type: DOUBLE
     description: Perceived, 0 to 5.
@@ -610,6 +615,20 @@ models:
   - name: paired_dish
     data_type: VARCHAR
     description: What it was drunk with.
+  - name: own_bottle
+    data_type: BOOLEAN
+    description: 'Of a wine that was never in the cellar: true when the bottle was the owner''s all the same, false
+      when it was served to them elsewhere. Null when bottle_id says it, or nobody did.'
+  - name: venue
+    data_type: VARCHAR
+    description: 'Where a wine was drunk that did not come from the cellar: a restaurant, a bar, a friend''s. Private,
+      like a shop.'
+  - name: menu_price_usd
+    data_type: DOUBLE
+    description: Price asked there, US dollars. Not a shop's price, and never compared with one.
+  - name: menu_price_for
+    data_type: VARCHAR
+    description: What that price buys. Null when nobody said.
 - name: mart_cellar_current
   description: One row per bottle still in the cellar or open, with where it is, what it cost and where it stands
     in its window.
@@ -824,7 +843,9 @@ models:
     description: Serving temperature, upper end, °F.
   - name: decant_minutes
     data_type: INTEGER
-    description: Decanting time; 0 for none.
+    description: 'Decanting time; 0 for none. Null for a red wine after its peak whose style has a time above 0,
+      unless somebody stated one: that time is for a young wine, and the guides do not agree on one for an old wine
+      (ontology/serving.yaml).'
   - name: glass
     data_type: VARCHAR
     description: Glass to use (dim_wines.glass).
@@ -834,7 +855,8 @@ models:
       are those of the same clock as as_of.
   - name: serving_warning
     data_type: VARCHAR
-    description: What to watch for when opening it; it says so when it rests on an estimate.
+    description: What to watch for when opening it, and how to serve a red wine after its peak when nobody stated
+      a decanting time. It says so when it rests on an estimate. Null for an open bottle.
   - name: as_of
     data_type: DATE
     description: 'The day it is worked out for: today on the clock of the computer that builds the tables, in its
