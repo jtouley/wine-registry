@@ -16,7 +16,7 @@ from ..queries import check_limit, rows
 from . import FAIR, POOR, clean, config, explain, known_producers, plain_words, quoted
 from .choice import Judged, best_buy, in_order, the_few, to_skip
 from .colour import colour_name, colours_named
-from .labels import Bottle, bottles, made_in, same_words
+from .labels import Bottle, bottles, left_by_the_place, made_in, same_grapes, same_words
 from .liking import Fit, Liking, Places
 from .liking import read as read_liking
 from .reference import allows_sweetness, said_sweetness
@@ -332,7 +332,7 @@ def _not_known(bottle: Bottle, places: Places) -> list[str]:
 
 # Every wine on record, the ones that are gone too. One that was only ordered was never theirs.
 _MINE = """
-SELECT w.producer, w.cuvee, w.vintage, w.colour, w.appellation_id,
+SELECT w.producer, w.cuvee, w.vintage, w.colour, w.appellation_id, w.grapes,
     coalesce(c.here, 0) AS here, coalesce(b.on_order, 0) AS on_order,
     coalesce(b.was_here, true) OR w.wine_id IN (SELECT wine_id FROM fct_tasting_notes) AS had
 FROM dim_wines AS w
@@ -356,9 +356,10 @@ def _at_home(con: duckdb.DuckDBPyConnection, found: Sequence[Bottle]) -> list[st
 
 
 def _have(bottle: Bottle, theirs: Sequence[Mapping[str, Any]]) -> str | None:
+    """What is surely the wine is counted. What may be one of another grape is told by its name, and never counted with it."""
     cuvee = set(plain_words(bottle.label.get("cuvee") or ""))
-    same = [
-        w
+    alike = [
+        (w, _is_of_its_grapes(bottle, w))
         for w in theirs
         if (
             w["appellation_id"] == bottle.appellation_id
@@ -367,6 +368,23 @@ def _have(bottle: Bottle, theirs: Sequence[Mapping[str, Any]]) -> str | None:
         and (w["colour"] == bottle.colour or None in (w["colour"], bottle.colour))
         and same_words(cuvee, set(plain_words(w["cuvee"] or "")))
     ]
+    said = (
+        _have_it(bottle, [w for w, is_it in alike if is_it]),
+        _have_others(bottle, [w for w, is_it in alike if is_it is None]),
+    )
+    return " ".join(filter(None, said)) or None
+
+
+def _is_of_its_grapes(bottle: Bottle, wine: Mapping[str, Any]) -> bool | None:
+    """A side that states no grape is taken for the one its place leaves for the colour, but that rules out no other."""
+    on_label, on_record = bottle.stated_grapes, {*(wine["grapes"] or [])}
+    if on_label and on_record:
+        return same_grapes(on_label, on_record)
+    usual = left_by_the_place(bottle, bottle.colour or wine["colour"])
+    return True if (on_label or usual) == (on_record or usual) else None
+
+
+def _have_it(bottle: Bottle, same: Sequence[Mapping[str, Any]]) -> str | None:
     of_the_year = [w for w in same if w["vintage"] == bottle.vintage or bottle.vintage is None]
     had = [w for w in same if w["had"]]
     return (
@@ -374,6 +392,43 @@ def _have(bottle: Bottle, theirs: Sequence[Mapping[str, Any]]) -> str | None:
         or _here_or_to_come(same, _another_year)
         or (f"You have had it before{_years(had)}." if had else None)
     )
+
+
+def _have_others(bottle: Bottle, wines: Sequence[Mapping[str, Any]]) -> str | None:
+    """The maker's wines of the place that may be of another grape: those of the wanted year, else those of any."""
+    of_the_year = [w for w in wines if w["vintage"] == bottle.vintage]
+    is_from_here = bottle.appellation_id and all(w["appellation_id"] for w in wines)
+    theirs = "by them from here" if is_from_here else "by them"
+    for some in (of_the_year, wines):
+        here, to_come = (sum(w[column] for w in some) for column in ("here", "on_order"))
+        said = [f"You have {_count(here)} {theirs}: {_named(some, bottle, 'here')}."] if here else []
+        if to_come:
+            kinds = _named(some, bottle, "on_order")
+            said.append(f"{_count(to_come)} {theirs} {_is_or_are(to_come)} on order: {kinds}.")
+        if said:
+            return " ".join(said)
+    had = [w for w in wines if w["had"]]
+    return f"You have had wine {theirs}: {_named(had, bottle)}." if had else None
+
+
+def _named(wines: Iterable[Mapping[str, Any]], bottle: Bottle, column: str | None = None) -> str:
+    """By their grapes: how many of each where there are several, and the years unless it is the wanted one."""
+    kinds: dict[str, list[Mapping[str, Any]]] = {}
+    for wine in wines:
+        if column is None or wine[column]:
+            kinds.setdefault(_grapes_of(wine), []).append(wine)
+    said = []
+    for grapes, some in kinds.items():
+        count = f"{sum(w[column] for w in some)} " if column and len(kinds) > 1 else ""
+        years = sorted({str(w["vintage"] or "year not known") for w in some})
+        is_wanted = all(w["vintage"] == bottle.vintage for w in some)
+        said.append(f"{count}{grapes}{'' if is_wanted else f' ({", ".join(years)})'}")
+    return ", ".join(said)
+
+
+def _grapes_of(wine: Mapping[str, Any]) -> str:
+    names = [ontology.name("grape", g) for g in wine["grapes"] or []]
+    return ("-".join(names) if len(names) < 4 else f"blend of {len(names)} grapes") or "of unknown grape"
 
 
 def _here_or_to_come(
@@ -386,7 +441,7 @@ def _here_or_to_come(
         said.append(f"You have {_count(sum(w['here'] for w in here))} of it{year(here)}.")
     if to_come:
         count = sum(w["on_order"] for w in to_come)
-        said.append(f"{_count(count)} of it{year(to_come)} {'is' if count == 1 else 'are'} on order.")
+        said.append(f"{_count(count)} of it{year(to_come)} {_is_or_are(count)} on order.")
     return " ".join(said) or None
 
 
@@ -402,6 +457,10 @@ def _years(wines: Iterable[Mapping[str, Any]]) -> str:
 
 def _count(number: int) -> str:
     return "1 bottle" if number == 1 else f"{number} bottles"
+
+
+def _is_or_are(number: int) -> str:
+    return "is" if number == 1 else "are"
 
 
 # --- the answer as a whole ------------------------------------------------------------------------------------------

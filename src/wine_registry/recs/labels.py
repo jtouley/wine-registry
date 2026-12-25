@@ -57,6 +57,13 @@ class Bottle:
         return self.label.get("producer")
 
     @property
+    def stated_grapes(self) -> set[str]:
+        """Their ids, or the name of one that the ontology doesn't know."""
+        return {
+            ontology.grape_id(name) or ontology.normalise(name) for name in self.label.get("grapes") or []
+        }
+
+    @property
     def is_sparkling(self) -> bool:
         return bool(self.sparkling or (self.style and self.style["is_sparkling"]))
 
@@ -101,6 +108,8 @@ def _is_same_wine(a: Bottle, b: Bottle, kin: Mapping[str, Sequence[str]]) -> boo
     if not a.producer or not b.producer or b.producer not in kin.get(a.producer, ()):
         return False
     if a.vintage != b.vintage or len({a.colour, b.colour} - {None}) > 1:
+        return False
+    if same_grapes(a.stated_grapes, b.stated_grapes) is False:
         return False
     place, other = (ontology.normalise(str(x.label.get("appellation_label") or "")) for x in (a, b))
     is_same_place = place == other or (a.appellation_id is not None and a.appellation_id == b.appellation_id)
@@ -159,6 +168,31 @@ def _grapes(label: Mapping[str, Any], path: Sequence[Mapping[str, Any]]) -> list
     named = [g for g in map(ontology.grape_id, label.get("grapes") or []) if g]
     own: list[str] = next((n["grapes"] for n in path if n["grapes"]), [])
     return named or (list(own) if len(own) == 1 else [])
+
+
+def same_grapes(one: set[str], other: set[str]) -> bool | None:
+    """Whether two wines are of the same grapes. None where that isn't known: one of them states none, or only a part of the
+    other's, as a label that names the main grape alone, or the name of a blend, which doesn't say of what."""
+    if one == other:
+        return True
+    is_of_a_part = one <= other or other <= one
+    return (
+        None
+        if is_of_a_part or any(ontology.entry("grape", g).get("is_blend") for g in one | other)
+        else False
+    )
+
+
+def left_by_the_place(bottle: Bottle, colour: str | None) -> set[str]:
+    """The one grape that goes without saying: nobody writes Chardonnay on a white Burgundy. Only where the place makes one, or
+    has rules about its grapes and one of them is usual for the colour."""
+    node = next((n for n in bottle.path if n["grapes"]), None)
+    if node is None:
+        return set()
+    usual = set(node["grapes"])
+    if node["prescribed_grapes"] and colour in ("red", "white") and not bottle.is_sparkling:
+        usual = {g for g in usual if ontology.entry("grape", g).get("colour") == colour}
+    return usual if len(usual) == 1 else set()
 
 
 def _colour(label: Mapping[str, Any], path: Sequence[Mapping[str, Any]], remarks: list[str]) -> str | None:
