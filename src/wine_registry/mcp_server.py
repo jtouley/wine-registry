@@ -48,11 +48,11 @@ from mcp_types import (
     ToolAnnotations,
 )
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
-from pydantic import Field
+from pydantic import Field, WithJsonSchema
 from pydantic import ValidationError as WrongValues
 
 from . import confirmations, contracts, finished, provenance, queries, search, settings
-from .ingest import assistant, cellar, drinking, photos, undo, units, wines
+from .ingest import assistant, cellar, drinking, photos, undo, units, web, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
@@ -82,6 +82,7 @@ PULL_AFTER = 300.0  # seconds until what other computers added is fetched again 
 REPEAT_WITHIN = timedelta(minutes=settings.config("extraction")["occasions"]["repeated_call_minutes"])
 MAX_SHOWN = 2000  # characters of one field in a confirmation
 MOST_BOTTLES = 60  # in one call of add_bottle: five cases
+MOST_PAGES = 20  # in one call of save_web_pages: as many as a person reads through before a yes
 READ = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
 WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
@@ -115,7 +116,8 @@ mcp: FastMCP = FastMCP(
         " to know into one message, once; that they don't know is an answer. Days are theirs: pass on the date where"
         " they are.\n"
         f"{TASTE_LATER} {ORDERS_LATER}\n"
-        "Look here before you search the web, and say which facts come from the web. When they name a shop, search that"
+        "Look here before you search the web, and say which facts come from the web. What a page says of a wine is kept with"
+        " save_web_pages, so that nobody has to search for it again. When they name a shop, search that"
         " shop's own site. Show at most three wines with name, size, price and page, and ask which one it is, also when"
         " only one fits. Take the year from the bottle or the person, never from the shop, and call a price 'online, store"
         " not confirmed' unless the page names the store.\n"
@@ -426,6 +428,16 @@ SAID_AS = {
     "photo_role": "it shows",
     "notes": "what you said",
     "paired_dish": "with",
+    "url": "page",
+    "publisher": "published by",
+    "taste_words": "how it tastes, in the page's words",
+    "quote": "the page's words",
+    "about_name": "the page is about",
+    "published_on": "page of",
+    "grape_shares": "their shares, percent",
+    "serve_temp_min_c": "serve from, °C",
+    "serve_temp_max_c": "serve to, °C",
+    "windows": "when to drink it",
 }
 
 
@@ -1197,7 +1209,7 @@ async def take_back(
     confirmation: Confirmation = None,
 ) -> dict[str, Any] | InputRequiredResult:
     """Undo a change as a whole: a bottle added by mistake, a wrong place, price or year, a bottle that was not drunk
-    after all. Use it when they say that something just saved was wrong.
+    after all, web pages that were kept. Use it when they say that something just saved was wrong.
 
     It shows them what goes back to how it was and waits for a yes. It is saved only when the answer has `recorded`.
     Taking back that change in turn brings the first one back.
@@ -1220,6 +1232,93 @@ async def take_back(
         return {"taken_back": short}
 
     return await _write(record, f"Taken back: {'; '.join(short)}")
+
+
+@mcp.tool(title="Keep what web pages say", annotations=WRITE)
+async def save_web_pages(
+    ctx: Context,
+    pages: Annotated[
+        list[dict[str, Any]],
+        Field(min_length=1, max_length=MOST_PAGES),
+        WithJsonSchema(
+            {
+                "type": "array",
+                "items": web.page_schema(),
+                "minItems": 1,
+                "maxItems": MOST_PAGES,
+                "description": "One entry for each page and wine, with only what that page says of this wine.",
+            }
+        ),
+    ],
+    confirmation: Confirmation = None,
+) -> dict[str, Any] | InputRequiredResult:
+    """Keep what you read about wines on the web, each fact with its page, so that it is there the next time.
+
+    Search with your own tools, by the wine's name alone, and open the pages, the producer's own first; never vivino.com. Bring
+    all pages in one call. A wine of theirs goes by the wine_id that look_up_wine or explain_bottle gives, any other by its
+    wine_name. Copy a few exact words, never your summary. A page about another year is other_vintage, however well the rest
+    fits: its facts are not this wine's. What only a search result or an AI's answer says settles nothing: mark it so. If a page
+    did not open, say so, and never give a search result's words as the page's.
+
+    When it matters how wines taste, as with a crisp one to buy, open the page of each wine that is left to choose from and bring
+    its taste_words. Put a wine that is described so before one that nobody described, and say whose words they are: a shop
+    praises what it sells. A wine without a description is unknown, not worse.
+
+    It shows them what it saves and waits for a yes. It is saved only when the answer has `recorded`. When a page
+    turns out to be about something else, save it again with what it is about.
+    """
+
+    def look() -> list[dict[str, Any]]:
+        return web.add_pages(_lake_to_change(), pages, check=True)
+
+    kept = await anyio.to_thread.run_sync(partial(_guarded, look))
+    names = [one["wine"] or "a wine without a name" for one in kept]
+    asked = {
+        f"{number}. {name}": _what_a_page_says(page)
+        for number, (name, page) in enumerate(zip(names, pages, strict=True), 1)
+    }
+    also = json.dumps(pages, sort_keys=True, default=str)
+    if ask := await _confirm(
+        ctx,
+        "Keep what these web pages say. Of the wines, not of your bottles.",
+        asked,
+        confirmation,
+        also=also,
+    ):
+        return ask
+
+    def save(lake: Lake) -> dict[str, Any]:
+        return {"messages": [f"{one['wine']}: {one['message']}" for one in web.add_pages(lake, pages)]}
+
+    return await _write(save, f"Read on the web: {', '.join(dict.fromkeys(names))}")
+
+
+def _what_a_page_says(page: Mapping[str, Any]) -> str:
+    """One page as the person is shown it, with what it does not settle first."""
+    unsure = {
+        "search_extract": "NOT READ, only what a search result shows",
+        "ai_summary": "NOT READ, only what an AI says",
+    }.get(page.get("read_as", ""))
+    other = None if page.get("about") in web.COUNTS else "NOT ABOUT THIS VERY WINE"
+    said = {"year": page["page_vintage"]} if page.get("page_vintage") else {}
+    said |= {k: v for k, v in page.items() if k not in _TOLD_BEFORE and v not in (None, [], "")}
+    if windows := page.get("windows"):
+        said["windows"] = [_window_in_words(window) for window in windows]
+    return "; ".join(
+        [*filter(None, (unsure, other)), *(f"{SAID_AS.get(k, k)}: {_worded(v)}" for k, v in said.items())]
+    )
+
+
+_TOLD_BEFORE = {"wine_id", "wine_name", "read_as", "about", "publisher_kind", "page_vintage"}
+
+
+def _window_in_words(window: Mapping[str, Any]) -> str:
+    years = (
+        f"{window['first_year']} to {window['last_year']}"
+        if window.get("first_year")
+        else f"{window['first_after']} to {window['last_after']} years after the vintage"
+    )
+    return f"{years}, says {window['stated_by']}"
 
 
 def _as_it_is(lake: Lake, bottle_id: str) -> str:
@@ -1245,6 +1344,7 @@ def _what_goes_back(lake: Lake, plan: undo.TakenBack) -> tuple[dict[str, Any], l
         changed = _differences(lake, now or {}, then or {}, wines.FIELDS)
         if changed and then and any(then.get(k) for k in wines.NAMES):
             lines[f"wine {len(lines) + 1}"] = f"{_named(now or then)}: {changed}"
+    lines |= _pages_go_back(plan.pages)
     short = [str(line) for line in lines.values()]
     return lines | _tastings_that_go(plan), short + ["what you said of the taste"] * bool(plan.notes)
 
@@ -1281,6 +1381,16 @@ def _said_of_it(note: Mapping[str, Any]) -> dict[str, str]:
     words, day = note["note_text"], note["opened_at"]
     named |= {"notes": f"“{words}”"} if words else {}
     return named | ({"day": f"on {settings.day_of(day)}"} if day else {})
+
+
+def _pages_go_back(pages: Sequence[tuple[str, bool]]) -> dict[str, str]:
+    return {
+        f"page {n}"
+        if len(pages) > 1
+        else "page": f"what a web page says of {wine or 'a wine without a name'}:"
+        f" {'kept again' if counts_again else 'no longer kept'}"
+        for n, (wine, counts_again) in enumerate(pages, 1)
+    }
 
 
 def _goes_back(lake: Lake, now: Mapping[str, Any] | None, then: Mapping[str, Any] | None) -> str:
@@ -1429,7 +1539,8 @@ def look_up_wine(
 
     The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
     a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
-    with the wine's name and year alone, and say which facts come from there. For bottles of a place or a grape use query_cellar.
+    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. For
+    bottles of a place or a grape use query_cellar.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:

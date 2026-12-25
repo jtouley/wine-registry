@@ -39,4 +39,5 @@ tools:
   - ingest_bottle_photo
   - update_bottle
   - log_tasting_event
+  - save_web_pages
   - take_back

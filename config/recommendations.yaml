@@ -120,6 +120,9 @@ shelf:
   overpriced_factor: {vivino_offer: 1.25, same_wine: 1.6, same_producer: 1.6}
   min_prices: 3 # reviews of the wine with a price, or other wines of its maker; a single old one is no usual price
   one_price: 1.6 # the dearest of those against the cheapest, up to which they are about one price
+  # What wines of its place cost says little about this one: told where nothing else is on record, and never a verdict.
+  # `usual`: shares of the prices, from the cheapest; `far_above`: times the middle one. Estimates.
+  of_the_place: {min_prices: 10, usual: [0.25, 0.75], far_above: 2}
   place_from: 88 # likeness, 0 to 100, from which a misspelt place gets a suggestion
   order: [BUY, UNSURE, OVERPRICED, PASS]
   few: 5 # wines that an answer names when nobody asks for more

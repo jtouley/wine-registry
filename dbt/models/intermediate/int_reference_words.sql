@@ -1,7 +1,8 @@
 -- How far the words of each review move each structure axis from the baseline of the grape (ontology/tasting_taxonomy).
 -- Terms are one or two words. A pair uses up its words, so "no oak" does not also count as "oak". A term right behind a
 -- negating word is denied and counts the other way: "not crisp". Words that only stand between the two ("not too
--- crisp") are passed over first. A term counts once plain and once denied, however often it is written.
+-- crisp") are passed over first, and what is said another way ("far from crisp") is put into those words before that. A term
+-- counts once plain and once denied, however often it is written.
 -- The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two.
 with terms as (
     select term, axis, effect, split_part(term, ' ', 1) as first_word, contains(term, ' ') as is_pair
@@ -12,15 +13,20 @@ passed_over as (
     select coalesce(list(word), []) as passed from {{ staged('taxonomy_negation') }} where factor is null
 ),
 
+plain as (
+    select reference_id, array_to_string(regexp_extract_all(lower(strip_accents(note_text)), '[a-z0-9]+'), ' ') as text
+    from {{ ref('stg_reference_corpus') }}
+    where note_text is not null
+),
+
 notes as (
     select
-        c.reference_id,
+        t.reference_id,
         list_filter(
-            regexp_extract_all(lower(strip_accents(c.note_text)), '[a-z0-9]+'), lambda w: not list_contains(p.passed, w)
+            string_split({{ in_steps("t.text", var("taste_steps")) }}, ' '), lambda w: not list_contains(p.passed, w)
         ) as words
-    from {{ ref('stg_reference_corpus') }} as c
+    from plain as t
     cross join passed_over as p
-    where c.note_text is not null
 ),
 
 words as (

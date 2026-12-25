@@ -32,16 +32,42 @@ aroma_families:
 # passed-over ones, so "low in acidity" reads "low acidity" and "not too heavy" reads "not heavy". A term below right
 # behind a negating word then counts times the factor: the other way, and half as much. A negation listed as a term of
 # its own ("no oak") is a term like any other and has its own effect. A term counts once plain and once denied.
+# `steps` come before all that, one after another: they put what is said in a longer or another way into those words. They read
+# lower-case words without accents or signs, one space apart. Python and DuckDB have to read them alike, so no look-ahead.
 negation:
   factor: -0.5
+  steps:
+    # "little more than crisp fruit" has it, "more round than crisp" does not
+    - ['\b(nothing|little|no|not|much) (more|less) than\b', 'only']
+    # "far from crisp", "no longer fresh"
+    - ['\b(far from|anything but|no longer)\b', 'not']
+    # "too soft to be crisp"
+    - ['\b(too [a-z0-9]+) to be\b', '\1 not']
+    # "short on acidity". Not "light on": a wine can be light on the palate.
+    - ['\b(short|low|shy) (on|of)\b', 'lacks']
+    # "could do with a little more bite"
+    - ['\b(could (use|do with)|needs?|needed|wants?|wanted|would benefit from) ((a|an|some|the|bit|little|touch|lot|of) )*more\b', 'lacks']
+    # "misses the acidity", "lacks desirable freshness", "lacking fruit and acidity"
+    - ['\b(lacks?|lacking|misses|missing) ((a|an|the|its|any|some|enough|sufficient|real|true|much|of) )*', 'lacks ']
+    - ['\blacks ([a-z]+ ((and|or) ([a-z]+ )?)?)(acidity|freshness|crispness)\b', 'lacks \1lacks \5']
+    # "the acidity fades"
+    - ['\b(acidity|freshness|crispness) (fades|drops|falls|wanes|lags|disappears)\b', 'lacks \1']
+    # "the acidity is rather low", "tannins aren't firm": the noun goes behind, as in "low acidity"
+    - ['\b(acidity|acid|freshness|tannins?) (is|isn|are|aren|was|wasn|were|weren|remains?|stays?|seems?|feels?) (((not|t|never|hardly|barely|too|very|quite|rather|fairly|pretty|so|a|bit|little|slightly|somewhat|on|the) )*)(low|soft|gentle|mild|moderate|medium|modest|muted|mellow|subdued|weak|light|fine|supple|smooth|silky|lacking|missing|high|bright|crisp|brisk|vibrant|juicy|firm|big|powerful|drying|dusty|chewy|grippy)\b', '\3\6 \1']
   # Apostrophes separate words: "isn't" is "isn" and "t", which stands for every contraction with "not".
-  negating: [not, "no", never, without, nor, neither, t, cannot, hardly, barely, less, lack, lacks, lacking, absence, devoid]
+  negating: [not, "no", never, without, nor, neither, t, cannot, hardly, barely, less, lack, lacks, lacking, absence, devoid,
+    miss, misses, missing, lost, loses, scarcely, insufficient, than]  # "rather round than crisp"
   passed_over: [
-    a, an, the, that, any, much, enough, lot, of, in, at, all, as, than, so, too, very, quite, really, exactly, entirely,
+    a, an, the, that, any, much, enough, lot, of, in, its, at, all, as, so, too, very, quite, really, exactly, entirely,
     fully, especially, particularly, overly, overtly, terribly, excessively, deeply, hugely, super, over, be, being, ever,
     have, having, seem, seems, seeming, taste, tastes, feel, feels, feeling, becoming, hint, trace, sign, overt, obvious,
     noticeable, apparent, discernible,
   ]
+
+# Terms that name a thing without saying how much of it there is. A critic who mentions the acidity mostly praises it, so
+# in stored reviews such a mention counts. In the words of a web page it says nothing: "acidity: 2 out of 10".
+# Denied ("without freshness") it counts everywhere.
+mentions: [acidity, freshness]
 
 # What a review term adds to an axis, by axis. A term is one or two lower-case words, without accents or hyphens
 # ("full bodied" also finds "full-bodied"). A two-word term uses up its words, so its effect stands alone: "no oak"
@@ -61,6 +87,13 @@ terms:
     vibrant: 0.25
     lively: 0.25
     fresh: 0.25
+    freshness: 0.25
+    low freshness: -1
+    lacks freshness: -1
+    no freshness: -1
+    little freshness: -0.75
+    less freshness: -0.5
+    crispness: 0.75
     refreshing: 0.5
     mouthwatering: 0.75
     bright acidity: 0.75
@@ -78,6 +111,15 @@ terms:
     no acidity: -1.25
     less acidity: -0.75
     little acidity: -0.75
+    weak acidity: -1
+    muted acidity: -0.75
+    subdued acidity: -0.75
+    gentle acidity: -0.5
+    mild acidity: -0.5
+    mellow acidity: -0.5
+    modest acidity: -0.5
+    moderate acidity: 0
+    medium acidity: 0
     less acidic: -0.75
     not acidic: -0.75
     flat: -1

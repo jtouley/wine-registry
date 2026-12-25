@@ -42,6 +42,11 @@ def bottles(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     return found
 
 
+def words_in_names(con: duckdb.DuckDBPyConnection) -> frozenset[str]:
+    """Every word in the names of the wines that are here, their makers' too."""
+    return frozenset(w for b in bottles(con) for w in words_of(f"{b['producer'] or ''} {names_of(b)}"))
+
+
 def names_of(bottle: Mapping[str, Any]) -> str:
     """What it is called but for its maker, whose name may hold any word."""
     parts = (bottle["cuvee"], bottle["classification"], bottle["appellation"], *(bottle["grapes"] or []))
@@ -122,7 +127,7 @@ def _has_the_rest(bottle: Mapping[str, Any], limits: Limits) -> bool:
     price = bottle["purchase_price_usd"]
     return (
         limits.sparkling in (None, bool(bottle["is_sparkling"]))
-        and allows_sweetness(limits.sweetness, bottle["sweetness"])
+        and allows_sweetness(limits, bottle["sweetness"])
         and (limits.max_price_usd is None or price is None or price <= limits.max_price_usd)
     )
 
@@ -149,6 +154,8 @@ def kinds_said(limits: Limits) -> list[str]:
         said.append("Only sparkling wines." if limits.sparkling else "No sparkling wine.")
     if limits.sweetness:
         said.append(f"Only {limits.sweetness.replace('_', '-')} wines.")
+    if limits.not_sweetness:
+        said.append(f"Only {limits.said_of_sweetness} wines.")
     return said
 
 
@@ -175,7 +182,7 @@ class _Names:
                 return True
             at = self._parents.get(at)
         written = words_of(" ".join(str(bottle[k] or "") for k in ("display_name", "region", "country")))
-        likeness = settings.ontology("food_pairing_rules")["spelling"]["likeness"]
+        likeness = settings.ontology("food_pairing_rules")["spelling"]["alike"]["likeness"]
         telling = [w for w in words_of(name) if len(w) > 3 and w not in config()["matching"]["generic_words"]]
         return bool(telling) and all(any(fuzz.ratio(w, x) >= likeness for x in written) for w in telling)
 

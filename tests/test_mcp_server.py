@@ -24,10 +24,23 @@ from wine_registry.ingest import cellar, naming, orders, wines
 from wine_registry.lake import Lake, LakeError
 
 READ_TOOLS = {"query_cellar", "get_drink_now_queue", "look_up_wine", "explain_bottle", "read_photo"}
-WRITE_TOOLS = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
+WRITE_TOOLS = {
+    *("add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"),
+    "save_web_pages",
+}
 EXAMPLE = settings.ROOT / "seeds" / "example.yaml"  # three invented bottles
 AN_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-")
 WINE = {"producer": "Domaine Imaginaire", "cuvee": "Les Tests", "appellation_label": "Chablis Premier Cru"}
+WEB_PAGE = {
+    "wine_name": "Domaine Imaginaire Les Tests",
+    "url": "https://shop.example/tests",
+    "publisher": "The Example Shop",
+    "publisher_kind": "other",
+    "read_as": "page",
+    "about": "this_wine",
+    "page_vintage": 2022,
+    "taste_words": "bright, crisp acidity",
+}
 LABEL = WINE | {"vintage": 2021, "is_nv": False, "legibility": "clear"}
 
 
@@ -157,6 +170,7 @@ def a_change(tool, theirs, photo):
         "update_bottle": {"bottle_id": theirs, "price": 10},
         "log_tasting_event": {"bottle_id": theirs, "status": "consumed"},
         "take_back": {},
+        "save_web_pages": {"pages": [WEB_PAGE]},
         "ingest_bottle_photo": {
             "image_path": str(photo),
             "photo_role": "front_label",
@@ -601,7 +615,7 @@ def test_no_wait_that_was_the_other_one(lake, theirs, rebuilds):
 
 def test_every_change_can_be_taken_back_in_the_same_chat(lake, theirs, photo, rebuilds):
     """With the id of the answer, or without one: then it is the last change."""
-    for tool in sorted(WRITE_TOOLS - {"take_back"}):
+    for tool in sorted(WRITE_TOOLS - {"take_back", "save_web_pages"}):
         before = {b: (s["status"], s["purchase_price_usd"]) for b, s in cellar.bottles(lake).items()}
         made, _ = call(tool, a_change(tool, theirs, photo))
         assert {b: (s["status"], s["purchase_price_usd"]) for b, s in cellar.bottles(lake).items()} != before
@@ -625,6 +639,40 @@ def test_a_remark_that_is_taken_back_is_shown_and_the_words_before_it_stay(lake,
     [other] = cellar.add_past_wines(lake, [WINE | {"vintage": 1998, "notes": "Tired."}])["wines"]
     _, [question] = call("take_back")
     assert "- tasting: no longer on record: “Tired.”" in question and other["note_id"] not in question
+
+
+def test_pages_of_the_web_are_shown_kept_and_taken_back(lake, theirs, rebuilds):
+    window = {"stated_by": "A. Critic", "voice": "critic", "first_year": 2026, "last_year": 2032}
+    unread = {"read_as": "search_extract", "about": "other_wine", "about_name": "Les Autres 2022"}
+    pages = [WEB_PAGE | {"windows": [window]}, WEB_PAGE | unread]
+    call("query_cellar")  # makes the first tables
+    rebuilds.wait.clear()
+    saved, [question] = call("save_web_pages", {"pages": pages})
+    assert question.splitlines()[1:] == [
+        "- 1. Domaine Imaginaire Les Tests: year: 2022; page: https://shop.example/tests; published by: The Example Shop;"
+        " how it tastes, in the page's words: bright, crisp acidity; when to drink it: 2026 to 2032, says A. Critic",
+        "- 2. Domaine Imaginaire Les Tests: NOT READ, only what a search result shows; NOT ABOUT THIS VERY WINE; year: 2022;"
+        " page: https://shop.example/tests; published by: The Example Shop; how it tastes, in the page's words: bright,"
+        " crisp acidity; the page is about: Les Autres 2022",
+    ]
+    assert saved["recorded"] and "settles nothing" in saved["messages"][1]
+    assert "Domaine Imaginaire Les Tests (read about)" in call("query_cellar")[0]["notes"][0]
+    _, [question] = call("take_back")
+    assert "what a web page says of Domaine Imaginaire Les Tests: no longer kept" in question
+    assert all(line["taken_back"] for line in wines.latest(lake, "raw_web_facts").values())
+    rebuilds.wait.set()
+
+
+def test_a_page_that_cannot_be_kept_is_refused_before_anybody_is_asked(lake, theirs):
+    asked = []
+    for wrong, why in {"about": "must be one of", "url": "address of the page"}.items():
+        with pytest.raises(ToolError, match=why):
+            call(
+                "save_web_pages",
+                {"pages": [WEB_PAGE | {wrong: None if wrong == "url" else "a cat"}]},
+                asked=asked,
+            )
+    assert asked == []
 
 
 def test_two_changes_at_once_each_get_their_own_id(lake, shared, rebuilds):
