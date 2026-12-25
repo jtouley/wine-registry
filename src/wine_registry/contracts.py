@@ -14,11 +14,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 import duckdb
 import jsonschema
-from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, create_model
 
 from .settings import CONTRACTS, read_yaml
 
@@ -38,11 +38,25 @@ _COUNT = "SELECT COUNT(*) FROM "
 _NAMED = 3  # rows that an error names for each broken rule
 # A larger number could be written to the lake, and then no build could read it back.
 _LARGEST = {"INTEGER": 2**31 - 1, "BIGINT": 2**63 - 1, "DOUBLE": sys.float_info.max}
-_PYDANTIC_TYPES: dict[str, type] = {"string": str, "integer": int, "number": float, "boolean": bool}
 
 
 class ContractError(ValueError):
     """A row or a file that breaks its contract."""
+
+
+def _no_truth_value(value: Any) -> Any:
+    """Python and Pydantic take true for the number 1."""
+    if isinstance(value, bool):
+        raise ValueError("it should be a number, not true or false")
+    return value
+
+
+_PYDANTIC_TYPES: dict[str, Any] = {
+    "string": str,
+    "integer": Annotated[int, BeforeValidator(_no_truth_value)],
+    "number": Annotated[float, BeforeValidator(_no_truth_value)],
+    "boolean": bool,
+}
 
 
 @dataclass(frozen=True)
@@ -160,7 +174,8 @@ def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
         return
     kind = prop["logicalType"]
     if not _is_a(prop, value):
-        yield f"{where} must be a {kind}, not {type(value).__name__}"
+        form = " written YYYY-MM-DD" if kind == "date" else ""
+        yield f"{where} must be a {kind}{form}, not {type(value).__name__}"
         return
     if kind == "timestamp" and value.tzinfo is not None:
         yield f"{where} must be UTC without a zone: DuckDB would drop the offset"

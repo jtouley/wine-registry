@@ -42,6 +42,12 @@ colour_words:
   es: {white: [Blanco], red: [Tinto], rose: [Rosado]}
   pt: {white: [Branco], red: [Tinto], rose: [Rosé, Rosado]}
 
+# Words in the names of many grapes that do not tell which: behind a place "Blanc" is a colour, and many a maker's name
+# starts with "St." With the colour words above they do not count as naming the grape when a wine's name is put together.
+grape_name_fillers: [noir, noire, noirs, nero, nera, negro, negra, blancs, blanche, bianca, blanca, branca, rossa, tinta, gris,
+  grigio, grigia, gruner, blauer, roter, weisser, gelber, giallo, gialla, white, red, black, orange, petit, petite, gros, st,
+  sankt, blend]
+
 # The tier a climat's label may repeat, "Meursault Les Charmes Premier Cru", or name for a climat not known here.
 cru_words: [Premier Cru, Grand Cru]
 
