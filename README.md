@@ -1,5 +1,8 @@
 # wine-registry
 
+[![CI](https://github.com/jtouley/wine-registry/actions/workflows/ci.yml/badge.svg)](https://github.com/jtouley/wine-registry/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jtouley/wine-registry/badge)](https://scorecard.dev/viewer/?uri=github.com/jtouley/wine-registry)
+
 A wine cellar you can ask questions: photograph a label, and it knows what the bottle is, where it sits, when to
 drink it, what to eat with it and what to buy next. It runs on your computer as an [MCP](https://modelcontextprotocol.io)
 server, so you talk to it through Claude or any other MCP client.
@@ -124,3 +127,5 @@ of your cellar saved elsewhere, or written into `seeds/example.yaml`, would beco
 commands, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design,
 [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) the outside data and its licences. The code is MIT; the datasets it downloads
 have their own terms, some of them non-commercial.
+
+Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately.
