@@ -24,7 +24,7 @@ import pytest
 
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
-from wine_registry.ingest import change
+from wine_registry.ingest import change, units
 from wine_registry.lake import Lake
 
 dbt = pytest.mark.dbt
@@ -697,6 +697,22 @@ HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
     "opened-too-early": ([("opened", -0.1)], "opened"),
     "acquired-twice": ([("moved", 1), ("acquired", 2)], "in_cellar"),
 }
+# Line by line what is said of the storage units. Two of them get one name, as when it is given on two computers.
+UNIT_LINES: list[Row] = [
+    {"storage_unit": "walk_in_cellar", "storage_name": "Kéller", "storage_temp_c": 13.0},
+    {
+        "storage_unit": "basement_fridge_2",
+        "storage_name": "Cubby",
+    },  # named first, but not with the name that counts
+    {"storage_unit": "basement_fridge_1", "storage_name": "Old Bess"},
+    {"storage_unit": "walk_in_cellar", "storage_name": "The Vault"},
+    {"storage_unit": "basement_fridge_2", "storage_name": "old-béss", "storage_temp_c": 0.0},
+    {"storage_unit": "kitchen_fridge", "storage_temp_c": 4.0},
+    {"storage_unit": "kitchen_fridge", "storage_temp_c": 5.0},
+    # Another alphabet, and a name that is free again.
+    {"storage_unit": "upstairs_pantry_fridge", "storage_name": "Κελάρι"},
+    {"storage_unit": "kitchen_fridge", "storage_name": "KELLER"},
+]
 LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still the 15th
 
 
@@ -711,6 +727,14 @@ def odd_events() -> list[Row]:
         event("late-entry", "acquired", -9, "burgundy"),
         event("late-entry", "moved", -3, storage_unit="basement_fridge_2"),
         event("late-entry", "moved", -5, storage_unit="basement_fridge_1", recorded_at=NOW),
+    ]
+    found += [
+        event(
+            "own-temperature", "acquired", -9, "burgundy", storage_unit="walk_in_cellar", storage_temp_c=9.0
+        ),
+        event("in-the-kitchen", "acquired", -9, "burgundy", storage_unit="kitchen_fridge"),
+        event("in-the-pantry", "acquired", -9, "burgundy", storage_unit="upstairs_pantry_fridge"),
+        event("unplaced", "acquired", -9, "burgundy"),
     ]
     found.append(event("late-night", "acquired", -9, "burgundy"))
     found.append(event("late-night", "opened", occurred_at=LATE_AT_NIGHT, recorded_at=LATE_AT_NIGHT))
@@ -729,6 +753,13 @@ def odd_claims() -> list[Row]:
     )
     found.append(says("short", producer="Mas Essai", appellation_label="Chablis", cuvee="Is", vintage=2022))
     return found
+
+
+def odd_units() -> list[Row]:
+    return [
+        {"record_id": bottle(f"unit {n}"), "recorded_at": NOW + timedelta(minutes=n)} | line
+        for n, line in enumerate(UNIT_LINES)
+    ]
 
 
 def odd_photos() -> list[Row]:
@@ -758,6 +789,7 @@ def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyP
     for row in odd_photos():
         write_unchecked(first, "raw_bottle_photos", row)
     first.append("raw_wine_records", odd_claims())
+    first.append(units.UNITS, reversed(odd_units()))
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(warehouse, "_time_zone", lambda: "America/New_York")
         warehouse.build(first, AS_OF)
@@ -891,12 +923,62 @@ def test_events_count_in_the_order_they_happened_not_in_the_order_they_were_writ
 def test_the_event_log_is_replayed_alike_in_python_and_in_sql(
     odd_cellar: OddCellar, built_cellar: BuiltCellar
 ):
-    fields = ("wine_id", "status", "storage_unit", "rack_slot", "purchase_price_usd", "photo_sha256")
+    fields = ("wine_id", "status", "storage_unit", "storage_temp_c", "rack_slot", "purchase_price_usd")
+    fields += ("photo_sha256",)
     for lake, built in ((odd_cellar.lake, odd_cellar.built), (built_cellar.copy, built_cellar.second)):
         now = built.all("fct_cellar_inventory", is_current=True)
         assert {r["bottle_id"]: [r[f] for f in fields] for r in now} == {
             id_: [state.get(f) for f in fields] for id_, state in change.bottles(lake).items()
         }
+
+
+@dbt
+def test_the_storage_units_are_named_alike_in_python_and_in_sql(odd_cellar: OddCellar):
+    known = units.on_record(odd_cellar.lake)
+    assert {unit: said["storage_name"] for unit, said in known.items()} == {
+        "upstairs_pantry_fridge": "Κελάρι",
+        "basement_fridge_1": None,
+        "basement_fridge_2": "old-béss",
+        "walk_in_cellar": "The Vault",
+        "kitchen_fridge": "KELLER",
+    }
+    with duckdb.connect(str(odd_cellar.lake.root / ".build/registry.duckdb"), read_only=True) as con:
+        rows = con.sql("FROM int_storage_units").to_arrow_table().to_pylist()
+    assert {r["storage_unit"]: (r["storage_name"], r["storage_temp_c"]) for r in rows} == {
+        unit: (said["storage_name"], said["storage_temp_c"]) for unit, said in known.items()
+    }
+
+
+@dbt
+@pytest.mark.parametrize(
+    ("name", "place"),
+    [
+        ("burgundy", ("walk_in_cellar", "The Vault", 13, "storage_unit")),
+        ("own-temperature", ("walk_in_cellar", "The Vault", 9, "bottle")),
+        ("in-the-kitchen", ("kitchen_fridge", "KELLER", 5, "storage_unit")),
+        ("late-entry", ("basement_fridge_2", "old-béss", 0, "storage_unit")),
+        ("in-the-pantry", ("upstairs_pantry_fridge", "Κελάρι", 11, "assumed")),
+        ("unplaced", (None, None, 11, "assumed")),
+    ],
+)
+def test_a_bottle_is_as_cold_as_its_unit_unless_it_has_a_temperature_of_its_own(
+    odd_cellar: OddCellar, name: str, place: tuple[Any, ...]
+):
+    row = odd_cellar.built.one("mart_cellar_current", bottle_id=bottle(name))
+    columns = ("storage_unit", "storage_name", "storage_temp_c", "storage_temp_basis")
+    assert tuple(row[c] for c in columns) == place
+    drink = odd_cellar.built.one("mart_drink_now", bottle_id=bottle(name))
+    assert (drink["storage_temp_c"], drink["storage_temp_basis"]) == place[2:]
+
+
+@dbt
+def test_a_name_given_to_two_units_is_asked_about(odd_cellar: OddCellar):
+    item = odd_cellar.built.one("mart_review_queue", kind="storage_name_taken")
+    assert item["item_id"] == "storage_name_taken:basement_fridge_1"
+    assert item["detail"] == (
+        'basement_fridge_1 and basement_fridge_2 were both named "Old Bess". basement_fridge_2 got the name last and'
+        " has it; give basement_fridge_1 another one."
+    )
 
 
 @dbt
@@ -1096,6 +1178,7 @@ def test_a_field_is_carried_forward_until_an_event_changes_it(built_cellar: Buil
     # The slot and the temperature belong to the fridge it left.
     assert [r["rack_slot"] for r in history] == [None, "A1", "A1", None]
     assert [r["storage_temp_c"] for r in history] == [11, 8, 8, 11]
+    assert [r["storage_temp_basis"] for r in history] == ["assumed", "bottle", "bottle", "assumed"]
     assert [r["is_current"] for r in history] == [False, False, False, True]
 
 

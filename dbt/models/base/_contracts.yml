@@ -105,6 +105,28 @@ models:
   - name: ingested_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
+- name: raw_storage_units
+  description: What the owner calls each place where bottles are kept, and how cold it is there.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: record_id
+    data_type: VARCHAR
+    description: UUID of the statement.
+  - name: storage_unit
+    data_type: VARCHAR
+    description: The unit it is about.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: storage_name
+    data_type: VARCHAR
+    description: What the owner calls it, on one line.
+  - name: storage_temp_c
+    data_type: DOUBLE
+    description: How cold it is there, °C. It holds for every bottle in the unit, except one with a temperature
+      of its own (raw_bottle_events).
 - name: raw_tasting_notes
   description: What the owner thought of a bottle, as logged.
   config:

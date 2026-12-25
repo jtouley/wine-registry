@@ -45,7 +45,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Where the bottle is kept. Null until it has been placed."
-        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}]
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
       - name: storage_temp_c
         logicalType: number
         physicalType: DOUBLE

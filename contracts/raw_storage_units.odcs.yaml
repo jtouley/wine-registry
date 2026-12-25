@@ -1,0 +1,41 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_storage_units
+name: Statements about storage units
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner calls each place where bottles are kept, and how cold it is there."
+  usage: "For each field of a unit the latest line that states it holds. A null means the line says nothing about the field. int_storage_units settles a name that two computers gave to two units."
+  limitations: "Private: a name can say where or whose something is."
+schema:
+  - name: raw_storage_units
+    physicalName: raw_storage_units
+    physicalType: table
+    logicalType: object
+    description: "One row per statement."
+    dataGranularityDescription: "One row per record_id."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/storage_units}
+      - {property: latestBy, value: recorded_at}
+    properties:
+      - {name: record_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the statement.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The unit it is about."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls it, on one line.", logicalTypeOptions: {pattern: "^.{1,60}$"}, examples: ["Old Bess", "The Vault"]}
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "How cold it is there, °C. It holds for every bottle in the unit, except one with a temperature of its own (raw_bottle_events).", logicalTypeOptions: {minimum: -5, maximum: 40}}
+    quality:
+      - id: says_something
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "A statement gives a name, a temperature or both."
+        query: "SELECT COUNT(*) FROM {object} WHERE storage_name IS NULL AND storage_temp_c IS NULL"
+        mustBe: 0
