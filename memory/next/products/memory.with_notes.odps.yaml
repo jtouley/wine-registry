@@ -1,0 +1,92 @@
+# ODPS data product (Open Data Product Standard 1.0.0). Each port is a table with an ODCS contract in contracts/, at that
+# contract's version; `make validate-odcs` checks both.
+apiVersion: v1.0.0
+kind: DataProduct
+id: memory
+name: What the cellar remembers
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: >-
+    What the owner did with their wine and what they said of it: one row for each thing that happened or was said.
+  usage: >-
+    Read fct_cellar_inventory for the life of a bottle and fct_tasting_notes for the tastings.
+  limitations: >-
+    One person's own data, in a private dataset. It is made anew from the lines that were recorded, and nothing writes
+    to it: whatever is wrong is put right by recording what is right. What nobody stated is empty.
+tags: [wine, memory]
+inputPorts:
+  - name: raw_bottle_events
+    version: 0.1.0
+    contractId: raw_bottle_events
+  - name: raw_storage_units
+    version: 0.1.0
+    contractId: raw_storage_units
+  - name: raw_tasting_notes
+    version: 0.1.1
+    contractId: raw_tasting_notes
+  - name: raw_wine_records
+    version: 0.3.0
+    contractId: raw_wine_records
+  - name: raw_taste_remarks
+    version: 0.2.1
+    contractId: raw_taste_remarks
+  - name: raw_taste_readings
+    version: 0.1.0
+    contractId: raw_taste_readings
+  - name: raw_buying_habits
+    version: 0.1.0
+    contractId: raw_buying_habits
+  - name: dim_appellations
+    version: 0.2.0
+    contractId: dim_appellations
+  - name: mart_wine_embeddings
+    version: 0.1.0
+    contractId: mart_wine_embeddings
+outputPorts:
+  - name: fct_tasting_notes
+    description: >-
+      Every tasting, of a bottle of the cellar or elsewhere.
+    type: tables
+    version: 0.1.0
+    contractId: fct_tasting_notes
+  - name: fct_cellar_inventory
+    description: >-
+      The life of every bottle, event by event.
+    type: tables
+    version: 0.1.0
+    contractId: fct_cellar_inventory
+  - name: mart_palate
+    description: >-
+      What the owner likes, as numbers to compare a wine with.
+    type: tables
+    version: 0.1.0
+    contractId: mart_palate
+  - name: fct_taste_aspects
+    description: >-
+      What the owner likes and dislikes, thing by thing, with the words it rests on.
+    type: tables
+    version: 0.1.0
+    contractId: fct_taste_aspects
+  - name: fct_buying_habits
+    description: >-
+      Their rules and habits for buying that hold now.
+    type: tables
+    version: 0.1.0
+    contractId: fct_buying_habits
+  - name: mart_memory_notes
+    description: >-
+      The rest of the product written out for an assistant.
+    type: tables
+    version: 0.1.0
+    contractId: mart_memory_notes
+  - name: fct_taste_remarks
+    description: >-
+      Every remark about wine, and whether it still counts.
+    type: tables
+    version: 0.1.0
+    contractId: fct_taste_remarks
+customProperties:
+  - property: question
+    value: "What happened to their bottles, and what did they say?"

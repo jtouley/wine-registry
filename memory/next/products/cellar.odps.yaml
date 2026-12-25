@@ -1,0 +1,115 @@
+# ODPS data product (Open Data Product Standard 1.0.0). Each port is a table with an ODCS contract in contracts/, at that
+# contract's version; `make validate-odcs` checks both.
+apiVersion: v1.0.0
+kind: DataProduct
+id: cellar
+name: The cellar
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: >-
+    What is in the cellar and where, what to drink first, and which wines the owner does not know yet are like those
+    they liked. What was there before, and what they said, is in the product `memory`.
+  usage: >-
+    Read mart_cellar_current for the bottles that are here and mart_drink_now for the order to drink them in. Every
+    question of the MCP server reads these tables and nothing before them.
+  limitations: >-
+    One person's own data, in a private dataset. What nobody stated is empty, and mart_review_queue asks for it.
+    Drinking windows are estimates unless their source says otherwise.
+tags: [wine, cellar]
+inputPorts:
+  - name: raw_bottle_events
+    version: 0.1.0
+    contractId: raw_bottle_events
+  - name: raw_bottle_photos
+    version: 0.2.0
+    contractId: raw_bottle_photos
+  - name: raw_storage_units
+    version: 0.1.0
+    contractId: raw_storage_units
+  - name: raw_tasting_notes
+    version: 0.1.1
+    contractId: raw_tasting_notes
+  - name: raw_wine_records
+    version: 0.3.0
+    contractId: raw_wine_records
+  - name: raw_vivino_lookups
+    version: 0.1.1
+    contractId: raw_vivino_lookups
+  - name: dim_appellations
+    version: 0.2.0
+    contractId: dim_appellations
+  - name: dim_reference_wines
+    version: 0.2.1
+    contractId: dim_reference_wines
+  - name: fct_tasting_notes
+    version: 0.1.0
+    contractId: fct_tasting_notes
+  - name: mart_palate
+    version: 0.1.0
+    contractId: mart_palate
+  - name: raw_label_purposes
+    version: 0.1.0
+    contractId: raw_label_purposes
+  - name: raw_web_facts
+    version: 0.1.0
+    contractId: raw_web_facts
+outputPorts:
+  - name: mart_cellar_current
+    description: >-
+      The bottles that are here, with their place, their price and where they stand in their window.
+    type: tables
+    version: 0.2.0
+    contractId: mart_cellar_current
+  - name: mart_drink_now
+    description: >-
+      The same bottles in order of urgency, with how to serve each.
+    type: tables
+    version: 0.1.0
+    contractId: mart_drink_now
+  - name: mart_on_order
+    description: >-
+      The wine that was bought and has not come yet.
+    type: tables
+    version: 0.1.0
+    contractId: mart_on_order
+  - name: mart_review_queue
+    description: >-
+      What could not be settled, as questions to the owner.
+    type: tables
+    version: 0.2.0
+    contractId: mart_review_queue
+  - name: mart_recommendations
+    description: >-
+      The outside wines closest to that.
+    type: tables
+    version: 0.1.0
+    contractId: mart_recommendations
+  - name: mart_wine_embeddings
+    description: >-
+      A vector for each text about wine: reviews, the owner's notes, descriptions of styles.
+    type: tables
+    version: 0.1.0
+    contractId: mart_wine_embeddings
+  - name: dim_wines
+    description: >-
+      Each wine and vintage on record, with what its appellation and grapes say of it.
+    type: tables
+    version: 0.4.0
+    contractId: dim_wines
+  - name: dim_vivino_wines
+    description: >-
+      What Vivino says of the wines that were looked up there.
+    type: tables
+    version: 0.1.0
+    contractId: dim_vivino_wines
+  - name: mart_wine_descriptions
+    description: >-
+      What the page of a winery, a shop or a critic says of a wine's taste, for wines the assistant looked up.
+    type: tables
+    version: 0.1.0
+    contractId: mart_wine_descriptions
+customProperties:
+  - property: question
+    value: "What do I have, what should I drink next, and what else would I like?"

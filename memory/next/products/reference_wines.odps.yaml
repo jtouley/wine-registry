@@ -1,0 +1,61 @@
+# ODPS data product (Open Data Product Standard 1.0.0). Each port is a table with an ODCS contract in contracts/, at that
+# contract's version; `make validate-odcs` checks both.
+apiVersion: v1.0.0
+kind: DataProduct
+id: reference_wines
+name: Reference wines
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: >-
+    What open sources say about wines, appellations and wine shops, each in one shape: to find a wine by its name or one like
+    it, to know what an appellation may be made of, and to find a shop near a place.
+  usage: >-
+    To compare a wine with, and to explain it. A source's rating says how well known and how liked a wine is there, on a
+    scale of its own, and is never the owner's.
+  limitations: >-
+    The licences of the sources are in docs/DATA_SOURCES.md. One allows no commercial use, and the texts of its reviews are
+    not the collector's to give, so this product stays in the private dataset. The wines are of the years up to 2022.
+tags: [wine, open data]
+inputPorts:
+  - name: raw_vivino_lookups
+    version: 0.1.1
+    contractId: raw_vivino_lookups
+  - name: raw_wine_records
+    version: 0.3.0
+    contractId: raw_wine_records
+outputPorts:
+  - name: dim_reference_wines
+    description: >-
+      The wines of every outside source, one row for each.
+    type: tables
+    version: 0.2.1
+    contractId: dim_reference_wines
+  - name: dim_appellations
+    description: >-
+      Every country, region, appellation and vineyard a bottle can be from, with soils, grapes and rules.
+    type: tables
+    version: 0.2.0
+    contractId: dim_appellations
+  - name: mart_wine_names
+    description: >-
+      What the outside wines are called, to find one by the words of its label.
+    type: tables
+    version: 0.1.0
+    contractId: mart_wine_names
+  - name: mart_wine_words
+    description: >-
+      The index behind that search: which wines have a word.
+    type: tables
+    version: 0.1.0
+    contractId: mart_wine_words
+  - name: dim_wine_shops
+    description: >-
+      Shops in the US that are listed as selling wine, with their addresses.
+    type: tables
+    version: 0.1.0
+    contractId: dim_wine_shops
+customProperties:
+  - property: question
+    value: "Which wine is this, which are like it, what is allowed in its appellation, and which shops are near?"
