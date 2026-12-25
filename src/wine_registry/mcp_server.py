@@ -30,6 +30,7 @@ from typing import Annotated, Any, Literal
 import anyio
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.elicitation import handle_elicit_accept, parse_elicit_response_type
 from fastmcp.server.transforms import Transform
 from fastmcp.tools import Tool, ToolResult
@@ -430,7 +431,10 @@ def _send(lake: Lake, what: str) -> dict[str, str]:
         if sync.arrived:  # without a commit when the renewal had just taken them along
             return {"recorded": ": ".join(filter(None, ["in the dataset", sync.commit_url]))}
         why = sync.detail
-    return {"not_in_the_dataset_yet": f"It is kept here and is sent again in a few minutes: {why}"}
+    kept = "It is kept here and is sent again in a few minutes"
+    if get_access_token() is not None:  # the online server, whose disk is emptied when it restarts
+        kept = "Only the server has it. It is sent again in a few minutes, and lost if the server restarts before that"
+    return {"not_in_the_dataset_yet": f"{kept}: {why}"}
 
 
 def _what_changes(bottle_id: str, given: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
