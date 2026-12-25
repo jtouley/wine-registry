@@ -47,6 +47,9 @@ negation:
     - ['\b(short|low|shy) (on|of)\b', 'lacks']
     # "could do with a little more bite"
     - ['\b(could (use|do with)|needs?|needed|wants?|wanted|would benefit from) ((a|an|some|the|bit|little|touch|lot|of) )*more\b', 'lacks']
+    # "misses the acidity", "lacks desirable freshness", "lacking fruit and acidity"
+    - ['\b(lacks?|lacking|misses|missing) ((a|an|the|its|any|some|enough|sufficient|real|true|much|of) )*', 'lacks ']
+    - ['\blacks ([a-z]+ ((and|or) ([a-z]+ )?)?)(acidity|freshness|crispness)\b', 'lacks \1lacks \5']
     # "the acidity fades"
     - ['\b(acidity|freshness|crispness) (fades|drops|falls|wanes|lags|disappears)\b', 'lacks \1']
     # "the acidity is rather low", "tannins aren't firm": the noun goes behind, as in "low acidity"

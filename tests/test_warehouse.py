@@ -2744,6 +2744,7 @@ DENIED = [
     "short on acidity, low on oak",
     "It could do with a little more acidity.",
     "The acidity fades",
+    "lacking fruit and freshness, it misses real acidity",
     "The acidity isn't all that high, the tannins are quite soft",
 ]
 
