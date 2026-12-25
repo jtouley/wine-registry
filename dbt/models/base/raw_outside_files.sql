@@ -5,13 +5,13 @@ select
   CAST("record_id" AS VARCHAR) AS "record_id",
   CAST("source" AS VARCHAR) AS "source",
   CAST("sha256" AS VARCHAR) AS "sha256",
-  CASE WHEN "size" IS NULL OR CAST("size" AS BIGINT) = "size" THEN CAST("size" AS BIGINT) ELSE error('size: the file holds a value that is no BIGINT') END AS "size",
+  CASE WHEN "size" IS NULL OR (CAST("size" AS BIGINT) = "size" AND CAST("size" AS BIGINT) = CAST("size" AS DOUBLE)) THEN CAST("size" AS BIGINT) ELSE error('size: the file holds a value that is no BIGINT') END AS "size",
   CAST("url" AS VARCHAR) AS "url",
   CAST("retrieved_at" AS TIMESTAMP) AS "retrieved_at",
   CAST("licence" AS VARCHAR) AS "licence",
   CAST("version" AS VARCHAR) AS "version",
   CAST("cut_from_sha256" AS VARCHAR) AS "cut_from_sha256",
-  CASE WHEN "cut_from_size" IS NULL OR CAST("cut_from_size" AS BIGINT) = "cut_from_size" THEN CAST("cut_from_size" AS BIGINT) ELSE error('cut_from_size: the file holds a value that is no BIGINT') END AS "cut_from_size",
+  CASE WHEN "cut_from_size" IS NULL OR (CAST("cut_from_size" AS BIGINT) = "cut_from_size" AND CAST("cut_from_size" AS BIGINT) = CAST("cut_from_size" AS DOUBLE)) THEN CAST("cut_from_size" AS BIGINT) ELSE error('cut_from_size: the file holds a value that is no BIGINT') END AS "cut_from_size",
   CAST("cut_query" AS VARCHAR) AS "cut_query",
   CAST("recorded_at" AS TIMESTAMP) AS "recorded_at"
 from {{ staged('raw_outside_files') }}

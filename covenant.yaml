@@ -47,6 +47,10 @@ workarounds:
     issue: 3
     reason: stages its own append-only lines, then starts dbt itself with its own variables, lock and time limit
     kinds: [dbt]
+  src/wine_registry/codegen.py:
+    issue: 12
+    reason: refuses the files of the generator from before covenant, which an older branch brings back when it is merged
+    kinds: [contracts]
   src/wine_registry/enrichment/outside.py:
     issue: 10
     reason: keeps files pinned by checksum, several to a source, and a smaller cut of one too large to store

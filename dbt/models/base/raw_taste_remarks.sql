@@ -5,7 +5,7 @@ select
   CAST("remark_id" AS VARCHAR) AS "remark_id",
   CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
   CAST("noted_at" AS TIMESTAMP) AS "noted_at",
-  CASE WHEN "said_on" IS NULL OR CAST("said_on" AS DATE) = "said_on" THEN CAST("said_on" AS DATE) ELSE error('said_on: the file holds a value that is no DATE') END AS "said_on",
+  CASE WHEN "said_on" IS NULL OR (CAST("said_on" AS DATE) = "said_on" AND CAST("said_on" AS DATE) = CAST("said_on" AS TIMESTAMP)) THEN CAST("said_on" AS DATE) ELSE error('said_on: the file holds a value that is no DATE') END AS "said_on",
   CAST("kind" AS VARCHAR) AS "kind",
   CAST("words" AS VARCHAR) AS "words",
   CAST("about_kind" AS VARCHAR) AS "about_kind",
@@ -15,11 +15,11 @@ select
   CAST("occasion" AS VARCHAR) AS "occasion",
   CAST("meant_for" AS VARCHAR) AS "meant_for",
   CAST("said_by" AS VARCHAR) AS "said_by",
-  CASE WHEN "confirmed_on" IS NULL OR CAST("confirmed_on" AS DATE) = "confirmed_on" THEN CAST("confirmed_on" AS DATE) ELSE error('confirmed_on: the file holds a value that is no DATE') END AS "confirmed_on",
+  CASE WHEN "confirmed_on" IS NULL OR (CAST("confirmed_on" AS DATE) = "confirmed_on" AND CAST("confirmed_on" AS DATE) = CAST("confirmed_on" AS TIMESTAMP)) THEN CAST("confirmed_on" AS DATE) ELSE error('confirmed_on: the file holds a value that is no DATE') END AS "confirmed_on",
   CAST("corrects" AS VARCHAR[]) AS "corrects",
   CAST("replaces" AS VARCHAR) AS "replaces",
   CAST("taken_back" AS BOOLEAN) AS "taken_back",
-  CASE WHEN "taken_back_on" IS NULL OR CAST("taken_back_on" AS DATE) = "taken_back_on" THEN CAST("taken_back_on" AS DATE) ELSE error('taken_back_on: the file holds a value that is no DATE') END AS "taken_back_on",
+  CASE WHEN "taken_back_on" IS NULL OR (CAST("taken_back_on" AS DATE) = "taken_back_on" AND CAST("taken_back_on" AS DATE) = CAST("taken_back_on" AS TIMESTAMP)) THEN CAST("taken_back_on" AS DATE) ELSE error('taken_back_on: the file holds a value that is no DATE') END AS "taken_back_on",
   CAST("taken_back_words" AS VARCHAR) AS "taken_back_words"
 from {{ staged('raw_taste_remarks') }}
 )

@@ -356,7 +356,9 @@ def test_a_number_of_the_cellars_own_wines_counts_too(find: Find):
 
 
 def test_the_usual_grape_of_a_place_helps_to_find_a_wine_and_never_settles_it(find: Find):
-    [own] = find("bodega ferrol solana tempranillo 2016")["in_the_cellar"]
+    answer = find("bodega ferrol solana tempranillo 2016")
+    [own] = answer["in_the_cellar"]
+    assert "take it for that one and say so" in answer["said"], "theirs, so nobody goes to a shop to find out"
     assert (own["wine_id"], own["how_sure"]) == ("usual", "only alike")
     assert own["check"] == "nobody stated its grape, and Tempranillo is only usual in its place"
     [own] = find("bodega ferrol solana 2016")["in_the_cellar"]
@@ -501,6 +503,7 @@ def test_nothing_is_said_to_be_found_when_nothing_fits(find: Find, text: str):
         "Search the web yourself next, by the wine's name and year only, and ask the person last."
         in answer["said"]
     )
+    assert "that shop's own site goes first" in answer["said"]
 
 
 @pytest.mark.parametrize("text", ["", "750 ml", "2016"])

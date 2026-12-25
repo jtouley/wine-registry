@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: raw_taste_readings
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: aspect_id
     data_type: varchar
@@ -47,11 +47,12 @@ models:
       or misheard.'
   - name: name_is
     data_type: varchar
-    description: 'For a grape or a place: how it is known that they mean this one. Worked out by the program,
-      not by the reader. Only `said` and `confirmed` count for the profile. Values: said = The name stands
-      in their words, or a short form that can be nothing else.; to_confirm = It only sounds like the
-      words, or they can mean something else: they are asked.; confirmed = They were asked and said yes.;
-      not_meant = They were asked and said no..'
+    description: 'For a grape or a place: how it is known that they mean this one. Worked out by the program;
+      only for a plain slip does the assistant say it. `to_confirm` counts for nothing. Values: said =
+      The name stands in their words, or a short form that can be nothing else.; to_confirm = It only
+      sounds like the words, or they can mean something else: they are asked.; understood = A plain slip
+      of the pen or the ear, which the rest of their words leaves no doubt about: the assistant settled
+      it. They were not asked.; confirmed = They were asked which name they meant, and said this one..'
   - name: amount
     data_type: varchar
     description: 'How much of it the feeling is about; in a comparison, whether the wine has more or less
@@ -153,7 +154,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (enum_aspect_kind)') else not (value = 0.0) end
           union all
           select 'enum_name_is' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "name_is" IS NOT NULL AND "name_is" NOT IN ('said', 'to_confirm', 'confirmed', 'not_meant')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "name_is" IS NOT NULL AND "name_is" NOT IN ('said', 'to_confirm', 'understood', 'confirmed')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_name_is)') else not (value = 0.0) end
           union all
           select 'enum_amount' as rule, cast(value as double) as value

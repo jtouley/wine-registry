@@ -10,7 +10,7 @@ select
   CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
   CAST("order_id" AS VARCHAR) AS "order_id",
   CAST("photo_sha256" AS VARCHAR) AS "photo_sha256",
-  CASE WHEN "photo_label" IS NULL OR CAST("photo_label" AS INTEGER) = "photo_label" THEN CAST("photo_label" AS INTEGER) ELSE error('photo_label: the file holds a value that is no INTEGER') END AS "photo_label",
+  CASE WHEN "photo_label" IS NULL OR (CAST("photo_label" AS INTEGER) = "photo_label" AND CAST("photo_label" AS INTEGER) = CAST("photo_label" AS DOUBLE)) THEN CAST("photo_label" AS INTEGER) ELSE error('photo_label: the file holds a value that is no INTEGER') END AS "photo_label",
   CAST("storage_unit" AS VARCHAR) AS "storage_unit",
   CAST("storage_temp_c" AS DOUBLE) AS "storage_temp_c",
   CAST("rack_slot" AS VARCHAR) AS "rack_slot",
@@ -18,7 +18,7 @@ select
   CAST("purchase_price_usd" AS DOUBLE) AS "purchase_price_usd",
   CAST("shipping_usd" AS DOUBLE) AS "shipping_usd",
   CAST("duties_usd" AS DOUBLE) AS "duties_usd",
-  CASE WHEN "purchase_date" IS NULL OR CAST("purchase_date" AS DATE) = "purchase_date" THEN CAST("purchase_date" AS DATE) ELSE error('purchase_date: the file holds a value that is no DATE') END AS "purchase_date",
+  CASE WHEN "purchase_date" IS NULL OR (CAST("purchase_date" AS DATE) = "purchase_date" AND CAST("purchase_date" AS DATE) = CAST("purchase_date" AS TIMESTAMP)) THEN CAST("purchase_date" AS DATE) ELSE error('purchase_date: the file holds a value that is no DATE') END AS "purchase_date",
   CAST("expected_arrival" AS VARCHAR) AS "expected_arrival",
   CAST("provenance_risk" AS VARCHAR) AS "provenance_risk",
   CAST("note" AS VARCHAR) AS "note"

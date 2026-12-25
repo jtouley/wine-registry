@@ -25,6 +25,19 @@ def test_dbt_files_match_the_contracts():
     assert codegen.drift() == [], "run: uv run wine-registry codegen --write"
 
 
+def test_files_of_the_old_generator_are_a_problem(tmp_path):
+    assert codegen.left_by_the_old_generator() == []
+    old = [
+        "dbt/models/base/_contracts.yml",
+        "dbt/models/marts/_contracts.yml",
+        "dbt/tests/contracts/a_keeps_it.sql",
+    ]
+    for name in [*old, "dbt/models/marts/a.yml", "dbt/tests/a_rule_of_ours.sql"]:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).touch()
+    assert codegen.left_by_the_old_generator(tmp_path) == old
+
+
 def _limits(prop: dict) -> set[str]:
     """The options of a column and of all that is inside it."""
     inside = [*(prop.get("properties") or []), *([prop["items"]] if prop.get("items") else [])]

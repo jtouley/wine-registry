@@ -19,3 +19,10 @@ abv_may_differ: 0.5
 
 # Percent by which the share of one grape may differ between two pages: one of them may have rounded it.
 shares_may_differ: 1
+
+# What an assistant is asked to look up, by the kind of the open question in mart_review_queue. A page gives no bottle its year.
+looked_up:
+  unmatched_appellation: place
+  unknown_colour: colour
+  grape_not_stated: grapes
+  no_ageing_curve: drinking_window

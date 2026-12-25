@@ -15,8 +15,8 @@ aspects as (
     from {{ ref('raw_taste_readings') }} as a
     inner join latest as l on l.reading_id = a.reading_id
     inner join {{ ref('int_taste_remarks') }} as r on r.remark_id = a.remark_id
-    -- A name that was only misheard for this one says nothing until they confirm it.
-    where a.aspect_kind <> 'nothing' and coalesce(a.name_is, 'said') in ('said', 'confirmed')
+    -- What may be another word than this name says nothing until they were asked.
+    where a.aspect_kind <> 'nothing' and a.name_is is distinct from 'to_confirm'
 ),
 
 of_faulty_bottles as (
@@ -40,6 +40,7 @@ select
     a.said_on,
     a.noted_at,
     a.words,
+    a.said_before,
     a.said_by,
     a.is_own,
     a.kind,

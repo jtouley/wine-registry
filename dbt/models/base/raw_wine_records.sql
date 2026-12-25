@@ -6,11 +6,11 @@ select
   CAST("wine_id" AS VARCHAR) AS "wine_id",
   CAST("source" AS VARCHAR) AS "source",
   CAST("photo_sha256" AS VARCHAR) AS "photo_sha256",
-  CASE WHEN "photo_label" IS NULL OR CAST("photo_label" AS INTEGER) = "photo_label" THEN CAST("photo_label" AS INTEGER) ELSE error('photo_label: the file holds a value that is no INTEGER') END AS "photo_label",
+  CASE WHEN "photo_label" IS NULL OR (CAST("photo_label" AS INTEGER) = "photo_label" AND CAST("photo_label" AS INTEGER) = CAST("photo_label" AS DOUBLE)) THEN CAST("photo_label" AS INTEGER) ELSE error('photo_label: the file holds a value that is no INTEGER') END AS "photo_label",
   CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
   CAST("producer" AS VARCHAR) AS "producer",
   CAST("cuvee" AS VARCHAR) AS "cuvee",
-  CASE WHEN "vintage" IS NULL OR CAST("vintage" AS INTEGER) = "vintage" THEN CAST("vintage" AS INTEGER) ELSE error('vintage: the file holds a value that is no INTEGER') END AS "vintage",
+  CASE WHEN "vintage" IS NULL OR (CAST("vintage" AS INTEGER) = "vintage" AND CAST("vintage" AS INTEGER) = CAST("vintage" AS DOUBLE)) THEN CAST("vintage" AS INTEGER) ELSE error('vintage: the file holds a value that is no INTEGER') END AS "vintage",
   CAST("is_nv" AS BOOLEAN) AS "is_nv",
   CAST("no_year_on_label" AS BOOLEAN) AS "no_year_on_label",
   CAST("appellation_label" AS VARCHAR) AS "appellation_label",
@@ -34,12 +34,12 @@ select
   CAST("oak_level" AS DOUBLE) AS "oak_level",
   CAST("fruit_ripeness" AS DOUBLE) AS "fruit_ripeness",
   CAST("aromatic_spice" AS DOUBLE) AS "aromatic_spice",
-  CASE WHEN "peak_start" IS NULL OR CAST("peak_start" AS INTEGER) = "peak_start" THEN CAST("peak_start" AS INTEGER) ELSE error('peak_start: the file holds a value that is no INTEGER') END AS "peak_start",
-  CASE WHEN "peak_end" IS NULL OR CAST("peak_end" AS INTEGER) = "peak_end" THEN CAST("peak_end" AS INTEGER) ELSE error('peak_end: the file holds a value that is no INTEGER') END AS "peak_end",
+  CASE WHEN "peak_start" IS NULL OR (CAST("peak_start" AS INTEGER) = "peak_start" AND CAST("peak_start" AS INTEGER) = CAST("peak_start" AS DOUBLE)) THEN CAST("peak_start" AS INTEGER) ELSE error('peak_start: the file holds a value that is no INTEGER') END AS "peak_start",
+  CASE WHEN "peak_end" IS NULL OR (CAST("peak_end" AS INTEGER) = "peak_end" AND CAST("peak_end" AS INTEGER) = CAST("peak_end" AS DOUBLE)) THEN CAST("peak_end" AS INTEGER) ELSE error('peak_end: the file holds a value that is no INTEGER') END AS "peak_end",
   CAST("window_override_reason" AS VARCHAR) AS "window_override_reason",
   CAST("serve_temp_min_c" AS DOUBLE) AS "serve_temp_min_c",
   CAST("serve_temp_max_c" AS DOUBLE) AS "serve_temp_max_c",
-  CASE WHEN "decant_minutes" IS NULL OR CAST("decant_minutes" AS INTEGER) = "decant_minutes" THEN CAST("decant_minutes" AS INTEGER) ELSE error('decant_minutes: the file holds a value that is no INTEGER') END AS "decant_minutes"
+  CASE WHEN "decant_minutes" IS NULL OR (CAST("decant_minutes" AS INTEGER) = "decant_minutes" AND CAST("decant_minutes" AS INTEGER) = CAST("decant_minutes" AS DOUBLE)) THEN CAST("decant_minutes" AS INTEGER) ELSE error('decant_minutes: the file holds a value that is no INTEGER') END AS "decant_minutes"
 from {{ staged('raw_wine_records') }}
 )
 qualify row_number() over (

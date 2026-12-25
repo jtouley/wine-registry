@@ -8,7 +8,7 @@ select
   CAST("opened_at" AS TIMESTAMP) AS "opened_at",
   CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
   CAST("photo_sha256" AS VARCHAR) AS "photo_sha256",
-  CASE WHEN "photo_label" IS NULL OR CAST("photo_label" AS INTEGER) = "photo_label" THEN CAST("photo_label" AS INTEGER) ELSE error('photo_label: the file holds a value that is no INTEGER') END AS "photo_label",
+  CASE WHEN "photo_label" IS NULL OR (CAST("photo_label" AS INTEGER) = "photo_label" AND CAST("photo_label" AS INTEGER) = CAST("photo_label" AS DOUBLE)) THEN CAST("photo_label" AS INTEGER) ELSE error('photo_label: the file holds a value that is no INTEGER') END AS "photo_label",
   CAST("acidity" AS DOUBLE) AS "acidity",
   CAST("minerality" AS DOUBLE) AS "minerality",
   CAST("tannin" AS DOUBLE) AS "tannin",

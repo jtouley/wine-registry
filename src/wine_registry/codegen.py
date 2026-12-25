@@ -8,6 +8,8 @@ covenant writes them, as covenant.yaml says: dbt/models/base/, dbt/models/marts/
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from covenant.contracts import Tables, load_tables
 from covenant.generate import generate, sync
 from covenant.project import Project
@@ -34,3 +36,10 @@ def drift() -> list[str]:
 def write() -> int:
     """Write every generated file and remove the left-over ones; returns how many changed."""
     return len(_sync(write=True))
+
+
+def left_by_the_old_generator(root: Path = ROOT) -> list[str]:
+    """Files of the generator that covenant replaced. A branch from before then brings them in when it is merged, and dbt
+    would ask every rule twice, once as it was."""
+    old = [*root.glob("dbt/models/**/_contracts.yml"), *root.glob("dbt/tests/contracts/**/*.sql")]
+    return sorted(path.relative_to(root).as_posix() for path in old)

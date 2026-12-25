@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: fct_taste_aspects
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: aspect_id
     data_type: varchar
@@ -26,6 +26,10 @@ models:
   - name: words
     data_type: varchar
     description: The whole remark, as it was said.
+  - name: said_before
+    data_type: STRUCT(said_on DATE, words VARCHAR)[]
+    description: 'What these words took the place of, when the person changed their mind or put it otherwise:
+      each with its day, the latest first. It no longer counts, and it was said.'
   - name: said_by
     data_type: varchar
     description: 'Who put it in these words, when it wasn''t the owner (raw_taste_remarks). Null: the
@@ -129,6 +133,10 @@ models:
           select 'not_null_words' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "words" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_words)') else not (value = 0.0) end
+          union all
+          select 'not_null_said_before' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "said_before" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_said_before)') else not (value = 0.0) end
           union all
           select 'not_null_is_own' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "is_own" is null)) as measured(value)

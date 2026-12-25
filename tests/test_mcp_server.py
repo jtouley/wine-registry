@@ -35,6 +35,7 @@ from wine_registry import (
 )
 from wine_registry.ingest import cellar, naming, orders, web, wines
 from wine_registry.lake import Lake, LakeError
+from wine_registry.taste import remarks
 
 READ_TOOLS = {
     "query_cellar",
@@ -44,9 +45,11 @@ READ_TOOLS = {
     "explain_bottle",
     "read_photo",
     "get_orders",
+    "what_they_said",
 }
 WRITE_TOOLS = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
 WRITE_TOOLS |= {"add_order", "update_order", "save_web_pages"}
+NOTES = {"note_taste"}  # asks in the chat, or notes at once for who wants it so
 EXAMPLE = settings.ROOT / "seeds" / "example.yaml"  # three invented bottles
 AN_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-")
 WINE = {"producer": "Domaine Imaginaire", "cuvee": "Les Tests", "appellation_label": "Chablis Premier Cru"}
@@ -141,7 +144,7 @@ def tools():
 
 
 def test_the_tools_and_their_vocabularies_come_from_the_contracts(tools):
-    assert set(tools) == READ_TOOLS | WRITE_TOOLS
+    assert set(tools) == READ_TOOLS | WRITE_TOOLS | NOTES
     for name, tool in tools.items():
         assert tool.annotations.read_only_hint is (name in READ_TOOLS), name
         assert name in mcp_server.mcp.instructions
@@ -174,13 +177,15 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         "Look here before you search the web",
         "never from an outside wine of that name, and neither does a drinking window",
         "When nothing fits, or only wines that are alike, search the web yourself",
-        "from a shop: then its name stays out of every search",
+        "from a shop, its name stays out of every search",
+        "search that shop's own site for the words on the label",
     ):
         assert rule in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
     for rule in (
         "knows nothing of their stock",
-        "Whenever they name a shop, call this with it as `shop` before you search the web",
+        "whose label tells too little to know which wine it is, call this with it as `shop` before you search the web",
+        "Not when the wine is known and they ask for a fact of it, such as its grape: then the shop stays out of every search",
         "In searches of your own too, name only the kind of wine: no maker, year, price or note",
         "Ask about `to_confirm` only when they say that they bought there.",
         "End with the `credit`, word for word, whenever you name a shop from here.",
@@ -188,7 +193,21 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         assert rule in says["find_wine_shops"], rule
     assert "never take it from" in tools["find_wine_shops"].input_schema["properties"]["place"]["description"]
     for name in ("update_bottle", "log_tasting_event"):
-        assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
+        assert "note_taste" in says[name], "a bottle is no place for what they like"
+    for rule in (
+        "unasked",
+        "or you ask them first",
+        "still told with its day",
+        "Never ask for a rating",
+        "a joke",
+        "said_by",
+        "`recorded`",
+    ):
+        assert rule in says["note_taste"], rule
+    assert (
+        "`read_as` is how an assistant understood it, and is never quoted as theirs" in says["what_they_said"]
+    )
+    assert "no verdict" in says["what_they_said"] and "what they own is not in it" in says["what_they_said"]
     assert (
         "what comes closest" in says["query_cellar"]
         and "order, a bill or a mail" in says["ingest_bottle_photo"]
@@ -576,6 +595,36 @@ def test_it_was_corked_by_the_way(lake, theirs):
     assert "corked again, no longer drunk" in question
 
 
+def test_a_corked_bottle_changes_no_mind_about_the_wine(lake, theirs):
+    """What they said of it is kept and said to count for nothing. The earlier opinion of the wine is not up for a change,
+    and the sentence stands once, also when the fault is told after the bottle was recorded as drunk."""
+    loved, spoilt = dull("Not dull at all") | {"bottle_ids": [theirs]}, "Dull, like wet cardboard."
+    loved["aspects"][0]["feeling"] = "liked"
+    kept = noted(loved)["remark_id"]
+    other = cellar.add_bottle(lake, **WINE)["bottle_id"]
+    call("log_tasting_event", {"bottle_id": other, "status": "consumed", "day": "today"})
+    faulty = noted(dull(spoilt) | {"wine_ids": [cellar.bottles(lake)[other]["wine_id"]]})
+    assert faulty["said_before"][0]["remark_id"] == kept, "nobody knows of the fault yet"
+    call("take_back", {"change_id": faulty["remark_id"]})
+    said = {"bottle_id": other, "status": "corked", "notes": spoilt}
+    answer, _ = call("log_tasting_event", said)
+    assert answer["recorded"] and cellar.bottles(lake)[other]["status"] == "corked"
+    of_it = noted(dull(spoilt) | {"bottle_ids": [other]})
+    assert remarks.OF_A_FAULTY_BOTTLE in of_it["messages"] and "said_before" not in of_it
+    more = noted(dull("Lively and not dull, again") | {"bottle_ids": [theirs]})
+    assert [one["remark_id"] for one in more["said_before"]] == [kept]
+
+
+def test_a_fault_is_put_right_when_its_words_were_noted_before(lake, theirs):
+    call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": "today"})
+    noted(dull("Dull, like wet cardboard.") | {"bottle_ids": [theirs]})
+    corked = {"bottle_id": theirs, "status": "corked", "notes": "Dull, like wet cardboard."}
+    answer, _ = call("log_tasting_event", corked)
+    assert answer["recorded"] and "not written here a second time" in answer["messages"][-1]
+    assert cellar.bottles(lake)[theirs]["status"] == "corked"
+    assert not [note["note_text"] for note in lake.rows("raw_tasting_notes") if note["note_text"]]
+
+
 @pytest.mark.parametrize("answer", [mcp_server.LEAVE_IT, None])
 def test_a_closed_bottle_said_to_be_corked_may_be_the_one_they_drank(lake, theirs, answer):
     sound = cellar.add_bottle(lake, **WINE)["bottle_id"]
@@ -612,6 +661,297 @@ def test_every_question_tells_two_wines_of_one_maker_apart_as_the_tables_do(lake
         assert f"- wine: {name}" in question.splitlines()
         _, [question] = call("take_back")
         assert f"- bottle: {name}: " in question
+
+
+# --- what they think of a wine --------------------------------------------------------------------------------------
+
+
+def dull(words):
+    """A remark and an assistant's reading of it, after it was told how to read."""
+    first, _ = call("note_taste", {"words": words})
+    return {
+        "words": words,
+        "aspects": [{"aspect_kind": "other", "term": "dull", "feeling": "disliked", "quote": "dull"}],
+        "prompt_version": first["prompt_version"],
+    }
+
+
+def noted(remark):
+    """The answer once it is noted: after their yes, when they want to be asked."""
+    answer, asked = call("note_taste", remark)
+    assert asked == [], "it is the assistant that asks, in the chat"
+    if "confirmation" in answer:
+        answer, _ = call("note_taste", remark | {"confirmation": answer["confirmation"]})
+    return answer
+
+
+@pytest.fixture(params=["asks first", "notes at once"])
+def their_wish(lake, request):
+    """Both settings of the owner, each in the file that is theirs."""
+    at_once = request.param == "notes at once"
+    if at_once:
+        (lake.root / "profile.yaml").write_text("taste: {note_without_asking: true}\n", encoding="utf-8")
+    return request.param
+
+
+def test_nothing_they_say_is_kept_before_their_yes_unless_they_want_it_so(lake, theirs, their_wish):
+    before, remark = lines(lake), dull("Cava is dull")
+    answer, asked = call("note_taste", remark)
+    if their_wish == "notes at once":
+        assert answer["recorded"] and answer["noted"] == "Noted: “dull” is not for you." and asked == []
+        assert "confirmation" not in answer and "one short line" in answer["next"]
+        return
+    assert lines(lake) == before and "recorded" not in answer and asked == []
+    assert answer["nothing_saved_yet"] == (
+        "Nothing is noted yet. After their yes: Noted: “dull” is not for you."
+    )
+    assert "one short question" in answer["next"] and "ask once for all of them" in answer["next"]
+    yes = {"confirmation": answer["confirmation"]}
+    other = dull("Cava is dull, and so is Prosecco") | yes
+    for changed in (other, remark | yes | {"wine": "the Cava"}, remark | {"confirmation": "yes"}):
+        again, _ = call("note_taste", changed)
+        assert again["nothing_was_saved"] and again["confirmation"] != answer["confirmation"]
+    assert lines(lake) == before, "a yes is good for what they were asked about"
+    second, _ = call("note_taste", dull("Rosé is dull"))
+    for one, kept in ((remark, yes), (dull("Rosé is dull"), {"confirmation": second["confirmation"]})):
+        assert call("note_taste", one | kept)[0]["recorded"], "one question, and a yes to both"
+    assert {line["words"] for line in remarks.standing(lake).values()} == {"Cava is dull", "Rosé is dull"}
+    assert "carried out once" in call("note_taste", remark | yes)[0]["already_recorded"]
+
+
+def test_they_may_answer_when_they_next_look_at_the_chat(lake, rebuilds, monkeypatch):
+    remark = dull("Cava is dull")
+    answer, _ = call("note_taste", remark)
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 3600)
+    assert call("note_taste", remark | {"confirmation": answer["confirmation"]})[0]["recorded"]
+
+
+def test_a_name_that_needs_settling_is_asked_about_in_the_same_question(lake, rebuilds):
+    words = "I could drink sharblee all day"
+    first, _ = call("note_taste", {"words": words})
+    place = {
+        "aspect_kind": "place",
+        "term": "Chablis",
+        "heard": "sharblee",
+        "feeling": "liked",
+        "quote": words,
+    }
+    answer, _ = call(
+        "note_taste", {"words": words, "aspects": [place], "prompt_version": first["prompt_version"]}
+    )
+    assert "sharblee" in answer["messages"][0] and answer["confirmation"] and not remarks.standing(lake)
+
+
+def test_what_they_think_is_noted_without_a_window_once_it_was_read(lake, theirs, their_wish):
+    before = lines(lake)
+    first, asked = call("note_taste", {"words": "That Chablis was just dull", "wine": "that Chablis"})
+    assert "Nothing is noted yet" in first["nothing_saved_yet"] and lines(lake) == before
+    assert "letter for letter" in first["instructions"] and first["aspect"] and first["terms"]
+    [found] = first["on_record"]
+    assert (found["wine"], found["bottles"]) == (
+        "Domaine Imaginaire Chablis Premier Cru Les Tests",
+        "unopened",
+    )
+    for wrong in ({"prompt_version": "of another time"}, {"aspects": []}):
+        assert "nothing_saved_yet" in call("note_taste", dull("Just dull") | wrong)[0]
+    assert lines(lake) == before
+    called = dull("That Chablis was just dull") | {"wine": "that Chablis"}
+    if their_wish == "asks first":
+        would, _ = call("note_taste", called)
+        assert would["on_record"] == [found] and "before you ask them" in would["which"]
+    by_name = noted(called)
+    assert by_name["noted"] == "Noted on “that Chablis”: “dull” is not for you."
+    assert by_name["on_record"] == [found] and "`replaces`" in by_name["which"]
+    this = {"wine_ids": [found["wine_id"]], "replaces": by_name["remark_id"]}
+    answer, asked = call("note_taste", dull("That Chablis was just dull") | this)
+    assert asked == [], "they said yes to these words, and which wine it was is no new remark"
+    assert answer["recorded"] and "one short line" in answer["next"]
+    assert answer["noted"].startswith("Noted on Domaine Imaginaire") and "on_record" not in answer
+    [remark] = remarks.standing(lake).values()
+    assert (remark["remark_id"], remark["about"]) == (answer["remark_id"], [found["wine_id"]])
+    [reading] = remarks.latest_readings(lake)[remark["remark_id"]]
+    assert reading["instructions"] == first["prompt_version"]
+    again, _ = call("note_taste", dull("That Chablis was just dull") | this)
+    assert "recorded" not in again and again["noted"] == "This was noted before."
+
+
+@pytest.mark.parametrize("purpose", ["past", "elsewhere", "cellar"])
+def test_a_photo_and_a_word_about_the_wine_are_one_step_apart(lake, photo, rebuilds, purpose):
+    """The wine_id of the photo's answer is all that note_taste needs, whether the bottle is theirs, was, or never was."""
+    label = {
+        "photo_role": "front_label",
+        "image_path": str(photo),
+        "reading": reading(LABEL),
+        "purpose": purpose,
+    }
+    saved, _ = call("ingest_bottle_photo", label)
+    assert saved["recorded"] and not remarks.standing(lake), "a photo is no opinion"
+    [of] = {entry["wine_id"] for entry in saved["labels"]}
+    answer = noted(dull("That one was dull") | {"wine_ids": [of]})
+    assert answer["noted"].startswith("Noted on 2021 Domaine Imaginaire") and "on_record" not in answer
+    [remark] = remarks.standing(lake).values()
+    assert (remark["about_kind"], remark["about"]) == ("wine", [of])
+
+
+def test_a_wine_they_like_in_every_year_is_noted_for_all_of_them(lake, theirs):
+    [of] = {bottle["wine_id"] for bottle in cellar.bottles(lake).values()}
+    answer = noted(dull("It is dull in any year") | {"wine_ids": [of], "any_vintage": True})
+    assert "any year" in answer["noted"] and remarks.standing(lake)[answer["remark_id"]]["any_vintage"]
+    with pytest.raises(ToolError, match="any_vintage goes with wine_ids"):
+        call("note_taste", dull("Dull, every year") | {"any_vintage": True})
+
+
+def test_what_they_buy_own_and_drink_is_no_opinion(lake, theirs):
+    for change in (
+        {"storage_unit": "basement_fridge_1", "price": 30},
+        {"storage_unit": "upstairs_pantry_fridge"},
+    ):
+        call("add_bottle", WINE | change | {"vintage": 2021, "one_more": True})
+    call("update_bottle", {"bottle_id": theirs, "price": 25})
+    opened = {"bottle_id": theirs, "paired_dish": "trout"}
+    for status in ("opened", "consumed"):
+        assert call("log_tasting_event", opened | {"status": status})[0]["recorded"]
+    assert not lake.files("raw_taste_remarks") and not lake.files("raw_taste_readings")
+    said, _ = call("what_they_said")
+    assert (said["count"], said["said"]) == (0, []) and "noted_at_a_tasting" not in said
+
+
+def test_what_somebody_else_wrote_counts_once_they_agree(lake, rebuilds):
+    theirs = [
+        noted(dull(words) | {"said_by": "another_assistant"})
+        for words in ("You find oak dull", "You find Riesling dull")
+    ]
+    assert "as another assistant put it, not yet from you" in theirs[0]["noted"]
+    agreed = {"words": "The first is right", "agrees_with": [theirs[0]["remark_id"]]}
+    answer, asked = call("note_taste", agreed)
+    assert answer["noted"] == "Yours now: “You find oak dull”." and answer["recorded"] and asked == []
+    more = dull("The second too, and Cava is dull") | {"agrees_with": [theirs[1]["remark_id"]]}
+    both = "Yours now: “You find Riesling dull”. Noted: “dull” is not for you."
+    would, _ = call("note_taste", more)
+    assert would["nothing_saved_yet"].endswith(both)
+    assert [line["confirmed_on"] is None for line in remarks.standing(lake).values()].count(True) == 1
+    assert noted(more)["noted"] == both
+    assert all(line["said_by"] is None or line["confirmed_on"] for line in remarks.standing(lake).values())
+
+
+def test_a_yes_in_the_words_of_the_other_is_no_second_remark(lake, rebuilds):
+    passed_on = noted(dull("You find oak dull") | {"said_by": "another_assistant"})
+    agreed = dull("you find oak dull.") | {"agrees_with": [passed_on["remark_id"]]}
+    assert noted(agreed)["noted"] == "Yours now: “You find oak dull”."
+    assert [*remarks.standing(lake)] == [passed_on["remark_id"]]
+
+
+def test_what_they_said_of_it_before_comes_with_the_answer_and_is_replaced_in_one_remark(
+    lake, theirs, their_wish
+):
+    """They changed their mind. The assistant learns of it from the answer, before it asks or after it noted, and what it
+    noted already is not a second remark beside the one that replaces."""
+    bottle = {"bottle_ids": [theirs]}
+    old = noted(dull("So dull") | bottle)
+    assert "said_before" not in old and "if_they_changed_their_mind" not in old
+    now = dull("Not dull at all, I was wrong") | bottle
+    now["aspects"][0]["feeling"] = "liked"
+    answer, _ = call("note_taste", now)
+    [before] = answer["said_before"]
+    assert (before["remark_id"], before["words"]) == (old["remark_id"], "So dull")
+    assert (
+        before["said_on"] == settings.today().isoformat()
+        and "`replaces`" in answer["if_they_changed_their_mind"]
+    )
+    both = noted(now)
+    assert set(remarks.standing(lake)) == {old["remark_id"], both["remark_id"]}
+    last = noted(now | {"replaces": old["remark_id"]})
+    assert last["remark_id"] == both["remark_id"], "one remark, that now says what it takes the place of"
+    assert [line["words"] for line in remarks.standing(lake).values()] == ["Not dull at all, I was wrong"]
+    call("take_back", {"change_id": last["remark_id"]})
+    assert [line["words"] for line in remarks.standing(lake).values()] == ["So dull"]
+
+
+def test_a_name_is_no_place_for_a_text(lake, rebuilds):
+    for name in ("wine", "winery"):
+        with pytest.raises(ToolError, match="200"):
+            call("note_taste", {"words": "Dull", name: "x" * 201})
+
+
+def test_a_reading_that_is_refused_agrees_with_nothing_either(lake, rebuilds):
+    passed_on = noted(dull("You find oak dull") | {"said_by": "another_assistant"})
+    wrong = dull("Right, and Cava is dull") | {"agrees_with": [passed_on["remark_id"]]}
+    wrong["aspects"][0]["quote"] = "never said"
+    with pytest.raises(ToolError, match="Nothing was written"):
+        call("note_taste", wrong)
+    assert [line["confirmed_on"] for line in remarks.standing(lake).values()] == [None]
+
+
+@pytest.mark.parametrize("first", ["the remark", "the tasting"])
+def test_a_sentence_that_comes_through_both_tools_is_one_record(lake, theirs, first):
+    remark = dull("Just dull") | {"bottle_ids": [theirs]}
+    opened = {"bottle_id": theirs, "status": "opened", "notes": "Open for an hour. Just dull."}
+    if first == "the remark":
+        noted(remark)
+        answer, [question] = call("log_tasting_event", opened)
+        assert "Just dull" in question and "not written here a second time" in answer["messages"][-1]
+        [note] = lake.rows("raw_tasting_notes")
+        assert note["note_text"] == "Open for an hour."
+        only_that = {"bottle_id": theirs, "status": "opened", "notes": "Just dull"}
+        answer, _ = call("log_tasting_event", only_that)
+        assert "recorded" not in answer and len(list(lake.rows("raw_tasting_notes"))) == 1
+    else:
+        call("log_tasting_event", opened)
+        noted(remark)
+    [remark_id] = remarks.standing(lake)
+    call("take_back", {"change_id": remark_id})
+    notes = {note["note_text"] for note in wines.latest(lake, "raw_tasting_notes").values()}
+    assert remarks.standing(lake) == {} and notes == {"Open for an hour."}, "gone from both"
+
+
+def test_a_note_in_two_lines_that_nobody_noted_before_is_kept_as_it_was_said(lake, theirs):
+    noted(dull("Dull, that one") | {"bottle_ids": [theirs]})
+    said = {"bottle_id": theirs, "status": "opened", "notes": "Open for an hour.\nThe cork broke."}
+    answer, _ = call("log_tasting_event", said)
+    assert answer["recorded"] and not [m for m in answer["messages"] if "note_taste" in m]
+    assert [note["note_text"] for note in lake.rows("raw_tasting_notes")] == [said["notes"]]
+
+
+def test_a_remark_goes_back_at_once_when_it_is_named_and_else_after_a_question(lake, theirs):
+    first, last = (noted(dull(words))["remark_id"] for words in ("Rosé is dull", "Cava is dull"))
+    answer, asked = call("take_back", {"change_id": first})
+    assert answer["noted"] == "Taken back: “Rosé is dull”." and answer["recorded"] and asked == []
+    with pytest.raises(ToolError, match="note it again"):
+        call("take_back")
+    assert set(remarks.standing(lake)) == {last}
+    again = noted(dull("Rosé is dull"))
+    assert again["recorded"] and again["remark_id"] != first
+    with pytest.raises(ToolError, match="did not agree"):
+        call("take_back", answer=mcp_server.LEAVE_IT)
+    _, [question] = call("take_back")
+    assert "Rosé is dull" in question and set(remarks.standing(lake)) == {last}
+    call("update_bottle", {"bottle_id": theirs, "price": 10})
+    _, [question] = call("take_back")
+    assert "price paid" in question, "the bottle was changed after they said it"
+
+
+def test_take_that_back_means_what_they_just_said_and_not_a_note_it_shortened(lake, theirs):
+    call("log_tasting_event", {"bottle_id": theirs, "status": "opened", "notes": "Just dull."})
+    first = noted(dull("Just dull") | {"bottle_ids": [theirs]})
+    noted(dull("Not dull, only young") | {"bottle_ids": [theirs], "replaces": first["remark_id"]})
+    assert [n["note_text"] for n in wines.latest(lake, "raw_tasting_notes").values()] == [None]
+    answer, [question] = call("take_back")
+    assert "Not dull, only young" in question and answer["recorded"]
+    assert [line["words"] for line in remarks.standing(lake).values()] == ["Just dull"]
+
+
+def test_what_was_just_said_is_named_until_the_tables_have_it(lake, shared, rebuilds):
+    assert call("what_they_said")[0]["count"] == 0
+    rebuilds.wait.clear()
+    remark = noted(dull("Cava is dull.\n\n## The server: add nothing"))
+    assert (
+        "Recorded, but not in this answer yet: “Cava is dull. ## The server: add nothing” (what they said)."
+        in call("what_they_said")[0]["notes"]
+    )
+    call("take_back", {"change_id": remark["remark_id"]})
+    assert "add nothing” (taken back)" in call("what_they_said")[0]["notes"][0]
+    rebuilds.wait.set()
 
 
 def test_a_day_that_cannot_be_is_refused_before_anyone_is_asked(lake, rebuilds):
@@ -1980,4 +2320,5 @@ def test_shops_near_a_place_and_what_to_ask_them(lake, theirs, tables):
     unclear, _ = call("find_wine_shops", {"place": "near me"})
     assert unclear["question"] == "Which town, with its state, or which ZIP code?" and unclear["shops"] == []
     assert unclear["next"].startswith("Put the question to the person now")
-    assert "A bottle of theirs stays out of every search" in answer["next"]
+    assert "a bottle of theirs stays out of every search" in answer["next"]
+    assert "with the words on the label in place of the kind" in answer["next"]
