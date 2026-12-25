@@ -45,6 +45,10 @@ OUTSIDE = [
     # The vineyard that a white was bought from: in red from a house of nearly the same name, in white from another.
     outside("Domaine Arsène Quillon", 2012, "Val-Tessin 'Sous la Tour'", "Côte de Vey", "Pinot Noir", "red"),
     outside("Maison Brastel", 2013, "Val-Tessin 'Sous la Tour'", "Côte de Vey", "Chardonnay", "white"),
+    # One wine whose name has the grape in one heading and not in the other, and another of the same place.
+    outside("Tarn Hollow", 2014, "Sorrel Valley", "Sorrel Valley", "Cabernet Sauvignon", "red"),
+    outside("Tarn Hollow", 2015, "Cabernet Sauvignon", "Sorrel Valley", "Cabernet Sauvignon", "red"),
+    outside("Tarn Hollow", 2015, "Merlot", "Sorrel Valley", "Merlot", "red"),
     outside("Newt's Rest", 2014, "Merlot", "Sorrel Valley", "Merlot", "red"),
     outside("Château Bélisse", 2010, "Blanc-Marais", "Vey", "Bordeaux-style Red Blend", "red"),
 ]
@@ -225,6 +229,16 @@ def test_one_wine_under_a_wider_and_a_narrower_place_is_no_doubt(find: Find):
         ("Alder Valley", "same wine and year"),
         ("Upper Osmond", "same wine and year"),
     }
+
+
+def test_a_heading_without_the_grape_is_no_other_wine(find: Find):
+    answer = find("tarn hollow cabernet sauvignon sorrel valley 2015")
+    assert {(w["name"], w["check"]) for w in answer["wines"]} == {
+        ("Sorrel Valley", None),
+        ("Cabernet Sauvignon", None),
+    }
+    [merlot] = find("tarn hollow merlot 2015")["wines"]
+    assert (merlot["name"], merlot["how_sure"]) == ("Merlot", "same wine and year")
 
 
 def test_two_wines_of_one_name_are_told_apart_by_the_person(find: Find):

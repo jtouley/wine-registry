@@ -261,7 +261,7 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
     same_grape = {
         i for grape, places in question.grapes.items() if grape in wine["grape_ids"] for i in places
     }
-    of_its_grape = {w for grape in question.grapes if grape in wine["grape_ids"] for w in grape.split("_")}
+    of_its_grape = _of_grapes(grape for grape in question.grapes if grape in wine["grape_ids"])
     lost, used, read_as, left_over = 0.0, set[str](), dict[str, str](), list[Word]()
     for i, word in enumerate(question.words):
         cost, reading = min(((c, w) for w, c in word.readings.items() if w in every), default=(math.inf, ""))
@@ -293,6 +293,10 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
 def _own_name(wine: Wine) -> set[str]:
     """The words of its name that may tell it from others: not a colour or its place, which are known beside the name."""
     return {*wine["name_words"]} - {*_rules()["same_wine_without"]} - {*words_of(wine["place"] or "")}
+
+
+def _of_grapes(grapes: Iterable[str]) -> set[str]:
+    return {word for grape in grapes for word in grape.split("_")}
 
 
 def _names(word: Word) -> bool:
@@ -505,13 +509,16 @@ def doubts(fit: Fit, found: Sequence[Fit]) -> list[str]:
 
 
 def _one_wine(a: Wine, b: Wine) -> bool:
-    """Whether two rows are one wine, as far as names tell: a source may give a wider place than another, "California"."""
+    """Whether two rows are one wine, as far as names tell: a source may give a wider place than another, "California", or
+    leave the grape out of the name."""
     houses = [{*w["producer_words"]} - _house_words() for w in (a, b)]
+    names = [_own_name(w) - _house_words() - _of_grapes(w["grape_ids"]) for w in (a, b)]
     places = [{*words_of(w["place"] or "")} for w in (a, b)]
+    alike = all(a[c] == b[c] or not (a[c] and b[c]) for c in ("colour", "grape_ids"))
     return (
-        houses[0] == houses[1]
-        and _own_name(a) == _own_name(b)
-        and (a["colour"] == b["colour"] or not (a["colour"] and b["colour"]))
+        alike
+        and houses[0] == houses[1]
+        and names[0] == names[1]
         and (places[0] <= {*b["other_words"]} or places[1] <= {*a["other_words"]})
     )
 
