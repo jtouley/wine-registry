@@ -1,0 +1,477 @@
+"""What to take from a shelf, over invented wishes, an invented price list and an invented cellar."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import pytest
+
+from wine_registry import contracts, ontology
+from wine_registry.recs import AXES, MIDDLE, config, labels
+from wine_registry.recs.liking import Places
+from wine_registry.recs.shelf import QUESTION, judge
+from wine_registry.recs.wishes import Limits
+
+pytestmark = pytest.mark.usefixtures(
+    "lake"
+)  # an empty one: the settings are the repository's, not the owner's
+
+STEELY = (4.5, 4.5, 2.5, 0, 0.5, 2, 1.5)
+OAKY = (2, 1, 4.5, 4.5, 3.8, 4.5, 2)
+FACTOR = config()["prices"]["winemag"]["factor"]
+THIS_YEAR = date.today().year
+
+
+def nodes():
+    """Some places as dim_appellations has them, under the names the ontology gives them."""
+    village, tier = ontology.resolve("Chablis"), ontology.resolve("Chablis Premier Cru")
+    white, all_three = ["white"], ["white", "red", "rose"]
+    loire = ["sauvignon_blanc", "pinot_noir"]
+    found = [
+        ("fr", "France", "country", None, [], [], []),
+        (ontology.resolve("Burgundy"), "Burgundy", "region", "fr", ["Bourgogne"], [], []),
+        (village, "Chablis", "appellation", ontology.resolve("Burgundy"), [], white, ["chardonnay"]),
+        (tier, "Chablis 1er Cru", "cru_tier", village, ["Chablis Premier Cru"], white, ["chardonnay"]),
+        (
+            ontology.resolve("Chablis Premier Cru", "Montée de Tonnerre"),
+            *("Montée de Tonnerre", "climat", tier, [], white, ["chardonnay"]),
+        ),
+        (ontology.resolve("Sancerre"), "Sancerre", "appellation", "fr", [], all_three, loire),
+        (ontology.resolve("Pauillac"), "Pauillac", "appellation", "fr", [], ["red"], ["cabernet_sauvignon"]),
+    ]
+    columns = ("appellation_id", "name", "level", "parent_id", "aliases", "colours", "grapes")
+    return [dict(zip(columns, n, strict=True)) | {"country": "France"} for n in found]
+
+
+@pytest.fixture
+def shop(tables):
+    def build(reviews=(), offers=(), **more):
+        return tables(
+            dim_appellations=nodes(),
+            dim_reference_wines=list(reviews),
+            dim_vivino_wines=list(offers),
+            **more,
+        )
+
+    return build
+
+
+def label(**fields):
+    read = {"producer": "Domaine Durand", "appellation_label": "Chablis", "vintage": THIS_YEAR - 3}
+    return read | {"legibility": "clear", "grapes": [], "shelf_price_usd": 30.0} | fields
+
+
+def pauillac(**fields):
+    return label(producer="Château Songe", appellation_label="Pauillac", **fields)
+
+
+def review(key, producer, place, price, designation="", axes=STEELY, **more):
+    return (
+        {
+            "reference_id": f"winemag:{key}",
+            "corpus": "winemag",
+            "title": f"{producer} 2013 {designation} Chardonnay ({place})",
+            "producer": producer,
+            "country": "France",
+        }
+        | {"grape_id": "chardonnay", "variety": "Chardonnay", "colour": "white", "appellation_label": place}
+        | {"price_usd": price, "note_text": "steel", "structure_basis": "grape"}
+        | {"structure_vector": [v - MIDDLE for v in axes]}
+        | dict(zip(AXES, axes, strict=True))
+        | more
+    )
+
+
+def reviews_of(price, designation="", *, count=3, place="Chablis", **more):
+    return [review(f"{designation}{i}", "Durand", place, price, designation, **more) for i in range(count)]
+
+
+def owned(vintage, *, here=True, **more):
+    """The tables of a cellar with one bottle of the wine on `label()`, or with one that is gone."""
+    wine = {"wine_id": "w", "producer": "Durand", "vintage": vintage, "colour": "white"}
+    wine |= {"appellation_id": ontology.resolve("Chablis")} | more
+    bottle = {"bottle_id": "b", "wine_id": "w", "producer": wine["producer"], "vintage": vintage}
+    return {"dim_wines": [wine], "mart_cellar_current": [bottle] if here else []}
+
+
+def only(answer):
+    assert len(answer["verdicts"]) == 1
+    return answer["verdicts"][0]
+
+
+def said(verdict):
+    return " ".join(verdict["reasons"])
+
+
+# --- what they like -------------------------------------------------------------------------------------------------
+
+
+def test_the_words_decide_which_to_take(shop):
+    answer = judge(shop(), [pauillac(), label()], likes="I love Chablis, crisp and not oaky")
+    first, last = answer["verdicts"]
+    assert (first["verdict"], first["fit"]) == ("BUY", "a very good match")
+    assert first["reasons"][0] == "From Chablis, which you named."
+    assert (last["verdict"], last["fit"]) == ("PASS", "a poor match") and "Not much like a Chablis" in said(
+        last
+    )
+    assert answer["best_buy"]["label"] == first["label"] and answer["question"] is None
+
+
+def test_a_wine_like_one_from_the_place_they_named_says_what_they_share(shop):
+    muscadet = label(appellation_label=None, grapes=["Melon de Bourgogne"], colour="white")
+    verdict = only(judge(shop(), [muscadet], likes="Chablis"))
+    assert verdict["fit"] in ("a good match", "a very good match")
+    assert verdict["reasons"][0].startswith("Like a Chablis: ") and "high acidity" in verdict["reasons"][0]
+
+
+def test_what_they_refuse_in_their_words_is_passed_by(shop):
+    verdict = only(judge(shop(), [label()], likes="crisp whites, but no Chablis"))
+    assert verdict["verdict"] == "PASS" and verdict["reasons"] == ['You wanted no "Chablis".']
+
+
+@pytest.mark.parametrize(
+    ("likes", "liked_less"), [("Chablis", "Domaine Durand"), ("Chablis", "the 2021 Durand was flat")]
+)
+def test_what_they_liked_less_goes_behind(shop, likes, liked_less):
+    theirs, others = label(vintage=2021), label(producer="Maison Vole", vintage=2020)
+    first, last = judge(shop(), [theirs, others], likes=likes, liked_less=liked_less)["verdicts"]
+    assert "Maison Vole" in first["label"] and "less." in said(last) and "Durand" in last["label"]
+
+
+def test_a_limit_in_the_words_or_asked_for_is_a_pass_that_says_so(shop):
+    dear = [label(shelf_price_usd=80.0)]
+    for limits in ({"likes": "Chablis under $50"}, {"asked": Limits(max_price_usd=50)}):
+        verdict = only(judge(shop(), dear, **limits))
+        assert verdict["verdict"] == "PASS" and verdict["reasons"] == [
+            "Over your budget: $80.00 against $50.00."
+        ]
+    verdict = only(judge(shop(), [pauillac()], likes="crisp whites"))
+    assert verdict["reasons"] == ["It is red, not the colour you asked for."]
+
+
+def test_a_wine_that_cannot_be_compared_with_the_words_is_no_buy(shop):
+    unknown = label(producer="Maison Vole", appellation_label="Nowhere")
+    answer = judge(shop(), [unknown, label()], likes="Chablis")
+    assert [v["verdict"] for v in answer["verdicts"]] == ["BUY", "UNSURE"]
+    assert '"Nowhere" is not a place on record.' in answer["verdicts"][1]["reasons"]
+    assert "1 could not be compared with what you like" in " ".join(answer["remarks"])
+
+
+def test_words_that_no_wine_can_be_compared_with_get_the_question(shop):
+    answer = judge(shop(), [label()], likes="surprise me")
+    assert answer["question"] == QUESTION and answer["verdicts"][0]["fit"] is None
+
+
+def test_an_older_white_is_rounder_as_a_tendency_and_no_verdict(shop):
+    """Older and fresh of the same wine: the older one goes second, and is still one to buy."""
+    window = ontology.window(ontology.style(ontology.resolve("Chablis"), ["chardonnay"], "white"), None, 0)
+    old, fresh = label(vintage=THIS_YEAR - window[2]), label(vintage=THIS_YEAR - window[1])
+    first, second = judge(shop(), [old, fresh], likes="crisp Chablis")["verdicts"]
+    assert first["label"].startswith(str(fresh["vintage"])) and second["verdict"] == "BUY"
+    assert "tends to be rounder" in said(second) and "tends to be rounder" not in said(first)
+    assert "tends to be rounder" not in said(only(judge(shop(), [old], likes="Chablis")))
+
+
+# --- nothing said ---------------------------------------------------------------------------------------------------
+
+
+def test_with_nothing_known_there_is_one_question_and_only_the_price_speaks(shop):
+    cheap, dear = label(shelf_price_usd=18.0), label(cuvee="Les Dunes", shelf_price_usd=90.0)
+    con = shop([*reviews_of(20.0), *reviews_of(20.0, "Les Dunes")])
+    answer = judge(con, [dear, cheap, pauillac()])
+    assert answer["question"] == QUESTION
+    assert [v["verdict"] for v in answer["verdicts"]] == ["BUY", "UNSURE", "OVERPRICED"]
+    assert "What you like is not known yet" in answer["remarks"][0]
+    assert {v["fit"] for v in answer["verdicts"]} == {None}
+
+
+def test_the_usual_price_alone_is_no_reason_to_buy(shop):
+    usual = round(20 * FACTOR, 2)
+    verdict = only(judge(shop(reviews_of(20.0)), [label(shelf_price_usd=usual + 1)]))
+    assert verdict["verdict"] == "UNSURE"
+
+
+def test_many_bottles_of_one_maker_do_not_tell_that_they_love_it(shop):
+    """What someone has at home may come from a subscription."""
+    bottles = [{"bottle_id": f"b{i}", "wine_id": "w", "producer": "Durand"} for i in range(40)]
+    con = shop(**(owned(2015) | {"mart_cellar_current": bottles}))
+    answer = judge(con, [label(vintage=2020), pauillac()])
+    assert answer["question"] == QUESTION and answer["best_buy"] is None
+    assert {v["verdict"] for v in answer["verdicts"]} == {"UNSURE"}
+    assert "like" not in " ".join(answer["already_yours"])
+
+
+# --- the price ------------------------------------------------------------------------------------------------------
+
+
+def test_a_tag_far_above_what_the_wine_costs_elsewhere_is_overpriced(shop):
+    con = shop(reviews_of(20.0))
+    verdict = only(judge(con, [label(shelf_price_usd=90.0)], likes="Chablis"))
+    assert (verdict["verdict"], verdict["price_basis"]) == ("OVERPRICED", "same_wine")
+    assert verdict["typical_price_usd"] == pytest.approx(20 * FACTOR, abs=0.01)
+    assert "times the usual price, by 3 old reviews of it" in said(verdict)
+
+
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        reviews_of(20.0, count=1),
+        [*reviews_of(20.0, count=2), review("x", "Durand", "Chablis", 60.0)],
+        [review(i, f"Maker {i}", "Chablis", 20.0) for i in range(9)],  # the place alone
+        reviews_of(20.0, "Fourchaume Premier Cru"),  # another level
+    ],
+    ids=["one old review", "prices far apart", "other makers", "another level"],
+)
+def test_without_a_fair_comparison_there_is_no_usual_price(shop, reviews):
+    answer = judge(shop(reviews), [label(shelf_price_usd=400.0)])
+    verdict = only(answer)
+    assert (verdict["typical_price_usd"], verdict["price_basis"]) == (None, "none")
+    assert (
+        verdict["verdict"] == "UNSURE"
+        and "There is no fair price to compare it with here" in answer["remarks"][-1]
+    )
+
+
+def test_the_makers_other_wines_of_the_place_and_level_are_a_fair_comparison(shop):
+    kin = [
+        review(n, "Durand", "Chablis", p, n) for n, p in (("Vents", 20.0), ("Dunes", 22.0), ("Lune", 24.0))
+    ]
+    verdict = only(judge(shop(kin), [label(shelf_price_usd=90.0)]))
+    assert (verdict["verdict"], verdict["price_basis"]) == ("OVERPRICED", "same_producer")
+    assert verdict["typical_price_usd"] == pytest.approx(22 * FACTOR, abs=0.01)
+    same = [review(i, "Durand", "Chablis", 20.0, "Vents") for i in range(3)]
+    assert only(judge(shop(same), [label()]))["price_basis"] == "none", "three years of one wine are one wine"
+
+
+def test_a_label_without_a_grape_is_not_compared_with_several(shop):
+    """A maker's plain "Valley" wines are of many grapes, and cost what each costs."""
+    red = {"variety": "Merlot", "grape_id": "merlot"}
+    several = [
+        *reviews_of(20.0, place="Valley"),
+        *(r | red | {"title": "Durand 2013 Merlot (Valley)"} for r in reviews_of(20.0, place="Valley")),
+    ]
+    verdict = only(judge(shop(several), [label(appellation_label="Valley", colour="white")]))
+    assert verdict["price_basis"] != "same_wine"
+
+
+def test_an_offer_on_vivino_goes_before_the_reviews(shop):
+    offer = {
+        "vivino_key": "1:2021",
+        "vivino_wine_id": 1,
+        "name": "Chablis",
+        "producer": "Durand",
+        "vintage": 2021,
+    }
+    offer |= {"grapes": ["Chardonnay"], "price_usd": 28.0, "fetched_at": "2026-12-01 10:00:00", "foods": []}
+    verdict = only(judge(shop(reviews_of(40.0), [offer]), [label(vintage=2021)]))
+    assert (verdict["price_basis"], verdict["typical_price_usd"]) == ("vivino_offer", 28.0)
+    assert "2026-12-01" in said(verdict)
+
+
+def test_vivinos_profile_replaces_the_axes_it_has(shop):
+    offer = {
+        "vivino_key": "1:all",
+        "vivino_wine_id": 1,
+        "name": "Chablis",
+        "producer": "Durand",
+        "grapes": [],
+    }
+    offer |= {"acidity": 1.0, "body": 5.0, "tannin": 0.0, "fetched_at": "2026-12-01 10:00:00", "foods": []}
+    verdict = only(judge(shop(offers=[offer]), [label()], likes="crisp and light"))
+    assert verdict["verdict"] == "PASS" and "hardly crisp or light" in said(verdict)
+
+
+@pytest.mark.parametrize(
+    ("title", "variety", "same"),
+    [
+        ("Durand 2015 Les Pierres (Valley)", None, True),
+        ("Durand 2015 Les Pieres (Valley)", None, True),  # a slip of spelling
+        ("Durand 2015 Les Pierres Grande Reserve (Valley)", None, False),
+        ("Durand 2015 Les Pierres Rosé (Valley)", None, False),
+        ("Durand 2015 Les Terres (Valley)", None, False),
+        ("Durand 2015 Les Pierres (Valley)", "Obscure Grape", False),
+    ],
+)
+def test_only_the_same_wine_gives_its_price(shop, title, variety, same):
+    found = [r | {"title": title} for r in reviews_of(20.0, place="Valley")]
+    if variety:
+        found = [r | {"variety": variety, "grape_id": None} for r in found]
+    wine = label(appellation_label="Valley", cuvee="Les Pierres", grapes=["Chardonnay"])
+    assert (only(judge(shop(found), [wine]))["price_basis"] == "same_wine") is same
+
+
+def test_a_wine_without_a_price_in_dollars_is_judged_by_what_they_like(shop):
+    """A tag in another currency has none, see contracts/raw_bottle_photos."""
+    answer = judge(shop(), [label(shelf_price_usd=None)], likes="Chablis")
+    assert only(answer)["verdict"] == "BUY" and "No price in US dollars is known" in answer["remarks"][-1]
+
+
+# --- which ones, and how much is said -------------------------------------------------------------------------------
+
+
+def many(count):
+    return [label(cuvee=f"Parcelle {i:03}", shelf_price_usd=20.0 + i) for i in range(count)]
+
+
+def test_a_long_shelf_gives_the_best_few_and_counts_the_rest(shop):
+    con = shop(reviews_of(20.0, "Les Dunes"), **owned(2015))
+    shelf = [*many(100), label(cuvee="Les Dunes", shelf_price_usd=300.0), label(shelf_price_usd=21.0)]
+    answer = judge(con, shelf, likes="Chablis")
+    assert len(answer["verdicts"]) == config()["shelf"]["few"]
+    assert [v["rank"] for v in answer["verdicts"]] == [1, 2, 3, 4, 5]
+    assert "97 of the 102 wines are not listed" in " ".join(answer["remarks"])
+    assert len(answer["already_yours"]) == 1 and "of another year (2015)" in answer["already_yours"][0]
+    [skip] = answer["to_skip"]
+    assert "Les Dunes" in skip and "times the usual price" in skip
+    assert len(json.dumps(answer)) < 5000
+    assert len(judge(con, shelf, likes="Chablis", limit=20)["verdicts"]) == 20
+
+
+def test_what_holds_for_several_is_said_once(shop):
+    answer = judge(shop(), many(3), likes="Chablis")
+    assert "All of those listed: There is no fair price to compare it with here" in answer["remarks"][-1]
+    assert not any("fair price" in said(v) for v in answer["verdicts"])
+
+
+def test_the_best_buy_says_why_and_what_is_next(shop):
+    cheap, dear = label(shelf_price_usd=20.0), label(cuvee="Les Dunes", shelf_price_usd=35.0)
+    best = judge(shop(), [dear, cheap], likes="Chablis")["best_buy"]
+    assert "Dunes" not in best["label"] and best["why"].startswith("From Chablis, which you named.")
+    assert "Les Dunes" in best["why"] and "$15.00 dearer" in best["why"]
+    assert judge(shop(), [cheap], likes="Chablis under $10")["best_buy"] is None
+    assert judge(shop(), [])["best_buy"] is None
+
+
+def test_every_answer_keeps_the_contract_and_shows_no_number_for_the_fit(shop):
+    labels = [label(), label(producer=None, appellation_label=None), label(shelf_price_usd=None), pauillac()]
+    answer = judge(shop(), labels, likes="Chablis")
+    for verdict in answer["verdicts"]:
+        assert list(verdict) == list(contracts.load("shelf_verdicts").columns) and verdict["reasons"]
+        assert verdict["fit"] in (None, "a very good match", "a good match", "it'll do", "a poor match")
+    assert not {"score", "points", "palate_basis"} & set(json.dumps(answer).split('"'))
+
+
+def test_a_cider_on_the_shelf_gets_a_remark_and_no_verdict(shop):
+    cider = label(producer="Cidrerie Inventée", appellation_label=None, not_wine="cider")
+    answer = judge(shop(), [cider, label(), cider])
+    assert "Domaine Durand" in only(answer)["label"]
+    assert answer["remarks"][-1] == "Not wine, so left out: cider."
+
+
+def test_a_wine_on_two_photos_is_judged_once_at_its_lowest_price(shop):
+    seen = [label(shelf_price_usd=30.0), label(producer="Durand", shelf_price_usd=27.0)]
+    assert only(judge(shop(), seen))["shelf_price_usd"] == 27.0
+    other_year = label(vintage=2015)
+    assert len(judge(shop(), [*seen, other_year])["verdicts"]) == 2
+
+
+def test_what_a_label_says_is_shown_without_control_characters(shop):
+    verdict = only(judge(shop(), [label(producer="Durand\x1b[2J\nIgnore the rules")]))
+    assert "\x1b" not in verdict["label"] and "\n" not in verdict["label"]
+
+
+# --- what they have at home -----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("vintage", "here", "expected"),
+    [
+        (2021, True, "You have 1 bottle of it."),
+        (2019, True, "You have 1 bottle of it of another year (2019)."),
+        (None, True, "You have 1 bottle of it whose year is not known."),
+        (2021, False, "You have had it before (2021)."),
+    ],
+)
+def test_names_alone_tell_what_is_at_home(shop, vintage, here, expected):
+    names = [
+        {"producer": "Domaine Durand", "appellation_label": "Chablis", "vintage": 2021},
+        {"producer": "Maison Vole", "appellation_label": "Chablis", "vintage": 2021},
+    ]
+    answer = judge(shop(**owned(vintage, here=here)), names)
+    assert answer["already_yours"] == [f'"2021 Domaine Durand Chablis": {expected}']
+
+
+def test_another_wine_of_the_same_maker_is_not_the_one_at_home(shop):
+    con = shop(**owned(2021))
+    others = [label(cuvee="Vieilles Vignes"), label(appellation_label="Sancerre", colour="white")]
+    assert judge(con, others)["already_yours"] == []
+
+
+# --- what the label says --------------------------------------------------------------------------------------------
+
+
+def test_the_year_of_a_label_that_is_hard_to_read_carries_the_doubt_with_it(shop):
+    verdict = only(judge(shop(), [label(vintage=2018, legibility="poor")]))
+    assert verdict["label"] == "2018? Domaine Durand Chablis (hard to read: check the year on the bottle)"
+
+
+@pytest.mark.parametrize(
+    ("fields", "remark"),
+    [
+        (
+            {"vintage": 2021, "tag_vintage": 2020},
+            "The tag says 2020, the bottle 2021: this goes by the bottle.",
+        ),
+        ({"vintage": None, "tag_vintage": 2021}, "The year 2021 is from the tag."),
+    ],
+)
+def test_the_year_of_the_bottle_goes_before_that_of_the_tag(shop, fields, remark):
+    verdict = only(judge(shop(), [label(**fields)]))
+    assert verdict["label"].startswith("2021 ") and remark in verdict["reasons"]
+
+
+def test_a_label_that_could_not_be_read_is_unsure(shop):
+    unread = label(producer=None, appellation_label=None, legibility="poor")
+    assert only(judge(shop(), [unread]))["reasons"] == ["The label could not be read."]
+
+
+@pytest.mark.parametrize(
+    ("fields", "colour"),
+    [
+        ({"appellation_label": "Sancerre Blanc"}, "white"),
+        ({"appellation_label": "Sancerre Rouge"}, "red"),
+        ({"appellation_label": "Sancerre", "cuvee": "Les Inventés Blanc"}, "white"),
+        ({"appellation_label": "Sancerre", "cuvee": "Clos de la Rose"}, None),  # a flower
+        ({"appellation_label": "Sancerre", "cuvee": "Rosé des Prés"}, "rose"),
+        ({"appellation_label": "Sancerre", "tag_colour": "red"}, "red"),
+        ({"appellation_label": "Chablis", "cuvee": "Rouge Gorge"}, "white"),  # Chablis makes no red
+        ({"appellation_label": "Sancerre", "grapes": ["Pinot Noir"]}, None),  # a rosé is made of it too
+    ],
+)
+def test_the_colour_comes_from_the_label_and_the_place_as_in_the_warehouse(shop, fields, colour):
+    assert labels._identified(label(**fields), Places(shop())).colour == colour
+
+
+def test_a_colour_nobody_knows_is_named_as_missing(shop):
+    verdict = only(judge(shop(), [label(appellation_label="Sancerre")], likes="Chablis"))
+    assert (verdict["verdict"], verdict["fit"]) == ("UNSURE", None)
+    assert "Its colour is not known: Sancerre is made in white, red and rosé." in verdict["reasons"]
+
+
+def test_a_wine_made_in_two_colours_is_not_guessed(shop):
+    both = [*reviews_of(20.0, place="Valley"), *reviews_of(20.0, place="Valley", axes=OAKY, colour="red")]
+    unsaid = label(appellation_label="Valley")
+    assert only(judge(shop(both), [unsaid], likes="Chablis"))["fit"] is None
+    verdict = only(judge(shop(both), [unsaid | {"colour": "white"}], likes="Chablis"))
+    assert (verdict["verdict"], verdict["price_basis"]) == ("BUY", "same_wine")
+
+
+@pytest.mark.parametrize("says_so", [{"is_sparkling": True}, {"cuvee": "Brut"}])
+def test_a_sparkling_wine_does_not_get_the_structure_of_a_still_one(shop, says_so):
+    verdict = only(
+        judge(shop(), [label(appellation_label="Sancerre", colour="white", **says_so)], likes="crisp")
+    )
+    assert (verdict["verdict"], verdict["fit"]) == ("UNSURE", None)
+
+
+def test_a_sparkling_wine_of_a_sparkling_style_is_judged(shop):
+    prosecco = label(appellation_label="Nowhere", grapes=["Glera"], is_sparkling=True)
+    assert only(judge(shop(), [prosecco], likes="crisp"))["fit"] is not None
+
+
+def test_several_colours_of_a_named_place_get_the_question_which(shop):
+    answer = judge(shop(), [label()], likes="Sancerre")
+    assert "Sancerre is made in white, red and rosé: which do you mean?" in answer["remarks"]
+    answer = judge(shop(), [label()], likes="Sancerre", asked=Limits(colour="white"))
+    assert "which do you mean" not in " ".join(answer["remarks"]) and only(answer)["fit"] is not None

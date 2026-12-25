@@ -270,7 +270,7 @@ def test_what_an_answer_lacks_is_said_beside_it(lake, hub, builds, tables, capsy
     lake.append("raw_tasting_notes", [line])
     assert cli.main(["drink-now"]) == 0 and builds == [lake.root]
     out, err = capsys.readouterr()
-    assert json.loads(out) == []
+    assert json.loads(out)["queue"] == []
     assert "1 files recorded here are not in the dataset yet" in err
 
 
@@ -354,6 +354,19 @@ def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model
     bottles.write_bytes(b"not a table")
     assert cli.main(["validate"]) == 1
     assert capsys.readouterr().err.startswith("wine-registry validate: ")
+
+
+@pytest.mark.dbt
+def test_a_bottle_without_a_vintage_asks_for_a_photo(lake, no_text_model, capsys):
+    assert cli.main(["seed", "seeds/example.yaml"]) == 0 and cli.main(["build"]) == 0
+    capsys.readouterr()
+    assert cli.main(["reminders"]) == 0
+    [asked] = json.loads(capsys.readouterr().out)
+    assert "neck label" in asked["text"]
+    assert cli.main(["drink-now"]) == 0
+    answer = json.loads(capsys.readouterr().out)
+    [undated] = answer["without_a_window"]
+    assert [r["wine_id"] for r in answer["reminders"]] == [asked["wine_id"]] == [undated["wine_id"]]
 
 
 def test_a_day_is_written_year_first(lake, capsys):
