@@ -1,4 +1,5 @@
 import json
+import tempfile
 
 import pytest
 
@@ -108,6 +109,17 @@ def test_a_condition_cannot_reach_beyond_the_cellar_table(con, condition, code, 
         queries.query_cellar(con, sql_filter=condition)
     assert refused.value.__cause__.code == code
     assert len(queries.query_cellar(con)) == 3 and list(tmp_path.iterdir()) == []
+
+
+def test_no_copy_of_the_cellar_stays_behind(con, tmp_path, monkeypatch):
+    """It holds what the owner paid."""
+    # On macOS, what starts the processes keeps a folder from the first condition on.
+    queries.query_cellar(con, sql_filter="true")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    assert len(queries.query_cellar(con, sql_filter="true")) == 3
+    with pytest.raises(queries.FilterError):
+        queries.query_cellar(con, sql_filter="no_such_column = 1")
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_condition_with_an_unknown_column_names_those_there_are(con):
