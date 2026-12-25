@@ -1,0 +1,55 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_preference_changes
+name: Which statement about their taste held, and when
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The statements about what they like and buy in general, each with the preference it belongs to and the days it held."
+  usage: "Read dim_preference_history, which is made of it."
+  limitations: "A proposal that waits for their yes is not here, nor is a statement that never held for a day."
+schema:
+  - name: int_preference_changes
+    physicalName: int_preference_changes
+    physicalType: table
+    logicalType: object
+    description: "One row per time that a statement held without a break. One that was replaced holds again once its successor is taken back."
+    dataGranularityDescription: "One row per preference_id and place."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "A statement_id of raw_buying_habits or a remark_id of raw_taste_remarks."}
+      - {name: preference_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The first statement of the chain it belongs to. One that replaces two goes on with the first of them that it names, and the other ends. Two that hold side by side are two preferences, also when they go back to one."}
+      - {name: place, logicalType: integer, physicalType: INTEGER, primaryKey: true, primaryKeyPosition: 2, required: true, description: "Its place in the chain, from 1.", logicalTypeOptions: {minimum: 1}}
+      - {name: valid_from, logicalType: date, physicalType: DATE, required: true, description: "First day it held: the day of their yes, else the day it was said, but never before the statement it replaced."}
+      - {name: holds_until, logicalType: date, physicalType: DATE, description: "First day it no longer held. Null while it holds."}
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of statement it is."
+        enum:
+          - {value: buying, description: "What they buy or don't: raw_buying_habits. Its rows say which kinds of wine, and what the exceptions are."}
+          - {value: opinion, description: "What they like or don't, of no wine in particular: raw_taste_remarks."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "The words, as they were said. Null once they were taken back."}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said. Null when nobody knows."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner. They have said yes to it since. Null: the owner."}
+      - {name: confirmed_on, logicalType: date, physicalType: DATE, description: "Day they said yes to it. Null when nothing was asked."}
+      - name: valid_from_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How the beginning is known."
+        enum:
+          - {value: stated, description: "The day was named."}
+          - {value: recorded, description: "Nobody named it. It is the day this was written down, and it was so by then at the latest."}
+      - name: ended_because
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Why it no longer holds. Null while it does."
+        enum:
+          - {value: replaced, description: "They said something else in its place."}
+          - {value: taken_back, description: "They took it back."}
+          - {value: its_time_was_up, description: "They had said until when."}
+      - {name: replaced_by, logicalType: string, physicalType: VARCHAR, description: "The statement that took its place."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When its last line was written, UTC."}

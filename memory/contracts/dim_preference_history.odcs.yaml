@@ -1,0 +1,79 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_preference_history
+name: What they like and buy in general, through time
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner says of their taste and their buying in general, with the time each statement held, and what it was before."
+  usage: "For a day, take the versions with valid_from <= day < valid_to; for now, is_current. Follow preference_id for what they said before."
+  limitations: "Private. Statements only: what is worked out from remarks about single wines has no history, since a better reading changes the past as well. Opinions about a wine or a winery are in fct_taste_remarks, and what a guest or a dish calls for is not here."
+schema:
+  - name: dim_preference_history
+    physicalName: dim_preference_history
+    physicalType: table
+    logicalType: object
+    description: "One row per preference and span of time in which one statement held."
+    dataGranularityDescription: "One row per preference_id and valid_from."
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_preference_changes}
+      - property: history
+        value:
+          key: [preference_id]
+          tracks: [statement_id]
+          validFrom: valid_from
+          until: holds_until
+          order: [place]
+    properties:
+      - {name: preference_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The preference: the id of the first statement of it."}
+      - {name: valid_from, logicalType: date, physicalType: DATE, primaryKey: true, primaryKeyPosition: 2, required: true, description: "First day it held."}
+      - {name: valid_to, logicalType: date, physicalType: DATE, description: "First day at which it no longer held. Null while it holds."}
+      - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while the version has no end."}
+      - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The statement that held: a statement_id of raw_buying_habits or a remark_id of raw_taste_remarks."}
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of statement it is."
+        enum:
+          - {value: buying, description: "What they buy or don't: raw_buying_habits. Its rows say which kinds of wine, and what the exceptions are."}
+          - {value: opinion, description: "What they like or don't, of no wine in particular: raw_taste_remarks."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "The words, as they were said. Null once they were taken back."}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said. Null when nobody knows."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner. They have said yes to it since. Null: the owner."}
+      - {name: confirmed_on, logicalType: date, physicalType: DATE, description: "Day they said yes to it. Null when nothing was asked."}
+      - name: valid_from_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How the beginning is known."
+        enum:
+          - {value: stated, description: "The day was named."}
+          - {value: recorded, description: "Nobody named it. It is the day this was written down, and it was so by then at the latest."}
+      - name: ended_because
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Why it no longer holds. Null while it does."
+        enum:
+          - {value: replaced, description: "They said something else in its place."}
+          - {value: taken_back, description: "They took it back."}
+          - {value: its_time_was_up, description: "They had said until when."}
+      - {name: replaced_by, logicalType: string, physicalType: VARCHAR, description: "The statement that took its place."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When its last line was written, UTC."}
+    quality:
+      - id: only_what_they_said_or_confirmed
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "What somebody else said is here only once the owner said yes to it."
+        query: "SELECT COUNT(*) FROM {object} WHERE said_by IS NOT NULL AND confirmed_on IS NULL"
+        mustBe: 0
+      - id: an_end_has_a_reason
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "What no longer holds says why, and what was replaced says by what."
+        query: "SELECT COUNT(*) FROM {object} WHERE (valid_to IS NULL) <> (ended_because IS NULL) OR (ended_because IS NOT DISTINCT FROM 'replaced') <> (replaced_by IS NOT NULL)"
+        mustBe: 0

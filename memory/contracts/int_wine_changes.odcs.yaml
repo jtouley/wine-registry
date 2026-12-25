@@ -1,0 +1,75 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_changes
+name: What was on record of each wine after each statement
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "All that was stated of a wine up to each statement, merged as it was then: for each field the strongest source, then its latest line."
+  usage: "Read dim_wine_history, which is made of it. The row of a wine's last statement is what int_wine_claims has of it."
+  limitations: "A wine that is known only from bottles entered by mistake is left out."
+schema:
+  - name: int_wine_changes
+    physicalName: int_wine_changes
+    physicalType: table
+    logicalType: object
+    description: "One row per statement about a wine, with all that was known of the wine once it was made."
+    dataGranularityDescription: "One row per record_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: record_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The statement.", unique: true, relationships: [{to: raw_wine_records.record_id}]}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the statement was written down, UTC."}
+      - name: source
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Who made the statement."
+        enum: [{value: owner}, {value: seed}, {value: extraction}, {value: order}]
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated. dim_wines says which one it is."}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year. Null when it was not known, and for a non-vintage wine."}
+      - name: vintage_status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whether the vintage was known."
+        enum: [{value: stated}, {value: non_vintage}, {value: not_on_label}, {value: unknown}]
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - name: sweetness
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Sweetness."
+        enum: [{value: dry}, {value: off_dry}, {value: sweet}]
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for a sparkling wine."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes as stated, in the order of the statement that counts.", items: {logicalType: string}}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each of grapes, in percent and in the same order. Null inside where none was stated, and null when none was at all.", items: {logicalType: number, required: false}}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year the owner had set."}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year the owner had set."}
+      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "Why they had set it."}
+      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated."}
+      - {name: country_label, logicalType: string, physicalType: VARCHAR, description: "Country as stated."}
+      - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}
+      - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits."}
+      - {name: oak_regime, logicalType: string, physicalType: VARCHAR, description: "How it was raised, as stated."}
+      - {name: soil, logicalType: string, physicalType: VARCHAR, description: "Soil, when stated for this wine."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "Stated structure, 0 to 5."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, lower end, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Stated serving temperature, upper end, °C."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Stated decanting time."}
+      - {name: stated_peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year as stated, also when it can't be right beside the other years. peak_start is then null."}
+      - {name: stated_peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year as stated, also when it can't be right beside the other years. peak_end is then null."}

@@ -1,0 +1,75 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_wine_history
+name: What was known of each wine through time
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What was on record of each wine at any moment, so that an earlier answer can be explained: what a label was read as, and what the owner put right."
+  usage: "For a moment, take the version with valid_from <= moment < valid_to; for now, is_current. dim_wines says what is made of the current one."
+  limitations: "The time is when it was learned, not when it became true: a wine doesn't change. It holds what was stated and nothing that was worked out from it: drinking windows, styles and the outside wines follow today's rules and files, and their earlier values are not kept. Prices and shops are left out."
+schema:
+  - name: dim_wine_history
+    physicalName: dim_wine_history
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and span of time in which all that was on record of it stayed the same."
+    dataGranularityDescription: "One row per wine_id and valid_from."
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_wine_changes}
+      - property: history
+        value:
+          key: [wine_id]
+          tracks: [producer, cuvee, appellation_label, classification, vintage, vintage_status, colour, sweetness, is_sparkling, grapes, grape_shares, abv, peak_start, peak_end, window_override_reason]
+          validFrom: recorded_at
+          order: [record_id]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The wine."}
+      - {name: valid_from, logicalType: timestamp, physicalType: TIMESTAMP, primaryKey: true, primaryKeyPosition: 2, required: true, description: "When it was learned, UTC."}
+      - {name: valid_to, logicalType: timestamp, physicalType: TIMESTAMP, description: "First moment at which it no longer held. Null while it holds."}
+      - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while the version has no end."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated. dim_wines says which one it is."}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year. Null when it was not known, and for a non-vintage wine."}
+      - name: vintage_status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whether the vintage was known."
+        enum: [{value: stated}, {value: non_vintage}, {value: not_on_label}, {value: unknown}]
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - name: sweetness
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Sweetness."
+        enum: [{value: dry}, {value: off_dry}, {value: sweet}]
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for a sparkling wine."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes as stated, in the order of the statement that counts.", items: {logicalType: string}}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each of grapes, in percent and in the same order. Null inside where none was stated, and null when none was at all.", items: {logicalType: number, required: false}}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year the owner had set."}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year the owner had set."}
+      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "Why they had set it."}
+      - name: source
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Who made the statement that began the version."
+        enum: [{value: owner}, {value: seed}, {value: extraction}, {value: order}]
+      - {name: record_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The statement that began the version.", relationships: [{to: raw_wine_records.record_id}]}
+    quality:
+      - id: agrees_with_dim_wines
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A wine of dim_wines whose producer was stated has that producer in its current version."
+        query: "SELECT COUNT(*) FROM dim_wines AS w WHERE w.producer IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {object} AS h WHERE h.wine_id = w.wine_id AND h.is_current AND h.producer = w.producer)"
+        mustBe: 0

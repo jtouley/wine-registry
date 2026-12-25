@@ -1,0 +1,70 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_bottle_history
+name: Each bottle through time
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Where each bottle was and what had become of it, with the time each state held."
+  usage: "For a moment, take the version with valid_from <= moment < valid_to; for now, is_current. A bottle that is gone keeps its last state as the current one."
+  limitations: "Private: it says what is where. A place that was entered wrongly and then changed can't be told from a move, unless the event itself was taken back. Prices, shops and temperatures are in fct_cellar_inventory. Drinking windows are worked out from today's rules, so what was said of them earlier is not kept anywhere."
+schema:
+  - name: dim_bottle_history
+    physicalName: dim_bottle_history
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle and span of time in which its state and place stayed the same. A bottle that was here while nobody had said where has a row without a storage_unit, and no gap. A bottle that was entered by mistake has no row."
+    dataGranularityDescription: "One row per bottle_id and valid_from."
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_bottle_changes}
+      - property: history
+        value:
+          key: [bottle_id]
+          tracks: [status, storage_unit, rack_slot]
+          validFrom: valid_from
+          order: [place]
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The bottle."}
+      - {name: valid_from, logicalType: timestamp, physicalType: TIMESTAMP, primaryKey: true, primaryKeyPosition: 2, required: true, description: "When it began, UTC."}
+      - {name: valid_to, logicalType: timestamp, physicalType: TIMESTAMP, description: "First moment at which it no longer held. Null while it holds."}
+      - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while the version has no end."}
+      - name: status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What had become of the bottle."
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where it was kept. Null while nobody had said, and for a bottle that never arrived."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit. Null while nobody had said."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine, as it is known today: a bottle that was taken for another wine was never that wine."}
+      - name: valid_from_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How the beginning is known."
+        enum:
+          - {value: stated, description: "The day was named."}
+          - {value: recorded, description: "Nobody named it. It is the day this was written down, and it was so by then at the latest."}
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event that began it. A bottle that was bought before it was recorded has two of one event: here since it was bought, and in its place since it was recorded.", relationships: [{to: raw_bottle_events.event_id}]}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When that event was written down, UTC."}
+    quality:
+      - id: agrees_with_the_inventory
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "The current version of every bottle is the last state of fct_cellar_inventory."
+        query: "SELECT COUNT(*) FROM (SELECT * FROM {object} WHERE is_current) AS h FULL JOIN (SELECT * FROM fct_cellar_inventory WHERE is_current) AS f ON f.bottle_id = h.bottle_id WHERE h.bottle_id IS DISTINCT FROM f.bottle_id OR h.status IS DISTINCT FROM f.status OR h.storage_unit IS DISTINCT FROM f.storage_unit OR h.rack_slot IS DISTINCT FROM f.rack_slot OR h.wine_id IS DISTINCT FROM f.wine_id"
+        mustBe: 0
+      - id: only_what_arrived_has_a_place
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A bottle that is on order, was cancelled or came broken has no place."
+        query: "SELECT COUNT(*) FROM {object} WHERE status IN ('on_order', 'cancelled', 'arrived_broken') AND COALESCE(storage_unit, rack_slot) IS NOT NULL"
+        mustBe: 0

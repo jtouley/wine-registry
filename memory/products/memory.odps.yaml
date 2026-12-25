@@ -1,0 +1,102 @@
+# ODPS data product (Open Data Product Standard 1.0.0). Each port is a table with an ODCS contract in contracts/, at that
+# contract's version; `make validate-odcs` checks both.
+apiVersion: v1.0.0
+kind: DataProduct
+id: memory
+name: What the cellar remembers
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: >-
+    What the owner said and did, and what was true when: facts, one row for each thing that happened or was said, and
+    dimensions that keep every earlier version with the time it held.
+  usage: >-
+    An assistant reads mart_memory_notes: the index first, then the notes that the question needs. For a question about
+    the past, take the version of a dimension with valid_from <= day < valid_to, and for now the one with is_current.
+    Join a fact to the version that held on its own day.
+  limitations: >-
+    One person's own data, in a private dataset. It is made anew from the lines that were recorded, and nothing writes
+    to it: whatever is wrong is put right by recording what is right. What nobody stated is empty. What is worked out
+    by rules, such as a drinking window, has no history.
+tags: [wine, memory, history]
+inputPorts:
+  - name: raw_bottle_events
+    version: 0.1.0
+    contractId: raw_bottle_events
+  - name: raw_storage_units
+    version: 0.2.0
+    contractId: raw_storage_units
+  - name: raw_tasting_notes
+    version: 0.1.0
+    contractId: raw_tasting_notes
+  - name: raw_wine_records
+    version: 0.1.0
+    contractId: raw_wine_records
+  - name: raw_taste_remarks
+    version: 0.1.0
+    contractId: raw_taste_remarks
+  - name: raw_buying_habits
+    version: 0.1.0
+    contractId: raw_buying_habits
+  - name: dim_wines
+    version: 0.1.0
+    contractId: dim_wines
+outputPorts:
+  - name: mart_memory_notes
+    description: >-
+      The rest of the product written out for an assistant: an index, and a note for each thing worth remembering.
+    type: tables
+    version: 0.1.0
+    contractId: mart_memory_notes
+  - name: dim_preference_history
+    description: >-
+      What the owner says they like and buy in general, and what they said before.
+    type: tables
+    version: 0.1.0
+    contractId: dim_preference_history
+  - name: dim_bottle_history
+    description: >-
+      Where each bottle was, and what became of it.
+    type: tables
+    version: 0.1.0
+    contractId: dim_bottle_history
+  - name: dim_storage_unit_history
+    description: >-
+      What each storage unit was called, and how cold it was.
+    type: tables
+    version: 0.1.0
+    contractId: dim_storage_unit_history
+  - name: dim_wine_history
+    description: >-
+      What was known of each wine, and when it was learned.
+    type: tables
+    version: 0.1.0
+    contractId: dim_wine_history
+  - name: fct_taste_remarks
+    description: >-
+      Every remark about wine in the words it was made in, and whether it still counts.
+    type: tables
+    version: 0.1.0
+    contractId: fct_taste_remarks
+  - name: fct_tasting_notes
+    description: >-
+      Every tasting, of a bottle of the cellar or elsewhere.
+    type: tables
+    version: 0.1.0
+    contractId: fct_tasting_notes
+  - name: fct_cellar_inventory
+    description: >-
+      The life of every bottle, event by event.
+    type: tables
+    version: 0.2.0
+    contractId: fct_cellar_inventory
+  - name: mart_palate
+    description: >-
+      What the owner likes, as numbers to compare a wine with.
+    type: tables
+    version: 0.1.0
+    contractId: mart_palate
+customProperties:
+  - property: question
+    value: "What did they tell me, what holds now, and what was it before?"

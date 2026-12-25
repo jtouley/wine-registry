@@ -1,0 +1,44 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: dim_storage_unit_history
+name: Each storage unit through time
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner called each place where bottles are kept, and how cold it was there, with the time each held."
+  usage: "For a moment, take the version with valid_from <= moment < valid_to; for now, is_current. Before the first version of a unit nobody had said anything, and the default temperature was assumed."
+  limitations: "Private: a name can say where or whose something is. A version begins when it was said, since nobody says since when a fridge is as cold as it is. A wrong temperature that was put right looks like a change. Of two units that two computers gave one name both have it here; mart_review_queue asks for another."
+schema:
+  - name: dim_storage_unit_history
+    physicalName: dim_storage_unit_history
+    physicalType: table
+    logicalType: object
+    description: "One row per unit and span of time in which its name and temperature stayed the same."
+    dataGranularityDescription: "One row per storage_unit and valid_from."
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: raw_storage_units}
+      - property: history
+        value:
+          key: [storage_unit]
+          tracks: [storage_name, storage_temp_c]
+          carryForward: [storage_name, storage_temp_c]
+          validFrom: recorded_at
+          order: [record_id]
+    properties:
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        primaryKey: true
+        primaryKeyPosition: 1
+        required: true
+        description: "The unit."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: valid_from, logicalType: timestamp, physicalType: TIMESTAMP, primaryKey: true, primaryKeyPosition: 2, required: true, description: "When it was said, UTC."}
+      - {name: valid_to, logicalType: timestamp, physicalType: TIMESTAMP, description: "First moment at which it no longer held. Null while it holds."}
+      - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while the version has no end."}
+      - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner called it. Null while it had no name."}
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "How cold it was there, °C. Null while nobody had said."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "The words of the statement that began the version. Null when they were not kept."}
+      - {name: record_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The statement that began the version.", relationships: [{to: raw_storage_units.record_id}]}
