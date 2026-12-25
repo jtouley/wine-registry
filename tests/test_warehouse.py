@@ -416,7 +416,7 @@ CLAIMS = [
 ]
 FULL = {"storage_unit": "walk_in_cellar", "merchant": "Shop", "purchase_price_usd": 30.0}
 SHOTS = ("label", "again", "failed", "haul", "glass", "gone", "gone-again", "undated", "double")
-SHOTS += ("cider", "cider-again", "too-big", "no-list", "had")
+SHOTS += ("cider", "cider-again", "too-big", "no-list", "had", "nameless")
 SHA = {n: warehouse._sha256(n.encode()) for n in SHOTS}
 EVENTS = [
     *(event(wine, "acquired", -9, wine, photo_sha256=SHA["label"], **FULL) for wine in WINDOWS),
@@ -1026,6 +1026,7 @@ def odd_photos() -> list[Row]:
         photo("label", "front_label", "read", reading(0, "Mas Essai")),
         photo("too-big", "haul_group", "read", huge, near_duplicate_of=SHA["label"]),
         photo("no-list", "front_label", "read", {"labels": "none", "pour_hue": None}),
+        photo("nameless", "front_label", "read", reading(0, "")),
         photo("failed", "front_label", "failed"),
     ]
 
@@ -1047,6 +1048,8 @@ def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyP
         write_unchecked(first, "raw_bottle_photos", row)
     first.append("raw_wine_records", odd_claims())
     first.append(units.UNITS, reversed(odd_units()))
+    they_had_it = {"photo_sha256": SHA["nameless"], "photo_label": 1, "purpose": "past", "recorded_at": NOW}
+    first.append("raw_label_purposes", [they_had_it])
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(warehouse, "_time_zone", lambda: "America/New_York")
         warehouse.build(first, AS_OF)
