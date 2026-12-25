@@ -1,52 +1,62 @@
 -- Every wine as it is known: what was stated for it, then Vivino's taste profile, then what its style implies.
 -- Wines whose appellation does not resolve are here too; dim_wines leaves them out.
-with claims as (
+with fillers as (
+    select list(word) as words from {{ staged('ontology_label_words') }} where role = 'grape_filler'
+),
+
+claims as (
     select
-        *,
-        -- The one grape that was stated, for the name: a list of several describes a blend.
-        case when len(grapes) = 1 then {{ clean("grapes[1]") }} end as grape,
-        string_split({{ normalise("grape") }}, ' ') as grape_words,
-        string_split({{ normalise("concat_ws(' ', producer, appellation_label, classification, cuvee, '')") }}, ' ') as said_words
-    from {{ ref('int_wine_claims') }}
+        c.*,
+        g.only_name as grape,
+        concat_ws(' ', c.producer, c.appellation_label, c.classification, c.cuvee, '') as said,
+        string_split({{ normalise("g.only_name") }}, ' ') as grape_words,
+        -- What tells the grape in a name: its first and its last word ("Barbera d'Asti", "Verduno Pelaverga"), but no
+        -- colour or other word that many grapes share. One in the middle is mostly a "d" or a "de".
+        list_filter([grape_words[1], grape_words[-1]], lambda w: w <> '' and not list_contains(f.words, w)) as telling_words,
+        -- The whole name is compared in any alphabet; normalise leaves only the Latin one.
+        list_has_any(string_split({{ normalise("said") }}, ' '), telling_words)
+        or contains({{ spaced_words("strip_accents(said)") }}, {{ spaced_words("strip_accents(g.only_name)") }}) as says_the_grape
+    from {{ ref('int_wine_claims') }} as c
+    cross join fillers as f
+    left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
 )
 
 select
     c.wine_id,
-    coalesce(
-        nullif(
-            concat_ws(
-                ' ',
-                c.producer,
-                coalesce(c.appellation_label, n.name),
-                -- As in the wine's id: not when the names say it already, nor a classification of estates, which
-                -- normalise leaves out.
-                case
-                    when not list_has_all(
-                        string_split({{ normalise("concat_ws(' ', c.producer, c.cuvee, c.appellation_label, '')") }}, ' '),
-                        string_split({{ normalise("c.classification") }}, ' ')
-                    ) and {{ normalise("c.classification") }} <> '' then c.classification
-                end,
-                -- A label may print the climat with the appellation. A name in another alphabet normalises to nothing.
-                case
-                    when
-                        {{ normalise("c.cuvee") }} <> ''
-                        and contains(
-                            ' ' || {{ normalise("coalesce(c.appellation_label, '')") }} || ' ', ' ' || {{ normalise("c.cuvee") }} || ' '
-                        )
-                        then null
-                    else c.cuvee
-                end,
-                -- Often only the grape tells two wines of one maker, place and year apart, also when both are called
-                -- "Estate Grown". Not when the name says it already ("Barbera d'Asti"), by the grape's first or last word:
-                -- one in the middle is mostly a "d" or a "de".
-                case
-                    when c.grape_words[1] = '' or not list_has_any(c.said_words, [c.grape_words[1], c.grape_words[-1]])
-                        then c.grape
-                end
+    concat_ws(
+        ' ',
+        coalesce(
+            nullif(
+                concat_ws(
+                    ' ',
+                    c.producer,
+                    coalesce(c.appellation_label, n.name),
+                    -- As in the wine's id: not when the names say it already, nor a classification of estates, which
+                    -- normalise leaves out.
+                    case
+                        when not list_has_all(
+                            string_split({{ normalise("concat_ws(' ', c.producer, c.cuvee, c.appellation_label, '')") }}, ' '),
+                            string_split({{ normalise("c.classification") }}, ' ')
+                        ) and {{ normalise("c.classification") }} <> '' then c.classification
+                    end,
+                    -- A label may print the climat with the appellation. A name in another alphabet normalises to nothing.
+                    case
+                        when
+                            {{ normalise("c.cuvee") }} <> ''
+                            and contains(
+                                ' ' || {{ normalise("coalesce(c.appellation_label, '')") }} || ' ', ' ' || {{ normalise("c.cuvee") }} || ' '
+                            )
+                            then null
+                        else c.cuvee
+                    end
+                ),
+                ''
             ),
-            ''
+            c.wine_id
         ),
-        c.wine_id
+        -- Often only the grape tells two wines of one maker, place and year apart, also when both are called
+        -- "Estate Grown".
+        case when not c.says_the_grape then c.grape end
     ) as full_name,
     concat_ws(' ', case c.vintage_status when 'non_vintage' then 'NV' else c.vintage::varchar end, full_name) as display_name,
     c.producer,

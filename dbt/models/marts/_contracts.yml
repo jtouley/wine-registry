@@ -229,7 +229,7 @@ models:
   - name: display_name
     data_type: VARCHAR
     description: Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when
-      a single one was stated and the name does not say it already.
+      a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it.
   - name: producer
     data_type: VARCHAR
     description: Producer.

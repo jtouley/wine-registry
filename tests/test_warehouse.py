@@ -762,7 +762,40 @@ SHOWN_AS: dict[str, tuple[Row, str]] = {
     ),
     "bordeaux-blanc": (
         {"appellation_label": "Bordeaux Blanc", "vintage": 2022, "grapes": ["Sauvignon Blanc"]},
-        "2022 Mas Essai Bordeaux Blanc",
+        "2022 Mas Essai Bordeaux Blanc Sauvignon Blanc",
+    ),
+    # A colour or a small word that many grapes share does not say which grape it is, whoever's name it stands in.
+    "loire-chenin": (
+        {"appellation_label": "Val de Loire Blanc", "vintage": 2022, "grapes": ["Chenin Blanc"]},
+        "2022 Mas Essai Val de Loire Blanc Chenin Blanc",
+    ),
+    "loire-sauvignon": (
+        {"appellation_label": "Val de Loire Blanc", "vintage": 2022, "grapes": ["Sauvignon Blanc"]},
+        "2022 Mas Essai Val de Loire Blanc Sauvignon Blanc",
+    ),
+    "st-somebody": (
+        {"producer": "Weingut St. Erfunden", "appellation_label": "Burgenland", "vintage": 2021}
+        | {"grapes": ["St. Laurent"]},
+        "2021 Weingut St. Erfunden Burgenland St. Laurent",
+    ),
+    "petit-jardin": (
+        {"appellation_label": "Bordeaux", "vintage": 2019, "cuvee": "Le Petit Jardin"}
+        | {"grapes": ["Petit Verdot"]},
+        "2019 Mas Essai Bordeaux Le Petit Jardin Petit Verdot",
+    ),
+    "said-as-cuvee": (
+        {"appellation_label": "Alto Adige", "vintage": 2019, "cuvee": "Pinot Noir", "grapes": ["Pinot Noir"]},
+        "2019 Mas Essai Alto Adige Pinot Noir",
+    ),
+    "petit-rouge": (  # made of such words only: the whole name tells it
+        {"appellation_label": "Valle d'Aosta", "vintage": 2019, "cuvee": "Petit Rouge"}
+        | {"grapes": ["Petit Rouge"]},
+        "2019 Mas Essai Valle d'Aosta Petit Rouge",
+    ),
+    "classified-barbera": (
+        {"appellation_label": "Piemonte", "vintage": 2020, "grapes": ["Barbera"]}
+        | {"classification": "Barbera Superiore"},
+        "2020 Mas Essai Piemonte Barbera Superiore",
     ),
     "house-of-merlot": (
         {
@@ -788,11 +821,26 @@ SHOWN_AS: dict[str, tuple[Row, str]] = {
         {"appellation_label": "Alto Adige", "vintage": 2014, "grapes": ["Lagrein", "Merlot"]},
         "2014 Mas Essai Alto Adige",
     ),
+    "blend-in-one-text": (
+        {"appellation_label": "Barossa Valley", "vintage": 2014, "grapes": ["Shiraz, Grenache, Mourvèdre"]},
+        "2014 Mas Essai Barossa Valley",
+    ),
+    # Two names of one grape are one grape, as in the column `grapes`.
+    "one-by-two-names": (
+        {"appellation_label": "Barossa Valley", "vintage": 2017, "grapes": ["Shiraz", "Syrah"]},
+        "2017 Mas Essai Barossa Valley Shiraz",
+    ),
     "implied": ({"appellation_label": "Barolo", "vintage": 2015}, "2015 Mas Essai Barolo"),
     "other-alphabet": (
         {"producer": "Δοκιμή", "vintage": 2015, "grapes": [" Ξινό\u202eμαυρο "]},
         "2015 Δοκιμή Ξινό μαυρο",
     ),
+    "said-in-greek": (
+        {"appellation_label": "Naoussa", "vintage": 2018, "cuvee": "Ξινόμαυρο", "grapes": ["ΞΙΝΌΜΑΥΡΟ"]},
+        "2018 Mas Essai Naoussa Ξινόμαυρο",
+    ),
+    # Nothing but the grape: the id keeps two such wines apart.
+    "only-merlot": ({"producer": None, "grapes": ["Merlot"]}, "only-merlot Merlot"),
 }
 LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still the 15th
 
