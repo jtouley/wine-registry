@@ -14,11 +14,11 @@ taste:
   # it back. Adding, moving or removing a bottle always asks. Only the person sets this, in profile.yaml.
   note_without_asking: false
   longest_remark: 2000 # characters
-  # When a name that a reading understood can be what they said: 0 to 100, rapidfuzz ratio of the letters or the sounds, the
-  # better of the two. It has to be this like the words, and no more than this behind the name that is most like them. Set on
-  # 54 made-up mishearings (50 kept) and 32 names a reader could add from knowledge (none let through but synonyms).
-  name_likeness: 50
-  name_behind_closest: 15
+  # When a name that a reading understood is enough like what they said to ask whether they meant it: 0 to 100, rapidfuzz
+  # ratio of the letters or, from so many letters of the sound on, of the sounds. It never counts without their yes. Set on
+  # one half of the mishearings and everyday words in evals/taste, and measured on the other.
+  name_likeness: 80
+  sound_letters: 5
 
 # A wine above either limit is never recommended. A wine whose value is not known passes. Null switches a limit off.
 hard_filters:

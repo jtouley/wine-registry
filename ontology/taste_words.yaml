@@ -104,14 +104,52 @@ places:
   pt: [portugal, portuguese]
   de: [germany, german]
   at: [austria, austrian]
-  us: [united states, american, america, usa, us, states]
+  us: [united states, american, america, usa]
   au: [australia, australian, aussie]
-  nz: [new zealand, kiwi]
+  nz: [new zealand, nz, kiwi]
   ar: [argentina, argentinian, argentine]
   cl: [chile, chilean]
   za: [south africa, south african]
   gr: [greece, greek]
   hu: [hungary, hungarian]
+
+# How people cut a grape or a place short. Whoever says one of these has said the name; where one is short for several, they
+# are asked which. Short forms that are names in their own right (zin, brunello) are in the lists of grapes and places. Any
+# other cut-off name is only like one that was said.
+short_grapes:
+  cab: [Cabernet Sauvignon]
+  cab sav: [Cabernet Sauvignon]
+  cab franc: [Cabernet Franc]
+  chard: [Chardonnay]
+  sauv: [Sauvignon Blanc]
+  sauv blanc: [Sauvignon Blanc]
+  sav blanc: [Sauvignon Blanc]
+  savvy b: [Sauvignon Blanc]
+  gewurz: [Gewürztraminer]
+  grigio: [Pinot Gris]
+  nebb: [Nebbiolo]
+  sangio: [Sangiovese]
+  temp: [Tempranillo]
+  carm: [Carménère]
+  pinot: [Pinot Noir, Pinot Gris, Pinot Blanc, Pinot Meunier]
+short_places:
+  burg: [Burgundy]
+  champers: [Champagne]
+  beauj: [Beaujolais]
+  cali: [California]
+  chateauneuf: [Châteauneuf-du-Pape]
+  cdp: [Châteauneuf-du-Pape]
+  cdr: [Côtes du Rhône]
+  chassagne: [Chassagne-Montrachet]
+  puligny: [Puligny-Montrachet]
+  gevrey: [Gevrey-Chambertin]
+  chambolle: [Chambolle-Musigny]
+  vosne: [Vosne-Romanée]
+  nuits: [Nuits-Saint-Georges]
+  pouilly: [Pouilly-Fuissé, Pouilly-Fumé]
+
+# Names of grapes and places that are words of every day as well: who says one of these is asked whether they mean the name.
+everyday: [amber, blend, brand, cassis, cot, kiwi, melon, mission, orange, palette, pink, red, rose, sparkling, white]
 
 # How a name sounds, to tell a misheard one ("barrel oh") from one that was never said. Pairs of a pattern and what stands for
 # it, one after the other, on a name without accents and spaces. Made for English ears.

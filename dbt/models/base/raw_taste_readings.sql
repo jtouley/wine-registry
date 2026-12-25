@@ -9,6 +9,7 @@ select
     cast(aspect_kind as VARCHAR) as aspect_kind,
     cast(term as VARCHAR) as term,
     cast(heard as VARCHAR) as heard,
+    cast(name_is as VARCHAR) as name_is,
     cast(amount as VARCHAR) as amount,
     cast(than as VARCHAR) as than,
     cast(feeling as VARCHAR) as feeling,

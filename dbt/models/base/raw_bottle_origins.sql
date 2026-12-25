@@ -6,6 +6,7 @@ select
     cast(about_kind as VARCHAR) as about_kind,
     cast(about as VARCHAR) as about,
     cast(came_by as VARCHAR) as came_by,
-    cast(words as VARCHAR) as words
+    cast(words as VARCHAR) as words,
+    cast(taken_back as BOOLEAN) as taken_back
 from {{ staged('raw_bottle_origins') }}
 qualify row_number() over (partition by origin_id order by recorded_at desc) = 1

@@ -126,20 +126,29 @@ command line and only with `--read-with-api`.
   and the words it rests on. A comparison ("not as crisp as the other one") names the other wine. What the ontology has no term
   for is kept as `other`, and counts for nothing.
 
-A reading is checked before anything is written. Its quote has to be in the words and its term in the ontology. A grape or a place
-has to be named in them, as it is written or as a transcript would hear it: the reader says which words stand for the name, and
-those are compared with every name there is, by letters and by sound (`taste/names.py`). What fails is refused with the reason. So
-is a bottle spoiled by its cork: that is a fault, not a taste.
+A reading is checked before anything is written; what fails is refused with the reason, and the assistant sends it again. Its quote
+has to stand in the words, and so does what they called a dish, an occasion or another wine: of a name the reader filled in, only
+their part is kept. A tasting word or a style that is not in the quote is marked `likely`. Where they speak of a corked bottle, what
+they disliked is refused until the reader says that the cork was not why.
+
+A grape or a place counts when its name stands in the words, or a short form from the list in `ontology/taste_words.yaml` ("cab"). A
+transcript mishears names, and some ordinary words are as close to a name as a misheard one, so one that is only like the words
+(`taste/names.py`) is kept as `to_confirm` and counts for nothing: the answer asks "Did you mean Barolo?", and `confirm` takes what
+they say.
 
 The check can't tell whether a feeling was read rightly, and now and then one is read in that nobody had. So the person gets one
-line that says what was noted, and can take it back. Later remarks replace earlier ones by a new line, and kept words can be read
-again with better instructions.
+line that says all that was noted: about which wine, whose taste, a wish or an opinion, how strong. They can take it back. How often
+readings and names come out right is measured in `evals/taste`.
+
+A remark and its reading are checked together and then written, and a call that is sent again adds what is missing. A correction is a
+new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. When two computers noted
+the same remark, or replaced the same one, the later line counts, once.
 
 A tasting word keeps its own term. What it says about the seven axes is this project's estimate (`ontology/taste_words.yaml` and
 the taxonomy), so "crisp" is not kept as "high acidity".
 
-How a bottle came is kept as said, for a bottle, a wine or a winery, and never worked out from the number of bottles. None of this
-changes the cellar.
+How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
+bottles. None of this changes the cellar.
 
 ## From a label to a drinking window
 

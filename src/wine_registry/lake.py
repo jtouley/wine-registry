@@ -21,7 +21,7 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -87,35 +87,60 @@ class Lake:
 
     def append(self, table: str, rows: Iterable[Mapping[str, Any]]) -> Path | None:
         """Check the rows and add them as one new file. Returns None for no rows; raises before adding anything."""
-        full = [contracts.complete_row(table, row) for row in rows]
-        if not full:
-            return None
-        dumped = (json.dumps(r, ensure_ascii=False, default=_encode, allow_nan=False) for r in full)
-        lines = [f"{line}\n".encode() for line in dumped]
-        if (longest := max(map(len, lines))) > _LONGEST_LINE:
-            raise contracts.ContractError(f"{table}: a line of {longest} bytes is too long to be read back")
-        now = settings.utcnow()
-        folder = self.root / self.folder(table) / f"dt={now:%Y-%m-%d}"
-        path = folder / f"{now:%H%M%S%f}-{uuid.uuid4().hex[:8]}.jsonl"
-        _add(path, b"".join(lines), lambda written: self._keeps_its_contract(table, written))
-        return path
+        return self.append_together({table: rows}).get(table)
 
-    def _keeps_its_contract(self, table: str, new: Path) -> None:
+    def append_together(self, lines: Mapping[str, Iterable[Mapping[str, Any]]]) -> dict[str, Path]:
+        """Check the rows of several tables, and when all are right add them, one new file for each table.
+
+        A row may point to one that comes with it. The files are put in place one after the other, so give the table that
+        is pointed to first: were the computer to stop in between, no line would point to one that is not there.
+        """
+        data = {table: found for table, rows in lines.items() if (found := _as_lines(table, rows))}
+        now = settings.utcnow()
+        paths = {
+            table: self.root
+            / self.folder(table)
+            / f"dt={now:%Y-%m-%d}"
+            / f"{now:%H%M%S%f}-{uuid.uuid4().hex[:8]}.jsonl"
+            for table in data
+        }
+        with _aside({paths[table]: text for table, text in data.items()}) as written:
+            new = {table: written[path] for table, path in paths.items()}
+            for table in new:
+                self._keeps_its_contract(table, new)
+        return paths
+
+    def _keeps_its_contract(self, table: str, new: Mapping[str, Path]) -> None:
         """Read new lines back as a build does, and run on them the rules a build runs on their table.
 
         A line that breaks one would stop every later build: it cannot be taken out again.
         """
-        contract = contracts.load(table)
+        columns = contracts.load(table).columns
         try:
             with duckdb.connect() as con:
-                _load(con, table, contract.columns, [new])
-                for other, key in contract.references.items():
-                    _load(con, other, {key: contracts.load(other).columns[key]}, self.files(other))
+                _load(con, table, columns, [new[table]])
+                for other, needed in contracts.read_by_rules(table).items():
+                    if other == table:
+                        self._load_earlier(con, table)
+                    else:
+                        _load(
+                            con, other, needed, [*self.files(other), *([new[other]] if other in new else [])]
+                        )
                 broken = contracts.broken_rules(con, [table])
         except duckdb.Error as e:
             raise contracts.ContractError(f"{table}: a line could not be read back: {str(e)[:200]}") from e
         if broken:
             raise contracts.ContractError("; ".join(broken))
+
+    def _load_earlier(self, con: duckdb.DuckDBPyConnection, table: str) -> None:
+        """Add to the new rows those on record that they don't take the place of: a new one may point to them."""
+        contract = contracts.load(table)
+        key, latest = ", ".join(contract.primary_key), contract.custom("latestBy")
+        _load(con, "earlier", contract.columns, self.files(table))
+        con.execute(
+            f"INSERT INTO {table} SELECT * FROM earlier WHERE ({key}) NOT IN (SELECT ({key}) FROM {table})"
+            f" QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY {latest} DESC) = 1"
+        )
 
     def put_blob(self, data: bytes, extension: str) -> tuple[str, Path]:
         """Store image bytes under their SHA-256; storing the same bytes again changes nothing."""
@@ -339,26 +364,51 @@ class Lake:
 # --- files ----------------------------------------------------------------------------------------------------------
 
 
-def _add(path: Path, data: bytes, check: Callable[[Path], None] | None = None) -> None:
-    """Write a file whole or not at all: aside, onto the disk, checked, and only then under its name."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}{_PARTIAL}")
+def _as_lines(table: str, rows: Iterable[Mapping[str, Any]]) -> bytes:
+    """The rows as JSONL. Raises for one that breaks its contract, or that a build could not read back."""
+    full = [contracts.complete_row(table, row) for row in rows]
+    dumped = (json.dumps(r, ensure_ascii=False, default=_encode, allow_nan=False) for r in full)
+    lines = [f"{line}\n".encode() for line in dumped]
+    if (longest := max(map(len, lines), default=0)) > _LONGEST_LINE:
+        raise contracts.ContractError(f"{table}: a line of {longest} bytes is too long to be read back")
+    return b"".join(lines)
+
+
+def _add(path: Path, data: bytes) -> None:
+    """Write a file whole or not at all."""
+    with _aside({path: data}):
+        pass
+
+
+@contextmanager
+def _aside(files: Mapping[Path, bytes]) -> Iterator[dict[Path, Path]]:
+    """Files written aside and onto the disk, for a last look at them. They get their names, in this order, when the block
+    ends, and are gone when it raises."""
+    written = {path: path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}{_PARTIAL}") for path in files}
     try:
-        with partial.open("wb") as file:
-            file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
-        if check:
-            check(partial)
-        partial.replace(path)
+        for path, partial in written.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with partial.open("wb") as file:
+                file.write(files[path])
+                file.flush()
+                os.fsync(file.fileno())
+        yield written
+        for path, partial in written.items():
+            partial.replace(path)
+            _keep_the_name(path.parent)
     finally:
-        partial.unlink(missing_ok=True)
-    with suppress(OSError):  # the new name as well, where a folder can be synced
-        folder = os.open(path.parent, os.O_RDONLY)
+        for partial in written.values():
+            partial.unlink(missing_ok=True)
+
+
+def _keep_the_name(folder: Path) -> None:
+    """Put a new name in a folder onto the disk as well, where a folder can be synced."""
+    with suppress(OSError):
+        opened = os.open(folder, os.O_RDONLY)
         try:
-            os.fsync(folder)
+            os.fsync(opened)
         finally:
-            os.close(folder)
+            os.close(opened)
 
 
 def _load(

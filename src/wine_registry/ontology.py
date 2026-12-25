@@ -663,6 +663,11 @@ def all_names(kind: str) -> dict[str, str]:
     return {name: key for name, key in names.items() if key}
 
 
+def path(place: str) -> tuple[str, ...]:
+    """The ids from the country of a place down to itself."""
+    return _current().paths[place]
+
+
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
     """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []

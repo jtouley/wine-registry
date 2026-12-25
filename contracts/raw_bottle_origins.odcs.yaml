@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "How a bottle, a wine or all of a winery's bottles came to the owner, as they said it."
-  usage: "What was said of the bottle goes before what was said of its wine, and that before what was said of its winery; then the latest counts. A line about a winery also covers the bottles that come later."
+  usage: "What was said of the bottle goes before what was said of its wine, and that before what was said of its winery; then the latest counts. A statement is taken back by a line with the same origin_id that says so. A line about a winery also covers the bottles that come later."
   limitations: "Only what was said. Nothing is worked out from the number of bottles or the shop. No way a bottle comes says that it was liked, except the two that they gave as their reason: chosen and bought_again."
 schema:
   - name: raw_bottle_origins
@@ -44,5 +44,21 @@ schema:
           - {value: to_try, description: "Bought to find out what it is like."}
           - {value: chosen, description: "Bought on purpose, because they like it."}
           - {value: bought_again, description: "They had it before and bought more of it."}
-          - {value: unknown, description: "They don't know, or no longer: an earlier statement doesn't count."}
-      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "How they said it."}
+          - {value: unknown, description: "They don't know. What was said of its wine or its winery doesn't count for it either: to undo a wrong statement, take it back."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "How they said it. Null only in the line that takes the statement back."}
+      - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True in the line that takes the statement back: it no longer counts."}
+    quality:
+      - id: words_unless_taken_back
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "A statement that stands has their words."
+        query: "SELECT COUNT(*) FROM {object} WHERE NOT taken_back AND trim(coalesce(words, '')) = ''"
+        mustBe: 0
+      - id: about_what_is_on_record
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A bottle or a wine that the statement is about is on record, and a winery has a name."
+        query: "SELECT COUNT(*) FROM {object} WHERE (about_kind = 'bottle' AND about NOT IN (SELECT bottle_id FROM raw_bottle_events)) OR (about_kind = 'wine' AND about NOT IN (SELECT wine_id FROM raw_wine_records)) OR trim(about) = ''"
+        mustBe: 0

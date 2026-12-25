@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "How the assistant read a remark: one row per aspect of wine that it holds a feeling about."
   usage: "All rows of a remark's latest reading count together, and none of an earlier one. A later reading that found nothing is one row with aspect_kind `nothing`."
-  limitations: "An interpretation. The words are in raw_taste_remarks, and `quote` says which of them an aspect rests on."
+  limitations: "An interpretation. The words are in raw_taste_remarks, and `quote` says which of them an aspect rests on. That a word, a grape or a place is one the ontology has is checked when it is written and not here: the ontology may rename one later, and the lake must still build."
 schema:
   - name: raw_taste_readings
     physicalName: raw_taste_readings
@@ -25,7 +25,7 @@ schema:
       - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the reading: the same for all aspects read at one time."}
       - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark that was read.", relationships: [{to: raw_taste_remarks.remark_id}]}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
-      - {name: instructions, logicalType: string, physicalType: VARCHAR, required: true, description: "Version of config/taste_prompt.md the reading was made with, or `none` when the assistant had not been given it."}
+      - {name: instructions, logicalType: string, physicalType: VARCHAR, required: true, description: "Version of config/taste_prompt.md the reading was made with, or `none` when the assistant had not been given it.", logicalTypeOptions: {pattern: "^([0-9a-f]{12}|none)$"}}
       - name: aspect_kind
         logicalType: string
         physicalType: VARCHAR
@@ -44,6 +44,15 @@ schema:
           - {value: nothing, description: "A later reading found no feeling about wine in the words."}
       - {name: term, logicalType: string, physicalType: VARCHAR, description: "The thing itself: an id or a word of the ontology; for an occasion, a dish or `other` what they called it. For `whole` what they called the wine, when it is not the one the remark is about, else null."}
       - {name: heard, logicalType: string, physicalType: VARCHAR, description: "For a grape or a place: the words that name it, letter for letter, however misspelt or misheard."}
+      - name: name_is
+        logicalType: string
+        physicalType: VARCHAR
+        description: "For a grape or a place: how it is known that they mean this one. Worked out by the program, not by the reader. Only `said` and `confirmed` count for the profile."
+        enum:
+          - {value: said, description: "The name stands in their words, or a short form that can be nothing else."}
+          - {value: to_confirm, description: "It only sounds like the words, or they can mean something else: they are asked."}
+          - {value: confirmed, description: "They were asked and said yes."}
+          - {value: not_meant, description: "They were asked and said no."}
       - name: amount
         logicalType: string
         physicalType: VARCHAR
@@ -91,19 +100,40 @@ schema:
         severity: error
         type: sql
         description: "Every aspect names its thing; the whole need not, and nothing has none."
-        query: "SELECT COUNT(*) FROM {object} WHERE aspect_kind <> 'whole' AND (aspect_kind = 'nothing') <> (term IS NULL)"
+        query: "SELECT COUNT(*) FROM {object} WHERE (aspect_kind <> 'whole' AND (aspect_kind = 'nothing') <> (term IS NULL)) OR trim(term) = ''"
+        mustBe: 0
+      - id: a_term_that_can_be
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "An axis is one of the seven, and a style one of those a wine has."
+        query: "SELECT COUNT(*) FROM {object} WHERE (aspect_kind = 'axis' AND term NOT IN ('acidity', 'minerality', 'body', 'tannin', 'oak_level', 'fruit_ripeness', 'aromatic_spice')) OR (aspect_kind = 'style' AND term NOT IN ('red', 'white', 'rose', 'orange', 'sparkling', 'dry', 'off_dry', 'sweet'))"
         mustBe: 0
       - id: only_a_name_is_heard
         dimension: consistency
         severity: error
         type: sql
         description: "Only a grape or a place has the words that name it."
-        query: "SELECT COUNT(*) FROM {object} WHERE heard IS NOT NULL AND aspect_kind NOT IN ('grape', 'place')"
+        query: "SELECT COUNT(*) FROM {object} WHERE (heard IS NOT NULL AND aspect_kind NOT IN ('grape', 'place')) OR trim(heard) = ''"
+        mustBe: 0
+      - id: a_name_says_how_it_is_known
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Every grape and place says how it is known that they mean it, and nothing else does. What they are asked about has the words it was heard in."
+        query: "SELECT COUNT(*) FROM {object} WHERE (aspect_kind IN ('grape', 'place')) <> (name_is IS NOT NULL) OR (name_is <> 'said' AND heard IS NULL)"
         mustBe: 0
       - id: an_amount_where_there_is_one
         dimension: consistency
         severity: error
         type: sql
         description: "Outside a comparison only what can be more or less has an amount; a comparison always says which."
-        query: "SELECT COUNT(*) FROM {object} WHERE CASE WHEN than IS NULL THEN amount IS NOT NULL AND aspect_kind NOT IN ('axis', 'word', 'style', 'other') ELSE amount IS NULL END"
+        query: "SELECT COUNT(*) FROM {object} WHERE CASE WHEN than IS NULL THEN amount IS NOT NULL AND aspect_kind NOT IN ('axis', 'word', 'style', 'other') ELSE amount IS NULL OR trim(than) = '' END"
+        mustBe: 0
+      - id: no_feeling_against_itself
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A favourite is liked, and a wine that is better than another is not disliked for it."
+        query: "SELECT COUNT(*) FROM {object} WHERE feeling = 'disliked' AND (strength = 'favourite' OR (aspect_kind = 'whole' AND than IS NOT NULL AND amount = 'a_lot'))"
         mustBe: 0
