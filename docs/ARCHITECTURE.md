@@ -226,7 +226,7 @@ A photo of a label does not say it, so the person is asked, and until they said,
 | `cellar` | A bottle to keep: one that is here, or a new one |
 | `drinking` | Their bottle is opened or consumed. One that never was in the cellar is not added: the next row holds for it |
 | `elsewhere` | The wine and the tasting, with where it was drunk and the price on the menu if they said so. No bottle |
-| `past` | A bottle of theirs that they had once: the wine, and that it was theirs. No bottle, no day, no opinion unless they say one |
+| `past` | A bottle of theirs that they drank, last night or years ago: the wine, and that it was theirs. One that is still in the cellar is marked as drunk, once they say which. No new bottle, no day and no opinion unless they say one |
 | `looking` | Nothing |
 | `ordered` | Nothing from the photo, which is not kept either: `add_order` takes what the order says (next section) |
 
@@ -235,9 +235,11 @@ the palate. It is not in the inventory, the drinking queue, the counts or the re
 recommended; one that was theirs (`own_bottle`) is known to them, like the bottles of the cellar. Without a score it was drunk, and
 no more is concluded from it.
 
-**A day nobody named stays unknown.** Only a bottle that they are drinking is opened now. Without a day an opening comes before all
-that is dated and an end after it, so neither contradicts a date on record. The time at which a bottle was entered is not taken for
-the day it was bought: it may have been drunk before that.
+**A day nobody named stays unknown.** One they did name, such as last night, holds for the whole photo, and the question before
+saving shows it. When it is still to come, or the wine is one to keep, the person is asked what was on that day. Only a bottle
+that they are drinking is opened now. Without a day an opening comes before all that is dated and an end after it, so neither
+contradicts a date on record. The time at which a bottle was entered is not taken for the day it was bought: it may have been
+drunk before that.
 
 `ingest_photos` takes several photos with one answer, and `add_past_wines` wines without a photo. A score or a price is of one
 wine, so it goes with one photo.

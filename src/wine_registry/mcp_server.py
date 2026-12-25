@@ -193,8 +193,8 @@ Purpose = Annotated[
     Literal["cellar", "drinking", "elsewhere", "past", "looking"] | None,
     Field(
         description="What the wine is to them, as they said it. cellar: theirs, to keep. drinking: theirs, open now."
-        " elsewhere: drunk in a restaurant or at friends'. past: theirs, drunk long ago. looking: only seen, as in a"
-        " shop. Leave it out when they have not said: the answer is then the question to ask."
+        " elsewhere: drunk in a restaurant or at friends'. past: theirs, and drunk, last night or long ago. looking: only"
+        " seen, as in a shop. Leave it out when they have not said: the answer is then the question to ask."
     ),
 ]
 StorageUnit = Annotated[
@@ -232,6 +232,14 @@ Price = Annotated[
     ),
 ]
 Merchant = Annotated[str | None, Field(description="Shop it was bought from.")]
+DrunkOn = Annotated[
+    str | None,
+    Field(
+        description="The day they said, as YYYY-MM-DD, by the date where they are; `today` or `yesterday` when you don't"
+        " know that date. Work it out from what they say: on Tuesday, on the 5th, last night. When they named no single"
+        " day, as in last week or this month, leave it out, and don't give another: it can be added later."
+    ),
+]
 PurchaseDate = Annotated[
     date | None, Field(description="Day it was bought, YYYY-MM-DD: the date where the person is.")
 ]
@@ -895,10 +903,15 @@ RESULTS = {
     "not_wine": "adds none, because it is not wine",
 }
 NO_WINE_OF_THEIRS = {"no_producer", "not_wine", "looked_at", "not_said"}
+DRINKS = {"drunk", "opened", "consumed"}
 NOTHING_TO_RECORD = {"question", "waits", *NO_WINE_OF_THEIRS}
 ASK_WHICH = (
     "Nothing was written. For each of open_labels ask the person whether it is one of its candidates, one of its"
     " tastings, or another bottle or another time. Then call this again with the same photo and reading, and with answers."
+)
+ASK_WHAT_WAS_THAT_DAY = (
+    "Nothing was written: `day` is the day on which they drank the wine. Ask them. The day they bought it is purchase_date, and a"
+    " wine that they drank has the purpose drinking, past or elsewhere. Any other day has no place here: leave it out."
 )
 NOT_THEIR_WORDS = "Anything they said of the wine is not saved by this. What they think of it goes to note_taste, with the wine_id."
 
@@ -908,6 +921,7 @@ async def ingest_bottle_photo(
     ctx: Context,
     photo_role: PhotoRole,
     purpose: Purpose = None,
+    day: DrunkOn = None,
     reading: Annotated[dict[str, Any] | None, Field(description=READING)] = None,
     prompt_version: Annotated[str | None, Field(description="As read_photo gave it.")] = None,
     image_path: ImagePath = None,
@@ -945,6 +959,9 @@ async def ingest_bottle_photo(
     wine_id of this answer: no need to ask for it. changes_to_confirm lists what the photo says otherwise about a
     bottle that was here: ask, then use update_bottle.
     """
+    when = _guarded(lambda: _the_day(day))
+    if unclear := _another_day_than_of_a_drink(when, purpose or (bottle_id and "cellar")):
+        return unclear
     source = await anyio.to_thread.run_sync(partial(_photo, image_path, image_base64))
     details: dict[str, Any] = {
         "storage_unit": storage_unit,
@@ -958,6 +975,7 @@ async def ingest_bottle_photo(
         "reading": reading,
         "prompt_version": prompt_version,
         "photo_sha256": photo_sha256,
+        "tasting": _given(occurred_at=when),
     }
 
     def record(lake: Lake, dry_run: bool = False) -> dict[str, Any]:
@@ -992,7 +1010,7 @@ async def ingest_bottle_photo(
             "what_they_said": NOT_THEIR_WORDS,
         }
     question, shown, adds = await anyio.to_thread.run_sync(
-        partial(_what_it_does, plan, details, source is not None)
+        partial(_what_it_does, plan, details, source is not None, when or _day_unless_said(purpose))
     )
     sent = json.dumps([reading, plan["photo_sha256"]], sort_keys=True, default=str)
     if ask := await _confirm(ctx, question, shown, confirmation, also=sent, new_bottles=adds):
@@ -1001,12 +1019,30 @@ async def ingest_bottle_photo(
     return await _write(record, f"Photo: {names}") | {"what_they_said": NOT_THEIR_WORDS}
 
 
+def _another_day_than_of_a_drink(day: date | None, purpose: str | None) -> dict[str, Any] | None:
+    """Ask about a day on which they can't have drunk it, or that may be the one on which they bought it."""
+    if day is None:
+        return None
+    if day > settings.latest_day():
+        ask = f"{day} is still to come. Which day was it?"
+    elif purpose in ("cellar", "looking"):
+        ask = f"What was on {day}: did you buy the wine, or drink it?"
+    else:
+        return None
+    return {"ask": ask, "next": ASK_WHAT_WAS_THAT_DAY}
+
+
+def _day_unless_said(purpose: str | None) -> date | str | None:
+    """What the question shows. None when the purpose is on record: its day is, too."""
+    return settings.today() if purpose == "drinking" else purpose and NOT_SAID
+
+
 def _results(plan: Mapping[str, Any]) -> set[str]:
     return {label["result"] for label in plan["labels"]}
 
 
 def _what_it_does(
-    plan: Mapping[str, Any], details: Mapping[str, Any], is_kept: bool
+    plan: Mapping[str, Any], details: Mapping[str, Any], is_kept: bool, day: date | str | None
 ) -> tuple[str, dict[str, Any], bool]:
     """The question for a photo, and its lines: what becomes of every label with all that is taken from it, and what
     else will happen. And whether it adds bottles."""
@@ -1026,6 +1062,8 @@ def _what_it_does(
         lines[f"read on label {n}"] = _read_on(label["fills_in"], f"{name}{of}") or None
         if label["fills_in"] and label["result"] == "bottle_here":
             lines[f"with label {n}"] = "the drinking years of this wine are worked out again"
+    if _results(plan) & DRINKS:
+        lines["day"] = day
     lake = Lake()
     if added:
         lines |= {k: details[k] for k in ("price", "merchant", "purchase_date")} | _where(lake, details)
@@ -1200,13 +1238,7 @@ async def log_tasting_event(
             " with what was wrong in notes: what they say of it then does not count as their taste."
         ),
     ],
-    day: Annotated[
-        str | None,
-        Field(
-            description="The day they said, as YYYY-MM-DD, by the date where they are; `today` when you don't know"
-            " that date. Leave it out when they did not say when: it can be added later."
-        ),
-    ] = None,
+    day: DrunkOn = None,
     notes: Annotated[
         str | None,
         Field(
@@ -1339,12 +1371,14 @@ def _the_one_before(lake: Lake, bottle: Mapping[str, Any]) -> dict[str, Any] | N
 def _the_day(said: str | None) -> date | None:
     if said is None:
         return None
-    if said.strip().lower() == "today":
-        return settings.today()
+    if (ago := {"today": 0, "yesterday": 1}.get(said.strip().lower())) is not None:
+        return settings.today() - timedelta(days=ago)
     try:
         return date.fromisoformat(said.strip())
     except ValueError:
-        raise ValueError(f"{said[:40]!r} is not a day: give it as YYYY-MM-DD, or say `today`.") from None
+        raise ValueError(
+            f"{said[:40]!r} is not a day: give it as YYYY-MM-DD, or say `today` or `yesterday`."
+        ) from None
 
 
 STATUS = {
@@ -1784,7 +1818,7 @@ async def update_order(
         str | None,
         Field(
             description="The day it came or was cancelled, as they said it: YYYY-MM-DD by the date where they are, or"
-            " `today`. Leave it out when they did not say when."
+            " `today` or `yesterday`. Leave it out when they did not say when."
         ),
     ] = None,
     came_instead: Annotated[
