@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import io
 import json
-import threading
+import os
+import signal
+import subprocess
+import sys
 from datetime import date, datetime
 from typing import Any
 
 import duckdb
+import pyarrow as pa
 
-from . import contracts, ontology
+from . import contracts, ontology, sandbox, settings
 from .lake import Lake
 
-FILTER_SECONDS = 5.0
+# All that the process of a condition gets to know of this one's environment, which holds keys.
+_PASSED_ON = ("TZ", "PYTHONPATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH")
+_SANDBOX = [sys.executable, "-P", "-m", sandbox.__name__]
 _PLACES = "country, region, appellation, hierarchy"
 _MOST = 10_000  # bottles in one answer
 
@@ -82,35 +89,42 @@ def query_cellar(
 def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str]:
     """Bottle ids for which a caller's own SQL condition holds.
 
-    The condition runs in a database of its own that holds one copy of the cellar table and nothing else, and cannot
-    reach files, the network or extensions. It is told to stop after a few seconds, which one long step does not heed.
+    The condition runs in a process of its own (sandbox.py), which gets a copy of the cellar table and nothing else, and
+    is ended at the limits of config/queries.yaml. The answer is whole, or an error that says why there is none.
     """
-    cellar = con.sql("SELECT * FROM mart_cellar_current").to_arrow_table()
-    sandbox = duckdb.connect(config={"memory_limit": "512MB", "threads": "2"})
+    limits = settings.config("queries")["sql_filter"]
+    copy = io.BytesIO()
+    copy.write(json.dumps({"condition": condition, **limits}).encode() + b"\n")
+    cellar = con.sql(f"SELECT * FROM {sandbox.TABLE}").to_arrow_table()
+    with pa.ipc.new_stream(copy, cellar.schema) as stream:
+        stream.write_table(cellar)
     try:
-        sandbox.register("incoming", cellar)
-        sandbox.execute("CREATE TABLE mart_cellar_current AS SELECT * FROM incoming")
-        sandbox.unregister("incoming")
-        sandbox.execute("SET enable_external_access = false")
-        sandbox.execute("SET lock_configuration = true")
-        # The newline keeps a trailing comment from swallowing the bracket.
-        sql = f"SELECT bottle_id FROM mart_cellar_current WHERE ({condition}\n)"
-        statements = sandbox.extract_statements(sql)
-        if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
-            raise FilterError("sql_filter must be one condition, as after WHERE, not a statement")
-        timer = threading.Timer(FILTER_SECONDS, sandbox.interrupt)
-        timer.start()
-        try:
-            return {r[0] for r in sandbox.execute(sql).fetchall()}
-        finally:
-            timer.cancel()
-    except duckdb.InterruptException as e:
-        raise FilterError(f"sql_filter took longer than {FILTER_SECONDS:.0f} seconds") from e
-    except duckdb.Error as e:
-        columns = ", ".join(contracts.load("mart_cellar_current").columns)
-        raise FilterError(f"sql_filter failed: {str(e).splitlines()[0][:300]}. Columns: {columns}") from e
-    finally:
-        sandbox.close()
+        done = subprocess.run(
+            _SANDBOX,
+            input=copy.getbuffer(),
+            capture_output=True,
+            timeout=limits["start_seconds"] + limits["seconds"],
+            env={k: v for k, v in os.environ.items() if k in _PASSED_ON},
+        )
+    except subprocess.TimeoutExpired as e:
+        raise FilterError(
+            "sql_filter could not be tried: its process did not start in time. Try again."
+        ) from e
+    except OSError as e:
+        raise FilterError(f"sql_filter could not be tried: its process could not be started ({e})") from e
+    if done.returncode == -signal.SIGALRM:
+        raise FilterError(f"sql_filter took longer than {limits['seconds']:g} seconds, and was stopped")
+    if done.returncode == sandbox.TOO_MUCH_MEMORY:
+        raise FilterError(f"sql_filter needed more than {limits['memory_mb']} MB of memory, and was stopped")
+    if done.returncode:
+        last = done.stderr.decode(errors="replace").strip().splitlines()[-1:]
+        why = " ".join([f"its process ended with code {done.returncode}", *last])
+        raise FilterError(f"sql_filter was stopped before it had an answer: {why[:300]}")
+    answer = json.loads(done.stdout)
+    if "failed" in answer:
+        columns = ", ".join(contracts.load(sandbox.TABLE).columns)
+        raise FilterError(f"sql_filter failed: {answer['failed'][:300]}. Columns: {columns}")
+    return set(answer["bottle_ids"])
 
 
 def drink_now(
