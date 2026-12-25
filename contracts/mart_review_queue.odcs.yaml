@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "Everything the pipeline could not settle, for the owner to settle: nothing is dropped or guessed in silence."
-  usage: "audit_cellar_health reads it. Settle an item with update_bottle, or by adding the appellation to the ontology."
+  usage: "audit_cellar_health reads it. Settle an item with update_bottle, by adding the appellation to the ontology, or, for a name of two storage units, by giving one of them another."
   limitations: "It lists what is missing or contradictory in the records, not what is wrong with a wine. What takes a look at a bottle is no longer asked once the last bottle of the wine has left the cellar."
 schema:
   - name: mart_review_queue

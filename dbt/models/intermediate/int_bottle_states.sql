@@ -1,6 +1,7 @@
 -- The event log replayed: the state of each bottle after each of its events. A field an event leaves out keeps its
--- value, except that the slot and the temperature of one storage unit do not follow the bottle to another. A bottle
--- without a temperature of its own is as cold as its unit, and where the owner stated neither, one is assumed.
+-- value, except that the slot and the temperature are those of the place where the bottle stood when they were said: they
+-- do not follow it to another storage unit, nor into its first one. A bottle without a temperature of its own is as cold
+-- as its unit, and where the owner stated neither, one is assumed.
 -- Events that cannot have happened are left out (int_bottle_events).
 with ordered as (
     select
@@ -39,7 +40,7 @@ placed as (
 stays as (
     select
         *,
-        count(*) filter (where prior_unit <> storage_unit) over (partition by bottle_id order by event_seq) as stay
+        count(*) filter (where storage_unit is distinct from prior_unit) over (partition by bottle_id order by event_seq) as stay
     from placed
 ),
 

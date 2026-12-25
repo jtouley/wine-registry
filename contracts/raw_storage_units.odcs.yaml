@@ -29,8 +29,8 @@ schema:
         description: "The unit it is about."
         enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
-      - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls it, on one line.", logicalTypeOptions: {pattern: "^.{1,60}$"}, examples: ["Old Bess", "The Vault"]}
-      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "How cold it is there, °C. It holds for every bottle in the unit, except one with a temperature of its own (raw_bottle_events).", logicalTypeOptions: {minimum: -5, maximum: 40}}
+      - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls it, on one line, at most 60 characters.", logicalTypeOptions: {maxLength: 60, pattern: "^\\S.{0,59}$"}, examples: ["Old Bess", "The Vault"]}
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "How cold it is there, °C. It holds for every bottle in the unit, except one with a temperature of its own (raw_bottle_events). The limits are an estimate of what a place for wine can be; a higher number is most likely °F.", logicalTypeOptions: {minimum: -5, maximum: 30}}
     quality:
       - id: says_something
         dimension: completeness

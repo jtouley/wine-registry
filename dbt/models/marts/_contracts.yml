@@ -414,7 +414,7 @@ models:
     description: Who says so.
   - name: rack_slot
     data_type: VARCHAR
-    description: Place inside the unit; null after a move to another until it is stated.
+    description: Place inside the unit; null after the bottle was put into a unit, until it is stated.
   - name: merchant
     data_type: VARCHAR
     description: Shop it was bought from.

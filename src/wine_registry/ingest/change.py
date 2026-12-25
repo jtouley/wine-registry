@@ -54,10 +54,10 @@ def _replayed(
 
 def _fill_in_the_temperature(state: dict[str, Any], unit: Mapping[str, Any]) -> None:
     """A bottle without a temperature of its own is as cold as its unit; where nobody said, the default is assumed."""
-    if state["storage_temp_c"] is None:
-        state["storage_temp_c"] = unit.get("storage_temp_c")
-    if state["storage_temp_c"] is None:
-        state["storage_temp_c"] = contracts.load(EVENTS).custom("default", "storage_temp_c")
+    assumed = contracts.load(EVENTS).custom("default", "storage_temp_c")
+    said = {"bottle": state["storage_temp_c"], "storage_unit": unit.get("storage_temp_c"), "assumed": assumed}
+    state["storage_temp_basis"] = next(who for who, degrees in said.items() if degrees is not None)
+    state["storage_temp_c"] = said[state["storage_temp_basis"]]
 
 
 def bottle_state(lake: Lake, bottle_id: str) -> dict[str, Any] | None:
@@ -87,8 +87,8 @@ def _event_order(event: Mapping[str, Any]) -> tuple[Any, ...]:
 
 def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
     kind, unit = event["event_type"], state.get("storage_unit")
-    if unit and event["storage_unit"] not in (None, unit):
-        # The slot and the temperature are those of the unit the bottle leaves.
+    if event["storage_unit"] not in (None, unit):
+        # The slot and the temperature are those of the place the bottle leaves, also when nobody said which that was.
         state |= {"rack_slot": None, "storage_temp_c": None}
     for column in ("wine_id", "photo_sha256", *PLACE, *BOUGHT):
         state[column] = event[column] if event[column] is not None else state.get(column)

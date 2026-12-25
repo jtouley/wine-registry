@@ -6,9 +6,10 @@ The ids are the contract's. The names are the owner's, and only in the lake.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
-from .. import contracts, ontology
+from .. import contracts
 from ..lake import Lake
 from . import wines
 
@@ -52,8 +53,11 @@ def called(lake: Lake, text: str) -> str:
 
 
 def key(name: str) -> str:
-    """What two names are compared by: their letters and digits, without case and accents."""
-    return " ".join(re.findall(r"[^\W_]+", ontology.plain(name)))
+    """What two names are compared by: their letters and digits, without case and accents. A Greek sigma is one letter,
+    also at the end of a word. The dbt macro name_key does the same."""
+    split = unicodedata.normalize("NFD", name.lower()).replace("ς", "σ")
+    letters = "".join(c for c in split if unicodedata.category(c)[0] != "M")
+    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", letters)))
 
 
 def shown(unit: str, name: str | None) -> str:

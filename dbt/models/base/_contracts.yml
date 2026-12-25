@@ -38,10 +38,10 @@ models:
     description: Where the bottle is kept. Null until it has been placed.
   - name: storage_temp_c
     data_type: DOUBLE
-    description: Temperature it is kept at, °C. It does not follow the bottle to another unit.
+    description: Temperature it is kept at, °C. It does not follow the bottle into a storage unit.
   - name: rack_slot
     data_type: VARCHAR
-    description: Place inside the unit. It does not follow the bottle to another unit.
+    description: Place inside the unit. It does not follow the bottle into another one.
   - name: merchant
     data_type: VARCHAR
     description: Shop it was bought from.
@@ -122,11 +122,12 @@ models:
     description: When the line was written, UTC.
   - name: storage_name
     data_type: VARCHAR
-    description: What the owner calls it, on one line.
+    description: What the owner calls it, on one line, at most 60 characters.
   - name: storage_temp_c
     data_type: DOUBLE
     description: How cold it is there, °C. It holds for every bottle in the unit, except one with a temperature
-      of its own (raw_bottle_events).
+      of its own (raw_bottle_events). The limits are an estimate of what a place for wine can be; a higher number
+      is most likely °F.
 - name: raw_tasting_notes
   description: What the owner thought of a bottle, as logged.
   config:

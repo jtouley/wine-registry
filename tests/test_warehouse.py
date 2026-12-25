@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 import uuid
 import warnings
 from collections.abc import Iterator
@@ -713,7 +714,11 @@ UNIT_LINES: list[Row] = [
     # Another alphabet, and a name that is free again.
     {"storage_unit": "upstairs_pantry_fridge", "storage_name": "Κελάρι"},
     {"storage_unit": "kitchen_fridge", "storage_name": "KELLER"},
+    # Two lines of one time: the one with the later id counts, wherever it stands.
+    {"storage_unit": "upstairs_pantry_fridge", "storage_temp_c": 16.0, "record_id": "f", "recorded_at": NOW},
+    {"storage_unit": "upstairs_pantry_fridge", "storage_temp_c": 15.0, "record_id": "e", "recorded_at": NOW},
 ]
+ITS_OWN: Row = {"storage_temp_c": 9.0, "rack_slot": "B2"}
 LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still the 15th
 
 
@@ -735,7 +740,15 @@ def odd_events() -> list[Row]:
         ),
         event("in-the-kitchen", "acquired", -9, "burgundy", storage_unit="kitchen_fridge"),
         event("in-the-pantry", "acquired", -9, "burgundy", storage_unit="upstairs_pantry_fridge"),
+        event("on-the-old-shelf", "acquired", -9, "burgundy", storage_unit="basement_fridge_1"),
         event("unplaced", "acquired", -9, "burgundy"),
+        # There and back again: what was said of it there is over.
+        event("back-again", "acquired", -9, "burgundy", **ITS_OWN, storage_unit="walk_in_cellar"),
+        event("back-again", "moved", -8, storage_unit="kitchen_fridge"),
+        event("back-again", "moved", -7, storage_unit="walk_in_cellar"),
+        # Said while it stood nowhere, so not of its first unit.
+        event("placed-later", "acquired", -9, "burgundy", **ITS_OWN),
+        event("placed-later", "moved", -8, storage_unit="kitchen_fridge"),
     ]
     found.append(event("late-night", "acquired", -9, "burgundy"))
     found.append(event("late-night", "opened", occurred_at=LATE_AT_NIGHT, recorded_at=LATE_AT_NIGHT))
@@ -925,6 +938,7 @@ def test_the_event_log_is_replayed_alike_in_python_and_in_sql(
     odd_cellar: OddCellar, built_cellar: BuiltCellar
 ):
     fields = ("wine_id", "status", "storage_unit", "storage_temp_c", "rack_slot", "purchase_price_usd")
+    fields += ("storage_temp_basis",)
     fields += ("photo_sha256",)
     for lake, built in ((odd_cellar.lake, odd_cellar.built), (built_cellar.copy, built_cellar.second)):
         now = built.all("fct_cellar_inventory", is_current=True)
@@ -958,7 +972,10 @@ def test_the_storage_units_are_named_alike_in_python_and_in_sql(odd_cellar: OddC
         ("own-temperature", ("walk_in_cellar", "The Vault", 9, "bottle")),
         ("in-the-kitchen", ("kitchen_fridge", "KELLER", 5, "storage_unit")),
         ("late-entry", ("basement_fridge_2", "old-béss", 0, "storage_unit")),
-        ("in-the-pantry", ("upstairs_pantry_fridge", "Κελάρι", 11, "assumed")),
+        ("in-the-pantry", ("upstairs_pantry_fridge", "Κελάρι", 16, "storage_unit")),
+        ("on-the-old-shelf", ("basement_fridge_1", None, 11, "assumed")),
+        ("back-again", ("walk_in_cellar", "The Vault", 13, "storage_unit")),
+        ("placed-later", ("kitchen_fridge", "KELLER", 5, "storage_unit")),
         ("unplaced", (None, None, 11, "assumed")),
     ],
 )
@@ -970,6 +987,20 @@ def test_a_bottle_is_as_cold_as_its_unit_unless_it_has_a_temperature_of_its_own(
     assert tuple(row[c] for c in columns) == place
     drink = odd_cellar.built.one("mart_drink_now", bottle_id=bottle(name))
     assert (drink["storage_temp_c"], drink["storage_temp_basis"]) == place[2:]
+
+
+@dbt
+def test_what_was_said_of_a_place_holds_for_every_event_there(odd_cellar: OddCellar):
+    def history(name: str) -> list[tuple[Any, ...]]:
+        rows = odd_cellar.built.all("fct_cellar_inventory", bottle_id=bottle(name))
+        return [
+            (r["storage_temp_c"], r["storage_temp_basis"], r["rack_slot"])
+            for r in sorted(rows, key=lambda r: r["event_seq"])
+        ]
+
+    unit, own = "storage_unit", (9, "bottle", "B2")
+    assert history("back-again") == [own, (5, unit, None), (13, unit, None)]
+    assert history("placed-later") == [own, (5, unit, None)]
 
 
 @dbt
@@ -1718,6 +1749,17 @@ def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: L
     sql = rendered("{{ normalise('t') }}").strip()
     got = con.execute(f"SELECT t, {sql} FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
     assert dict(got) == {t: ontology.normalise(t) for t in texts}
+
+
+def test_the_names_of_storage_units_are_compared_alike_in_python_and_in_sql():
+    letters = [
+        f"a{chr(n)}b" for n in range(32, 0x323B0) if unicodedata.category(chr(n)) not in ("Cn", "Cs", "Co")
+    ]
+    texts = ["ΟΙΝΟΣ", "Οίνος", "Old  BÉSS!", "_a_", "सोमा", *letters]
+    sql = rendered("{{ name_key('t') }}").strip()
+    got = duckdb.execute(f"SELECT t, trim({sql}) FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
+    assert [(t, k) for t, k in got if units.key(t) != k] == []
+    assert units.key("ΟΙΝΟΣ") == units.key("Οίνος")
 
 
 LABELS = [

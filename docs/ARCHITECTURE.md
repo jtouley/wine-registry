@@ -64,9 +64,10 @@ like any other: a newer one changes the name or the temperature it states (`inge
   units, the unit that got it last has it, and the queue asks for another name for the other.
 - **A typed name** is found without regard to case, accents and signs, and an id as well (`ingest/units.py`). A near miss is not
   guessed at: the answer lists the units with their names.
-- **How cold a bottle is kept** is what was said of the bottle in that unit, else of the unit, else an assumed 11 °C.
-  `storage_temp_basis` says which. The time to chill or warm a bottle before it is served is worked out from it; the drinking window
-  is not.
+- **How cold a bottle is kept** is what was said of the bottle while it stood in that unit, else of the unit, else an assumed
+  11 °C. `storage_temp_basis` says which. The drinking window does not depend on it.
+- **A temperature** can be said in °C or °F. A number without its unit is taken for °C only where that is likely for a place wine
+  is kept in (`config/storage.yaml`); else the owner is asked.
 - **A bottle without a place** stays without one, and the queue lists it.
 
 ## Which wine, which bottle

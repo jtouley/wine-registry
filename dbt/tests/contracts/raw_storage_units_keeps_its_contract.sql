@@ -11,9 +11,9 @@ select 'storage_unit_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_
 union all
 select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_storage_units') }} WHERE recorded_at IS NULL) as broken_rows
 union all
-select 'storage_name_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_storage_units') }} WHERE NOT regexp_matches(storage_name, '^.{1,60}$')) as broken_rows
+select 'storage_name_pattern' as rule, (SELECT COUNT(*) FROM {{ ref('raw_storage_units') }} WHERE NOT regexp_matches(storage_name, '^\S.{0,59}$')) as broken_rows
 union all
-select 'storage_temp_c_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_storage_units') }} WHERE storage_temp_c < -5 OR storage_temp_c > 40) as broken_rows
+select 'storage_temp_c_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_storage_units') }} WHERE storage_temp_c < -5 OR storage_temp_c > 30) as broken_rows
 union all
 select 'says_something' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_storage_units') }} WHERE storage_name IS NULL AND storage_temp_c IS NULL) AS q(n)) as broken_rows
 )

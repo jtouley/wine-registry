@@ -42,10 +42,10 @@ schema:
         required: true
         description: "Who says so."
         enum:
-          - {value: bottle, description: "The owner, of this bottle in this unit."}
+          - {value: bottle, description: "The owner, of this bottle, while it stood where it is."}
           - {value: storage_unit, description: "The owner, of the unit it is kept in."}
           - {value: assumed, description: "Nobody: it is the default of raw_bottle_events."}
-      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after a move to another until it is stated."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after the bottle was put into a unit, until it is stated."}
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
       - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought."}

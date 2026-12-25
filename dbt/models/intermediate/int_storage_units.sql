@@ -20,9 +20,8 @@ stated as (
 compared as (
     select
         *,
-        -- Case, accents and signs make no difference.
         first_value(storage_unit) over (
-            partition by {{ spaced_words('strip_accents(stated_name)') }} order by named_at desc nulls last
+            partition by {{ name_key('stated_name') }} order by named_at desc nulls last
         ) as holder
     from stated
 )

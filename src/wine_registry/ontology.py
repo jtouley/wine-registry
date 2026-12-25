@@ -57,7 +57,7 @@ _ARROW = {
 # --- names ----------------------------------------------------------------------------------------------------------
 
 
-def plain(text: str) -> str:
+def _plain(text: str) -> str:
     """Lower case without accents, as strip_accents(lower(...)) in DuckDB."""
     split = unicodedata.normalize("NFD", text.lower())
     return "".join(c for c in split if unicodedata.category(c) != "Mn")
@@ -71,7 +71,7 @@ def _steps(folder: Path) -> tuple[tuple[re.Pattern[str], str], ...]:
 
 def normalise(text: str, folder: Path = settings.ONTOLOGY) -> str:
     """A name in the form names are matched in. The dbt macro of the same name applies the same steps."""
-    out = plain(text)
+    out = _plain(text)
     for pattern, replacement in _steps(folder):
         out = pattern.sub(replacement, out)
     return " ".join(out.split())
@@ -230,7 +230,7 @@ def _register(
     known = contracts.enum("dim_wines", "colour")
     files: dict[str, tuple[str, str, list[_Wine]]] = {}
     for pdo_id, country, name, wine, colours, varieties in found:
-        written = {plain(c or "") for c in colours}
+        written = {_plain(c or "") for c in colours}
         ids = (
             _register_grape(v, grapes, grape_names, folder)
             for text in varieties or []
@@ -581,7 +581,7 @@ def text_axes(text: str) -> dict[str, float]:
     """
     terms = _terms()
     factor, negating, passed_over = _negation()
-    words = [w for w in re.findall("[a-z0-9]+", plain(text)) if w not in passed_over]
+    words = [w for w in re.findall("[a-z0-9]+", _plain(text)) if w not in passed_over]
     found = {i: f"{a} {b}" for i, (a, b) in enumerate(pairwise(words)) if f"{a} {b}" in terms}
     used = {place for i in found for place in (i, i + 1)}
     found |= {i: w for i, w in enumerate(words) if i not in used and w in terms}

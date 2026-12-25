@@ -42,6 +42,10 @@ uv run wine-registry init --remote <you>/wine-registry-data --create
 uv run wine-registry sync
 ```
 
+To update, run `git pull && make setup`, on every computer that shares the lake before any of them uses something new. An older
+version cannot build a lake with, say, a bottle in a kind of storage unit it does not know. Its tables then stay as they were, and
+nothing is lost.
+
 ### Connect it to Claude
 
 ```sh
