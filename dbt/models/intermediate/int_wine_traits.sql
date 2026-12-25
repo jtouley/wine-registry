@@ -104,7 +104,7 @@ typed as (
     from evidence
 ),
 
--- The authorised grapes cover every colour of the appellation: a still white or red keeps those of its own.
+-- The usual grapes cover every colour of the appellation: a still white or red keeps those of its own.
 own_colour as (
     select t.wine_id, list(a.grape_id order by a.place) as grape_ids
     from typed as t, unnest(t.node_grapes) with ordinality as a (grape_id, place)
