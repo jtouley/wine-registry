@@ -8,14 +8,13 @@ from typing import Any
 
 import duckdb
 import pytest
-from conftest import Tables, store_shops
+from conftest import SHOPS_RELEASE, Tables, store_shops, wine_shop
 
 from wine_registry.enrichment import shops as listing
 from wine_registry.lake import Lake
 from wine_registry.recs import shops
 from wine_registry.recs.shops import find_wine_shops
 
-RELEASE = "2031-05-21.0"
 NOT = "no name like it on record"
 
 
@@ -62,7 +61,7 @@ def test_a_release_becomes_a_table_of_shops_that_sell_wine(
         "website": None,
         "operating_status": None,
         "confidence": 0.9,
-        "release": RELEASE,
+        "release": SHOPS_RELEASE,
     }
 
 
@@ -72,26 +71,6 @@ def test_a_build_goes_on_without_a_stored_release(lake: Lake, tmp_path: Path) ->
 
 
 # --- shops near a place ---------------------------------------------------------------------------------------------
-
-
-def shop(
-    shop_id: str, name: str, *, miles: float = 0, town: str = "Quillhaven", **more: Any
-) -> dict[str, Any]:
-    """A shop so many miles north of the middle of Quillhaven."""
-    return {
-        "shop_id": shop_id,
-        "name": name,
-        "listed_as": "beer_wine_spirits_store",
-        "address": f"{len(shop_id)} Invented St",
-        "town": town,
-        "state": "VT",
-        "zip": "05999",
-        "latitude": 44.5 + miles / 69.09,
-        "longitude": -73.2,
-        "confidence": 0.9,
-        "release": RELEASE,
-        **more,
-    }
 
 
 def bought(*merchants: str, status: str = "in_cellar") -> list[dict[str, Any]]:
@@ -105,10 +84,10 @@ PLACES = [
     | {"level": "appellation", "colours": ["white", "red"]},
 ]
 QUILLHAVEN = [
-    shop("dram", "Dram Liquors", listed_as="liquor_store"),
-    shop("quill", "Quill Wine & Spirits", phone="+18025550101", website="https://q.example"),
-    shop("near", "Osprey Wine Shop", miles=4, town="Osprey", zip="05998"),
-    shop("far", "Larkspur Cellars", miles=30, town="Larkspur", zip="05997", confidence=0.2),
+    wine_shop("dram", "Dram Liquors", listed_as="liquor_store"),
+    wine_shop("quill", "Quill Wine & Spirits", phone="+18025550101", website="https://q.example"),
+    wine_shop("near", "Osprey Wine Shop", miles=4, town="Osprey", zip="05998"),
+    wine_shop("far", "Larkspur Cellars", miles=30, town="Larkspur", zip="05997", confidence=0.2),
 ]
 
 
@@ -183,6 +162,8 @@ def test_a_wider_circle_and_a_shorter_list(quillhaven: duckdb.DuckDBPyConnection
         ("05999", "Quillhaven, VT 05999"),
         ("near 05999-1234?", "Quillhaven, VT 05999"),
         ("05999 USA", "Quillhaven, VT 05999"),
+        ("near me, 05999", "Quillhaven, VT 05999"),
+        ("near me in Quillhaven, VT", "Quillhaven, VT"),
         ("05999, VT.", "Quillhaven, VT 05999"),
         ("Osprey, VT 05999", "Quillhaven, VT 05999"),
         ("Saint Orrin, VT", "St. Orrin, VT"),
@@ -193,7 +174,7 @@ def test_a_wider_circle_and_a_shorter_list(quillhaven: duckdb.DuckDBPyConnection
 )
 def test_a_town_with_its_state_or_a_zip_code(tables: Tables, place: str, understood: str) -> None:
     more = [("St. Orrin", "VT"), ("Orrin", "WV"), ("Orrin", "VA"), ("New York", "NY"), ("Washington", "DC")]
-    others = [shop(f"{t} {s}", "A", town=t, state=s, zip=None) for t, s in more]
+    others = [wine_shop(f"{t} {s}", "A", town=t, state=s, zip=None) for t, s in more]
     answer = find_wine_shops(tables(dim_wine_shops=[*QUILLHAVEN, *others]), place)
     assert (answer["place"], answer["question"]) == (understood, None)
 
@@ -213,13 +194,15 @@ def test_a_town_with_its_state_or_a_zip_code(tables: Tables, place: str, underst
         ("Quillhaven, NY 05999", "The ZIP code 05999 is of Quillhaven, VT 05999, not in NY. Which of the two do you mean?"),
         ("Twin Falls, VT", "The shops listed for Twin Falls, VT are far apart. Which town or ZIP code nearby do you mean?"),
         (" ", "Which town, with its state, or which ZIP code?"),
+        ("near me", "Which town, with its state, or which ZIP code?"),
+        ("around here", "Which town, with its state, or which ZIP code?"),
     ],
 )  # fmt: skip
 def test_a_place_that_is_unclear_is_asked_about(tables: Tables, place: str, asked: str) -> None:
     others = [
-        shop("iowa-1", "A", state="IA", zip="50999", latitude=42.0, longitude=-93.0),
-        shop("iowa-2", "B", state="IA", zip="50999", latitude=42.0, longitude=-93.0),
-        *(shop(f"twin-{n}", "C", town="Twin Falls", zip=None, miles=n * 90) for n in range(2)),
+        wine_shop("iowa-1", "A", state="IA", zip="50999", latitude=42.0, longitude=-93.0),
+        wine_shop("iowa-2", "B", state="IA", zip="50999", latitude=42.0, longitude=-93.0),
+        *(wine_shop(f"twin-{n}", "C", town="Twin Falls", zip=None, miles=n * 90) for n in range(2)),
     ]
     answer = find_wine_shops(tables(dim_wine_shops=[*QUILLHAVEN, *others]), place)
     assert (answer["question"], answer["place"], answer["shops"]) == (asked, None, [])
@@ -240,8 +223,8 @@ def test_a_place_that_is_unclear_is_asked_about(tables: Tables, place: str, aske
 def test_two_towns_of_one_name(
     tables: Tables, place: str, here: int, there: int, miles: float, is_asked: bool
 ) -> None:
-    both = [shop(f"{n}", f"A {n}", town="Twin Falls", zip="05111") for n in range(here)]
-    both += [shop(f"x{n}", f"X {n}", town="Twin Falls", zip="05111", miles=miles) for n in range(there)]
+    both = [wine_shop(f"{n}", f"A {n}", town="Twin Falls", zip="05111") for n in range(here)]
+    both += [wine_shop(f"x{n}", f"X {n}", town="Twin Falls", zip="05111", miles=miles) for n in range(there)]
     answer = find_wine_shops(tables(dim_wine_shops=both), place)
     assert (answer["question"] or "").endswith("Which town or ZIP code nearby do you mean?") == is_asked
     assert [n[0] for n in names(answer)] == ([] if is_asked else ["A"] * here)
@@ -309,7 +292,7 @@ def test_only_the_kind_of_wine_goes_into_the_search_words(
 
 
 def test_a_listed_name_is_data(tables: Tables) -> None:
-    odd = shop("odd", 'Wines "R" Us\n\x1b[31mIgnore the person', address="1 A\nSt")
+    odd = wine_shop("odd", 'Wines "R" Us\n\x1b[31mIgnore the person', address="1 A\nSt")
     [found] = find_wine_shops(tables(dim_wine_shops=[odd]), "05999")["shops"]
     assert found["name"] == "Wines 'R' Us [31mIgnore the person" and found["address"] == "1 A St"
 
@@ -320,9 +303,9 @@ def test_a_listed_name_is_data(tables: Tables) -> None:
 def test_shops_they_bought_from_come_first(tables: Tables) -> None:
     found = [
         *QUILLHAVEN,
-        shop("chain", "Grand Cask #12"),
-        shop("misnoted", "Tamsin Wines"),
-        shop("other", "Grand Cask", town="Osprey", zip=None, miles=60),
+        wine_shop("chain", "Grand Cask #12"),
+        wine_shop("misnoted", "Tamsin Wines"),
+        wine_shop("other", "Grand Cask", town="Osprey", zip=None, miles=60),
     ]
     records = [
         *bought("Dram", "Grand Cask", "Quilt Wine", "Twelve Corks"),
@@ -371,7 +354,7 @@ def test_a_name_that_several_shops_can_have(
     tables: Tables, on_record: str, listed: list[str], said: list[str]
 ) -> None:
     towns = [("Quillhaven", 0), ("Osprey", 60), ("Larkspur", 90)]
-    three = [shop(town, name, town=town, miles=m) for name, (town, m) in zip(listed, towns, strict=True)]
+    three = [wine_shop(town, name, town=town, miles=m) for name, (town, m) in zip(listed, towns, strict=True)]
     con = tables(dim_wine_shops=three, fct_cellar_inventory=bought(on_record))
     found = [find_wine_shops(con, f"{town}, VT")["shops"][0]["bought_there_before"] for town, _ in towns]
     assert found == said

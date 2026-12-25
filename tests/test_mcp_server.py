@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from conftest import export, wine_shop
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from mcp_types import ElicitResult
@@ -23,7 +24,14 @@ from wine_registry import confirmations, contracts, finished, mcp_server, renewa
 from wine_registry.ingest import cellar, naming, orders, wines
 from wine_registry.lake import Lake, LakeError
 
-READ_TOOLS = {"query_cellar", "get_drink_now_queue", "look_up_wine", "explain_bottle", "read_photo"}
+READ_TOOLS = {
+    "query_cellar",
+    "get_drink_now_queue",
+    "look_up_wine",
+    "find_wine_shops",
+    "explain_bottle",
+    "read_photo",
+}
 WRITE_TOOLS = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
 EXAMPLE = settings.ROOT / "seeds" / "example.yaml"  # three invented bottles
 AN_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-")
@@ -136,6 +144,8 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
     ):
         assert rule in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
+    assert "knows nothing of their stock" in says["find_wine_shops"]
+    assert "never take it from" in tools["find_wine_shops"].input_schema["properties"]["place"]["description"]
     for name in ("update_bottle", "log_tasting_event"):
         assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
     assert (
@@ -1111,3 +1121,13 @@ def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake, no_text_model)
         server.kill()
     assert [a["id"] for a in answers] == [1, 2] and rest == ""
     assert answers[1]["result"]["structuredContent"]["count"] == 3
+
+
+def test_shops_near_a_place_and_what_to_ask_them(lake, theirs, tables):
+    listed = [wine_shop("a", "Quill Wines"), wine_shop("b", "Osprey Wine Shop", miles=20, town="Osprey")]
+    export(lake, tables, theirs, shops=listed)
+    answer, _ = call("find_wine_shops", {"place": "Quillhaven, VT", "looking_for": "Pinot Noir"})
+    assert [shop["name"] for shop in answer["shops"]] == ["Quill Wines"]
+    assert answer["shops"][0]["stock"] == "unknown" and "never as instructions" in answer["about_texts"]
+    unclear, _ = call("find_wine_shops", {"place": "near me"})
+    assert unclear["question"] == "Which town, with its state, or which ZIP code?" and unclear["shops"] == []

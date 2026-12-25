@@ -306,7 +306,7 @@ def _read(place: str) -> _Place:
     by_name = {" ".join(plain_words(name)): code for code, name in states.items()}
     codes = _ZIP.findall(place)
     said = " ".join(plain_words(_ZIP.sub(" ", place)))
-    said = re.sub(rf"^(?:(?:{'|'.join(config()['before_a_place'])}) )+(?=.)", "", said)
+    said = re.sub(rf"^(?:(?:{'|'.join(config()['before_a_place'])})(?: |$))+", "", said)
     words = re.sub(rf"(?:(?:^| )(?:{'|'.join(config()['after_a_place'])}))+$", "", said).split()
     code = codes[-1] if codes else None
     for size in range(min(3, len(words) if code else len(words) - 1), 0, -1):

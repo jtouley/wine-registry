@@ -56,6 +56,7 @@ from .ingest import assistant, cellar, drinking, photos, undo, units, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
+from .recs import shops
 from .renewal import Renewal, in_no_table
 from .waiting import in_the_background
 from .warehouse import NO_VECTORS, WarehouseError
@@ -104,7 +105,8 @@ mcp: FastMCP = FastMCP(
     instructions=(
         "One person's wine cellar.\n"
         "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
-        " Where a fact comes from: explain_bottle. How to read a photo: read_photo.\n"
+        " Where a fact comes from: explain_bottle. How to read a photo: read_photo. Where to buy near a place:"
+        " find_wine_shops.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
         " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away),"
         " take_back (undo any of these)."
@@ -1374,6 +1376,45 @@ def look_up_wine(
         return {"labels": found, "outside_data": provenance.outside(reading.manifest)}
 
     return _read(find)
+
+
+@mcp.tool(title="Wine shops near a place", annotations=READ)
+def find_wine_shops(
+    place: Annotated[
+        str,
+        Field(
+            max_length=100,
+            description="Town and state, such as 'Springfield, IL', or a ZIP code in the US, in the person's own words. When they"
+            " say only 'near me', ask them for it: never take it from their account, their time zone or an earlier"
+            " purchase.",
+        ),
+    ],
+    looking_for: Annotated[
+        str | None,
+        Field(
+            max_length=300, description="The kind of wine: colour, place, grape, sweetness, sparkling or not."
+        ),
+    ] = None,
+    radius_miles: Annotated[
+        float, Field(gt=0, le=100, description="How far a shop may be, in a straight line.")
+    ] = 10,
+    limit: Annotated[int, Field(ge=1, le=50, description="How many shops.")] = 10,
+) -> dict[str, Any]:
+    """Shops near a place where they could buy wine like one they name, and what to ask there.
+
+    For wine like one of theirs, look that one up first, and pass on its place, grape and colour. An answer with `question`
+    has no shops: ask the person that. The shops come from a stored listing that knows nothing of their stock. So search
+    the web with the `search_words`, on the shops' own sites first, and look at what is under `check`. Say "online, store not
+    confirmed" unless the page names the shop. Ask about `to_confirm` and `noted_but_not_here`, in one sentence. Give the
+    `credit` with the shops.
+    """
+    return _read(
+        lambda reading: {
+            **shops.find_wine_shops(
+                reading.con, place, radius_miles=radius_miles, looking_for=looking_for, limit=limit
+            )
+        }
+    )
 
 
 @mcp.tool(title="Where a fact comes from", annotations=READ)
