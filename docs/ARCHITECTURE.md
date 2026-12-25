@@ -63,8 +63,25 @@ The manifest also names the lines its tables were made of, and that decides whos
 the dataset's tables lack reads its own, worked out again when they are older than its lines, also after a sync has sent that
 line. Where the newer lines are not, the answer says of what day the tables are and that newer entries exist. Tables made with
 other settings, another ontology or another version than those here are read and named; `wine-registry build` applies the ones
-here. Tables that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
+here. What counts as another version is what a build is made with, not the code that only asks (`warehouse.definitions`). Tables
+that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
 for a year, when the tables are built; read in a later year, the answer says that too.
+
+### After a change
+
+A chat app gives up on a call after a while, and a call it gave up on reads as "not recorded". So a change is not kept waiting
+for a build: its lines are appended and sent in one commit, the answer says `recorded`, and the tables follow in a thread of their
+own (`renewal.py`). When the lines could not be sent the answer says `not_in_the_dataset_yet` instead, and they go along with the
+next try, a few minutes later.
+
+- Several changes in a row lead to one build. The tables go to the dataset only on top of the lines they were made of; when
+  another computer sent lines meanwhile, they are fetched and the tables worked out again.
+- The first question asked in between waits up to five seconds. It and the ones after it are answered from the last whole tables,
+  and begin with a note that names the change they lack.
+- If the server ends in between, the lines are safe and the tables are older than they are. The next question, on any computer
+  that has the outside data, finishes the job.
+- The same call twice within a quarter of an hour adds one bottle: `add_bottle` finds the first by its wine and details, says so,
+  and adds another when the person says that there are two.
 
 ## Contracts
 
@@ -200,7 +217,10 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 
 ## Safety
 
-- Write tools ask the person first, in the client, with every field that will be written.
+- A change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
+  gets one. For any other app the first call saves nothing: it returns what it would save and a value that is good for that alone,
+  for 15 minutes, and a second call with the value saves. The server cannot check that the assistant asked in between.
+- A tool's description and its answers carry the rules that matter, since some apps do not pass the server's instructions on.
 - `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
   and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
   that a single value takes is not limited.
