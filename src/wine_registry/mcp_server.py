@@ -59,7 +59,7 @@ from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
 from .recs import shops
-from .renewal import Renewal, in_no_table
+from .renewal import Renewal, by_a_newer_version, in_no_table, new_lines
 from .waiting import in_the_background
 from .warehouse import NO_VECTORS, WarehouseError
 
@@ -75,6 +75,9 @@ ONLY_HERE = (  # what the online server says of a change that the dataset does n
 OUT_OF_REACH = (  # what it says of a change while it has not reached the dataset once since its start
     "NOT SAVED. The wine server has just started and has not reached the cellar yet, so it does not know what is in it. Tell"
     " the person, and try again in a few minutes"
+)
+BY_A_NEWER_VERSION = (
+    "Something here was recorded by a newer version of this program, so this answer may be without it."
 )
 UPDATED = (  # what the online server says until it has made the tables of the version before anew
     "The wine server was updated and is working its tables out again. Nothing is lost. Ask again in a minute or two."
@@ -332,12 +335,16 @@ def _read(question: Callable[[finished.Reading], dict[str, Any]]) -> dict[str, A
 
 def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]:
     """What an answer from these tables has to say first."""
-    unsent = in_no_table(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else []
+    here = new_lines(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else {}
+    unsent, recorded = in_no_table(lake, here), new_lines(lake, reading.manifest)
     notes = [f"{ONLY_HERE}: {'; '.join(unsent)}."] if unsent else []
-    if lacks := [line for line in in_no_table(lake, reading.manifest) if line not in unsent]:
+    if lacks := [line for line in in_no_table(lake, recorded) if line not in unsent]:
         notes.append(f"Recorded, but not in this answer yet: {'; '.join(lacks)}.")
+    if newer := by_a_newer_version(recorded):
+        notes.append(BY_A_NEWER_VERSION)
     # That they are being worked out needs no advice to do it by hand.
-    notes += [note for note in reading.notes if not ((lacks or unsent) and finished.BEHIND in note)]
+    named = lacks or unsent or newer
+    notes += [note for note in reading.notes if not (named and finished.BEHIND in note)]
     if by_others := [note for note in notes if finished.OTHER_DEFINITIONS in note]:
         _log.info(by_others[0])  # changes no answer here, and the person can do nothing about it
     # None of these tools compares tastes, so texts without a vector change no answer.
@@ -351,7 +358,7 @@ def _nothing_to_read(lake: Lake, renewal: Renewal) -> str:
         return "No bottle is on record yet. Add one, from a photo of its label or by its name."
     if trouble := renewal.trouble():
         return "; ".join(map(_for_the_chat, trouble))
-    lacks = "; ".join(in_no_table(lake, {"raw_files": []}))
+    lacks = "; ".join(in_no_table(lake, new_lines(lake, {"raw_files": []})))
     return f"The tables are being worked out for the first time, with {lacks}. Ask again in a minute."
 
 
