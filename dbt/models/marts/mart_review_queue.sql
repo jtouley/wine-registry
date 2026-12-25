@@ -252,7 +252,8 @@ items as (
         wine_id,
         {{ names_of('unknown_grapes') }} || ' (' || display_name || ') is not a grape the ontology knows'
         || case when list_contains(questions, 'unknown_grape') then ', so the wine has ' || lacking else '' end
-        || '. State the grape again as the label spells it, or add the name to the ontology.'
+        || '.' || coalesce(' ' || grape_note, '')
+        || ' State the grape again as the label spells it, or add the name to the ontology.'
         || case
             when list_contains(questions, 'unknown_grape')
                 then coalesce(' The ' || missing_peak_year || ' year of its peak would give a window too.', '')

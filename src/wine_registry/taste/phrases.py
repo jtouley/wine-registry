@@ -1,7 +1,7 @@
 """A reading said back in plain words: no scale, no score, and their own words where they used one.
 
 The line is how a wrong reading comes to light, so it says all that counts later: which wine, whose taste, whether it was a
-wish or an opinion, how strongly, and against what it was compared.
+wish or an opinion, how strongly, against what it was compared, and who put it so when it wasn't them.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from .. import ontology, settings
 from . import names, vocabulary
 
 _WHOSE = {"someone_else": "as someone else's taste, not yours", "dish": "for that dish or occasion only"}
+_FROM = {"another_assistant": "another assistant", "another_person": "somebody else"}
 _KIND = {
     "request": "as a wish for this time",
     "choice": "from what you picked",
@@ -106,6 +107,7 @@ def noted(
     kind: str = "opinion",
     meant_for: str = "themselves",
     about: str | None = None,
+    said_by: str | None = None,
 ) -> str:
     """One short line about a reading, for the person to agree with or take back, and at most one short question: about a
     name that only sounds like what they said."""
@@ -114,7 +116,8 @@ def noted(
     ]
     asked = next((row for row in rows if row["name_is"] == names.TO_CONFIRM), None)
     about = f"on {about}" if about else None
-    how = ", ".join(filter(None, (about, _KIND.get(kind), _WHOSE.get(meant_for))))
+    from_whom = f"as {_FROM[said_by]} put it, not yet from you" if said_by else None
+    how = ", ".join(filter(None, (about, _KIND.get(kind), _WHOSE.get(meant_for), from_whom)))
     line = f"Noted{how and f' {how}'}: {'; '.join(said)}." if said else ""
     question = f"Did you mean {ontology.name(asked['aspect_kind'], asked['term'])}?" if asked else ""
     return " ".join(filter(None, (line, question))) or "Noted, in your words."

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_reference_wines
 name: "Wines to recommend from"
-version: 0.1.0
+version: 0.2.1
 status: draft
 domain: wine
 description:
@@ -31,12 +31,14 @@ schema:
       - {name: title, logicalType: string, physicalType: VARCHAR, required: true, description: "Name for people."}
       - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage, when the source gives one."}
+      - {name: vintages, logicalType: array, physicalType: "INTEGER[]", description: "Every vintage the source knows of the wine, when it lists them.", items: {logicalType: integer}}
       - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Main grape or blend of ontology/grapes.yaml; null when it has none for the name."}
       - {name: variety, logicalType: string, physicalType: VARCHAR, description: "Variety as the source writes it."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Every grape, when the source lists them.", items: {logicalType: string}}
       - name: colour
         logicalType: string
         physicalType: VARCHAR
-        description: "Colour, as the source states it, else as the title plainly states it, else from the grape."
+        description: "Colour, as the source states it, else as the title plainly states it, else as the review does, else from the grape."
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
       - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}

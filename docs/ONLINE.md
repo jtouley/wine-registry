@@ -74,6 +74,10 @@ also when you know the app and have it connected. Somebody may have sent you the
   only one that has the change, and a restart would lose it. Ask again later whether the bottle is there.
 - **An answer says "not saved":** the server had just started and could not reach your dataset. Nothing was kept. Send it again.
 - **Stop everything now:** pause the Space in its settings.
+- **A new version is worse than the last one:** set the secret `WINE_REGISTRY_OWNS_TABLES` to `yes`, and start the older image. It
+  replaces the tables of the newer one and says so in its log; without that secret it leaves them. Nothing recorded is lost. If the
+  newer version recorded something of a kind that the older one doesn't know, the older one can't build, and its answers
+  say so. Take the secret away once you are on a newer version again.
 - **The key leaked:** delete it at <https://huggingface.co/settings/tokens>, and make a new one as above.
 - **An app asks you to connect again:** normal when it was not used for 90 days.
 
@@ -95,7 +99,8 @@ kind one is.
 | secret `HF_TOKEN` | the key above, the owner's part |
 | secret `WINE_REGISTRY_DATASET` | `<you>/wine-registry-data`, which has to be private |
 | secret `WINE_REGISTRY_OWNER_ID` | the fixed id of the one account that gets in, 24 characters: `_id` in `https://huggingface.co/api/users/<you>/overview`. A name could change hands |
-| secret `WINE_REGISTRY_TIME_ZONE` | such as `Europe/Paris`, so that "last night" gets the right date. The only one it starts without |
+| secret `WINE_REGISTRY_TIME_ZONE` | such as `Europe/Paris`, so that "last night" gets the right date. It starts without |
+| secret `WINE_REGISTRY_OWNS_TABLES` | only to go back to an older version of the server: `yes`. It starts without |
 | a private storage bucket at `/data` | where the connected apps are kept. Everything else on a Space's disk is gone after a restart |
 | visibility: protected | the address is open to apps, the files of the Space are not. This too needs PRO |
 

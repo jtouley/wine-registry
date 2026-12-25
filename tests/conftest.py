@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import shutil
 import socket
 import threading
 from collections.abc import Callable, Iterator, Mapping
@@ -14,13 +15,15 @@ from typing import Any
 
 import duckdb
 import httpx2
+import jinja2
 import pytest
+import yaml
 from huggingface_hub.errors import RemoteEntryNotFoundError
 from PIL import Image
 
-from wine_registry import contracts, finished, renewal, settings, warehouse
+from wine_registry import contracts, finished, ontology, renewal, settings, warehouse
 from wine_registry import lake as lake_module
-from wine_registry.enrichment import embeddings, openfoodfacts
+from wine_registry.enrichment import embeddings, openfoodfacts, outside
 from wine_registry.ingest import cellar
 from wine_registry.ingest.change import NEVER_HERE
 from wine_registry.lake import Lake
@@ -107,6 +110,29 @@ def script() -> Callable[[str], ModuleType]:
 
 
 @pytest.fixture
+def rendered() -> Callable[[str], str]:
+    """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
+    variables = {
+        "name_steps": settings.ontology("name_normalisation")["steps"],
+        "same_wine_without": settings.config("search")["same_wine_without"],
+        "review_colours": settings.ontology("colour_words")["reviews"],
+        "main_grape_from": settings.ontology("grapes")["main_grape_from"],
+        "sources": list(contracts.enum("raw_wine_records", "source")),
+    }
+    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
+
+    def render(sql: str) -> str:
+        macros = (settings.DBT / "macros" / "text.sql").read_text()
+        # An HTML file would be escaped. This is SQL from a string, in which a < has to stay one.
+        of_sql = jinja2.Environment(
+            autoescape=jinja2.select_autoescape(default_for_string=False, default=False)
+        )
+        return of_sql.from_string(macros + sql).render(names)
+
+    return render
+
+
+@pytest.fixture
 def tables() -> Tables:
     """Build an in-memory database holding every mart, empty but for the rows given.
 
@@ -179,9 +205,13 @@ class FakeHub:
     def list_repo_tree(self, dataset, recursive, revision, repo_type):
         assert recursive and revision == self.sha
         self.asked.append("the files")
+        folders = {str(folder) for name in self.files for folder in Path(name).parents} - {"."}
         return [
-            SimpleNamespace(path=name, size=len(data), blob_id=git_sha(data), lfs=None)
-            for name, data in self.files.items()
+            *(SimpleNamespace(path=folder, tree_id="0" * 40) for folder in sorted(folders)),
+            *(
+                SimpleNamespace(path=name, size=len(data), blob_id=git_sha(data), lfs=None)
+                for name, data in self.files.items()
+            ),
         ]
 
     def hf_hub_download(self, dataset, name, repo_type, revision, local_dir):
@@ -227,6 +257,87 @@ def hub(monkeypatch: pytest.MonkeyPatch) -> FakeHub:
     hub = FakeHub()
     monkeypatch.setattr(lake_module, "_api", lambda: hub)
     return hub
+
+
+def store_shops(lake: Lake, folder: Path, patch: pytest.MonkeyPatch, *places: Mapping[str, Any]) -> Path:
+    """Store a release of Overture Maps with these places: the file that config/shops.yaml says how to make, with an entry
+    for it beside those of the catalog. Returns that file."""
+    config, release, files = settings.config("shops"), folder / "release.parquet", folder / "files"
+    files.mkdir()
+    write_overture(release, *places)
+    kept = files / "kept.parquet"
+    duckdb.sql(config["made_with"].format(files=contracts.literal(str(release)))).write_parquet(str(kept))
+    file = {
+        "url": "https://example.org/places",
+        "read": "read_parquet({file})",
+        "sha256": warehouse.file_sha256(kept),
+    }
+    entry = {
+        "id": config["source"],
+        "title": "Invented places",
+        "version": "2031-05-21.0",
+        "licence": {"id": "cc0-1.0", "name": "CC0 1.0", "stated_at": "its page"},
+        "citation": "Nobody (2031)",
+        "source": {"landing_url": "https://example.org", "files": {"shops": file}},
+        "table": "FROM shops",
+    }
+    shutil.copytree(settings.CATALOG, folder / "catalog")
+    (folder / "catalog" / f"{config['source']}.yaml").write_text(yaml.safe_dump(entry))
+    patch.setattr(settings, "CATALOG", folder / "catalog")
+    outside.refresh(lake, config["source"], files)
+    return kept
+
+
+def write_overture(path: Path, *places: Mapping[str, Any]) -> None:
+    """A file in the layout of a release of Overture Maps places, with these and nothing else. Every shop is invented."""
+    columns = {
+        "id": "VARCHAR",
+        "version": "INTEGER",
+        "names": 'STRUCT("primary" VARCHAR)',
+        "taxonomy": 'STRUCT("primary" VARCHAR, hierarchy VARCHAR[], alternates VARCHAR[])',
+        "addresses": "STRUCT(freeform VARCHAR, locality VARCHAR, postcode VARCHAR, region VARCHAR, country VARCHAR)[]",
+        "phones": "VARCHAR[]",
+        "websites": "VARCHAR[]",
+        "emails": "VARCHAR[]",
+        "operating_status": "VARCHAR",
+        "confidence": "DOUBLE",
+        "sources": "STRUCT(dataset VARCHAR, license VARCHAR)[]",
+        "bbox": "STRUCT(xmin FLOAT, xmax FLOAT, ymin FLOAT, ymax FLOAT)",
+    }
+    usual = {
+        "version": 1,
+        "category": "liquor_store",
+        "alternates": None,
+        "address": ("1 Invented St", "Quillhaven", "05999", "VT", "US"),
+        "at": (44.5, -73.2),
+        "confidence": 0.9,
+    }
+    with duckdb.connect() as con:
+        con.execute(f"CREATE TABLE places ({', '.join(f'{c} {t}' for c, t in columns.items())})")
+        for given in places:
+            place = usual | given
+            freeform, locality, postcode, region, country = place["address"]
+            north, east = place["at"]
+            row = {c: place.get(c) for c in columns} | {
+                "names": {"primary": place["name"]},
+                "taxonomy": {
+                    "primary": place["category"],
+                    "hierarchy": ["shopping", place["category"]],
+                    "alternates": place["alternates"],
+                },
+                "addresses": [
+                    {
+                        "freeform": freeform,
+                        "locality": locality,
+                        "postcode": postcode,
+                        "region": region,
+                        "country": country,
+                    }
+                ],
+                "bbox": {"xmin": east, "xmax": east, "ymin": north, "ymax": north},
+            }
+            con.execute(f"INSERT INTO places VALUES ({', '.join('?' * len(row))})", list(row.values()))
+        con.sql("FROM places").write_parquet(str(path))
 
 
 @pytest.fixture

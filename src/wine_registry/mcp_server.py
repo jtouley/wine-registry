@@ -51,7 +51,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import Field
 from pydantic import ValidationError as WrongValues
 
-from . import confirmations, contracts, finished, provenance, queries, settings
+from . import confirmations, contracts, finished, provenance, queries, search, settings
 from .ingest import assistant, cellar, drinking, photos, undo, units, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
@@ -103,7 +103,7 @@ mcp: FastMCP = FastMCP(
     "wine-registry",
     instructions=(
         "One person's wine cellar.\n"
-        "What they have: query_cellar. What to open: get_drink_now_queue. A wine by the words of its name: look_up_wine."
+        "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
         " Where a fact comes from: explain_bottle. How to read a photo: read_photo.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
         " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away),"
@@ -1346,23 +1346,32 @@ def get_drink_now_queue(
 
 @mcp.tool(title="Look a wine up", annotations=READ)
 def look_up_wine(
-    words: Annotated[
-        str, Field(min_length=2, max_length=200, description="Words of its name, producer, place or grape.")
+    labels: Annotated[
+        list[Annotated[str, Field(min_length=2, max_length=settings.config("search")["letters_of_a_label"])]],
+        Field(
+            min_length=1,
+            max_length=settings.config("search")["labels_at_once"],
+            description="One entry for each wine: the words of its label with the producer and the wine's name, and its year"
+            " and colour when they are known. All labels of a photo go in one call, or in several for a whole shelf.",
+        ),
     ],
-    vintage: Vintage = None,
-    colour: Colour = None,
-    limit: Annotated[int, Field(ge=1, le=50, description="How many wines of the outside data.")] = 10,
+    limit: Annotated[int, Field(ge=1, le=20, description="How many wines at most for each entry.")] = 3,
 ) -> dict[str, Any]:
-    """Wines that have every one of these words: the person's own bottles, and wines of the stored outside data.
+    """Which wine a label means, and what the stored data knows of it: the person's own wines, also past ones, and outside wines.
 
-    Look here before you search the web. The outside data is years old: a price or a rating there is of that time, and
-    says nothing about a shop today. When nothing fits, leave words out, the least certain first. Only then search the
-    web, with the wine's name alone, and say which facts come from there.
+    Look here before you search the web, and ask the person last. Each entry has `said`, what to make of it, and each wine
+    `how_sure`. "same wine and year" or "same wine, other years": its facts hold, but a price or an alcohol is of the years and
+    the source named, not today's. "only alike": it may be another wine, so settle what `check` names first. Never use the
+    facts of other_wines_like_it.
+
+    The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
+    a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
+    with the wine's name and year alone, and say which facts come from there. For bottles of a place or a grape use query_cellar.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
-        found = queries.look_up(reading.con, words, vintage=vintage, colour=colour, limit=limit)
-        return found | {"outside_data": provenance.outside(reading.manifest)}
+        found = search.find_each(reading.con, [{"text": label} for label in labels], limit=limit)
+        return {"labels": found, "outside_data": provenance.outside(reading.manifest)}
 
     return _read(find)
 
