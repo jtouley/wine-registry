@@ -4,14 +4,14 @@ import json
 import re
 import shutil
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from itertools import product
 
 import duckdb
 import pytest
 from PIL import Image
 
-from wine_registry import contracts, settings
+from wine_registry import contracts, provenance, settings
 from wine_registry.ingest import cellar, change, mistakes, orders, wines
 from wine_registry.lake import LakeError
 from wine_registry.taste import remarks
@@ -152,6 +152,7 @@ def test_the_costs_of_an_order_are_shared_over_all_its_wines_and_a_case_price_ov
         ([{"cuvee": "Nobody's", "bottles": 1}], {}, "at least a producer"),
         ([RIDGE | {"bottles": 2, "price": 5, "price_for_all": 10}], {}, "not both"),
         ([RIDGE | {"bottles": 2, "price": -5}], {}, "at least 0"),
+        ([RIDGE | {"bottles": 2, "price": 20.005}], {}, "whole cents"),
         ([RIDGE | {"bottles": 2, "price_for_all": 10.005}], {}, "whole cents"),
         ([RIDGE | {"bottles": 2}], {"shipping": -1}, "shipping must be an amount"),
         ([RIDGE | {"bottles": 2}], {"duties": float("nan")}, "duties must be an amount"),
@@ -267,7 +268,7 @@ def test_six_of_them_came_and_the_rest_stays_on_order(lake):
     assert (bottle["purchase_date"], bottle["purchase_price_usd"]) == (DAY.isoformat(), 20)
     assert (bottle["storage_unit"], bottle["storage_temp_c"]) == ("walk_in_cellar", 11.0)
 
-    rest = orders.record_arrival(lake)
+    rest = orders.record_arrival(lake, besides=6)
     assert "Nobody said when it arrived" in rest["messages"][0] and len(rest["messages"]) == 1
     bottle = cellar.bottles(lake)[next(iter(rest["bottles"]))]
     assert (bottle["status"], bottle["acquired_at"], bottle["storage_unit"]) == ("in_cellar", None, None)
@@ -313,7 +314,7 @@ def test_the_same_arrival_sent_twice_adds_nothing(lake, said):
     before = count(lake)
     again = orders.record_arrival(lake, arrived_on=TODAY, **said)
     assert (again["question"], again["recorded"]) == (None, False) and again["bottles"] == first["bottles"]
-    assert "already on record for that day" in again["messages"][0] and len(again["messages"]) == 1
+    assert "already on record as arrived, on" in again["messages"][0] and len(again["messages"]) == 1
     named = orders.record_arrival(lake, arrived_on=TODAY, **said, order_id=done["order_id"])
     assert named["bottles"] == first["bottles"] and count(lake) == before
 
@@ -323,7 +324,11 @@ def test_as_many_again_on_the_same_day_are_asked_about_and_added_when_they_are_m
     first = orders.record_arrival(lake, bottles=6, arrived_on=TODAY)
     before = count(lake)
     asked = orders.record_arrival(lake, bottles=6, arrived_on=TODAY)
-    assert "6 bottles are already on record for that day" in asked["question"] and not asked["recorded"]
+    assert (
+        f"6 bottles are already on record as arrived, on {TODAY}, and 6 are still on order"
+        in asked["question"]
+    )
+    assert not asked["recorded"]
     assert asked["on_record"] == 6 and "besides=6" in asked["messages"][1] and count(lake) == before
     more = orders.record_arrival(lake, bottles=6, arrived_on=TODAY, besides=6)
     assert more["recorded"] and not {*more["bottles"]} & {*first["bottles"]}
@@ -339,7 +344,8 @@ def test_one_of_several_calls_sent_again_adds_nothing(lake, step, on):
     before = count(lake)
     for said in (*calls, {"bottles": 15}, {"bottles": 1, "besides": True}, {}):
         again = step(lake, **said, **day)
-        assert "or about more?" in again["question"] and not again["recorded"]
+        assert "15 bottles are already on record as" in again["question"] and not again["recorded"]
+        assert "and 9 are still on order. Is this about those 15, or " in again["question"]
         assert again["on_record"] == len(again["bottles"]) == 15 and count(lake) == before
 
 
@@ -358,7 +364,55 @@ def test_an_order_that_arrived_is_not_taken_for_the_next_one_of_the_same_wine(la
     orders.record_arrival(lake, bottles=6, arrived_on=TODAY)
     later = order(lake, RIDGE | {"bottles": 6}, ordered_on=TODAY)
     asked = orders.record_arrival(lake, bottles=6, arrived_on=TODAY)
-    assert "about more?" in asked["question"] and set(statuses(lake, ids(later))) == {"on_order"}
+    assert "or did more come?" in asked["question"] and set(statuses(lake, ids(later))) == {"on_order"}
+
+
+def test_what_came_long_ago_is_not_meant_while_another_order_is_on_its_way(lake, monkeypatch):
+    """On the day itself it may be the same call once more. Later "it came" is said of what is still to come."""
+    order(lake, RIDGE | {"bottles": 6})
+    orders.record_arrival(lake)
+    later = ids(order(lake, RIDGE | {"bottles": 6}, ordered_on=TODAY))
+    assert "or did more come?" in orders.record_arrival(lake)["question"]
+    now = settings.utcnow() + timedelta(days=30)
+    monkeypatch.setattr(settings, "utcnow", lambda: now)
+    assert {*orders.record_arrival(lake)["bottles"]} == {*later}
+    again = orders.record_arrival(lake)
+    assert {*again["bottles"]} == {*later} and not again["recorded"], "the last order, not both"
+
+
+@pytest.mark.parametrize("bottles", [None, 6])
+def test_what_came_after_an_arrival_was_recorded_is_something_else(lake, monkeypatch, bottles):
+    """Even when nobody named the day of the first one: it was here by then."""
+    order(lake)
+    first = orders.record_arrival(lake, bottles=6)
+    now = settings.utcnow() + timedelta(days=5)
+    monkeypatch.setattr(settings, "utcnow", lambda: now)
+    rest = orders.record_arrival(lake, bottles=bottles, arrived_on=settings.today())
+    assert rest["recorded"] and not {*rest["bottles"]} & {*first["bottles"]}
+
+
+@pytest.mark.parametrize(
+    "zone", ["UTC", "America/New_York", "Europe/Paris", "Asia/Tokyo", "Pacific/Honolulu"]
+)
+def test_a_day_is_the_same_on_a_computer_of_another_zone(lake, monkeypatch, zone):
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+    order(lake)
+    orders.record_arrival(lake, bottles=6, arrived_on=DAY + timedelta(days=9))
+    for other in ("UTC", "America/New_York", "Asia/Tokyo"):
+        monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", other)
+        for days, same in {8: False, 9: True, 10: False}.items():
+            said = {"bottles": 6, "arrived_on": DAY + timedelta(days=days)}
+            answer = orders.record_arrival(lake, **said, dry_run=True)
+            assert ("on_record" in answer) == same, (zone, other, days)
+
+
+def test_the_day_of_an_order_is_the_one_that_was_said_wherever_it_was_recorded(lake, monkeypatch):
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "UTC")
+    [bottle_id] = ids(order(lake, RIDGE | {"bottles": 1}))
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "America/New_York")
+    with pytest.raises(ValueError, match=f"not here: on order, since {DAY}."):
+        cellar.log_tasting(lake, bottle_id, "opened")
+    assert [event["on"] for event in provenance._recorded(lake, bottle_id)] == [str(DAY)]
 
 
 def test_what_is_said_otherwise_of_an_arrival_on_record_is_not_dropped_in_silence(lake):
@@ -495,8 +549,14 @@ def test_an_order_arrives_once_and_a_bottle_that_was_never_ordered_does_not(lake
         orders.record_arrival(lake)
     order(lake, SHORE | {"bottles": 2})
     orders.record_arrival(lake, arrived_on=DAY)
-    with pytest.raises(ValueError, match="None of it is on order any more .in cellar.*take_back"):
-        orders.record_arrival(lake, arrived_on=TODAY)
+    again = orders.record_arrival(lake, arrived_on=TODAY)
+    said = " ".join(again["messages"])
+    assert not again["recorded"] and f"as arrived, on {DAY}, so nothing was added" in said
+    assert f"{TODAY} was not recorded" in said and "take_back" not in said, "it did arrive"
+    with pytest.raises(ValueError, match="any more .in cellar.. If there is more, it was not on that order"):
+        orders.record_arrival(lake, bottles=3)
+    with pytest.raises(ValueError, match="any more .in cellar.. If that is wrong, use take_back"):
+        orders.cancel_order(lake)
 
 
 @pytest.mark.parametrize("there", [DAY, DAY + timedelta(days=1)])
@@ -521,18 +581,20 @@ def test_an_order_is_cancelled_in_part_and_then_the_rest(lake):
     before = count(lake)
     again = orders.cancel_order(lake, bottles=1, cancelled_on=TODAY)
     assert (
-        again["bottles"] == part["bottles"] and "about more?" in again["question"] and count(lake) == before
+        again["bottles"] == part["bottles"]
+        and "or were more cancelled?" in again["question"]
+        and count(lake) == before
     )
     with pytest.raises(ValueError, match="before the order"):
         orders.cancel_order(lake, order_id=done["order_id"], cancelled_on=DAY - timedelta(days=1))
-    rest = orders.cancel_order(lake, order_id=done["order_id"])
+    rest = orders.cancel_order(lake, order_id=done["order_id"], besides=1)
     assert len(rest["bottles"]) == 2 and not {*rest["bottles"]} & {*part["bottles"]}
     assert rest["messages"] == ["Nobody said when it was cancelled, so no day is on record."]
     assert sorted(statuses(lake, ids(done))) == ["cancelled"] * 3 + ["in_cellar"]
     assert {b["shipping_usd"] for b in cellar.bottles(lake).values()} == {2.5}, "the shares stay as they were"
     assert not orders.cancel_order(lake)["recorded"], "said already"
     with pytest.raises(ValueError, match="None of it is on order any more .cancelled, in cellar"):
-        orders.cancel_order(lake, bottles=3, cancelled_on=TODAY)
+        orders.cancel_order(lake, bottles=4, cancelled_on=TODAY)
     for wrong in ({"order_id": "nothing"}, {"wine_id": "nothing"}):
         with pytest.raises(ValueError, match="Nothing is on record as ordered"):
             orders.cancel_order(lake, **wrong)
@@ -581,6 +643,32 @@ def test_a_day_can_be_said_as_text_and_a_year_as_a_number(lake):
     assert told["expected_arrival"] == "2099-03-01"
 
 
+@pytest.mark.parametrize(
+    ("zone", "utc", "today"),
+    [
+        ("Asia/Tokyo", datetime(2026, 5, 2, 20), "2026-05-03"),
+        ("Pacific/Honolulu", datetime(2026, 5, 2, 3), "2026-05-01"),
+        ("UTC", datetime(2026, 5, 2, 20), "2026-05-02"),
+    ],
+)
+def test_a_day_is_the_owners_wherever_the_server_runs(lake, monkeypatch, zone, utc, today):
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+    monkeypatch.setattr(settings, "utcnow", lambda: utc)
+    order(lake, RIDGE | {"bottles": 3}, ordered_on=today)
+    waiting = next(iter(cellar.bottles(lake)))
+    with pytest.raises(ValueError, match=f"on order, since {today}"):
+        cellar.log_tasting(lake, waiting, "opened")
+    tomorrow = str(date.fromisoformat(today) + timedelta(days=1))
+    with pytest.raises(ValueError, match="ordered_on is in the future"):
+        order(lake, SHORE | {"bottles": 1}, ordered_on=tomorrow)
+    for step, name in ((orders.record_arrival, "arrived_on"), (orders.cancel_order, "cancelled_on")):
+        with pytest.raises(ValueError, match=f"{name} is in the future"):
+            step(lake, bottles=1, **{name: tomorrow})
+        [bottle_id] = step(lake, bottles=1, **{name: today})["bottles"]
+        since = datetime.fromisoformat(cellar.bottles(lake)[bottle_id]["status_since"])
+        assert str(settings.day_of(since)) == today
+
+
 def test_every_step_can_be_told_first_with_nothing_written(lake):
     done = order(lake, RIDGE | {"bottles": 6}, SHORE | {"bottles": 1})
     ridge = {"wine_id": done["wines"][0]["wine_id"]}
@@ -601,7 +689,7 @@ def test_every_step_can_be_told_first_with_nothing_written(lake):
     assert [*told(orders.cancel_order, **ridge, bottles=1)["bottles"].values()] == ["cancelled"]
     changed = told(orders.correct_order, done["order_id"], shipping=12, merchant="Invented Cellars")
     assert changed["orders"][0]["merchant"] == "Invented Cellars"
-    assert "shipping of 12 US dollars is shared by 6 bottles." in changed["messages"]
+    assert "12 US dollars of shipping are shared by 6 bottles." in changed["messages"]
     here = [i for i, status in arrived["bottles"].items() if status == "in_cellar"]
     cellar.update_bottle(lake, here[0], storage_unit="walk_in_cellar")
     placed = told(orders.place_bottles, here, storage_unit="walk_in_cellar")
@@ -775,7 +863,7 @@ def test_a_correction_says_how_many_of_the_bottles_it_holds_for_are_only_on_orde
     orders.cancel_order(lake, bottles=1)
     said = cellar.update_bottle(lake, own, colour="white")["messages"][0]
     assert "holds for 4 more of its bottles (3 of them on order) too" in said
-    orders.cancel_order(lake, cancelled_on=TODAY)
+    orders.cancel_order(lake, cancelled_on=TODAY, besides=1)
     assert "holds for 1 more of its bottles too" in cellar.update_bottle(lake, own, abv=12.5)["messages"][0]
 
 

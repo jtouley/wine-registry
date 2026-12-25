@@ -56,7 +56,11 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
             raise ValueError("There is no such change on record.")
         _refuse_when_changed_since(change, taken)
         bottles, facts = dict(change.bottles), dict(change.wines)
-        added = {line["bottle_id"] for _, line in taken if _is_the_first_of_a_bottle(change, line)}
+        added = {
+            line["bottle_id"]
+            for table, line in taken
+            if _is_the_first_of_a_bottle(change, line) and not _said_before(everything, table, line)
+        }
         for table, line in taken:
             earlier = _said_before(everything, table, line)
             if earlier:

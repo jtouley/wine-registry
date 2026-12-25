@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from .. import settings
 from ..lake import Lake
 from . import wines
 from .change import EVENTS, LEAVES, MISTAKE, NEVER_HERE, NOTES, Change, bottle_state, changing, ended
@@ -126,7 +127,7 @@ def _told(change: Change, note: Mapping[str, Any]) -> str:
         or "a wine without a name"
     )
     how = "drunk elsewhere" if note["own_bottle"] is False else "drunk"
-    day = f"on {note['opened_at'][:10]}" if note["opened_at"] else "nobody said when"
+    day = f"on {settings.day_of(note['opened_at'])}" if note["opened_at"] else "nobody said when"
     kept = [words for column, words in _OF_THE_TASTING.items() if note[column] is not None]
     return f"{wine}, {how}, {day}" + (f", with {' and '.join(kept)}" if kept else "")
 
