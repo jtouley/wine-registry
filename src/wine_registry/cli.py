@@ -170,7 +170,7 @@ def _sync(args: argparse.Namespace) -> int:
             warehouse.ensure_fresh(lake)
         except (ValueError, OSError, warehouse.WarehouseError, duckdb.Error) as e:
             print(f"the tables could not be rebuilt: {e}", file=sys.stderr)
-    sync = lake.push(args.message, replace_settings=args.replace_settings)
+    sync = lake.push(args.message, replace_settings=args.replace_settings, replace_tables=args.replace_tables)
     print(f"{sync.commit_url}: {sync.detail}" if sync.commit_url else sync.detail)
     return 0 if sync.complete else 1
 
@@ -341,6 +341,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--message", default="Sync")
     p.add_argument(
         "--replace-settings", action="store_true", help="send profile.yaml although the dataset holds another"
+    )
+    p.add_argument(
+        "--replace-tables",
+        action="store_true",
+        help="send the tables although the dataset's were made with more",
     )
     p = command("fetch", _fetch, "Download the pinned open datasets into the lake, and the text model.")
     p.add_argument("what", nargs="?", default="all", choices=("all", "pdo", "corpora", "model"))

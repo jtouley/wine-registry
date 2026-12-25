@@ -58,6 +58,9 @@ What two computers, or two versions, wrote may not go together. Whatever is refu
   or a photo is read again, its contract says so (`sameIdAgain`), and it is named only when neither computer knew of the other's.
 - **An older version** sends its lines, but neither tables nor settings, while the dataset holds a raw file of a kind, or a column,
   that it does not know. It says to update.
+- **Tables made with less** than those in the dataset stay here: without the text model, without some outside data, or by a version
+  that lacks a table or a column. `manifest.json` names all of these, and the answer says what is lacking. When something was
+  dropped on purpose, `sync --replace-tables` sends them.
 
 ### Who only asks builds nothing
 

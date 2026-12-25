@@ -30,7 +30,7 @@ from typing import Any, cast
 import duckdb
 
 from . import contracts, settings, warehouse
-from .lake import PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
+from .lake import MANIFEST, PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
 from .warehouse import WarehouseError
 
 LOOK_AGAIN_AFTER = 300.0  # seconds until what another computer sent is looked for again
@@ -38,7 +38,6 @@ WAITS_FOR_AN_ANSWER = 6.0  # seconds, when the tables seen last can be read inst
 WAITS_THE_FIRST_TIME = 30.0
 UNUSED_FOR = 3600.0  # seconds until a table of an older commit goes; no question takes that long
 LOCK_SECONDS = 60.0
-MANIFEST = "manifest.json"
 _ANOTHER_VERSION = (
     "the tables in the dataset were made by another version of wine-registry. Update the older one; if it is the"
     " tables that are older, run `wine-registry sync --pull` and `wine-registry sync` here"

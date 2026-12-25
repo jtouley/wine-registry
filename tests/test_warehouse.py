@@ -1953,6 +1953,8 @@ def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     assert f"absent: eambrosia_pdo, xwines\nwarning: {unfit}\nwarning: xwines" in str(result)
     manifest = json.loads((built_cellar.lake.root / "manifest.json").read_text())
     assert (manifest["sources"], manifest["warnings"]) == (result.sources, result.warnings)
+    assert manifest["all_vectors"] is True and manifest["columns"].keys() == manifest["tables"].keys()
+    assert manifest["columns"]["dim_wines"] == [*contracts.load("dim_wines").columns]
 
 
 @dbt
@@ -1994,7 +1996,9 @@ def test_without_the_text_model_the_cellar_is_built_and_a_later_build_adds_the_v
     lake.append("raw_wine_records", [WINDOWS["peak"][0]])
     lake.append("raw_bottle_events", [event("mine", "acquired", -9, "peak", **FULL)])
     warehouse.ensure_fresh(lake)
-    [vivino_said, model_said] = json.loads((lake.root / "manifest.json").read_text())["warnings"]
+    manifest = json.loads((lake.root / "manifest.json").read_text())
+    [vivino_said, model_said] = manifest["warnings"]
+    assert manifest["all_vectors"] is False
     assert (
         "recommendations are missing or incomplete" in model_said
         and "`wine-registry fetch model`" in model_said

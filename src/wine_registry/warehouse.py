@@ -189,6 +189,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         # Staging a corpus is skipped when nothing changed, so what it would warn about is asked for again.
         said = dict.fromkeys([*(str(w.message) for w in caught), *_left_out(lake)])
         sources, left_out = _sources(staged), list(said)
+        all_vectors = not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught)
     except (ValueError, OSError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
     keys = {
@@ -212,6 +213,8 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "raw_files": [*read],
         "sha256": combined,
         "sources": sources,
+        "all_vectors": all_vectors,
+        "columns": {name: [*contracts.load(name).columns] for name in tables},
         "warnings": left_out,
         "tables": tables,
     }

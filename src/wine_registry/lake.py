@@ -37,6 +37,7 @@ from . import contracts, settings
 REMOTE_FILE = ".remote.json"
 UNSET_REMOTE = "<owner>/<dataset>"
 PROFILE = "profile.yaml"
+MANIFEST = "manifest.json"
 SNAPSHOTS = "raw/external_snapshots"
 _PARTIAL = ".partial"  # a file that is still being written
 _WHY_PRIVATE = "the cellar holds prices, places and photos. Make it private."
@@ -271,11 +272,12 @@ class Lake:
     def _missing(self, there: Iterable[str]) -> list[str]:
         return [name for name in there if not _is_there(self.root / name)]
 
-    def push(self, message: str, *, replace_settings: bool = False) -> Sync:
+    def push(self, message: str, *, replace_settings: bool = False, replace_tables: bool = False) -> Sync:
         """Add the new raw files and replace the tables, in one commit. Never replaces a raw file.
 
         Tables and settings stay here when they would replace better ones, and the answer says what to do about it.
-        `replace_settings` sends profile.yaml although the dataset holds another.
+        `replace_settings` sends profile.yaml although the dataset holds another, `replace_tables` the tables although
+        those there were made with something that these lack.
         Without a connection this returns the reason instead of raising: what was written is safe on this computer.
         """
         try:
@@ -285,11 +287,11 @@ class Lake:
         if not dataset:
             return Sync(None, f"not synced: no dataset is set (wine-registry init --remote {UNSET_REMOTE})")
         try:
-            return self._push(dataset, message, replace_settings)
+            return self._push(dataset, message, replace_settings, replace_tables)
         except HubError as e:
             return Sync(None, f"not synced ({e}); saved here, and the next sync will send it")
 
-    def _push(self, dataset: str, message: str, replace_settings: bool) -> Sync:
+    def _push(self, dataset: str, message: str, replace_settings: bool, replace_tables: bool) -> Sync:
         from huggingface_hub import CommitOperationAdd
 
         added, replaced, strays = self._to_send()
@@ -301,8 +303,10 @@ class Lake:
             new = [name for name in added if name not in there]
             if refused := self._refused(new, there):
                 return Sync(None, f"not synced: {refused}")
+            compared = MANIFEST in everything and not replace_tables
+            theirs = self._manifest_of(Held(dataset, str(state), True, there)) if compared else {}
             kept, why = self._unknown_here(everything, replaced) or self._kept_here(
-                there, replaced, replace_settings
+                there, replaced, replace_settings, theirs
             )
             sent = [*new, *(name for name in replaced if name not in kept)]
             said = [*why, *([f"left out, not files of the lake: {_few(strays)}"] if strays else [])]
@@ -340,7 +344,11 @@ class Lake:
                     yield path.relative_to(self.root).as_posix()
 
     def _kept_here(
-        self, there: Mapping[str, Any], replaceable: Sequence[str], replace_settings: bool
+        self,
+        there: Mapping[str, Any],
+        replaceable: Sequence[str],
+        replace_settings: bool,
+        theirs: Mapping[str, Any],
     ) -> tuple[Sequence[str], list[str]]:
         """Which tables and settings must not replace those in the dataset, and what the owner can do about it.
 
@@ -356,23 +364,34 @@ class Lake:
                 f"{PROFILE} here is not the one in the dataset, so neither it nor the tables were replaced: {_WHICH}"
             ]
         tables = [name for name in replaceable if name != PROFILE]
-        if tables and not self._tables_are_current():
-            return tables, [
-                "the tables here are older than the files they are made from and were not sent: run"
-                " `wine-registry build`, then sync again"
-            ]
+        if tables and (why := self._why_tables_stay(theirs)):
+            return tables, [why]
         return [], []
 
     def _other_settings(self, there: Mapping[str, Any]) -> bool:
         mine = self.root / PROFILE
         return PROFILE in there and _is_there(mine) and not _is_copy(mine, there[PROFILE])
 
-    def _tables_are_current(self) -> bool:
-        try:
-            manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8"))
-            return manifest["raw_sha256"] == self.fingerprint()
-        except (OSError, ValueError, KeyError, TypeError):
-            return False
+    def _why_tables_stay(self, theirs: Mapping[str, Any]) -> str | None:
+        """Why the tables here must not replace those in the dataset, which `theirs` describes."""
+        mine = _manifest(self.root / MANIFEST)
+        if mine.get("raw_sha256") != self.fingerprint():
+            return (
+                "the tables here are older than the files they are made from and were not sent: run"
+                " `wine-registry build`, then sync again"
+            )
+        if lacking := sorted(_made_with(theirs) - _made_with(mine)):
+            return (
+                f"the tables here were made with less than those in the dataset and were not sent. They lack {_few(lacking)}."
+                " For data or the text model, run `wine-registry fetch` and `wine-registry build`; for an older version of"
+                " wine-registry, `git pull && make setup`; then sync again. If they are to do without it, run"
+                " `wine-registry sync --replace-tables`"
+            )
+        return None
+
+    def _manifest_of(self, held: Held) -> Mapping[str, Any]:
+        with TemporaryDirectory() as folder:
+            return _manifest(self.fetch(MANIFEST, held, Path(folder)))
 
     def _to_send(self) -> tuple[list[str], list[str], list[str]]:
         """What belongs in the dataset, by path: files it only ever gains, files a sync replaces; and what does not."""
@@ -599,6 +618,25 @@ def _load(
             f" columns={dict(columns)!r}, maximum_object_size={_LONGEST_LINE}, hive_partitioning=false)",
             [[str(f) for f in files]],
         )
+
+
+def _manifest(path: Path) -> Mapping[str, Any]:
+    """What a build says of its tables; nothing when it cannot be read."""
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return manifest if isinstance(manifest, dict) else {}
+
+
+def _made_with(manifest: Mapping[str, Any]) -> set[str]:
+    """What tables were made with and hold, in words. A manifest of an earlier version names less of it."""
+    if not manifest.get("tables"):
+        return set()
+    found = {f"the table {name}" for name in manifest["tables"]}
+    found |= {f"{name}.{c}" for name, columns in manifest.get("columns", {}).items() for c in columns}
+    found |= {f"the data of {name}" for name, rows in manifest.get("sources", {}).items() if rows}
+    return found | ({"the vectors of some texts"} if manifest.get("all_vectors", True) else set())
 
 
 def _rows(path: Path) -> Iterator[dict[str, Any]]:

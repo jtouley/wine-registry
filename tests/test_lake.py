@@ -417,6 +417,51 @@ def test_a_line_with_a_column_of_a_newer_version_keeps_the_tables_too(two_comput
     assert not sync.complete and LINE in sync.detail and "git pull" in sync.detail
 
 
+def built_with(lake: Lake, **made) -> None:
+    build(lake)
+    full = {"tables": {"dim_wines": {}, "dim_other": {}}, "sources": {"register": 5}, "all_vectors": True}
+    full |= {"columns": {"dim_wines": ["wine_id", "colour"]}, "raw_sha256": lake.fingerprint()}
+    (lake.root / "manifest.json").write_text(json.dumps(full | made))
+
+
+@pytest.mark.parametrize(
+    ("less", "said"),
+    [
+        ({"all_vectors": False}, "the vectors of some texts"),
+        ({"sources": {"register": None}}, "the data of register"),
+        ({"sources": {}}, "the data of register"),
+        ({"tables": {"dim_wines": {}}}, "the table dim_other"),
+        ({"columns": {"dim_wines": ["wine_id"]}}, "dim_wines.colour"),
+    ],
+)
+def test_tables_made_with_less_never_replace_better_ones(lake: Lake, hub, less, said):
+    lake.connect_remote("someone/cellar")
+    note(lake, "one")
+    built_with(lake)
+    assert lake.push("Whole").complete
+    mine = note(lake, "two")
+    built_with(lake, **less)
+    sync = lake.push("Less")
+    assert hub.commits[1] == [mine] and hub.files["warehouse/dim_wines.parquet"] == b"1"
+    assert not sync.complete and f"They lack {said}." in sync.detail
+    assert lake.push("On purpose", replace_tables=True).complete
+    assert hub.files["warehouse/dim_wines.parquet"] == b"2"
+    built_with(lake, **less)
+    assert lake.push("As little as before").complete
+    built_with(lake)
+    assert lake.push("More").complete
+
+
+def test_tables_of_a_manifest_that_names_less_are_taken_to_have_all_vectors(lake: Lake, hub):
+    lake.connect_remote("someone/cellar")
+    hub.files["manifest.json"] = b'{"tables": {"dim_wines": {}}}'
+    note(lake, "one")
+    built_with(lake, all_vectors=False)
+    assert "the vectors of some texts" in lake.push("Less").detail
+    hub.at(hub.sha)["manifest.json"] = b"{"
+    assert lake.push("In place of a damaged one").complete
+
+
 # --- pull: the real client against a server on this computer -------------------------------------------------------
 
 LINE = "raw/tasting_notes/dt=2026-01-01/010203000000-0123abcd.jsonl"
