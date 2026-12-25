@@ -2310,7 +2310,8 @@ def test_a_build_rests_on_every_file_that_shapes_the_tables(
     before = warehouse.definitions(lake)
     monkeypatch.setattr(settings, folder, shutil.copytree(getattr(settings, folder), tmp_path / folder))
     assert warehouse.definitions(lake) == before
-    changed = next(p for p in getattr(settings, folder).rglob("*") if p.suffix in (".yaml", ".yml", ".sql"))
+    files = [p for p in getattr(settings, folder).rglob("*") if p.suffix in (".yaml", ".yml", ".sql")]
+    changed = next(p for p in files if folder != "CONFIG" or p.stem in warehouse.SETTINGS)
     changed.write_text(changed.read_text() + "\n")
     assert warehouse.definitions(lake) != before
 
