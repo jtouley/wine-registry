@@ -80,7 +80,7 @@ schema:
         severity: error
         type: sql
         description: "A scope belongs to a rule, and an exception to a `never`."
-        query: "SELECT COUNT(*) FROM (SELECT list(habit) AS roles FROM {object} GROUP BY statement_id, part) AS p WHERE (list_contains(roles, 'within') AND NOT list_has_any(roles, ['only', 'never'])) OR (list_contains(roles, 'except') AND NOT list_contains(roles, 'never'))"
+        query: "SELECT COUNT(*) FROM (SELECT SUM(CASE WHEN habit = 'within' THEN 1 ELSE 0 END) AS scopes, SUM(CASE WHEN habit = 'except' THEN 1 ELSE 0 END) AS exceptions, SUM(CASE WHEN habit = 'only' THEN 1 ELSE 0 END) AS onlys, SUM(CASE WHEN habit = 'never' THEN 1 ELSE 0 END) AS nevers FROM {object} GROUP BY statement_id, part) AS p WHERE (scopes > 0 AND onlys + nevers = 0) OR (exceptions > 0 AND nevers = 0)"
         mustBe: 0
       - id: days_in_their_order
         dimension: consistency
