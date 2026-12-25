@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from wine_registry import queries
+from wine_registry import contracts, queries
 
 
 def bottle(n: int, **fields):
@@ -74,6 +74,17 @@ def test_filters_combine_and_ignore_case_and_accents(con):
         "bottle-1"
     ]
     assert queries.query_cellar(con, region="Mosel") == []
+
+
+def test_a_usual_grape_finds_a_wine_and_is_never_called_its_own(con):
+    for asked in ({"grape": "Chardonnay"}, {"words": "chardonnay"}, {"words": "white chardonnay"}):
+        [found] = queries.query_cellar(con, **asked)
+        shown = queries.for_people(found)
+        assert shown["usual_grapes"] == ["chardonnay"] and "grapes" not in shown, asked
+    [syrah] = queries.query_cellar(con, grape="Syrah")
+    assert queries.for_people(syrah)["grapes"] == ["syrah"] and "usual_grapes" not in queries.for_people(
+        syrah
+    )
 
 
 def test_an_unknown_value_names_the_allowed_ones(con):
@@ -243,3 +254,118 @@ def test_an_empty_cellar_answers_with_nothing(tables):
     con = tables()
     assert queries.query_cellar(con) == [] and queries.drink_now(con) == []
     assert queries.audit(con)["totals"]["bottles"] == 0
+
+
+# --- one spelling, places by any name, and an honest nothing ----------------------------------------------------------
+
+SPELLED = [
+    bottle(1, display_name="2019 Clos de l'Exemple", country="France", region="Burgundy", colour="white"),
+    bottle(
+        2, display_name="Frog’s Test Zinfandel", country="United States", grapes=["zinfandel"], colour="red"
+    ),
+    bottle(3, display_name="Saint-Exemple Rosé", country="France", region="Provence", colour="rose"),
+    bottle(4, display_name="Cascina Inventata Langhe", region="Langhe", colour="red"),
+    bottle(5, display_name="Weingut Müster", country="Germany", region="Mosel", colour="white"),
+]
+
+
+@pytest.fixture
+def spelled(tables):
+    wines = [{"title": b["display_name"], "corpus": "winemag", "rating": 88.0} for b in SPELLED]
+    queue = [
+        {"bottle_id": b["bottle_id"], "queue_position": n, "reason": "because"} for n, b in enumerate(SPELLED)
+    ]
+    return tables(mart_cellar_current=SPELLED, mart_drink_now=queue, dim_reference_wines=wines)
+
+
+@pytest.mark.parametrize(
+    ("words", "found"),
+    [
+        *((words, "bottle-2") for words in ("frogs test", "Frog's Test", "FROG’S TEST", "frog s test")),
+        *((words, "bottle-1") for words in ("clos de l'exemple", "clos l exemple", "Clos de l’Exemple")),
+        *((words, "bottle-3") for words in ("saint exemple rose", "Saint-Exemple", "SAINT EXEMPLE ROSÉ")),
+        *((words, "bottle-5") for words in ("muster", "Müster", "weingut-müster")),
+    ],
+)
+def test_all_three_searches_read_a_name_alike(spelled, words, found):
+    assert ids(queries.query_cellar(spelled, words=words)) == [found]
+    assert ids(queries.drink_now(spelled, style=words)) == [found]
+    looked_up = queries.look_up(spelled, words)
+    assert ids(looked_up["in_the_cellar"]) == [found] and looked_up["outside_wines_found"] == 1
+
+
+@pytest.mark.parametrize(
+    ("place", "found"),
+    [
+        *((place, ["bottle-2"]) for place in ("USA", "U.S.A.", "America", "united states")),
+        *((place, ["bottle-1"]) for place in ("Bourgogne", "burgundy")),
+        *((place, ["bottle-4"]) for place in ("Piedmont", "Piemonte", "Italy")),
+        ("France", ["bottle-1", "bottle-3"]),
+    ],
+)
+def test_a_place_is_found_by_any_of_its_names_and_holds_what_lies_in_it(spelled, place, found):
+    assert ids(queries.query_cellar(spelled, region=place)) == found
+    assert ids(queries.drink_now(spelled, style=place)) == found
+    assert {*ids(queries.look_up(spelled, place)["in_the_cellar"])} == {*found}
+
+
+def test_a_colour_and_a_place_go_together(spelled):
+    assert ids(queries.drink_now(spelled, style="white Burgundy")) == ["bottle-1"]
+    assert ids(queries.query_cellar(spelled, words="red wine from Germany")) == []
+
+
+def test_nothing_says_what_was_searched_what_is_close_and_what_is_not_known(spelled):
+    about = queries.nothing_found(spelled, words="frogs tset", region="USA")
+    assert about["searched"] == {
+        "bottles": 5,
+        "for": {"words": "frogs tset", "place": "USA (understood as United States)"},
+    }
+    assert about["found_without"] == {"words": 1} and about["closest"][0] == "Frog’s Test Zinfandel"
+    assert about["bottles_on_record_without"]["a country"] == 1
+    assert queries.nothing_found(spelled, region="Mosel", drink_status="PEAK")["found_without"] == {
+        "drink_status": 1
+    }
+    assert queries.nothing_found(spelled) == {}
+
+
+def test_a_long_list_ends_and_says_how_much_it_left_out(tables, monkeypatch):
+    con = tables(mart_cellar_current=[bottle(n, storage_unit="basement_fridge_1") for n in range(450)])
+    found = queries.query_cellar(con)
+    for in_full in (False, True):
+        shown = queries.listed(found, in_full=in_full)
+        lines = [line for about in shown["wines"].values() for line in about]
+        assert (shown["count"], len(lines)) == (450, queries._MOST_LINES)
+        assert shown["lines_left_out"].startswith("250: narrow it down")
+        assert ("not_in_full" in shown) is in_full and len(json.dumps(shown)) < 20_000
+    assert queries.look_up(con, "wine")["in_the_cellar"]["count"] == 450
+
+
+def test_what_is_an_estimate_is_called_one_in_the_short_list_too(tables):
+    years = {"drink_by": 2028, "drink_by_is_estimate": True}
+    con = tables(
+        mart_cellar_current=[bottle(1, **years), bottle(2, **years | {"drink_by_is_estimate": False})]
+    )
+    [first, second] = queries.in_short(queries.query_cellar(con))["no place on record"]
+    assert "| drink by 2028 (estimate)" in first and "(estimate)" not in second
+
+
+def test_a_rating_has_its_scale_a_glass_its_words_and_a_last_year_its_nought(tables):
+    con = tables(
+        mart_cellar_current=[bottle(1, vivino_rating=4.1)],
+        dim_reference_wines=[
+            {"title": "Wine A", "corpus": "winemag", "rating": 88.0},
+            {"title": "Wine B", "corpus": "xwines", "rating": 4.25},
+        ],
+    )
+    [mine] = queries.query_cellar(con)
+    assert queries.for_people(mine, full=True)["vivino_rating"] == "4.1 out of 5"
+    assert [w["rating"] for w in queries.look_up(con, "wine")["outside_wines"]] == [
+        "88 out of 100",
+        "4.25 out of 5",
+    ]
+    glass = contracts.enum("dim_wines", "glass")[0]
+    [last] = queries.queue_for_people(
+        [{"bottle_id": "1", "years_left": 0, "glass": glass, "drink_by_is_estimate": False}]
+    )
+    assert last["years_left"] == 0 and "drink_by_is_estimate" not in last
+    assert last["glass"] != glass and "_" not in last["glass"]

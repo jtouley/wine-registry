@@ -26,6 +26,7 @@ registers:
 corpora:
   winemag:
     title: "Wine Reviews (Wine Enthusiast, collected in 2017)"
+    rating_out_of: 100
     home: https://huggingface.co/datasets/spawn99/wine-reviews
     revision: e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d
     licence: CC BY-NC-SA 4.0
@@ -57,6 +58,7 @@ corpora:
 
   xwines:
     title: "X-Wines, full version 1.0 (January 2023)"
+    rating_out_of: 5
     home: https://github.com/rogerioxavier/X-Wines
     revision: 5e43c7f38ff4abaee1815f84dbdd2b54aa873b1d
     licence: CC0 1.0
@@ -103,6 +105,7 @@ corpora:
   # Not a download: the wines seen in the stored Vivino lookups (config/vivino.yaml), less the cellar's own.
   vivino:
     title: "Vivino, through Firecrawl Alexandria"
+    rating_out_of: 5
     home: https://alexandria.firecrawl.dev/providers/vivino-com
     licence: "Vivino's terms; private use only"
     staged: vivino_wines
