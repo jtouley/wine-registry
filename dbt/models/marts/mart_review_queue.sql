@@ -122,6 +122,42 @@ photos as (
     where p.photo_sha256 not in (select photo_sha256 from photos_of_no_bottle)
 ),
 
+-- What was recorded of a photo, and of which of its labels. The number counts for the reading on record: an earlier one
+-- had its own. Null is a photo that was sent as one of a bottle, so all that is on it is of that bottle.
+recorded_of_photos as (
+    select photo_sha256, photo_label, recorded_at, photo_label is null as is_of_the_whole from {{ ref('raw_bottle_events') }}
+    union all
+    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_tasting_notes') }}
+    union all
+    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_wine_records') }}
+),
+
+-- Labels without a producer, of a wine the owner has, had or drank: no wine was recorded for them. Once somebody said who
+-- made it, or which bottle or tasting it is of, an event, a tasting or a statement about a wine names the label.
+nameless as (
+    select
+        l.photo_sha256,
+        string_agg(nullif(concat_ws(' ', l.vintage, l.appellation_label, l.cuvee), ''), '; ' order by l.label_number) as labels
+    from (select *, count(*) over (partition by photo_sha256) as labels_on_it from {{ ref('stg_extractions') }}) as l
+    inner join {{ ref('raw_bottle_photos') }} as f on f.photo_sha256 = l.photo_sha256
+    inner join {{ ref('raw_label_purposes') }} as p
+        on p.photo_sha256 = l.photo_sha256 and p.photo_label = l.label_number and p.purpose not in ('looking', 'ordered')
+    where
+        l.producer is null and l.not_wine is null
+        and not exists (
+            select *
+            from recorded_of_photos as r
+            where
+                r.photo_sha256 = l.photo_sha256
+                and (
+                    r.is_of_the_whole
+                    or (r.photo_label = l.label_number and r.recorded_at > f.ingested_at)
+                    or (l.labels_on_it = 1 and f.photo_role <> 'haul_group')
+                )
+        )
+    group by l.photo_sha256
+),
+
 -- Events that contradict others of the same bottle, one row per bottle.
 contradictions as (
     select
@@ -410,6 +446,14 @@ items as (
     where
         (extraction_status <> 'read' and not is_of_the_gone)
         or (extraction_status = 'read' and photo_role = 'haul_group' and coalesce(unread_bottles, 1) > 0)
+    union all by name
+    select
+        'missing_producer' as kind,
+        'check' as severity,
+        photo_sha256,
+        'No producer could be read on the label of ' || coalesce(labels, 'a wine')
+        || ', so no wine was recorded. Who made it? Send the photo again with the producer.' as detail
+    from nameless
     union all by name
     select
         'overdue_order' as kind,

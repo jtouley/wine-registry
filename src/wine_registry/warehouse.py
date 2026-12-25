@@ -52,6 +52,13 @@ KEPT = {
     ),
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
+# What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
+SETTINGS = ("corpora", "recommendations", "vivino")
+MODULES = (
+    *("contracts", "lake", "ontology", "settings", "warehouse"),
+    *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "vivino")),
+)
+NO_VECTORS = "new tasting texts have no vector"
 _TEST = "_keeps_its_contract"
 
 
@@ -164,7 +171,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
         unless_same("embeddings", texts, partial(embeddings.stage, download=download))
     except embeddings.ModelMissing as e:  # raised before the note is written, so the next build tries again
         warnings.warn(
-            f"new tasting texts have no vector, so recommendations are missing or incomplete: {e}",
+            f"{NO_VECTORS}, so recommendations are missing or incomplete: {e}",
             embeddings.NoVectorWarning,
             stacklevel=2,
         )
@@ -216,6 +223,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "sources": sources,
         "outside": came_from,
         "warnings": left_out,
+        "all_vectors": not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught),
         "tables": tables,
     }
     _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
@@ -290,10 +298,12 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
 
 
 def _time_zone() -> str:
-    """The zone of this computer's clock, which settings.today reads. Python knows its offset, DuckDB its name."""
+    """The zone settings.today goes by. Of this computer's clock Python knows the offset, DuckDB the name."""
+    if zone := settings.time_zone():
+        return zone.key
     with duckdb.connect() as con:
-        [(zone,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
-    return zone
+        [(name,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
+    return name
 
 
 def _run_dbt(
@@ -415,11 +425,13 @@ def _export(
 
 
 def definitions(lake: Lake) -> str:
-    """One hash of everything besides the raw files that shapes the tables, this package's code included."""
-    files = [lake.root / "profile.yaml"]
-    named = (settings.CATALOG, settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT)
-    for folder in (*named, Path(__file__).parent):
-        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql", ".py")]
+    """One hash of everything besides the raw files that shapes the tables: the models, contracts and ontology, the
+    settings the build reads, and its own code. What only asks or records is left out, so changing that makes no table
+    look outdated."""
+    files = [lake.root / "profile.yaml", *(settings.CONFIG / f"{name}.yaml" for name in SETTINGS)]
+    for folder in (settings.CATALOG, settings.CONTRACTS, settings.ONTOLOGY, settings.DBT):
+        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql")]
+    files += [Path(__file__).parent / f"{name}.py" for name in MODULES]
     return _key("", [p for p in files if p.exists()])
 
 
