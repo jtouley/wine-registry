@@ -47,10 +47,10 @@ schema:
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
       - {name: serve_temp_min_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °F."}
       - {name: serve_temp_max_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °F."}
-      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none. Null for a red wine after its peak whose style has a time above 0, unless somebody stated one: that time is for a young wine, and the guides do not agree on one for an old wine (ontology/serving.yaml)."}
       - {name: glass, logicalType: string, physicalType: VARCHAR, description: "Glass to use (dim_wines.glass)."}
       - {name: reason, logicalType: string, physicalType: VARCHAR, required: true, description: "Why it stands where it does, in words. A year the owner did not state is called an estimate. Days are those of the same clock as as_of."}
-      - {name: serving_warning, logicalType: string, physicalType: VARCHAR, description: "What to watch for when opening it; it says so when it rests on an estimate."}
+      - {name: serving_warning, logicalType: string, physicalType: VARCHAR, description: "What to watch for when opening it, and how to serve a red wine after its peak when nobody stated a decanting time. It says so when it rests on an estimate. Null for an open bottle."}
       - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day it is worked out for: today on the clock of the computer that builds the tables, in its own time zone."}
     quality:
       - id: drink_by_says_whether_it_is_an_estimate

@@ -21,7 +21,7 @@ import sys
 import time
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import partial
@@ -32,7 +32,7 @@ import duckdb
 
 from . import contracts, ontology, settings
 from .enrichment import SnapshotWarning, corpora, embeddings, stored_snapshot, vivino
-from .lake import Lake
+from .lake import Lake, fingerprint_of
 
 LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
@@ -115,23 +115,32 @@ def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
     Raises WarehouseError when the tables are missing or lack a column. After `ensure_fresh` they do neither.
     """
     con = duckdb.connect()
-    for name in contracts.names("mart"):
-        path = _exported(lake, name)
-        if not path.exists():
-            con.close()
-            raise WarehouseError(
-                "the tables have not been built yet, or another version of wine-registry built them: run `wine-registry build`"
-            )
-        # Parquet has no fixed-size arrays, so the vectors come back as lists.
-        columns = ", ".join(f"CAST({c} AS {t}) AS {c}" for c, t in contracts.load(name).columns.items())
-        try:
-            con.execute(f"CREATE VIEW {name} AS SELECT {columns} FROM read_parquet({_literal(path)})")
-        except duckdb.BinderException as e:  # a column of the contract that the file does not have
-            con.close()
-            raise WarehouseError(
-                "the tables were built by another version of wine-registry: run `wine-registry build` to rebuild them"
-            ) from e
+    try:
+        for name in contracts.names("mart"):
+            path = _exported(lake, name)
+            if not path.exists():
+                raise WarehouseError(
+                    "the tables have not been built yet, or another version of wine-registry built them: run `wine-registry build`"
+                )
+            if not add_view(con, name, path):
+                raise WarehouseError(
+                    "the tables were built by another version of wine-registry: run `wine-registry build` to rebuild them"
+                )
+    except WarehouseError:
+        con.close()
+        raise
     return con
+
+
+def add_view(con: duckdb.DuckDBPyConnection, name: str, path: Path) -> bool:
+    """A view of an exported mart, typed as its contract says. False when the file lacks a column of the contract."""
+    # Parquet has no fixed-size arrays, so the vectors come back as lists.
+    columns = ", ".join(f"CAST({c} AS {t}) AS {c}" for c, t in contracts.load(name).columns.items())
+    try:
+        con.execute(f"CREATE VIEW {name} AS SELECT {columns} FROM read_parquet({_literal(path)})")
+    except duckdb.BinderException:
+        return False
+    return True
 
 
 def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
@@ -139,11 +148,11 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
 
     Without the text model the tables of the cellar can still be built, so that only warns.
     """
-    definitions = _definitions(lake)
+    defined = definitions(lake)
 
     def unless_same(out: str, read: list[Path], stage: Callable[[Lake, Path], None]) -> None:
         """Run a slow step, unless its file was made from the same files by the same code."""
-        key, note = _key(definitions, read), staged / f"{out}.from"
+        key, note = _key(defined, read), staged / f"{out}.from"
         if (staged / f"{out}.parquet").exists() and note.exists() and note.read_text() == key:
             return
         note.unlink(missing_ok=True)
@@ -174,7 +183,8 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     started = time.monotonic()
     folder = _folder(lake)
     # Taken first: a line that arrives during the build makes the result stale, not silently incomplete.
-    inputs = {"raw_sha256": lake.fingerprint(), "definitions_sha256": _definitions(lake)}
+    read = lake.sources()
+    inputs = {"raw_sha256": fingerprint_of(read), "definitions_sha256": definitions(lake)}
     staged, database, memory = folder / "staged", folder / "registry.duckdb", folder / "kept.json"
     staged.mkdir(exist_ok=True)
     try:
@@ -207,6 +217,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "as_of": as_of.isoformat(),
         "built_at": built_at.isoformat(timespec="seconds"),
         **inputs,
+        "raw_files": [*read],
         "sha256": combined,
         "sources": sources,
         "warnings": left_out,
@@ -273,6 +284,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
         "same_wine_without": settings.config("search")["same_wine_without"],
+        "after_peak": settings.ontology("serving")["after_peak"],
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),
@@ -375,7 +387,7 @@ def _export(
                     f"COPY (SELECT * FROM {name} ORDER BY {order}) TO {_literal(path)} (FORMAT parquet, COMPRESSION zstd)"
                 )
             count = con.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()
-            tables[name] = {"rows": count[0] if count else 0, "sha256": _file_sha256(path)}
+            tables[name] = {"rows": count[0] if count else 0, "sha256": file_sha256(path)}
     # Without a manifest a reader rebuilds, so a move that is cut short is not taken for a finished one.
     _manifest(lake).unlink(missing_ok=True)
     warehouse = lake.root / "warehouse"
@@ -391,7 +403,7 @@ def _export(
 # --- what a build rests on ------------------------------------------------------------------------------------------
 
 
-def _definitions(lake: Lake) -> str:
+def definitions(lake: Lake) -> str:
     """One hash of everything besides the raw files that shapes the tables, this package's code included."""
     files = [lake.root / "profile.yaml"]
     folders = (settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT, Path(__file__).parent)
@@ -401,7 +413,7 @@ def _definitions(lake: Lake) -> str:
 
 
 def _key(start: str, files: Iterable[Path]) -> str:
-    return _sha256("\n".join([start, *(f"{p.name}:{_file_sha256(p)}" for p in files)]).encode())
+    return _sha256("\n".join([start, *(f"{p.name}:{file_sha256(p)}" for p in files)]).encode())
 
 
 def _is_fresh(lake: Lake, as_of: date) -> bool:
@@ -412,28 +424,31 @@ def _is_fresh(lake: Lake, as_of: date) -> bool:
     wanted = {
         "as_of": as_of.isoformat(),
         "raw_sha256": lake.fingerprint(),
-        "definitions_sha256": _definitions(lake),
+        "definitions_sha256": definitions(lake),
     }
     return all(manifest.get(k) == v for k, v in wanted.items()) and all(
         _exported(lake, name).exists() for name in contracts.names("mart")
     )
 
 
+def _lock(lake: Lake) -> AbstractContextManager[int]:
+    """One build at a time per lake, across processes."""
+    return locked(_folder(lake) / "lock", LOCK_SECONDS, "another build has been running")
+
+
 @contextmanager
-def _lock(lake: Lake) -> Iterator[int]:
-    """One build at a time per lake, across processes. The system lets go of the lock when every process that holds
-    this file has ended."""
-    with (_folder(lake) / "lock").open("w") as handle:
-        deadline = time.monotonic() + LOCK_SECONDS
+def locked(path: Path, seconds: float, busy: str) -> Iterator[int]:
+    """Hold this file for one process, and one thread of it. The system lets go of it when every process that has it
+    open has ended."""
+    with path.open("w") as handle:
+        deadline = time.monotonic() + seconds
         while True:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() > deadline:
-                    raise WarehouseError(
-                        f"another build has been running for more than {LOCK_SECONDS:.0f} seconds"
-                    ) from None
+                    raise WarehouseError(f"{busy} for more than {seconds:.0f} seconds") from None
                 time.sleep(0.1)
         yield handle.fileno()
 
@@ -465,6 +480,6 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _file_sha256(path: Path) -> str:
+def file_sha256(path: Path) -> str:
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()

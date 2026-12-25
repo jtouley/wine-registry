@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
 import socket
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import duckdb
+import httpx2
 import jinja2
 import pytest
+from huggingface_hub.errors import RemoteEntryNotFoundError
 
-from wine_registry import contracts, ontology, settings
+from wine_registry import contracts, ontology, settings, warehouse
+from wine_registry import lake as lake_module
+from wine_registry.enrichment import embeddings
 from wine_registry.lake import Lake
 
 Tables = Callable[..., duckdb.DuckDBPyConnection]
@@ -62,6 +68,19 @@ def signed_in(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytes
     else:
         login.write_text(f"{key}\n")
     return key
+
+
+@pytest.fixture
+def no_text_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A computer without the text model, whatever is in the cache of this one: a build would go and get it."""
+
+    def missing(offline: bool) -> None:
+        raise FileNotFoundError("no model")
+
+    monkeypatch.setattr(embeddings, "_snapshot", missing)
+    embeddings._model.cache_clear()
+    yield
+    embeddings._model.cache_clear()
 
 
 @pytest.fixture
@@ -114,3 +133,97 @@ def tables() -> Tables:
         return con
 
     return build
+
+
+def export(lake: Lake, tables: Tables, *bottles: str, **manifest: Any) -> None:
+    """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now."""
+    con = tables(mart_cellar_current=[{"bottle_id": b, "display_name": b} for b in bottles])
+    (lake.root / "manifest.json").unlink(missing_ok=True)
+    (lake.root / "warehouse").mkdir(exist_ok=True)
+    known = {}
+    for name in contracts.names("mart"):
+        path = lake.root / "warehouse" / f"{name}.parquet"
+        con.sql(f"SELECT * FROM {name}").write_parquet(f"{path}.new")
+        Path(f"{path}.new").replace(path)
+        known[name] = {"rows": 1, "sha256": warehouse.file_sha256(path)}
+    about = {
+        "as_of": settings.today().isoformat(),
+        "built_at": settings.utcnow().isoformat(),
+        "raw_sha256": lake.fingerprint(),
+        "raw_files": [*lake.sources()],
+        "definitions_sha256": warehouse.definitions(lake),
+        "tables": known,
+    }
+    (lake.root / "manifest.json").write_text(json.dumps(about | manifest))
+
+
+class FakeHub:
+    """Stands in for HfApi: holds the files of a dataset, and remembers what each commit sent."""
+
+    def __init__(self):
+        self.private, self.files, self.fails = True, {}, None
+        self.commits, self.created, self.down = [], [], None
+        self.asked, self._as_of = [], {}
+
+    @property
+    def sha(self):
+        return f"{len(self.commits):040}"
+
+    def repo_info(self, dataset, repo_type):
+        self.asked.append("the commit")
+        if self.down:
+            raise self.down
+        return SimpleNamespace(private=self.private, sha=self.sha)
+
+    def create_repo(self, dataset, repo_type, private, exist_ok):
+        self.created.append((dataset, private))
+
+    def list_repo_tree(self, dataset, recursive, revision, repo_type):
+        assert recursive and revision == self.sha
+        self.asked.append("the files")
+        return [
+            SimpleNamespace(path=name, size=len(data), blob_id=git_sha(data), lfs=None)
+            for name, data in self.files.items()
+        ]
+
+    def hf_hub_download(self, dataset, name, repo_type, revision, local_dir):
+        self.asked.append(name)
+        if self.down:
+            raise self.down
+        path = local_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if name not in self.at(revision):
+            asked = httpx2.Request("GET", f"https://hub.test/{name}")
+            raise RemoteEntryNotFoundError("404", response=httpx2.Response(404, request=asked))
+        path.write_bytes(self.at(revision)[name])
+        return str(path)
+
+    def at(self, revision):
+        """The files of a commit, to read them or to spoil them."""
+        return self._as_of.setdefault(revision, dict(self.files))
+
+    def snapshot_download(self, dataset, repo_type, revision, local_dir, allow_patterns):
+        for name in allow_patterns:
+            (local_dir / name).parent.mkdir(parents=True, exist_ok=True)
+            (local_dir / name).write_bytes(self.files[name])
+
+    def create_commit(self, dataset, operations, commit_message, repo_type, parent_commit):
+        if self.fails:
+            raise self.fails
+        if parent_commit != self.sha:
+            raise ValueError("412: the dataset has changed since")
+        self.commits.append([o.path_in_repo for o in operations])
+        self.files |= {o.path_in_repo: Path(o.path_or_fileobj).read_bytes() for o in operations}
+        self._as_of[self.sha] = dict(self.files)
+        return SimpleNamespace(commit_url=f"https://hub.test/{dataset}/commit/{len(self.commits)}")
+
+
+def git_sha(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+@pytest.fixture
+def hub(monkeypatch):
+    hub = FakeHub()
+    monkeypatch.setattr(lake_module, "_api", lambda: hub)
+    return hub
