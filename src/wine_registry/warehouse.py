@@ -31,7 +31,7 @@ from typing import Any
 import duckdb
 
 from . import contracts, ontology, settings
-from .enrichment import SnapshotWarning, corpora, embeddings, outside, vivino
+from .enrichment import SnapshotWarning, corpora, embeddings, outside, shops, vivino
 from .lake import Lake, LakeError, fingerprint_of
 
 LOCK_SECONDS = 300.0
@@ -154,6 +154,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
 
     ontology.stage(lake, staged)
     vivino.stage(lake, staged)
+    shops.stage(lake, staged)
     tables = [path for source in outside.sources() if (path := outside.table(lake, source))]
     unless_same("corpus", [*tables, staged / "vivino_wines.parquet"], corpora.stage)
     for table in contracts.names("raw"):
@@ -239,7 +240,9 @@ def _sources(staged: Path) -> dict[str, int | None]:
 
         # A register adds the nodes that are not written by hand.
         found = {
-            name: rows("ontology_appellations", "source <> 'ontology'")
+            name: rows("wine_shops")
+            if name == settings.config("shops")["source"]
+            else rows("ontology_appellations", "source <> 'ontology'")
             for name in outside.sources()
             if name not in mapped
         }

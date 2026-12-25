@@ -339,6 +339,11 @@ is not what they like, so the cellar itself is never read as a taste.
   place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price, and it says that. The
   answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
+- **Shops near a place** (`recs/shops.py`) finds a town with its state, or a ZIP code, among the addresses of the shops in
+  `dim_wine_shops`; one that is unknown or could be two is asked about. It knows shops, not their stock, which is always `unknown`. The
+  assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of
+  colours, places and grapes. A maker, a year, a price or anything else the person said stays out of them. Whether they bought there
+  before goes by the shop's name in their records: only the same name is a yes, one that is like it is asked about (`evals/shops`).
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Safety
