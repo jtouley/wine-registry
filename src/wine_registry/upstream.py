@@ -29,6 +29,7 @@ from health_data_registry.isolation import Isolation, IsolationRefused, Job, Sou
 from health_data_registry.sql_guard import (
     _DUCKDB_FUNCTIONS,
     DEFAULT_THREADS,
+    SHARED_NAME,
     SqlRefused,
     guard_sql,
     run_guarded,
@@ -49,6 +50,12 @@ _INSIDE_A_LIST = (
     "To look inside a list, write list_contains(grapes, 'Gamay') or 'Gamay' IN grapes, once for each value, "
     "joined with OR or AND."
 )
+# The guard's own examples of these two are a table of deaths and a column of states.
+_ONE_NAME_EACH = (
+    "Each table in a query needs a name of its own, also one that is read twice, as in "
+    "FROM mart_cellar_current AS a JOIN mart_cellar_current AS b USING (wine_id)."
+)
+_LENGTH = "length() (or len, char_length) takes one value here, as in length(display_name)."
 # Ways to ask about a list. ANY and ALL over a subquery are something else, and allowed.
 _OF_LISTS = re.compile(
     r"\b(any|all)\s*\((?!\s*(?:select|with)\b)|\b(unnest|flatten|(?:list|array)_\w+)\s*\(|(&&)", re.IGNORECASE
@@ -117,6 +124,10 @@ def _in_our_words(refused: IsolationRefused, sql: str, joins: Collection[frozens
             typed = found[1] or found[2] or found[3]
             if typed.casefold() not in _DUCKDB_FUNCTIONS:
                 return f"{typed} is not allowed here. {_INSIDE_A_LIST}"
+    if refused.message == SHARED_NAME:
+        return _ONE_NAME_EACH
+    if refused.message.startswith("length()"):
+        return _LENGTH
     if refused.code == "undeclared_join":
         together = "; ".join(sorted(" with ".join(sorted(pair)) for pair in joins)) or "none"
         which = refused.message.partition(":")[0]

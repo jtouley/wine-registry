@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 
 import pytest
@@ -125,6 +126,23 @@ def test_no_copy_of_the_cellar_stays_behind(con, tmp_path, monkeypatch):
 def test_a_condition_with_an_unknown_column_names_those_there_are(con):
     with pytest.raises(queries.FilterError, match="price_paid.* Columns: bottle_id, .*purchase_price_usd, "):
         queries.query_cellar(con, sql_filter="price_paid > 40")
+
+
+@pytest.mark.parametrize(
+    ("refused", "example", "works"),
+    [
+        (
+            "wine_id IN (SELECT wine_id FROM mart_cellar_current, mart_cellar_current)",
+            "FROM mart_cellar_current AS a JOIN mart_cellar_current AS b USING (wine_id)",
+            "bottle_id IN (SELECT a.bottle_id {})",
+        ),
+        ("length(display_name, 2) > 3", "length(display_name)", "{} > 3"),
+    ],
+)
+def test_the_example_in_a_refusal_works_on_the_cellar(con, refused, example, works):
+    with pytest.raises(queries.FilterError, match=re.escape(f"as in {example}.") + "$"):
+        queries.query_cellar(con, sql_filter=refused)
+    assert len(queries.query_cellar(con, sql_filter=works.format(example))) == 3
 
 
 def test_a_condition_that_never_ends_is_stopped(con, monkeypatch):

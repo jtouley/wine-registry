@@ -84,6 +84,7 @@ def test_the_parts_of_the_package_in_use_are_as_they_were(part, names):
 
 def test_the_values_of_the_package_in_use_are_as_they_were():
     assert (sql_guard.DEFAULT_THREADS, isolation.MIB) == (2, 1024 * 1024)
+    assert isinstance(sql_guard.SHARED_NAME, str)
     assert (
         "list_contains" in sql_guard._DUCKDB_FUNCTIONS and "list_has_any" not in sql_guard._DUCKDB_FUNCTIONS
     )
