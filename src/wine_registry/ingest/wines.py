@@ -79,14 +79,29 @@ def _with_shares(named: Mapping[str, Any], lines: Iterable[Mapping[str, Any]]) -
     """The grapes and their shares, always from one line, or the shares of one list would stand beside the names of
     another. That is the line whose grapes count. If it has no shares, it is the strongest one that has some and names
     all of its grapes, and was written after it or names no other. A line from before with more grapes stays out: somebody
-    named fewer since."""
+    named fewer since. The order stays that of the line that counts, and what only the other one names comes last."""
     grapes = _grape_keys(named)
     for line in (named, *lines):
         others = _grape_keys(line)
         later = line["recorded_at"] > named["recorded_at"]
         if line["grape_shares"] and (grapes == others or (later and grapes < others)):
+            if line is not named:
+                line = _in_order_of(named, line)
             return {"grapes": line["grapes"], "grape_shares": line["grape_shares"]}
     return {}
+
+
+def _in_order_of(named: Mapping[str, Any], line: Mapping[str, Any]) -> Facts:
+    order = [ontology.grape_key(grape) for grape in named["grapes"]]
+
+    def place(one: tuple[str, float | None]) -> int:
+        key = ontology.grape_key(one[0])
+        return order.index(key) if key in order else len(order)
+
+    grapes, shares = zip(
+        *sorted(zip(line["grapes"], line["grape_shares"], strict=True), key=place), strict=True
+    )
+    return {"grapes": list(grapes), "grape_shares": list(shares)}
 
 
 def same_grapes(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
