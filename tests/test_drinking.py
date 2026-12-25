@@ -8,7 +8,7 @@ from PIL import Image
 
 from wine_registry import contracts, settings
 from wine_registry.enrichment import openfoodfacts
-from wine_registry.ingest import cellar, extract, wines
+from wine_registry.ingest import cellar, extract, orders, wines
 from wine_registry.ingest.change import as_kept
 
 RIDGE = {"producer": "Azienda Finta", "cuvee": "Il Crinale", "vintage": 2019}
@@ -311,6 +311,196 @@ def test_one_answer_holds_for_several_photos_of_past_wines(lake, tmp_path):
     before = count(lake)
     cellar.ingest_photos(lake, sent, purpose="past")
     assert count(lake) == before
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_the_back_of_a_past_wine_adds_what_it_says_and_no_second_tasting(lake, tmp_path, stored):
+    def send(colour, role, label):
+        source = photo(tmp_path, colour) if stored else None
+        reading = {"labels": [label | {"legibility": "clear"}], "unread_bottles": 0}
+        return cellar.ingest_photo(lake, source, role, purpose="past", reading=reading)
+
+    front = send("teal", "front_label", RIDGE | {"abv": 13.0})
+    back = RIDGE | {"importer": "Test Imports", "barcode": "12345670", "abv": 14.5}
+    told = send("navy", "back_label", back)
+    [note] = rows(lake, NOTES)
+    wine = wines.on_record(lake)[note["wine_id"]]
+    assert [wine.get(f) for f in ("importer", "barcode", "abv")] == ["Test Imports", "12345670", 13.0]
+    said = " ".join(told["messages"])
+    assert "no second tasting was noted" in said and "abv 14.5" in said, "what it reads otherwise is reported"
+    assert told["labels"][0]["wine_id"] == front["labels"][0]["wine_id"] and told["note_ids"] == []
+
+    before = count(lake)
+    send("navy", "back_label", back)
+    assert count(lake) == before
+
+
+FRONT = {"producer": "Domaine Essai", "cuvee": "Les Bancs", "vintage": 2020}
+# What the back of that bottle can read, and what it adds to the wine.
+BACKS = {
+    "a place more": (FRONT | {"appellation_label": "Chablis"}, {"appellation_label": "Chablis"}),
+    "no year": ({k: v for k, v in FRONT.items() if k != "vintage"}, {}),
+    "no cuvée": ({"producer": "Domaine Essai", "vintage": 2020, "importer": "Test"}, {"importer": "Test"}),
+    "the firm in full": (FRONT | {"producer": "SCEA Domaine Essai Père et Fils"}, {}),
+    "no producer": ({"cuvee": "Les Bancs", "importer": "Test"}, {"importer": "Test"}),
+}
+
+
+@pytest.mark.parametrize("stored", [True, False])
+@pytest.mark.parametrize("purpose", ["past", "elsewhere", "drinking"])
+@pytest.mark.parametrize("back", BACKS)
+def test_the_back_of_a_wine_that_was_drunk_is_asked_about_when_it_says_less(
+    lake, tmp_path, back, purpose, stored
+):
+    label, adds = BACKS[back]
+    tell(lake, FRONT, purpose=purpose, source=photo(tmp_path) if stored else None)
+    [note], [front] = rows(lake, NOTES), wines.on_record(lake).values()
+    said = {"role": "back_label", "source": photo(tmp_path, "navy") if stored else None, "purpose": purpose}
+    asked = tell(lake, label, **said)
+    [entry] = asked["open_labels"]
+    assert [t["note_id"] for t in entry["tastings"]] == [note["note_id"]]
+    assert "It can be the other side of the same bottle" in " ".join(asked["messages"])
+    assert rows(lake, NOTES) == [note] and [*wines.on_record(lake).values()] == [front]
+
+    done = tell(lake, label, **said, answers={"1": note["note_id"]})
+    assert results(done) == ["drunk"] and rows(lake, NOTES) == [note]
+    [wine] = wines.on_record(lake).values()
+    assert {k: v for k, v in wine.items() if v and wine[k] != front.get(k)} == adds
+    if stored:
+        written = count(lake)
+        assert tell(lake, label, **said)["open_labels"] == [] and count(lake) == written, "asked once"
+
+
+@pytest.mark.parametrize("stored", [True, False])
+@pytest.mark.parametrize("producer", ["Domaine Essai", "SCEA Domaine Essai Père et Fils"])
+@pytest.mark.parametrize("back", [{"appellation_label": "Chablis"}, {"vintage": 2020}])
+def test_who_made_it_told_for_a_back_label_makes_no_second_wine(lake, tmp_path, back, producer, stored):
+    """The review list asks who made it. The answer must not lead to one wine more."""
+    front = FRONT | {"appellation_label": "Chablis"}
+    tell(lake, front, purpose="past", source=photo(tmp_path) if stored else None)
+    [note], label = rows(lake, NOTES), back | {"importer": "Test"}
+    said = {"role": "back_label", "source": photo(tmp_path, "navy") if stored else None, "purpose": "past"}
+    tell(lake, label, **said)
+    [entry] = tell(lake, label, **said, producer=producer)["open_labels"]
+    assert [t["note_id"] for t in entry["tastings"]] == [note["note_id"]]
+    done = tell(lake, label, **said, producer=producer, answers={1: note["note_id"]})
+    [wine] = wines.on_record(lake).values()
+    assert results(done) == ["drunk"] and rows(lake, NOTES) == [note]
+    assert (wine["producer"], wine["importer"]) == ("Domaine Essai", "Test")
+
+
+def test_the_front_and_the_back_in_one_picture_are_one_wine(lake, tmp_path):
+    both, group = (
+        (FRONT, {"cuvee": "Les Bancs", "importer": "Test"}),
+        {"source": photo(tmp_path), "purpose": "past"},
+    )
+    assert results(tell(lake, *both, **group)) == ["drunk", "no_producer"]
+    [note] = rows(lake, NOTES)
+    asked = tell(lake, *both, **group, producer_by_label={2: "Domaine Essai"})
+    assert [e["label"] for e in asked["open_labels"]] == [2]
+    for _ in range(2):
+        tell(lake, *both, **group, answers={2: note["note_id"]})
+    [wine] = wines.on_record(lake).values()
+    assert wine["importer"] == "Test" and rows(lake, NOTES) == [note]
+    assert [r["photo_label"] for r in rows(lake, "raw_wine_records")] == [1, 2]
+
+
+@pytest.mark.parametrize("purpose", ["past", "elsewhere"])
+def test_the_front_and_the_back_with_the_same_day_are_one_tasting(lake, tmp_path, purpose):
+    said = {"purpose": purpose, "tasting": {"occurred_at": "2025-05-03"}}
+    tell(lake, FRONT, source=photo(tmp_path), **said)
+    again = tell(lake, FRONT | {"importer": "Test"}, source=photo(tmp_path, "navy"), **said)
+    assert "on the same day" in " ".join(again["messages"]) and len(rows(lake, NOTES)) == 1
+    tell(lake, FRONT, source=photo(tmp_path, "red"), **said | {"tasting": {"occurred_at": "2025-05-04"}})
+    assert len(rows(lake, NOTES)) == 2, "another day is another tasting"
+
+
+def test_the_barcode_on_the_back_of_a_known_wine_is_looked_up(lake, tmp_path, monkeypatch):
+    monkeypatch.setattr(openfoodfacts, "lookup", lambda code: {"country_label": "France"})
+    tell(lake, FRONT, purpose="past", source=photo(tmp_path))
+    back = FRONT | {"barcode": "12345670"}
+    tell(lake, back, purpose="past", source=photo(tmp_path, "navy"))
+    [wine] = wines.on_record(lake).values()
+    assert wine["country_label"] == "France"
+
+
+def test_a_label_that_is_of_another_wine_than_the_one_named_is_one_more(lake, tmp_path):
+    tell(lake, FRONT, purpose="past")
+    village = {"producer": "Domaine Essai", "vintage": 2020}
+    [note] = rows(lake, NOTES)
+    tell(lake, village, purpose="past", source=photo(tmp_path), answers={1: cellar.ANOTHER})
+    assert len({n["wine_id"] for n in rows(lake, NOTES)}) == 2
+    for wrong, purpose, why in (
+        (SHORE, "past", "is not of the wine"),
+        (village, "cellar", "no wine that was"),
+    ):
+        with pytest.raises(ValueError, match=why):
+            tell(lake, wrong, purpose=purpose, answers={1: note["note_id"]})
+    assert results(tell(lake, FRONT | {"vintage": 2019}, purpose="past")) == ["drunk"], "another year"
+
+
+def test_the_year_on_the_back_of_a_past_wine_is_that_of_its_tasting(lake, tmp_path):
+    front = {k: v for k, v in FRONT.items() if k != "vintage"}
+    tell(lake, front, purpose="past", tasting={"score": 8})
+    [note] = rows(lake, NOTES)
+    tell(lake, FRONT, role="back_label", purpose="past", answers={1: note["note_id"]})
+    [now] = wines.latest(lake, NOTES).values()
+    assert wines.on_record(lake)[now["wine_id"]]["vintage"] == 2020 and now["personal_score_10"] == 8
+
+
+def test_the_back_of_a_bottle_that_is_gone_is_asked_about(lake, tmp_path):
+    here = there(lake, **FRONT)
+    cellar.log_tasting(lake, here, "consumed", occurred_at="2025-05-03")
+    label, _ = BACKS["no year"]
+    said = {"role": "back_label", "source": photo(tmp_path), "purpose": "past"}
+    [entry] = tell(lake, label, **said)["open_labels"]
+    assert [c["bottle_id"] for c in entry["candidates"]] == [here] and rows(lake, NOTES) == []
+    done = tell(lake, label, **said, answers={1: here})
+    assert done["bottle_ids"] == [here] and rows(lake, NOTES) == []
+
+
+def test_a_wine_they_are_drinking_is_not_taken_for_one_of_another_day(lake):
+    tell(lake, FRONT, purpose="past", tasting={"occurred_at": "2025-05-03"})
+    assert results(tell(lake, BACKS["no year"][0], purpose="drinking")) == ["drunk"]
+    assert len(rows(lake, NOTES)) == 2
+
+
+def test_a_wine_by_hand_that_may_be_on_record_as_drunk_is_pointed_out(lake):
+    first = cellar.add_past_wines(lake, [FRONT])["wines"][0]["note_id"]
+    [second] = cellar.add_past_wines(lake, [BACKS["no cuvée"][0]])["wines"]
+    assert first in " ".join(second["messages"]) and "take_back_tasting" in " ".join(second["messages"])
+
+
+@pytest.mark.parametrize("back", BACKS)
+def test_a_bottle_that_came_from_an_order_goes_through_the_same_questions(lake, tmp_path, back):
+    orders.add_order(lake, [FRONT | {"bottles": 2}])
+    front, other = photo(tmp_path), {"role": "back_label", "source": photo(tmp_path, "navy")}
+    assert tell(lake, FRONT, source=front)["question"], "whose it is, first"
+    label, adds = BACKS[back]
+    asked = [tell(lake, label, purpose=purpose, source=front) for purpose in ("cellar", "drinking")]
+    orders.record_arrival(lake)
+    asked += [tell(lake, label, purpose="past", **other)]
+    here = {*cellar.bottles(lake)}
+    for answer in asked:
+        assert {c["bottle_id"] for c in answer["open_labels"][0]["candidates"]} == here
+    assert ["has arrived" in " ".join(answer["messages"]) for answer in asked] == [True, True, False]
+
+    for bottle_id in here:
+        cellar.log_tasting(lake, bottle_id, "consumed")
+    [entry] = tell(lake, label, purpose="past", **other)["open_labels"]
+    assert {c["bottle_id"] for c in entry["candidates"]} == here
+    one = min(here)
+    tell(lake, label, purpose="past", **other, answers={1: one})
+    [wine] = wines.on_record(lake).values()
+    assert {k: v for k, v in wine.items() if v and FRONT.get(k) != v} == adds and rows(lake, NOTES) == []
+
+
+def test_a_past_wine_is_not_one_that_is_on_order(lake, tmp_path):
+    orders.add_order(lake, [FRONT | {"bottles": 2}])
+    assert results(tell(lake, FRONT, purpose="past", source=photo(tmp_path))) == ["drunk"]
+    asked = tell(lake, BACKS["no producer"][0], role="back_label", purpose="past")
+    assert [len(asked["open_labels"][0][k]) for k in ("candidates", "tastings")] == [0, 1]
+    assert {b["status"] for b in cellar.bottles(lake).values()} == {"on_order"}
 
 
 def test_past_wines_without_a_photo_are_noted_in_one_call(lake):
