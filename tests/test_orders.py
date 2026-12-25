@@ -13,6 +13,7 @@ from PIL import Image
 
 from wine_registry import contracts, settings
 from wine_registry.ingest import cellar, change, mistakes, orders, wines
+from wine_registry.lake import LakeError
 
 RIDGE = {"producer": "Domaine Imaginaire", "appellation_label": "Chablis", "vintage": 2023}
 SHORE = {"producer": "Cantina Inesistente", "cuvee": "Riva Falsa"}
@@ -763,6 +764,25 @@ def test_a_lake_without_the_new_columns_still_works(lake):
     assert order(lake)["recorded"] and len(cellar.bottles(lake)) == 13
     cellar.log_tasting(lake, own, "opened")
     assert statuses(lake, [own]) == ["opened"]
+
+
+def test_a_lake_of_a_newer_version_is_not_misread_nor_written_to(lake):
+    """What this version does not know was written by a later one, as `ordered` is to the version before orders."""
+    own = cellar.add_bottle(lake, **RIDGE)["bottle_id"]
+    [path] = lake.files("raw_bottle_events")
+    known = json.loads(path.read_text(encoding="utf-8"))
+    newer = known | {"event_id": "later", "event_type": "teleported", "recorded_at": "2090-01-01T00:00:00"}
+    path.with_name("235959999999-0000000a.jsonl").write_text(json.dumps(newer) + "\n", encoding="utf-8")
+    before = count(lake)
+    for attempt in (cellar.bottles, orders.on_order, order, lambda lake: cellar.add_bottle(lake, **SHORE)):
+        with pytest.raises(
+            LakeError, match="written by a newer version.*update.*raw_bottle_events: event_type"
+        ):
+            attempt(lake)
+    assert count(lake) == before
+    settled = newer | {"event_type": "corrected", "recorded_at": "2090-01-02T00:00:00"}
+    path.with_name("235959999999-0000000b.jsonl").write_text(json.dumps(settled) + "\n", encoding="utf-8")
+    assert statuses(lake, [own]) == ["in_cellar"], "of two lines with one id the later counts"
 
 
 # --- the rules, each both ways -------------------------------------------------------------------------------------------

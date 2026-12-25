@@ -52,6 +52,9 @@ and quality rules. They are used three ways, so nothing can drift:
 A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule
 and the first rows that break it.
 
+A line with a value that this version does not know, such as a kind of event that came later, was written by a newer version on
+another computer. Reading the lake then stops and says to update, before anything is misread or written on top.
+
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
 out, and `mart_review_queue` names it and says how to correct it.

@@ -16,7 +16,7 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from .. import contracts, ontology, settings
-from ..lake import Lake
+from ..lake import Lake, LakeError
 
 Facts = dict[str, Any]
 RECORDS = "raw_wine_records"
@@ -97,13 +97,16 @@ def on_record(lake: Lake) -> dict[str, Facts]:
 
 
 def latest(lake: Lake, table: str) -> dict[str, dict[str, Any]]:
-    """The rows of a raw table by key, as the tables hold them: of several lines with one key, the latest."""
+    """The rows of a raw table by key, as the tables hold them: of several lines with one key, the latest. Raises for a
+    lake of a newer version: what this one does not know it could only misread, and write more on top."""
     contract = contracts.load(table)
     [key], newest = contract.primary_key, contract.custom("latestBy")
     rows: dict[str, dict[str, Any]] = {}
     for line in lake.rows(table):
         if line[key] not in rows or line[newest] >= rows[line[key]][newest]:
             rows[line[key]] = line
+    if unknown := contracts.unknown_values(table, rows.values()):
+        raise LakeError(f"{contracts.NEWER} ({table}: {', '.join(unknown)})")
     return rows
 
 

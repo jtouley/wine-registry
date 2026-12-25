@@ -348,3 +348,18 @@ def test_a_line_that_is_older_than_orders_is_read_as_a_bottle_that_was_not_order
     assert (row["status"], row["shipping_usd"], row["duties_usd"]) == ("in_cellar", None, None)
     [row] = told.rows("fct_cellar_inventory", bottle_id=told.named["old"])
     assert (row["order_id"], row["expected_arrival"]) == (None, None)
+
+
+def test_a_build_over_a_lake_of_a_newer_version_says_to_update(lake, monkeypatch):
+    monkeypatch.setattr(embeddings, "_model", Told._no_model)
+    monkeypatch.setattr(embeddings, "fetch", Told._no_model)
+    cellar.add_bottle(lake, **RIDGE)
+    [path] = lake.files("raw_bottle_events")
+    newer = json.loads(path.read_text(encoding="utf-8")) | {"event_id": "later", "event_type": "teleported"}
+    path.with_name("235959999999-0000000a.jsonl").write_text(json.dumps(newer) + "\n", encoding="utf-8")
+    with pytest.raises(warehouse.WarehouseError) as error:
+        warehouse.build(lake)
+    assert str(error.value) == (
+        "the build failed:\nthis lake was written by a newer version of wine-registry: update this one first"
+        " (raw_bottle_events: event_type)"
+    )

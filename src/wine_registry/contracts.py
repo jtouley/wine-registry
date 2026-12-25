@@ -40,6 +40,10 @@ _NAMED = 3  # rows that an error names for each broken rule
 _LARGEST = {"INTEGER": 2**31 - 1, "BIGINT": 2**63 - 1, "DOUBLE": sys.float_info.max}
 
 
+# Lake.append writes no value that its own version does not allow, so a line that has one is of a later version.
+NEWER = "this lake was written by a newer version of wine-registry: update this one first"
+
+
 class ContractError(ValueError):
     """A row or a file that breaks its contract."""
 
@@ -221,6 +225,12 @@ def complete_row(table: str, row: Mapping[str, Any]) -> dict[str, Any]:
     if problems:
         raise ContractError(f"{table}: " + "; ".join(problems))
     return full
+
+
+def unknown_values(table: str, rows: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The columns in which a line on record has a value that this version does not know."""
+    allowed = {p["name"]: enum_of(p) for p in load(table).properties if enum_of(p)}
+    return sorted({c for row in rows for c, values in allowed.items() if row[c] not in (None, *values)})
 
 
 # --- structured output ----------------------------------------------------------------------------------------------
