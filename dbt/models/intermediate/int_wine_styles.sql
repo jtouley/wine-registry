@@ -1,7 +1,8 @@
 -- What the style of each wine implies: that of its appellation in its colour, else that of its grape, field by field.
--- The grape is the first stated one with a style in that colour. When nobody stated any, the place may tell how the wine
--- ages (_implied in ontology.py): that is marked as the place's, and no table names the grape. Nothing stands in for a
--- stated grape the ontology does not know.
+-- The grape is the first stated one with a style in that colour. When none is known, the label may name a kind of blend,
+-- such as a Meritage. When nobody stated any either, the place or the colour may tell how the wine ages (_implied in
+-- ontology.py). Each is marked as what it is, never as a grape. Nothing of the place stands in for a stated grape the
+-- ontology does not know.
 -- It says nothing about a wine from a place that makes another kind of wine than its grapes suggest (unlike_grape: sweet,
 -- fortified or aged under flor). The style of a still wine says nothing about a sparkling one, nor the other way round.
 {% set curve = ["drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years"] %}
@@ -14,10 +15,14 @@ grapes as (
     from wines as w, unnest(w.grapes) with ordinality as g (grape_id, place)
     where w.grapes_basis = 'stated'
     union all
+    select wine_id, label_blend, 1, 'label'
+    from wines
+    where label_blend is not null
+    union all
     select w.wine_id, i.grape_id, 1, i.basis
     from wines as w
     inner join {{ staged('ontology_implied_grapes') }} as i on i.appellation_id = w.appellation_id and i.colour = w.colour
-    where w.grapes_basis <> 'stated' and w.unknown_grapes = []
+    where w.grapes_basis <> 'stated' and w.unknown_grapes = [] and w.label_blend is null
 ),
 
 grape_styles as (

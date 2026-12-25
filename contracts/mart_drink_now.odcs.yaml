@@ -51,7 +51,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Where the serving temperature comes from; null without one."
-        enum: [{value: stated}, {value: appellation}, {value: grape}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
+        enum: [{value: stated}, {value: appellation}, {value: grape}, {value: label}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
       - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
       - {name: glass, logicalType: string, physicalType: VARCHAR, description: "Glass to use (dim_wines.glass)."}
       - {name: reason, logicalType: string, physicalType: VARCHAR, required: true, description: "Why it stands where it does, in words. A year the owner did not state is called an estimate. Days are those of the same clock as as_of."}

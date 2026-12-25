@@ -91,6 +91,8 @@ schema:
           - {value: vivino, description: "Acidity, body and tannin from Vivino's community taste profile of this wine; the rest from its style."}
           - {value: appellation, description: "The baseline of its appellation, or, for a wine whose grape nobody stated, of the grape that the rules of the place make its main one."}
           - {value: grape, description: "The baseline of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}
+          - {value: label, description: "The baseline of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}
+          - {value: colour, description: "The baseline of every rosé or orange wine. Nobody stated a grape."}
           - {value: unknown, description: "No baseline; the axes are null."}
       - {name: drink_from, logicalType: integer, physicalType: INTEGER, description: "First year it is ready to drink."}
       - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year."}
@@ -106,6 +108,8 @@ schema:
           - {value: appellation, description: "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."}
           - {value: vivino, description: "Vivino's drinking window for this wine and vintage."}
           - {value: grape, description: "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}
+          - {value: label, description: "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}
+          - {value: colour, description: "Vintage plus the ageing curve of every rosé or orange wine. Nobody stated a grape."}
           - {value: none, description: "No vintage, no colour or no curve; the window is null."}
       - {name: drink_from_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window."}
       - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
@@ -122,7 +126,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Where the serving temperature comes from; null without one."
-        enum: [{value: stated}, {value: appellation, description: "The style of its appellation."}, {value: grape, description: "The style of its grape."}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
+        enum: [{value: stated}, {value: appellation, description: "The style of its appellation."}, {value: grape, description: "The style of its main stated grape."}, {value: label, description: "The style of the kind of blend its label names."}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
       - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
       - name: glass
         logicalType: string
@@ -136,6 +140,13 @@ schema:
         type: sql
         description: "grapes has a grape exactly when somebody stated it, and usual_grapes only when nobody did."
         query: "SELECT COUNT(*) FROM {object} WHERE (len(grapes) > 0) <> (grapes_basis = 'stated') OR (len(usual_grapes) > 0 AND grapes_basis <> 'appellation')"
+        mustBe: 0
+      - id: a_grape_tells_only_when_it_is_stated
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Structure, window and serving temperature are those of a grape only when somebody stated the grape."
+        query: "SELECT COUNT(*) FROM {object} WHERE grapes_basis <> 'stated' AND 'grape' IN (structure_basis, window_source, coalesce(serve_temp_basis, ''))"
         mustBe: 0
       - id: window_monotonicity
         dimension: consistency

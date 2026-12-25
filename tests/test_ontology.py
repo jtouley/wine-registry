@@ -596,8 +596,8 @@ def test_a_label_may_give_a_grape_a_shorter_name(
         ("Bolgheri", "red", None, False),  # Cabernet Sauvignon and Merlot don't
         ("Napa Valley", "red", None, False),  # no rule names its grapes
         # Made the same way of any grape, so the colour tells it and not the place.
-        ("Bolgheri", "rose", ("rose", "grape"), False),
-        ("Napa Valley", "rose", ("rose", "grape"), False),
+        ("Bolgheri", "rose", ("rose", "colour"), False),
+        ("Napa Valley", "rose", ("rose", "colour"), False),
     ],
 )
 def test_a_place_tells_how_a_wine_ages_only_where_its_grapes_age_alike(
@@ -755,6 +755,7 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
             "not_in_register": [],
             "never_cut_off": [],
             "compared_by_words": [],
+            "blends_on_labels": [],
             "grapes": [{"id": i, "name": i, "colour": "red"} for i in ("testone", "testtwo")],
             "legal_blends": [
                 {"appellation": "tl-burgundy-hill", "colour": "red", "grape": "testone", "min_percent": 100}
@@ -824,6 +825,7 @@ def negation(**fields: Any) -> Edit:
         ("regions_hierarchy", lambda f: f["rose_of_black_grapes"].append("tl-burgundy"), "makes rosé"),
         ("regions_hierarchy", lambda f: f["rules_name_every_grape"].update({"xx": "?"}), "names the node xx"),
         ("grapes", lambda f: f["compared_by_words"].append("Testfour"), "Testfour is not the name"),
+        ("grapes", lambda f: f["blends_on_labels"].append("Testone"), "Testone is not the name of a blend"),
         ("grapes", grape(id="testone"), "grape testone is there twice"),
         ("grapes", grape(aliases=["Testóne"]), "the name 'testone' could be grape testone or testtwo"),
         ("grapes", grape(colour="green"), "unknown colour green"),

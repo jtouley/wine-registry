@@ -93,9 +93,7 @@ class _Graph:
     settled_names: dict[str, str]  # as ingest compares them (settled_grape)
     cut_grape_names: dict[str, str]  # what a photo can leave of one, to id
     styles: dict[tuple[str, str, str], dict[str, Any]]  # (scope, id, colour) to its row
-    implied: dict[
-        tuple[str, str], tuple[str, str]
-    ]  # (node, colour) to the grape whose style it has, and what says so
+    implied: dict[tuple[str, str], tuple[str, str]]  # (node, colour) to whose style it has, and what says so
     rose_places: frozenset[str]  # ids of the places where black grapes do not tell the colour
 
 
@@ -600,7 +598,7 @@ def _implied(
     for node, row in rows.items():
         for colour in row["colours"] or contracts.enum("dim_wines", "colour"):
             if colour in grape_file["made_as"]:
-                implied[node, colour] = (grape_file["made_as"][colour]["style"], "grape")
+                implied[node, colour] = (grape_file["made_as"][colour]["style"], "colour")
                 continue
             found = ((g, styles.get(("grape", g, colour), {})) for g in row["grapes"])
             curves = {g: [s[c] for c in _CURVE] for g, s in found if s.get(_CURVE[0]) is not None}
@@ -768,6 +766,7 @@ def _staged_columns() -> dict[str, dict[str, str]]:
         "ontology_grapes": columns("VARCHAR", "grape_id", "name", "colour", "colour_in_reviews")
         | columns("BOOLEAN", "is_blend"),
         "ontology_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
+        "ontology_label_blends": columns("VARCHAR", "name_norm", "grape_id"),
         # Only for names read from a label, and only when ontology_grape_names does not have them.
         "ontology_cut_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
         "ontology_implied_grapes": columns("VARCHAR", "appellation_id", "colour", "grape_id", "basis"),
@@ -816,6 +815,10 @@ def stage(lake: Lake, staged: Path) -> None:
             for i, g in graph.grapes.items()
         ],
         "ontology_grape_names": [{"name_norm": n, "grape_id": i} for n, i in graph.grape_names.items()],
+        "ontology_label_blends": [
+            {"name_norm": n, "grape_id": graph.grape_names[n]}
+            for n in map(normalise, settings.ontology("grapes")["blends_on_labels"])
+        ],
         "ontology_cut_grape_names": [
             {"name_norm": n, "grape_id": i} for n, i in graph.cut_grape_names.items()
         ],
@@ -1048,6 +1051,9 @@ def _grape_problems(file: Mapping[str, Any], folder: Path) -> Iterator[str]:
     newer = (n for n in file["compared_by_words"] if normalise(n, folder) not in held)
     yield from (f"compared_by_words: {name} is not the name of a grape" for name in newer)
     ids = {g["id"] for g in entries}
+    blends = {g["id"] for g in entries if g.get("is_blend")}
+    unclear = (n for n in file["blends_on_labels"] if held.get(normalise(n, folder)) not in blends)
+    yield from (f"blends_on_labels: {name} is not the name of a blend" for name in unclear)
     named = [rule["style"] for rule in file["made_as"].values()] + [b["grape"] for b in file["legal_blends"]]
     named += [other for grape in entries for other in grape.get("styles", {}).values()]
     yield from (f"grapes.yaml names the grape {g}, which does not exist" for g in named if g not in ids)

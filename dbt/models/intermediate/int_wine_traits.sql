@@ -43,6 +43,15 @@ told as (
     group by p.wine_id
 ),
 
+-- The kind of blend the label names, such as a Meritage. The longest name counts. A stated grape says more.
+label_blends as (
+    select p.wine_id, list(b.grape_id order by length(b.name_norm) desc, b.name_norm)[1] as grape_id
+    from placed as p
+    inner join {{ staged('ontology_label_blends') }} as b on contains(p.cuvee, ' ' || b.name_norm || ' ')
+    where p.stated_grapes = []
+    group by p.wine_id
+),
+
 -- An appellation whose every style is that of a sparkling wine makes no other.
 sparkling_places as (
     select scope_id as appellation_id
@@ -127,6 +136,8 @@ select
     case when t.stated_grapes <> [] then 'stated' when t.node_grapes <> [] then 'appellation' else 'unknown' end
         as grapes_basis,
     t.unknown_grapes,
+    b.grape_id as label_blend,
     t.soils
 from typed as t
 left join own_colour as o on o.wine_id = t.wine_id
+left join label_blends as b on b.wine_id = t.wine_id

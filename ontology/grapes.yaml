@@ -48,10 +48,18 @@ compared_by_words:
   [Meritage Red Blend, Meritage White Blend, Red Meritage, White Meritage, Muscat d'Alexandrie, Muscadel, Albarín,
    Albarín Blanco, Caladoc, Caldoc Noir, Morrastel, Cagnulari, Courbu, Gros Courbu, Ottavianello]
 
+# Names on a label, in the cuvée or the classification, that say which kind of blend a wine is when nobody stated its
+# grapes. Of 169 reviewed wines with such a name, 94 % were classed as a blend. "Blend" alone is not here: it does not
+# say of what, and of 595 reviewed wines with it in the name only 73 % were classed as one.
+blends_on_labels:
+  [Meritage, Red Meritage, White Meritage, Claret, Bordeaux Blend, Bordeaux Red Blend, Bordeaux White Blend,
+   Bordeaux-style Red Blend, Bordeaux-style White Blend, GSM, G-S-M, Rhône Blend, Rhône Red Blend, Rhône White Blend,
+   Rhône-style Red Blend, Rhône-style White Blend]
+
 # How many years the curves of a place's usual grapes of one colour may lie apart, at any point, for the first of them
-# to stand in for a grape nobody stated. Only where the rules of the place prescribe its grapes. Hiding the stated grape
-# of 127,000 reviewed wines, the guess was within 2 years of that grape's curve for 95 % of them, and 5 years off for 1 %.
-# Without this condition it was 5 years off for 24 %.
+# to tell how a wine ages whose grape nobody stated. Only where the rules of the place name grapes. With the stated grape
+# of 127,000 reviewed wines hidden, such a place told of 3,396, within 2 years of that grape's curve for 95 % of them and
+# 5 or more years off for 1 %. The first usual grape of any place was 5 or more years off for 25 %.
 implied_within_years: 2
 
 # Serving temperatures by colour, for a still wine of which no more is known: the span of most grapes of the colour below.

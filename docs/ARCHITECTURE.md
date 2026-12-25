@@ -121,7 +121,8 @@ command line and only with `--read-with-api`.
    grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
    but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
 4. **Traits are filled in** where nobody stated them: soil from the appellation; structure, serving and ageing curve from the
-   appellation's style, else the stated grape's. `structure_basis` and `window_source` say which. A style is for one
+   appellation's style, else the stated grape's, else that of the kind of blend the label names (Meritage, Claret:
+   `blends_on_labels` in `ontology/grapes.yaml`). `structure_basis` and `window_source` say which. A style is for one
    colour, and still or sparkling: a sparkling wine never gets a still wine's.
    - **A grape nobody stated** stays unknown: `grapes` is empty. `usual_grapes` has those usual in a place whose rules name grapes,
      for finding the wine, and no name or answer is made of them.

@@ -749,6 +749,28 @@ NO_WINDOW = {
     "nv": "it is a non-vintage wine.",
     "placeless": "it has no appellation on record.",
 }
+# What is said of a wine whose grape the ontology does not know, and what then says how it ages and is served.
+MERITAGE: Row = {"appellation_label": "Sonoma County", "vintage": 2016, "classification": "Meritage"}
+NO_GRAPE: dict[str, tuple[Row, str]] = {
+    "meritage": (MERITAGE | {"colour": "red", "cuvee": "Essai"}, "label"),
+    "white-meritage": (MERITAGE | {"colour": "white"}, "label"),
+    "meritage-of-the-unknown": (MERITAGE | {"colour": "red", "grapes": ["Essaiard"]}, "label"),
+    "bordeaux-style": (
+        {"appellation_label": "Napa Valley", "vintage": 2020, "cuvee": "Essai Bordeaux-Style Red Blend"}
+        | {"colour": "red"},
+        "label",
+    ),
+    # A blend, but of what?
+    "just-a-blend": (
+        {"appellation_label": "Napa Valley", "vintage": 2020, "cuvee": "Essai Blend", "colour": "red"},
+        "none",
+    ),
+    "pink": ({"appellation_label": "Mendocino", "vintage": 2024, "colour": "rose"}, "colour"),
+    "chablis-called-meritage": (  # the place has a curve of its own
+        {"appellation_label": "Chablis", "vintage": 2022, "cuvee": "White Meritage"},
+        "appellation",
+    ),
+}
 PEAKS: dict[str, tuple[Row, Row, tuple[int, int, int, int]]] = {
     # Two sound lines that cross: the later and stronger one stands, and the curve gives the other year.
     "crossed": (
@@ -947,7 +969,7 @@ LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still 
 
 
 def odd_events() -> list[Row]:
-    wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, "greek", "short"]
+    wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, *NO_GRAPE, "greek", "short", "meritage-of-merlot"]
     found = [event(wine, "acquired", -9, wine, **FULL) for wine in dict.fromkeys(wines)]
     for name, (history, _) in HISTORIES.items():
         found.append(event(name, "acquired", 0, "burgundy"))
@@ -980,7 +1002,8 @@ def odd_events() -> list[Row]:
 
 
 def odd_claims() -> list[Row]:
-    told = {wine: said for wine, (said, _) in [*TOLD.items(), *SHOWN_AS.items()]}
+    told = {wine: said for wine, (said, _) in [*TOLD.items(), *SHOWN_AS.items(), *NO_GRAPE.items()]}
+    told["meritage-of-merlot"] = MERITAGE | {"colour": "red", "grapes": ["Merlot"]}
     found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, said in told.items()]
     for wine, (said, corrected, _) in PEAKS.items():
         found.append(says(wine, producer="Mas Essai", appellation_label="Barolo", **said))
@@ -1074,6 +1097,41 @@ def test_the_reason_for_having_no_window_is_the_true_one(odd_cellar: OddCellar, 
     row = odd_cellar.built.one("mart_drink_now", bottle_id=bottle(wine))
     assert row["reason"] == f"No drinking window: {NO_WINDOW[wine]}"
     assert (row["drink_by"], row["drink_by_is_estimate"], row["window_source"]) == (None, None, "none")
+
+
+@dbt
+@pytest.mark.parametrize("wine", NO_GRAPE)
+def test_without_a_known_grape_the_label_or_the_place_or_nothing_says_how_it_ages(
+    odd_cellar: OddCellar, wine: str
+):
+    row, told_by = odd_cellar.built.one("dim_wines", wine_id=wine), NO_GRAPE[wine][1]
+    assert (row["grapes"], row["window_source"]) == ([], told_by)
+    assert row["structure_basis"] == (told_by if told_by != "none" else "unknown")
+    assert row["serve_temp_basis"] == (told_by if told_by != "none" else "colour")
+    asked = {i["kind"] for i in odd_cellar.built.all("mart_review_queue", wine_id=wine)}
+    assert ("grape_not_stated" in asked) == (told_by == "none")
+
+
+@dbt
+def test_a_meritage_ages_and_is_served_as_the_blend_it_is_not_as_the_usual_grape_of_its_place(
+    odd_cellar: OddCellar,
+):
+    columns = ("drink_from", "drink_by", "glass", "serve_temp_min_c", "decant_minutes")
+
+    def told(wine: str) -> list[Any]:
+        row = odd_cellar.built.one("dim_wines", wine_id=wine)
+        return [row[c] for c in columns]
+
+    blend = ontology.style(None, ["bordeaux_red_blend"], "red")
+    assert blend and told("meritage") == [
+        2016 + blend["drink_from_years"],
+        2016 + blend["drink_by_years"],
+        *(blend[c] for c in columns[2:]),
+    ]
+    assert told("white-meritage") != told("meritage") == told("meritage-of-the-unknown")
+    # A stated grape says more than the name of the blend.
+    merlot = odd_cellar.built.one("dim_wines", wine_id="meritage-of-merlot")
+    assert (merlot["grapes"], merlot["window_source"]) == (["merlot"], "grape")
 
 
 @dbt
@@ -2106,8 +2164,8 @@ def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(tmp_
     con.execute(
         "CREATE TABLE int_wine_traits AS SELECT unnest(['plain', 'cask']) AS wine_id,"
         " unnest(['tl-other', 'tl-cask']) AS appellation_id, 'white' AS colour, ['testone'] AS grapes,"
-        " 'stated' AS grapes_basis, []::VARCHAR[] AS unknown_grapes, NULL::BOOLEAN AS told_sparkling,"
-        " false AS is_sparkling"
+        " 'stated' AS grapes_basis, []::VARCHAR[] AS unknown_grapes, NULL::VARCHAR AS label_blend,"
+        " NULL::BOOLEAN AS told_sparkling, false AS is_sparkling"
     )
     for table in ("ontology_styles", "ontology_implied_grapes", "ontology_serving"):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
