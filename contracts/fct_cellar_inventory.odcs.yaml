@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cellar_inventory
 name: Cellar inventory, event by event
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -29,7 +29,7 @@ schema:
         enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
       - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived; of acquired without a purchase date or an order it is the time that was recorded."}
       - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved. An earlier row may name an unresolved wine the bottle was corrected away from, which is no longer asked about."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of dim_wines, or an open item of mart_review_queue while nobody has described it. An earlier row may name a wine the bottle was corrected away from, which is no longer asked about."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo linked to the bottle.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
       - name: storage_unit
         logicalType: string
@@ -119,10 +119,10 @@ schema:
         description: "Exactly one current row per bottle."
         query: "SELECT COUNT(*) FROM (SELECT bottle_id FROM {object} GROUP BY bottle_id HAVING COUNT(*) FILTER (is_current) <> 1)"
         mustBe: 0
-      - id: wine_is_known_or_queued
+      - id: wine_has_a_place_or_is_queued
         dimension: consistency
         severity: error
         type: sql
-        description: "The wine of a bottle in the cellar is in dim_wines or waits in mart_review_queue."
-        query: "SELECT COUNT(*) FROM {object} AS e WHERE e.is_current AND e.status IN ('in_cellar', 'opened') AND NOT EXISTS (SELECT 1 FROM dim_wines AS w WHERE w.wine_id = e.wine_id) AND NOT EXISTS (SELECT 1 FROM mart_review_queue AS q WHERE q.wine_id = e.wine_id AND q.kind = 'unmatched_appellation')"
+        description: "The wine of a bottle in the cellar is in dim_wines with an appellation, or waits for one in mart_review_queue."
+        query: "SELECT COUNT(*) FROM {object} AS e WHERE e.is_current AND e.status IN ('in_cellar', 'opened') AND NOT EXISTS (SELECT 1 FROM dim_wines AS w WHERE w.wine_id = e.wine_id AND w.appellation_id IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM mart_review_queue AS q WHERE q.wine_id = e.wine_id AND q.kind = 'unmatched_appellation')"
         mustBe: 0

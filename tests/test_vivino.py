@@ -836,6 +836,20 @@ def test_the_cellar_comes_first(lake: Lake, client: Any, plan: Any) -> None:
     assert vivino.fill(lake, 5, client=client(shop, max_credits=0))["cellar"] == [], "it has its row"
 
 
+def test_a_wine_without_a_place_is_asked_for_last_and_one_without_a_producer_never(
+    lake: Lake, client: Any, plan: Any
+) -> None:
+    lost = WINE | {"wine_id": "a-lost", "cuvee": "Perdu", "appellation_id": None}
+    unread = WINE | {"wine_id": "b-unread", "producer": "Unknown producer", "appellation_id": None}
+    in_the_cellar(lake, lost, unread, WINE | {"appellation_id": "somewhere"})
+    one_wine = service(listed(1), w1=detail(1))
+    asking = client(lambda call: shop(call) if call["capability"].endswith("explore") else one_wine(call))
+    report = vivino.fill(lake, 100, client=asking)
+    assert [wine["wine_id"] for wine in report["cellar"]] == [WINE["wine_id"], "a-lost", "b-unread"]
+    assert report["cellar"][-1]["why"] == "the producer or the name of the wine is not known"
+    assert not any("Unknown" in call["options"].get("query", "") for call in asking.asked)
+
+
 REFUSED = WINE | {"wine_id": "a-first", "producer": "Mas Refusé"}
 
 

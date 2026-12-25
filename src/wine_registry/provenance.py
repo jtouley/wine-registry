@@ -15,6 +15,7 @@ from .ingest import wines
 from .ingest.change import HERE, NEVER_HERE, TASTINGS, bottles
 from .lake import Lake
 from .queries import WINDOW, rows
+from .recs import quoted
 
 _AXES = ("acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness", "aromatic_spice")
 _WINES, _EVENTS = "raw_wine_records", "raw_bottle_events"
@@ -119,8 +120,11 @@ def _worked_out(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> di
     """What nobody stated: the colour when it follows from something else, usual grapes, the structure and the window."""
     [wine] = rows(con, "SELECT * FROM dim_wines WHERE wine_id = ?", [bottle["wine_id"]]) or [{}]
     if not wine:
-        return {"nothing_else": "the ontology does not know the wine's place", **_window(bottle, {})}
-    follows = {
+        return {"nothing_else": "nobody has described the wine", **_window(bottle, {})}
+    follows: dict[str, Any] = (
+        {} if wine["appellation_id"] else {"place": {"value": None, "why": _no_place(wine)}}
+    )
+    follows |= {
         name: {
             "value": wine[name],
             "from": contracts.meaning("dim_wines", basis, wine[basis]),
@@ -135,6 +139,14 @@ def _worked_out(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> di
         basis = contracts.meaning("dim_wines", "structure_basis", wine["structure_basis"])
         follows["structure"] = {"value": structure, "scale": "0 to 5", "from": basis}
     return follows | _window(bottle, wine)
+
+
+def _no_place(wine: Mapping[str, Any]) -> str:
+    if stated := wine["appellation_label"]:
+        return f"the ontology does not know the stated appellation, {quoted(stated)}"
+    if stated := wine["region"]:
+        return f"no appellation is on record, only the region {quoted(stated)}, and nothing is worked out from a region"
+    return "no appellation is on record"
 
 
 def _window(bottle: Mapping[str, Any], wine: Mapping[str, Any]) -> dict[str, Any]:

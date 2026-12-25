@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_tasting_notes
 name: Tasting notes by wine
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -20,7 +20,7 @@ schema:
     properties:
       - {name: note_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the note.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle tasted. Null for a wine that was never in the cellar."}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine tasted. A row of dim_wines only when its appellation resolved."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine tasted: a row of dim_wines, unless nobody described it."}
       - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Its name, also when dim_wines lacks it."}
       - {name: opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.", relationships: [{to: raw_bottle_photos.photo_sha256}]}

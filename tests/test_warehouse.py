@@ -2027,7 +2027,7 @@ def test_a_wine_that_never_was_in_the_cellar_is_a_tasting_and_no_bottle(built_ce
         None,
         "Had House Hill of Test",
     )
-    assert "Unsaid House" in unsaid["display_name"], "also when dim_wines lacks it"
+    assert "Unsaid House" in unsaid["display_name"], "also when its place is not known"
     assert not built.all("mart_review_queue", photo_sha256=SHA["had"]), "its photo is of no bottle"
 
 
@@ -2123,8 +2123,16 @@ def test_a_bottle_without_a_window_is_offered_before_one_that_is_not_ready(built
 
 
 @dbt
-def test_an_unresolved_wine_waits_in_the_queue_and_its_bottle_stays_listed(built_cellar: BuiltCellar):
-    assert built_cellar.first.all("dim_wines", wine_id="nowhere") == []
+def test_an_unresolved_wine_is_there_without_a_place_and_waits_in_the_queue_for_one(
+    built_cellar: BuiltCellar,
+):
+    wine = built_cellar.first.one("dim_wines", wine_id="nowhere")
+    assert [wine[c] for c in ("appellation_id", "country", "region", "grapes")] == [
+        None,
+        None,
+        "Orbit of Test",
+        ["testtwo"],
+    ]
     assert (
         built_cellar.first.one("mart_review_queue", item_id="unmatched_appellation:nowhere")["severity"]
         == "blocks_enrichment"
@@ -2132,6 +2140,8 @@ def test_an_unresolved_wine_waits_in_the_queue_and_its_bottle_stays_listed(built
     row = built_cellar.first.one("mart_cellar_current", bottle_id=bottle("nowhere"))
     assert (row["needs_review"], row["appellation"], row["producer"]) == (True, "Planet of Test", "Somebody")
     assert (row["region"], row["region_label"], row["window_source"]) == ("Orbit of Test",) * 2 + ("grape",)
+    # Only a wine that nobody described has no row.
+    assert built_cellar.first.all("dim_wines", wine_id="never-described") == []
     ghost = built_cellar.first.one("mart_cellar_current", bottle_id=bottle("ghost"))
     assert (ghost["display_name"], ghost["needs_review"], ghost["drink_status"]) == (
         "never-described",

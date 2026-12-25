@@ -45,7 +45,7 @@ _QUEUED = (
     ),
     *("serve_temp_basis", "glass", "serving_warning", "no_year_on_record"),
 )
-# A wine that has no vintage says so in its name, and dim_wines, which would say it too, lacks wines of unknown places.
+# A wine that has no vintage says so in its name. The tables asked here have no other column for it.
 _NO_YEAR = "(vintage IS NULL AND NOT starts_with(display_name, 'NV '))"
 ONE_BY_ONE = 10  # bottles an answer shows one by one; more come as a short list
 _MOST_LINES = 200  # of a short list: chat apps cut a long answer off, or refuse it

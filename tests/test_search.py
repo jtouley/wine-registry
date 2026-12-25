@@ -124,8 +124,8 @@ def names(
             {"wine_id": "no-name", "producer": "Bodega Ferrol", "vintage": 2017},
             {"wine_id": "usual", "producer": "Bodega Ferrol", "cuvee": "Solana", "vintage": 2016}
             | {"usual_grapes": ["tempranillo", "garnacha"]},
+            OWN | {"wine_id": "nowhere", "cuvee": "Risco", "appellation_label": "Peña Alta"},
         ],
-        mart_cellar_current=[OWN | {"wine_id": "nowhere", "cuvee": "Risco", "appellation": "Peña Alta"}] * 2,
         fct_cellar_inventory=[
             {"bottle_id": "a", "wine_id": "tolm-2019", "status": "consumed", "is_current": True},
             {"bottle_id": "b", "wine_id": "tolm-2020", "status": "in_cellar", "is_current": True},

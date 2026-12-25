@@ -403,7 +403,7 @@ for all of them.
 
 1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, order, Open Food Facts), then the latest.
 2. **The appellation is resolved** by exact match on a normalised name, including the vineyard. There is no fuzzy matching: a name
-   the ontology does not know goes to `mart_review_queue`, and the bottle stays visible in the cellar.
+   the ontology does not know goes to `mart_review_queue`. The wine stays in `dim_wines` without a place.
 3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
    grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
    but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.

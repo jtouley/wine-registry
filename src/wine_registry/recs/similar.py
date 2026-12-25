@@ -221,13 +221,7 @@ def _seed(con: duckdb.DuckDBPyConnection, wine_id: str | None, text: str | None,
 
 
 def _from_wine(con: duckdb.DuckDBPyConnection, wine_id: str) -> _Seed:
-    # A wine whose appellation is not resolved is only in the cellar's own table.
-    found = rows(con, "SELECT * FROM dim_wines WHERE wine_id = ?", [wine_id]) or rows(
-        con,
-        "SELECT *, NULL AS appellation_id, NULL AS sweetness, NULL AS classification, appellation AS appellation_label"
-        " FROM mart_cellar_current WHERE wine_id = ? LIMIT 1",
-        [wine_id],
-    )
+    found = rows(con, "SELECT * FROM dim_wines WHERE wine_id = ?", [wine_id])
     if not found:
         raise ValueError(
             f"nothing is known about the wine {clean(wine_id, 80)!r}: take a wine_id from query_cellar"

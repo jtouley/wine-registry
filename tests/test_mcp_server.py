@@ -1129,6 +1129,10 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     in_full = call("query_cellar", {"words": "imaginaire tests", "in_full": True})[0]["bottles"][0]
     assert (in_full["structure_basis"], in_full["stated_axes"]) == ("stated", ["acidity"])
     assert [entry["what"] for entry in facts["recorded"]] == ["acquired"]
+    # Of a wine without a place it says why there is none: here the region is on record, and only that.
+    of_a_region = [b["bottle_id"] for b in french if b["display_name"] == "Domaine Restant"]
+    place = call("explain_bottle", {"bottle_id": of_a_region[0]})[0]["worked_out"]["place"]
+    assert place["value"] is None and 'only the region "Bourgogne"' in place["why"]
     with pytest.raises(ToolError, match="take the id from query_cellar"):
         call("explain_bottle", {"bottle_id": "nobody"})
 

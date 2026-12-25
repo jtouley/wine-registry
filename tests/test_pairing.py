@@ -360,7 +360,7 @@ def test_a_bottle_whose_colour_or_kind_tells_nothing_is_named_with_what_is_missi
     """Each of them needs review, and so does a wine without a vintage or an ageing curve."""
     con = cellar(WINES | MYSTERY, change={"Mystery": {"needs_review": True} | bottle})
     if not is_resolved:
-        con.execute("DELETE FROM dim_wines WHERE wine_id = 'Mystery'")
+        con.execute("UPDATE dim_wines SET appellation_id = NULL WHERE wine_id = 'Mystery'")
     answer = pair(con, "roast chicken", limit=8)
     assert "Mystery" not in names(answer)
     [left_out] = answer["not_judged"]
@@ -382,7 +382,7 @@ def test_a_bottle_of_known_colour_is_offered_all_the_same_and_says_once_what_is_
     reason = "No drinking window: its grape is not known."
     con = cellar(WINES | MYSTERY, change={"Mystery": bottle}, queued={"Mystery": {"reason": reason}})
     if not is_resolved:
-        con.execute("DELETE FROM dim_wines WHERE wine_id = 'Mystery'")
+        con.execute("UPDATE dim_wines SET appellation_id = NULL WHERE wine_id = 'Mystery'")
     answer = pair(con, "roast chicken", limit=8)
     assert answer["not_judged"] == []
     [mystery] = [p for p in answer["pairings"] if p["display_name"] == "Mystery"]
@@ -451,7 +451,7 @@ def test_serving_and_place_come_with_the_answer(cellar):
 def test_a_bottle_without_an_appellation_is_served_as_the_queue_says(cellar):
     name = "Verduno Pelaverga"
     con = cellar(change={name: {"structure_basis": "grape"}})
-    con.execute("DELETE FROM dim_wines WHERE wine_id = ?", [name])
+    con.execute("UPDATE dim_wines SET appellation_id = NULL WHERE wine_id = ?", [name])
     first = pair(con, "gochujang turkey")["pairings"][0]
     assert (first["display_name"], first["structure_basis"]) == (name, "grape")
     assert (first["serve_temp_c"], first["glass"], first["decant_minutes"]) == ([13, 14], "universal", 0)

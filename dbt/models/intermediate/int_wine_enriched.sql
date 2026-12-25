@@ -1,5 +1,5 @@
 -- Every wine as it is known: what was stated for it, then Vivino's taste profile, then what its style implies.
--- Wines whose appellation does not resolve are here too; dim_wines leaves them out.
+-- A wine whose appellation does not resolve is here too, without a place.
 {% set no_oak = "c.oak_regime in ('stainless_steel_only', 'unoaked')" %}
 
 with fillers as (

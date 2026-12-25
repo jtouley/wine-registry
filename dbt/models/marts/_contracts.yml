@@ -331,7 +331,8 @@ models:
       its appellation makes no other. False also when nothing says.'
   - name: appellation_id
     data_type: VARCHAR
-    description: Resolved node of the ontology.
+    description: Resolved node of the ontology. Null when nobody stated an appellation, or one that the ontology
+      does not know.
   - name: appellation_label
     data_type: VARCHAR
     description: Appellation as stated.
@@ -340,7 +341,8 @@ models:
     description: Classification stated apart from the appellation, for example Riserva.
   - name: country
     data_type: VARCHAR
-    description: Country.
+    description: Country of its appellation, else the stated one, else that of the stated region. Null when none
+      of them is known.
   - name: region
     data_type: VARCHAR
     description: Region of the resolved node, else as stated.
@@ -554,8 +556,8 @@ models:
     description: The order it came with, or is to come with; null for a bottle that was not ordered.
   - name: wine_id
     data_type: VARCHAR
-    description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved.
-      An earlier row may name an unresolved wine the bottle was corrected away from, which is no longer asked about.'
+    description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while nobody has described
+      it. An earlier row may name a wine the bottle was corrected away from, which is no longer asked about.'
   - name: photo_sha256
     data_type: VARCHAR
     description: Latest photo linked to the bottle.
@@ -701,7 +703,7 @@ models:
     description: The bottle tasted. Null for a wine that was never in the cellar.
   - name: wine_id
     data_type: VARCHAR
-    description: The wine tasted. A row of dim_wines only when its appellation resolved.
+    description: 'The wine tasted: a row of dim_wines, unless nobody described it.'
   - name: display_name
     data_type: VARCHAR
     description: Its name, also when dim_wines lacks it.

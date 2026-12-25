@@ -18,8 +18,8 @@ from .wishes import VINTAGE, Limits, names_in, words_of
 
 UNDATED_WINES = "SELECT wine_id FROM mart_review_queue WHERE kind = 'unknown_vintage'"
 
-# dim_wines leaves out a wine whose appellation is not resolved; the queue has every bottle. The cellar's own columns come
-# last, so that they win over one of the same name.
+# dim_wines lacks a wine that nobody described; the queue has every bottle. The cellar's own columns come last, so that they win
+# over one of the same name.
 _BOTTLES = f"""
 SELECT w.sweetness, w.abv, w.appellation_id, w.classification, q.*, q.reason AS queue_reason, c.*,
     c.wine_id IN ({UNDATED_WINES}) AS is_undated,

@@ -706,17 +706,12 @@ def _told_apart(fit: Fit) -> dict[str, Any]:
 # --- the cellar's own wines -----------------------------------------------------------------------------------------
 
 
-# dim_wines has every wine ever recorded whose place is known; mart_cellar_current also those still here whose place is not.
 _ON_RECORD = """
 WITH wines AS (
     SELECT wine_id, nullif(producer, 'Unknown producer') AS producer, concat_ws(' ', cuvee, classification) AS name,
         appellation_label AS place, vintage, is_nv, colour, w.grapes, w.usual_grapes, w.country, w.region,
         a.hierarchy
     FROM dim_wines AS w LEFT JOIN dim_appellations AS a USING (appellation_id)
-    UNION ALL
-    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, usual_grapes, country, region,
-        hierarchy
-    FROM mart_cellar_current WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines)
 ),
 bottles AS (
     SELECT wine_id, count(*) FILTER (status = 'in_cellar') AS bottles_here, count(*) AS bottles_ever

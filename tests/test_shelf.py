@@ -592,6 +592,31 @@ def test_a_grape_that_the_place_leaves_no_choice_of_need_not_be_stated(shop):
     assert another.endswith("You have 1 bottle by them from here: Chardonnay.")
 
 
+KNOWN_PLACE = {"appellation_id": "fr-burgundy-chablis", "appellation_label": "Chablis", "region": "Burgundy"}
+
+
+@pytest.mark.parametrize(
+    ("at_home", "on_label", "expected"),
+    [
+        # Its place is on record in words only: they are those of the label, or the name of the label's place.
+        ({"region": "Orbit of Test"}, {"region_label": "Orbit of test"}, "You have 1 bottle of it."),
+        ({"region": "chablis"}, {"appellation_label": "Chablis"}, "You have 1 bottle of it."),
+        ({"region": "Orbit of Test"}, {"appellation_label": "Chablis"}, "You have 1 bottle by them: Merlot."),
+        ({"region": None}, {"appellation_label": "Chablis"}, "You have 1 bottle by them: Merlot."),
+        # A label that names no place doesn't speak against any.
+        ({"region": "Orbit of Test"}, {}, "You have 1 bottle of it."),
+        # The other way round: it is the label whose place nobody knows.
+        (KNOWN_PLACE, {"appellation_label": "Planet of Test"}, "You have 1 bottle by them: Merlot."),
+        (KNOWN_PLACE, {"region_label": "Orbit of Test"}, "You have 1 bottle of it."),
+    ],
+)
+def test_where_a_place_is_not_known_the_words_are_compared(shop, at_home, on_label, expected):
+    con = shop(**owned(2021, **{"appellation_id": None, "grapes": ["merlot"]} | at_home))
+    wine = {"producer": "Domaine Durand", "vintage": 2021, "colour": "white", "grapes": ["Merlot"]}
+    [told] = judge(con, [wine | on_label])["already_yours"]
+    assert told.endswith(f'": {expected}')
+
+
 def test_two_wines_of_different_grapes_are_judged_each_for_itself(shop):
     red = [label(appellation_label="Pauillac", colour="red", grapes=[g]) for g in ("Merlot", "Malbec")]
     assert len(judge(shop(), red)["verdicts"]) == 2

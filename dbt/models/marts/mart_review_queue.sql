@@ -219,7 +219,7 @@ items as (
             else '"' || appellation_label || '" (' || display_name || ') is not an appellation the ontology knows.'
         end as detail
     from known
-    -- A name the ontology lacks can be added to it without the bottle, and puts the wine in dim_wines.
+    -- A name the ontology lacks can be added to it without the bottle, and gives the wine its place.
     where
         list_contains(questions, 'unmatched_appellation') and (appellation_label is not null or wine_id in (select wine_id from wines))
     union all by name

@@ -332,7 +332,7 @@ def _not_known(bottle: Bottle, places: Places) -> list[str]:
 
 # Every wine on record, the ones that are gone too. One that was only ordered was never theirs.
 _MINE = """
-SELECT w.producer, w.cuvee, w.vintage, w.colour, w.appellation_id, w.grapes,
+SELECT w.producer, w.cuvee, w.vintage, w.colour, w.appellation_id, w.appellation_label, w.region, w.grapes,
     coalesce(c.here, 0) AS here, coalesce(b.on_order, 0) AS on_order,
     coalesce(b.was_here, true) OR w.wine_id IN (SELECT wine_id FROM fct_tasting_notes) AS had
 FROM dim_wines AS w
@@ -356,16 +356,13 @@ def _at_home(con: duckdb.DuckDBPyConnection, found: Sequence[Bottle]) -> list[st
 
 
 def _have(bottle: Bottle, theirs: Sequence[Mapping[str, Any]]) -> str | None:
-    """What is surely the wine is counted. What may be one of another grape is told by its name, and never counted with it."""
+    """What is surely the wine is counted. What may be one of another grape or place is told by its name, and never counted
+    with it."""
     cuvee = set(plain_words(bottle.label.get("cuvee") or ""))
     alike = [
-        (w, _is_of_its_grapes(bottle, w))
+        (w, _all(_is_from_there(bottle, w), _is_of_its_grapes(bottle, w)))
         for w in theirs
-        if (
-            w["appellation_id"] == bottle.appellation_id
-            or None in (w["appellation_id"], bottle.appellation_id)
-        )
-        and (w["colour"] == bottle.colour or None in (w["colour"], bottle.colour))
+        if (w["colour"] == bottle.colour or None in (w["colour"], bottle.colour))
         and same_words(cuvee, set(plain_words(w["cuvee"] or "")))
     ]
     said = (
@@ -373,6 +370,23 @@ def _have(bottle: Bottle, theirs: Sequence[Mapping[str, Any]]) -> str | None:
         _have_others(bottle, [w for w, is_it in alike if is_it is None]),
     )
     return " ".join(filter(None, said)) or None
+
+
+def _all(*answers: bool | None) -> bool | None:
+    return False if False in answers else None if None in answers else True
+
+
+def _is_from_there(bottle: Bottle, wine: Mapping[str, Any]) -> bool | None:
+    """Whether both are from one place. A label that names none agrees with any. Where a place isn't resolved, on the label or
+    at home, only its words are left to compare."""
+    if bottle.appellation_id and wine["appellation_id"]:
+        return bool(bottle.appellation_id == wine["appellation_id"])
+    appellation, region = (bottle.label.get(f"{kind}_label") for kind in ("appellation", "region"))
+    if not appellation and (wine["appellation_id"] or not region):
+        return True
+    names = [name for node in bottle.path for name in (node["name"], *(node["aliases"] or []))]
+    theirs = ontology.normalise(wine["appellation_label"] or wine["region"] or "")
+    return theirs in {ontology.normalise(name) for name in (appellation, region, *names) if name} or None
 
 
 def _is_of_its_grapes(bottle: Bottle, wine: Mapping[str, Any]) -> bool | None:
@@ -395,9 +409,9 @@ def _have_it(bottle: Bottle, same: Sequence[Mapping[str, Any]]) -> str | None:
 
 
 def _have_others(bottle: Bottle, wines: Sequence[Mapping[str, Any]]) -> str | None:
-    """The maker's wines of the place that may be of another grape: those of the wanted year, else those of any."""
+    """The maker's wines that may be of another grape, or of another place: those of the wanted year, else those of any."""
     of_the_year = [w for w in wines if w["vintage"] == bottle.vintage]
-    is_from_here = bottle.appellation_id and all(w["appellation_id"] for w in wines)
+    is_from_here = bottle.appellation_id and all(_is_from_there(bottle, w) for w in wines)
     theirs = "by them from here" if is_from_here else "by them"
     for some in (of_the_year, wines):
         here, to_come = (sum(w[column] for w in some) for column in ("here", "on_order"))

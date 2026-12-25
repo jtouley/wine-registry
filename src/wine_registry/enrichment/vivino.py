@@ -611,7 +611,12 @@ def _cellar(lake: Lake) -> list[dict[str, Any]] | None:
     if not path.exists():
         return None
     with duckdb.connect() as con:
-        wines = con.sql("SELECT * FROM read_parquet(?) ORDER BY wine_id", params=[str(path)])
+        # Those whose place is known come first: the month's credits may not do for all. An unknown producer is no name.
+        wines = con.sql(
+            "SELECT * REPLACE (nullif(producer, 'Unknown producer') AS producer) FROM read_parquet(?)"
+            " ORDER BY appellation_id IS NULL, wine_id",
+            params=[str(path)],
+        )
         return wines.to_arrow_table().to_pylist()
 
 

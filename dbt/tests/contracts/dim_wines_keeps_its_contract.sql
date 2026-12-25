@@ -27,11 +27,7 @@ select 'sweetness_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_win
 union all
 select 'is_sparkling_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE is_sparkling IS NULL) as broken_rows
 union all
-select 'appellation_id_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE appellation_id IS NULL) as broken_rows
-union all
 select 'appellation_id_exists_in_dim_appellations' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE appellation_id IS NOT NULL AND appellation_id NOT IN (SELECT appellation_id FROM {{ ref('dim_appellations') }} WHERE appellation_id IS NOT NULL)) as broken_rows
-union all
-select 'country_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE country IS NULL) as broken_rows
 union all
 select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE grapes IS NULL) as broken_rows
 union all

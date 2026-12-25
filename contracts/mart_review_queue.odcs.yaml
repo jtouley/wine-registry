@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_review_queue
 name: "What needs a look"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -25,7 +25,7 @@ schema:
         required: true
         description: "What is open."
         enum:
-          - {value: unmatched_appellation, description: "The wine's appellation is not in dim_appellations. The wine is kept out of dim_wines until it is."}
+          - {value: unmatched_appellation, description: "The wine's appellation is not in dim_appellations, or nobody stated one. Until then dim_wines has the wine without a place."}
           - {value: unknown_vintage, description: "Neither a vintage nor NV was stated."}
           - {value: unknown_colour, description: "Nobody stated the colour, and neither the label, the appellation nor the grape tells it. The wine has no structure and no computed window."}
           - {value: unknown_grape, description: "A stated grape is not in the ontology: a misread label, or a gap. The usual grapes of the place do not stand in for it, so without another stated grape the wine may have no structure and no window."}

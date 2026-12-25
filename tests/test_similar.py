@@ -654,8 +654,8 @@ def test_with_too_few_wines_of_its_place_the_colour_alone_counts(similar_cellar)
 def test_a_wine_without_an_appellation_is_a_seed_by_its_grape(similar_cellar):
     waiting = {"wine_id": "waiting", "display_name": "2020 Bianchi", "producer": "Bianchi", "colour": "red"}
     waiting |= {"grapes": ["gamay"]} | dict(zip(AXES, SEED, strict=True))
-    con = similar_cellar([reference("a", "Alpha")], mart_cellar_current=[waiting])
-    answer = recommend(con, seed_wine_id="waiting")
+    con = similar_cellar([reference("a", "Alpha")], dim_wines=[waiting | {"grapes_basis": "stated"}])
+    answer = recommend(con, seed_wine_id="waiting", exclude_owned=True)
     assert titles(answer) and "Its appellation is not resolved" in " ".join(answer["remarks"])
 
 

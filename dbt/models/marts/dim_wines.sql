@@ -1,4 +1,5 @@
--- The wines whose appellation resolved; the others wait in mart_review_queue.
+-- Every wine that somebody described. Where its appellation does not resolve the place is null, and mart_review_queue asks
+-- for it. One that only the event log names is not here.
 select
     w.wine_id,
     w.display_name,
@@ -51,4 +52,4 @@ select
     w.glass
 from {{ ref('int_wine_enriched') }} as w
 inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-where w.appellation_id is not null
+where w.wine_id in (select wine_id from {{ ref('raw_wine_records') }})
