@@ -2,7 +2,7 @@
 should taste, places and grapes, and their rules for buying.
 
 Only their own words count, and what they confirmed. A wish for one evening says nothing of their taste, and neither does
-what is meant for somebody else or for a dish.
+what is meant for somebody else or for a dish, or was said of a faulty bottle.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ SELECT a.*, coalesce(a.subject, w.display_name) AS name, w.colour AS its_colour
 FROM fct_taste_aspects AS a
 LEFT JOIN dim_wines AS w ON list_contains(a.wine_ids, w.wine_id)
 WHERE a.is_own AND a.meant_for = 'themselves' AND a.kind <> 'request' AND a.than IS NULL AND a.corrected_by IS NULL
+    AND a.is_faulty IS NOT TRUE
 ORDER BY a.said_on DESC NULLS LAST, a.noted_at DESC, a.aspect_id, w.wine_id
 """
 

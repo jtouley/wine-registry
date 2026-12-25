@@ -74,6 +74,7 @@ def test_a_maker_is_no_wine(before):
         {"than": "the other one"},
         {"corrected_by": "a later remark"},
         {"feeling": "mixed"},
+        {"is_faulty": True},
     ],
 )
 def test_what_does_not_speak_of_their_taste_is_left_out(before, more):

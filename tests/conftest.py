@@ -330,6 +330,7 @@ def taste_aspect(words: str, *, said_on: str = "2026-08-14", **more: Any) -> dic
         "feeling": "liked",
         "strength": "plain",
         "sureness": "clear",
+        "is_faulty": False,
         **more,
     }
 

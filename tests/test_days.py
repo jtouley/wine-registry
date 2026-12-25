@@ -200,7 +200,7 @@ def test_tools_and_prices_have_the_owners_day_too(tmp_path, today):
     token = connections.Connection(name="A script", saves=False, owner_id="1", ends=ends, made=str(today))
     assert f"good until {today}" in pages._card(token, "proof")
     offer = {"price_usd": 28.0, "vintage": 2015, "fetched_at": now}
-    _, _, words = shelf._usual_price(SimpleNamespace(offers=[offer], vintage=2015))
+    _, _, words = shelf._usual_price(SimpleNamespace(offers=[offer], vintage=2015, other_size=None))
     assert words == f"the cheapest US offer on Vivino on {today}"
 
 
