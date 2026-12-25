@@ -1647,6 +1647,18 @@ def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar
     assert built_cellar.repaired.one("dim_reference_wines", title="newcomer")
 
 
+@pytest.mark.parametrize("folder", ["CATALOG", "CONTRACTS", "ONTOLOGY", "CONFIG", "DBT"])
+def test_a_build_rests_on_every_file_that_shapes_the_tables(
+    lake: Lake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str
+):
+    before = warehouse._definitions(lake)
+    monkeypatch.setattr(settings, folder, shutil.copytree(getattr(settings, folder), tmp_path / folder))
+    assert warehouse._definitions(lake) == before
+    changed = next(p for p in getattr(settings, folder).rglob("*") if p.suffix in (".yaml", ".yml", ".sql"))
+    changed.write_text(changed.read_text() + "\n")
+    assert warehouse._definitions(lake) != before
+
+
 class DbtWouldRun(Exception):
     """Raised in place of running dbt, with the models it would leave out."""
 
