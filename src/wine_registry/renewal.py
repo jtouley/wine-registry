@@ -106,10 +106,7 @@ class Renewal:
         """Build and send until the tables hold every line, those of other computers included. What went wrong, if so."""
         detail = ""
         for _ in range(_ROUNDS):
-            while (quiet := time.monotonic() - self._changed_at) < SETTLES_AFTER:
-                time.sleep(SETTLES_AFTER - quiet)
-            with self._state:
-                held = self._changes
+            held = self._settled()
             unreachable = self._fetched()
             if lost := finished.would_lose(self._lake):
                 return self._left_as_they_are(lost, unreachable)
@@ -131,6 +128,13 @@ class Renewal:
             # Refused when another computer sent lines meanwhile, so tables never replace those made from more lines.
             detail = "more changes came" if more or sync is None else sync.detail
         return f"the tables are not in the dataset yet: {detail}"
+
+    def _settled(self) -> int:
+        """Wait until no change has come for a moment. How many are waiting then."""
+        while (quiet := time.monotonic() - self._changed_at) < SETTLES_AFTER:
+            time.sleep(SETTLES_AFTER - quiet)
+        with self._state:
+            return self._changes
 
     def _stay_here(self, sync: Sync) -> bool:
         """Whether trying again is no use: the tables hold every line there is, and stay here for another reason. The lines
