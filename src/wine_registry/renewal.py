@@ -51,14 +51,19 @@ class Renewal:
         finished.look_again(self._lake)
         self._begin()
 
-    def start(self) -> None:
-        """Finish what a process that ended left undone, here or on another computer; nothing when all is done."""
+    def start(self, *, by_the_rules_here: bool = False) -> None:
+        """Finish what a process that ended left undone, here or on another computer; nothing when all is done.
+
+        `by_the_rules_here`: also when another version of the program made the tables. For the one server that has nobody to
+        run a build; two computers with different versions would undo each other's work.
+        """
         if (
             time.monotonic() - self._failed_at < TRY_AGAIN_AFTER
             or self._left_here == self._lake.fingerprint()
         ):
             return
-        if self._trouble or finished.is_behind(self._lake):
+        other_rules = by_the_rules_here and finished.follow_other_rules(self._lake)
+        if self._trouble or other_rules or finished.is_behind(self._lake):
             self._begin()
 
     def wait(self, seconds: float) -> bool:

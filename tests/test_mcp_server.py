@@ -700,7 +700,7 @@ def test_a_dataset_that_says_nothing_holds_a_change_up_for_seconds(lake, shared,
     shared.answers.clear()
     began = time.monotonic()
     first, _ = call("add_bottle", WINE)
-    assert "recorded without it: it has not answered yet" in first["notes"][0]
+    assert "made without it: it has not answered yet" in first["notes"][0]
     assert "has not answered yet" in first["not_in_the_dataset_yet"] and len(cellar.bottles(lake)) == 2
     took, began = time.monotonic() - began, time.monotonic()
     second, _ = call("add_bottle", WINE | {"vintage": 2021})

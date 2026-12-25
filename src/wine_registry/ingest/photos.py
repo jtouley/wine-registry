@@ -11,6 +11,7 @@ import binascii
 import hashlib
 import io
 import re
+import threading
 import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -31,6 +32,10 @@ ASSISTANT_TYPE = "image/webp"  # half the size of a JPEG that reads as well
 _WHOLE: dict[str, float] = {"left": 0, "top": 0, "right": 1, "bottom": 1}
 _HEIC_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs"}
 _HEADER = 64  # bytes that are enough to tell an image type
+
+
+# A photo of 80 million pixels needs more than a gigabyte while it is worked on: one at a time.
+_worked_on = threading.Lock()
 
 
 class PhotoError(ValueError):
@@ -67,6 +72,11 @@ class Shown:
 
 
 def read_image(source: Path | bytes) -> Photo:
+    with _worked_on:
+        return _read_image(source)
+
+
+def _read_image(source: Path | bytes) -> Photo:
     data = source if isinstance(source, bytes) else _read_file(source)
     limits = settings.config("extraction")["photo"]
     if len(data) > limits["max_bytes"]:
@@ -232,6 +242,11 @@ def for_the_assistant(photo: Photo, part: Mapping[str, float] | None = None) -> 
     """
     if photo.preview is None:
         raise PhotoError(f"The photo cannot be shown: {photo.problem}.")
+    with _worked_on:
+        return _shown(photo, part)
+
+
+def _shown(photo: Photo, part: Mapping[str, float] | None) -> Shown:
     limits = settings.config("extraction")["photo"]
     with Image.open(io.BytesIO(photo.data)) as image:
         upright = _plain(image)
