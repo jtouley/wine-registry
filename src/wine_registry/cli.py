@@ -237,7 +237,7 @@ def _drink_now(args: argparse.Namespace) -> int:
 
     found = reminders.with_queue(_tables(), limit=args.limit, style=args.style)
     _print(found)
-    if not found["queue"]:
+    if not any(found[group] for group in ("queue", "past_their_window", "without_a_window")):
         print(
             f"no bottle here goes by {args.style!r}" if args.style else "no bottle here yet", file=sys.stderr
         )
@@ -349,7 +349,11 @@ def _parser() -> argparse.ArgumentParser:
     p = command("codegen", _codegen, "Generate the dbt files that follow from the contracts, or check them.")
     p.add_argument("--write", action="store_true")
     command("validate", _validate, "Check contracts, ontology, generated files and the lake's tables.")
-    p = command("drink-now", _drink_now, "What to drink first.")
+    p = command(
+        "drink-now",
+        _drink_now,
+        "What to drink first, what may be over, and the bottles of which nobody knows.",
+    )
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--style")
     command(

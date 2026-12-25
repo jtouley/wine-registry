@@ -7,14 +7,13 @@ non-vintage is not asked about.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import duckdb
 
 from ..lake import Lake
-from ..queries import drink_now, rows
+from ..queries import MOST, check_limit, drink_now, rows
 from . import clean, config
 from .serving import lead_time, serving_text, stored_at
 
@@ -71,13 +70,14 @@ def with_queue(con: duckdb.DuckDBPyConnection, *, limit: int, style: str | None 
     """`queries.drink_now` in three groups, each up to `limit`: the best right now, those that might be over already, and
     those of which nobody knows. With the reminders for the bottles shown; without a `style`, which they may not be of,
     any others without a vintage are counted."""
+    check_limit(limit)
     here = {
         b["bottle_id"]: b
         for b in rows(con, "SELECT bottle_id, status, purchase_date FROM mart_cellar_current")
     }
     every = [
         _with_lead_time(b, is_open=here[b["bottle_id"]]["status"] == "opened")
-        for b in drink_now(con, limit=sys.maxsize, style=style)
+        for b in drink_now(con, limit=MOST, style=style)
     ]
     over = [b for b in every if is_over(b)]
     unknown = [b for b in every if b["urgency_tier"] == "UNKNOWN"]
