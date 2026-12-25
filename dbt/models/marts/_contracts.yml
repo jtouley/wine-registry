@@ -80,7 +80,7 @@ models:
     description: Variety as the source writes it.
   - name: colour
     data_type: VARCHAR
-    description: Colour, as the source states it, else from the grape.
+    description: Colour, as the source states it, else as the title plainly states it, else from the grape.
   - name: country
     data_type: VARCHAR
     description: Country as the source writes it.
@@ -225,10 +225,10 @@ models:
   columns:
   - name: wine_id
     data_type: VARCHAR
-    description: Slug of producer, cuvée, appellation and vintage.
+    description: Slug of producer, cuvée, appellation, classification and vintage.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation and cuvée, for people.
+    description: Vintage, producer, appellation, classification and cuvée, for people.
   - name: producer
     data_type: VARCHAR
     description: Producer.
@@ -246,19 +246,27 @@ models:
     description: Whether the vintage is known.
   - name: colour
     data_type: VARCHAR
-    description: 'Colour: stated, else the only colour of the appellation or its main grape.'
+    description: 'Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed
+      window.'
+  - name: colour_basis
+    data_type: VARCHAR
+    description: Where the colour comes from. All but stated are inferred.
   - name: sweetness
     data_type: VARCHAR
     description: Sweetness, when stated.
   - name: is_sparkling
     data_type: BOOLEAN
-    description: True for a sparkling wine.
+    description: 'True for a sparkling or lightly sparkling wine: stated, else by a word of its label, else when
+      its appellation makes no other. False also when nothing says.'
   - name: appellation_id
     data_type: VARCHAR
     description: Resolved node of the ontology.
   - name: appellation_label
     data_type: VARCHAR
     description: Appellation as stated.
+  - name: classification
+    data_type: VARCHAR
+    description: Classification stated apart from the appellation, for example Riserva.
   - name: country
     data_type: VARCHAR
     description: Country.
@@ -325,6 +333,19 @@ models:
   - name: window_source
     data_type: VARCHAR
     description: Where the window comes from.
+  - name: drink_from_is_estimate
+    data_type: BOOLEAN
+    description: Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open
+      with a year from the ageing curve. Null without a window.
+  - name: peak_start_is_estimate
+    data_type: BOOLEAN
+    description: The same for peak_start.
+  - name: peak_end_is_estimate
+    data_type: BOOLEAN
+    description: The same for peak_end.
+  - name: drink_by_is_estimate
+    data_type: BOOLEAN
+    description: The same for drink_by.
   - name: computed_peak_start
     data_type: INTEGER
     description: What the curve and vintage chart give, kept beside an owner's override.
@@ -348,7 +369,8 @@ models:
     description: Decanting time; 0 for none.
   - name: glass
     data_type: VARCHAR
-    description: Glass to use.
+    description: Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style
+      is that of its still wine.
 - name: fct_cellar_inventory
   description: 'The life of every bottle: one row per event with the bottle''s full state after it.'
   config:
@@ -363,7 +385,7 @@ models:
     description: UUID of the physical bottle.
   - name: event_seq
     data_type: INTEGER
-    description: 1 for the bottle's first event.
+    description: 1 for the bottle's first event, which is acquired even when another one has an earlier date.
   - name: event_type
     data_type: VARCHAR
     description: What happened.
@@ -372,7 +394,8 @@ models:
     description: When it happened, UTC.
   - name: wine_id
     data_type: VARCHAR
-    description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved.'
+    description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved.
+      An earlier row may name an unresolved wine the bottle was corrected away from, which is no longer asked about.'
   - name: photo_sha256
     data_type: VARCHAR
     description: Latest photo linked to the bottle.
@@ -381,10 +404,10 @@ models:
     description: Where it is kept; null until it has been placed.
   - name: storage_temp_c
     data_type: DOUBLE
-    description: Temperature it is kept at, °C (11.0 unless stated).
+    description: Temperature it is kept at, °C (11.0 unless stated for this unit).
   - name: rack_slot
     data_type: VARCHAR
-    description: Place inside the unit.
+    description: Place inside the unit; null after a move to another until it is stated.
   - name: merchant
     data_type: VARCHAR
     description: Shop it was bought from.
@@ -396,7 +419,7 @@ models:
     description: Day it was bought.
   - name: provenance_risk
     data_type: VARCHAR
-    description: Known risk in how it was kept before purchase.
+    description: Known risk in how it was kept before purchase. Null when nobody stated it.
   - name: prior_status
     data_type: VARCHAR
     description: Status before the event; null for the first.
@@ -491,10 +514,10 @@ models:
     description: Vintage.
   - name: colour
     data_type: VARCHAR
-    description: Colour.
+    description: Colour; null when nothing tells it. dim_wines.colour_basis says where it comes from.
   - name: is_sparkling
     data_type: BOOLEAN
-    description: True for a sparkling wine.
+    description: True for a sparkling or lightly sparkling wine (dim_wines.is_sparkling).
   - name: country
     data_type: VARCHAR
     description: Country.
@@ -542,7 +565,7 @@ models:
     description: Latest photo.
   - name: provenance_risk
     data_type: VARCHAR
-    description: Known storage risk before purchase.
+    description: Known storage risk before purchase. Null when nobody stated it.
   - name: drink_from
     data_type: INTEGER
     description: First year ready.
@@ -558,6 +581,19 @@ models:
   - name: window_source
     data_type: VARCHAR
     description: Where the window comes from (dim_wines.window_source).
+  - name: drink_from_is_estimate
+    data_type: BOOLEAN
+    description: Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open
+      with a year from the ageing curve. Null without a window.
+  - name: peak_start_is_estimate
+    data_type: BOOLEAN
+    description: The same for peak_start.
+  - name: peak_end_is_estimate
+    data_type: BOOLEAN
+    description: The same for peak_end.
+  - name: drink_by_is_estimate
+    data_type: BOOLEAN
+    description: The same for drink_by.
   - name: drink_status
     data_type: VARCHAR
     description: Where the bottle stands on as_of. Null when it has no window and no storage risk.
@@ -584,10 +620,12 @@ models:
     description: 0 to 5.
   - name: needs_review
     data_type: BOOLEAN
-    description: True while its appellation is unresolved.
+    description: 'True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour,
+      the vintage, a peak year or an ageing curve is missing.'
   - name: as_of
     data_type: DATE
-    description: The day drink_status is worked out for.
+    description: 'The day drink_status is worked out for: today on the clock of the computer that builds the tables,
+      in its own time zone.'
 - name: mart_drink_now
   description: Every bottle in the cellar in order of urgency, with where it is and how to serve it.
   config:
@@ -622,6 +660,15 @@ models:
   - name: drink_by
     data_type: INTEGER
     description: Last year before it is probably past its peak.
+  - name: drink_by_is_estimate
+    data_type: BOOLEAN
+    description: 'Whether drink_by, and with it years_left, was worked out rather than stated by the owner. It can
+      be under owner_override too: an owner who states only the peak leaves the end to the ageing curve. Null without
+      a window.'
+  - name: window_source
+    data_type: VARCHAR
+    description: Where the window comes from (dim_wines.window_source). Under owner_override the owner stated a
+      peak year or both; the *_is_estimate columns say which years are estimates all the same.
   - name: storage_unit
     data_type: VARCHAR
     description: Where it is kept.
@@ -651,13 +698,15 @@ models:
     description: Glass to use (dim_wines.glass).
   - name: reason
     data_type: VARCHAR
-    description: Why it stands where it does, in words.
+    description: Why it stands where it does, in words. A year the owner did not state is called an estimate. Days
+      are those of the same clock as as_of.
   - name: serving_warning
     data_type: VARCHAR
-    description: What to watch for when opening it.
+    description: What to watch for when opening it; it says so when it rests on an estimate.
   - name: as_of
     data_type: DATE
-    description: The day it is worked out for.
+    description: 'The day it is worked out for: today on the clock of the computer that builds the tables, in its
+      own time zone.'
 - name: mart_palate
   description: What the owner likes, as a structure vector and the centre of the notes on the wines they liked.
   config:

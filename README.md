@@ -7,7 +7,8 @@ server, so you talk to it through Claude or any other MCP client.
 - **Your data stays yours.** Photos, prices and notes are plain files (JSONL, Parquet, images) on your computer and,
   if you want, in a private Hugging Face dataset. This repository holds only code, contracts and wine knowledge.
 - **Nothing is overwritten.** Every photo, reading, event and note is added once and kept. The tables are rebuilt from
-  them, so any fact traces back to the photo and the prompt version it came from.
+  them, so a fact read from a stored photo traces back to that photo and to the version of the prompt it was read with. Of a
+  reading without a photo only the facts are kept.
 - **It says what it doesn't know.** An unreadable vintage or an unknown appellation lands in a review list, not in a
   guess.
 

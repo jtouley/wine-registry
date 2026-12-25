@@ -55,6 +55,10 @@ select 'serve_temp_max_c_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine
 union all
 select 'decant_minutes_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE decant_minutes < 0) as broken_rows
 union all
+select 'peak_in_order' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE peak_start > peak_end) AS q(n)) as broken_rows
+union all
+select 'peak_not_before_the_vintage' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE LEAST(peak_start, peak_end) < vintage) AS q(n)) as broken_rows
+union all
 select 'vintage_not_in_the_future' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('raw_wine_records') }} WHERE vintage > EXTRACT(YEAR FROM CURRENT_DATE)) AS q(n)) as broken_rows
 )
 where broken_rows > 0

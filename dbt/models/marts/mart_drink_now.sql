@@ -1,0 +1,97 @@
+with openings as (
+    select bottle_id, max(occurred_at) as opened_at
+    from {{ ref('int_bottle_states') }}
+    where event_type = 'opened'
+    group by bottle_id
+),
+
+bottles as (
+    select
+        c.*,
+        o.opened_at,
+        year(c.as_of) as this_year,
+        c.status = 'opened' as is_open,
+        coalesce(c.provenance_risk = 'retail_warm_shelf', false) as at_risk,
+        coalesce(c.drink_status = 'PAST_PEAK', false) as is_past,
+        w.vintage_status,
+        w.appellation_id,
+        -- A year the owner did not state is called what it is.
+        case when c.peak_start_is_estimate then 'estimated peak' else 'peak' end as peak_from,
+        case when c.peak_end_is_estimate then 'estimated peak' else 'peak' end as peak_to,
+        case when c.drink_by_is_estimate then 'estimated window' else 'window' end as window_to,
+        w.serve_temp_min_c,
+        w.serve_temp_max_c,
+        w.decant_minutes,
+        w.glass
+    from {{ ref('mart_cellar_current') }} as c
+    left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
+    left join openings as o on o.bottle_id = c.bottle_id
+)
+
+select
+    bottle_id,
+    row_number() over (
+        order by
+            is_open desc,
+            case when is_open then opened_at end,
+            at_risk desc,
+            is_past desc,
+            drink_by nulls last,
+            peak_end nulls last,
+            bottle_id
+    ) as queue_position,
+    wine_id,
+    display_name,
+    colour,
+    drink_status,
+    case
+        when is_open or at_risk or is_past then 'DRINK_IMMEDIATELY'
+        when drink_status = 'DRINK_SOON' or (drink_status = 'PEAK' and peak_end = this_year) then 'DRINK_WITHIN_A_YEAR'
+        when drink_status in ('PEAK', 'EARLY_WINDOW') then 'ENJOY_NOW'
+        when drink_status = 'HOLD' then 'HOLD'
+        else 'UNKNOWN'
+    end as urgency_tier,
+    (drink_by - this_year)::integer as years_left,
+    drink_by,
+    drink_by_is_estimate,
+    window_source,
+    storage_unit,
+    rack_slot,
+    storage_temp_c,
+    serve_temp_min_c,
+    serve_temp_max_c,
+    round(serve_temp_min_c * 9 / 5 + 32, 1) as serve_temp_min_f,
+    round(serve_temp_max_c * 9 / 5 + 32, 1) as serve_temp_max_f,
+    decant_minutes,
+    glass,
+    case
+        when is_open then 'Open since ' || strftime({{ local('opened_at') }}, '%Y-%m-%d') || ': finish it first.'
+        when at_risk and is_past then 'It stood on a warm shop shelf before it was bought, and its ' || window_to || ' ended in ' || drink_by || '.'
+        when at_risk then 'It stood on a warm shop shelf before it was bought, so it may have aged early.'
+        when is_past then 'Its ' || window_to || ' ended in ' || drink_by || '.'
+        when drink_status = 'DRINK_SOON' then 'Its ' || peak_to || ' ended in ' || peak_end || ' and its ' || window_to || ' ends in ' || drink_by || '.'
+        when drink_status = 'PEAK' and peak_end = this_year then 'This is the last year of its ' || peak_to || '.'
+        when drink_status = 'PEAK' then 'At its ' || peak_to || ' until ' || peak_end || '.'
+        when drink_status = 'EARLY_WINDOW'
+            then 'Ready to drink' || case when drink_from_is_estimate then ' by the estimate' else '' end || '; its ' || peak_from
+                || ' starts in ' || peak_start || '.'
+        when drink_status = 'HOLD' and drink_from_is_estimate then 'By the estimate it is not ready before ' || drink_from || '.'
+        when drink_status = 'HOLD' then 'Not ready before ' || drink_from || '.'
+        when vintage_status = 'unknown' and colour is null then 'No drinking window: its vintage and its colour are not known.'
+        when vintage_status = 'unknown' then 'No drinking window: its vintage is not known.'
+        when vintage_status = 'non_vintage' then 'No drinking window: it is a non-vintage wine.'
+        when appellation is null then 'No drinking window: it has no appellation on record.'
+        when appellation_id is null then 'No drinking window: its appellation is not in the ontology.'
+        when colour is null then 'No drinking window: its colour is not known.'
+        when is_sparkling then 'No drinking window: no ageing curve covers this sparkling wine.'
+        else 'No drinking window: no ageing curve covers this wine.'
+    end as reason,
+    case
+        when is_open then null
+        when at_risk then 'Watch for premature oxidation: taste it before you serve it, and have a backup bottle.'
+        when is_past and drink_by_is_estimate
+            then 'By the estimate it may have faded: taste it before you serve it, and have a backup bottle.'
+        when is_past then 'It may have faded: taste it before you serve it, and have a backup bottle.'
+    end as serving_warning,
+    as_of
+from bottles

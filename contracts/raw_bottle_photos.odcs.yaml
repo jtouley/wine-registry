@@ -77,7 +77,7 @@ schema:
         properties:
           - name: labels
             logicalType: array
-            description: "One entry per distinct bottle label visible, left to right, top to bottom."
+            description: "One entry per bottle whose label can be read, left to right, top to bottom; two bottles of one wine are two. On a shop shelf, one per distinct wine."
             required: true
             items:
               logicalType: object
@@ -87,7 +87,7 @@ schema:
                 - {name: vintage, logicalType: integer, description: "Four-digit vintage as printed. Null when none is visible.", logicalTypeOptions: {minimum: 1800, maximum: 2100}}
                 - {name: is_nv, logicalType: boolean, description: "True only when the label says non-vintage (NV, sans année). False when a vintage is printed. Null when neither is visible."}
                 - {name: appellation_label, logicalType: string, description: "Appellation or designation as printed, for example 'Meursault Premier Cru' or 'Barolo DOCG'."}
-                - {name: classification, logicalType: string, description: "Classification printed apart from the appellation, for example 'Riserva' or 'Grand Cru Classé en 1855'. Not a word any wine may bear, such as 'Grand Vin'."}
+                - {name: classification, logicalType: string, description: "Classification printed apart from the appellation, for example 'Riserva' or 'Grand Cru Classé en 1855'. Not a word any wine may bear, such as 'Fine Wine'."}
                 - {name: region_label, logicalType: string, description: "Region as printed."}
                 - {name: country_label, logicalType: string, description: "Country as printed, in English."}
                 - name: colour
@@ -104,7 +104,7 @@ schema:
                 - {name: importer, logicalType: string, description: "Importer as printed, usually on the back label."}
                 - {name: barcode, logicalType: string, description: "EAN or UPC digits printed under the barcode, digits only."}
                 - {name: not_wine, logicalType: string, description: "What the drink is, in English and in lower case, when it is not wine: for example 'cider' or 'beer'. Null for a wine, and when nothing on the bottle says."}
-                - {name: shelf_price_usd, logicalType: number, description: "Price on the shelf tag that belongs to this bottle, in US dollars.", logicalTypeOptions: {minimum: 0}}
+                - {name: shelf_price_usd, logicalType: number, description: "Price on the shelf tag that belongs to this bottle, in US dollars.", logicalTypeOptions: {minimum: 0, maximum: 1000000}}
                 - name: legibility
                   logicalType: string
                   required: true
@@ -114,7 +114,17 @@ schema:
             logicalType: string
             description: "Colour of the wine in the glass, for a pour_color photo; null for every other role."
             enum: [{value: pale_lemon}, {value: lemon}, {value: gold}, {value: amber}, {value: brown}, {value: pink}, {value: salmon}, {value: purple}, {value: ruby}, {value: garnet}, {value: tawny}]
-          - {name: unread_bottles, logicalType: integer, required: true, description: "How many of the bottles the photo is about have no name that could be read. Bottles in the background do not count; those on another rack of the same fridge do.", logicalTypeOptions: {minimum: 0}}
+          - {name: unread_bottles, logicalType: integer, required: true, description: "How many of the bottles the photo is about have no name that could be read. Bottles in the background do not count; those on another rack of the same fridge do.", logicalTypeOptions: {minimum: 0, maximum: 1000}}
+      - name: bottle_details
+        logicalType: object
+        physicalType: JSON
+        description: "What the owner said with the photo about the bottles it adds, kept for the labels they were asked about first. Null when nothing was said or no label was left open."
+        properties:
+          - {name: storage_unit, logicalType: string, description: "Where they are kept, a storage_unit of raw_bottle_events."}
+          - {name: rack_slot, logicalType: string, description: "Place inside the unit, for a photo of one bottle."}
+          - {name: merchant, logicalType: string, description: "Shop they were bought from."}
+          - {name: purchase_date, logicalType: string, description: "Day they were bought, YYYY-MM-DD.", logicalTypeOptions: {pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}}
+          - {name: purchase_price_usd, logicalType: number, description: "Price paid, US dollars, for a photo of one bottle.", logicalTypeOptions: {minimum: 0}}
       - name: extraction_model
         logicalType: string
         physicalType: VARCHAR

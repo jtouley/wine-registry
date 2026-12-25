@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -122,18 +122,78 @@ def test_without_texts_the_model_is_not_needed(
     assert embeddings.embed([]).shape == (0, SIZE)
 
 
-def test_a_model_that_cannot_be_had_is_an_error_with_the_command(
-    lake: Lake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def offline(*args: Any, **kwargs: Any) -> str:
-        raise OSError("no network")
+class Hub:
+    """Stands in for the Hugging Face cache and the network behind it."""
 
-    monkeypatch.setattr("huggingface_hub.snapshot_download", offline)
+    def __init__(self) -> None:
+        self.here = self.online = False
+        self.downloads = 0
+
+    def snapshot_download(self, *args: Any, local_files_only: bool, **kwargs: Any) -> str:
+        if not local_files_only:
+            self.downloads += 1
+            if not self.online:
+                raise RuntimeError("no network")  # the client lets errors of its HTTP library through
+            self.here = True
+        if not self.here:
+            raise FileNotFoundError("not in the cache")
+        return "a folder"
+
+
+@pytest.fixture
+def model_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[Hub]:
+    made = Hub()
+    monkeypatch.setattr("huggingface_hub.snapshot_download", made.snapshot_download)
+    monkeypatch.setattr("model2vec.StaticModel.from_pretrained", lambda folder: Letters())
     embeddings._model.cache_clear()
+    yield made
+    embeddings._model.cache_clear()
+
+
+def test_without_the_model_the_old_vectors_stay_and_the_command_is_named(
+    lake: Lake, tmp_path: Path, model_cache: Hub
+) -> None:
     write(tmp_path, corpus=["cherry"])
-    with pytest.raises(EnrichmentError, match="hf download minishlab/potion-base-8M --revision"):
+    for _ in range(2):
+        with pytest.raises(embeddings.ModelMissing, match="run `wine-registry fetch model`"):
+            embeddings.stage(lake, tmp_path)
+        assert stored(tmp_path) == {}
+    assert model_cache.downloads == 0, "only a build that may download does"
+
+    model_cache.here = True
+    embeddings.stage(lake, tmp_path)
+    embeddings._model.cache_clear()
+    model_cache.here = False
+    write(tmp_path, corpus=["cherry", "plum"])
+    with pytest.raises(embeddings.ModelMissing, match="then `wine-registry build`"):
         embeddings.stage(lake, tmp_path)
-    assert not (tmp_path / "embeddings.parquet").exists()
+    assert set(stored(tmp_path)) == {sha("cherry")}
+
+
+def test_a_build_that_may_download_gets_the_model_once(lake: Lake, tmp_path: Path, model_cache: Hub) -> None:
+    write(tmp_path, corpus=["cherry"])
+    with pytest.raises(embeddings.ModelMissing, match=r"could not be downloaded \(RuntimeError\)"):
+        embeddings.stage(lake, tmp_path, download=True)
+    assert stored(tmp_path) == {}
+    model_cache.online = True
+    embeddings.stage(lake, tmp_path, download=True)
+    assert set(stored(tmp_path)) == {sha("cherry")}
+    assert embeddings.fetch() == embeddings.model_name()
+    assert model_cache.downloads == 2
+
+
+def test_a_damaged_model_is_downloaded_again(model_cache: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
+    def damaged(folder: str) -> Letters:
+        if not model_cache.downloads:
+            raise Exception("incomplete metadata")  # what the reader of the file raises
+        return Letters()
+
+    monkeypatch.setattr("model2vec.StaticModel.from_pretrained", damaged)
+    model_cache.here = model_cache.online = True
+    with pytest.raises(embeddings.ModelMissing, match="could not be loaded"):
+        embeddings.embed(["cherry"])
+    embeddings.fetch()
+    assert model_cache.downloads == 1 and embeddings.embed(["cherry"]).any()
 
 
 def test_a_model_of_another_size_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

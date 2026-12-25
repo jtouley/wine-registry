@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "One vector per distinct text: reviews of the outside wines, the owner's own notes and the style descriptions of the cellar's wines."
   usage: "array_cosine_similarity(a.embedding, b.embedding) in DuckDB. Compare only rows with the same embedding_model."
-  limitations: "Built outside dbt, by the embedding step, and passed through. A vector says how alike two texts are, not how alike two wines taste."
+  limitations: "Built outside dbt, by the embedding step, and passed through. A vector says how alike two texts are, not how alike two wines taste. A computer without the text model keeps the vectors it has and makes none for new texts; the build warns of it."
 schema:
   - name: mart_wine_embeddings
     physicalName: mart_wine_embeddings

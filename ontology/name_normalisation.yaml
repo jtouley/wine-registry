@@ -49,3 +49,8 @@ cru_words: [Premier Cru, Grand Cru]
 # A name that is not found is looked for again without them.
 added_words: [brut, extra, dry, nature, sec, secco, seco, trocken, crianza, reserva, riserva, reserve, gran, selezione,
   roble, joven]
+
+# Words that only a sparkling or lightly sparkling wine carries. Of the names in X-Wines that have one, 99.6% are of
+# sparkling wines. "Sec", "extra dry" and "blanc de blancs" are not here: still and fortified wines carry them too.
+sparkling_words: [Brut, Bruto, Crémant, Mousseux, Pétillant, Pét-Nat, Spumante, Frizzante, Espumante, Espumoso, Sekt, Sparkling,
+  Méthode Traditionnelle, Méthode Champenoise, Metodo Classico, Método Tradicional, Traditional Method, Cap Classique]

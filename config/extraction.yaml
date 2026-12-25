@@ -11,6 +11,9 @@ photo:
   # characters for 3 bytes, and the instructions and the schema need 10,000 beside it.
   assistant_longest_side: 1568 # px
   assistant_max_bytes: 97000
+  # A closer look at a part of the photo. A part cut very tight is a few dozen pixels that nobody can read.
+  part_shortest_side: 320 # px of the original; a narrower or lower part is widened to this
+  part_enlarged_to: 1000 # px; the longest side of what is shown, at least
   near_duplicate_distance: 10 # of the 64 bits of photo_dhash; only a flag, so rather one too many
 
 # Only for `wine-registry ingest --read-with-api`, which reads photos in bulk without an assistant. It needs an Anthropic
@@ -29,6 +32,9 @@ prompt_versions:
   v2: 67c8defd127c612d00be3f0cdc7cf07366d54083527acf268cfb7b9db5626965
   v3: a05fc33f5968a61cbf9daf00421a0aaa9d239b85fc293af14aad058554658643
   v4: c870a2bc46c9fe49da43589294411badae8d3b60941de0aaa02fd3bafc451af5
+  v5: fa27e4be734fdf162201efb8b01758134b9f231dd2a2e0d4881f20124095ef3b
+
+assistant_prompts_from: v3 # the first that an assistant was given; those before went to the API only
 
 # What the wine on a photo is to the person. Nothing is written until they said: a missing answer is asked for with these
 # words, never taken to mean a new bottle.

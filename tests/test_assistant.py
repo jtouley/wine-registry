@@ -1,15 +1,21 @@
 """Labels read by the assistant the person is talking to: what it is given, and what becomes of its reading."""
 
 import io
+import json
+import socket
 import subprocess
 import sys
+from datetime import date
+from uuid import uuid4
 
+import anthropic
 import pytest
 from PIL import Image
 
 from wine_registry import contracts, settings
 from wine_registry.enrichment import openfoodfacts
 from wine_registry.ingest import assistant, cellar, extract, photos, wines
+from wine_registry.ingest.change import changing
 
 HILL = {"producer": "Weingut Beispiel", "cuvee": "Steiler Hang", "vintage": 2022, "colour": "white"}
 VALE = {"producer": "Bodega Ejemplo", "vintage": 2018, "appellation_label": "Rioja"}
@@ -69,6 +75,8 @@ def test_the_assistant_gets_the_picture_the_instructions_and_the_schema(lake, tm
     assert given["media_type"] == "image/webp" and b"SecretCam" not in given["image"]
     with Image.open(io.BytesIO(given["image"])) as image:
         assert image.size == (1176, 1568) and image.format == "WEBP"
+    whole = {"left": 0, "top": 0, "right": 1, "bottom": 1}
+    assert given["shown"] == whole | {"original_pixels": [3000, 4000], "image_pixels": [1176, 1568]}
     general, role = extract.prompt("front_label")
     assert all(part in given["instructions"] for part in (general, role, "is recorded as read by you"))
     assert set(given["schema"]["properties"]) == {"labels", "pour_hue", "unread_bottles"}
@@ -77,7 +85,7 @@ def test_the_assistant_gets_the_picture_the_instructions_and_the_schema(lake, tm
 
 def test_for_a_photo_in_the_chat_the_instructions_are_enough(lake):
     given = assistant.to_read(lake, "shelf_scan")
-    assert given["image"] is given["media_type"] is given["photo_sha256"] is None
+    assert given["image"] is given["media_type"] is given["shown"] is given["photo_sha256"] is None
     assert "shelf" in given["instructions"] and given["schema"]
     with pytest.raises(ValueError, match="photo_role"):
         assistant.to_read(lake, "assistant")
@@ -88,8 +96,17 @@ def test_a_photo_full_of_detail_is_made_to_fit(monkeypatch):
     Image.effect_noise((900, 700), 90).save(out, "JPEG")
     monkeypatch.setitem(LIMITS, "assistant_max_bytes", 60_000)
     small = photos.for_the_assistant(photos.read_image(out.getvalue()))
-    with Image.open(io.BytesIO(small)) as image:
-        assert len(small) <= 60_000 and 300 < image.width < 900
+    with Image.open(io.BytesIO(small.image)) as image:
+        assert len(small.image) <= 60_000 and 300 < image.width < 900
+        assert small.image_pixels == image.size and small.original_pixels == (900, 700)
+
+
+@pytest.mark.parametrize("role", ["front_label", "haul_group"])
+def test_the_picture_and_what_goes_with_it_fit_one_tool_result(lake, role):
+    """claude.ai takes about 150,000 characters; a picture travels as four of them for three bytes."""
+    given = assistant.to_read(lake, role)
+    beside = len(given["instructions"]) + len(json.dumps(given["schema"], indent=2))
+    assert LIMITS["assistant_max_bytes"] * 4 / 3 + beside < 145_000
 
 
 def test_a_part_of_the_photo_comes_with_the_detail_of_the_original(lake):
@@ -104,13 +121,36 @@ def test_a_part_of_the_photo_comes_with_the_detail_of_the_original(lake):
     with Image.open(io.BytesIO(middle["image"])) as image:
         assert image.size == (1030, 2576), "1,200 x 3,000 pixels, where the whole photo leaves it 470 x 1,176"
         assert {image.getpixel(at)[2] > 200 for at in ((5, 5), (1025, 5), (5, 2570), (1025, 2570))} == {True}
-    neck = {"left": 0.35, "right": 0.65, "top": None, "bottom": 0.1}
-    with Image.open(
-        io.BytesIO(assistant.to_read(lake, "haul_group", out.getvalue(), neck)["image"])
-    ) as image:
-        assert image.size == (1200, 300)
+    neck = {"left": 0.35, "right": 0.65, "top": None, "bottom": 0.2}
+    assert assistant.to_read(lake, "haul_group", out.getvalue(), neck)["shown"] == {
+        "left": 0.35,
+        "top": 0,
+        "right": 0.65,
+        "bottom": 0.2,
+        "original_pixels": [1200, 600],
+        "image_pixels": [1200, 600],
+    }
     assert middle["instructions"] is middle["schema"] is None and middle["prompt_version"] == VERSION
     assert "part" in assistant.to_read(lake, "haul_group")["instructions"] and on_disk(lake) == {}
+
+
+@pytest.mark.parametrize(
+    ("part", "shown", "original"),
+    [
+        ({"left": 0.5, "top": 0.5, "right": 0.51, "bottom": 0.51}, (0.345, 0.398, 0.665, 0.611), [320, 320]),
+        ({"right": 0.01, "top": 0.99}, (0, 0.787, 0.32, 1), [320, 320]),
+        ({"left": 0.99, "bottom": 0.4}, (0.68, 0, 1, 0.4), [320, 600]),
+    ],
+)
+def test_a_very_small_part_is_widened_and_enlarged_and_the_answer_says_so(lake, part, shown, original):
+    given = assistant.to_read(lake, "haul_group", snapshot((1000, 1500)), part)["shown"]
+    assert tuple(given[edge] for edge in ("left", "top", "right", "bottom")) == shown
+    assert given["original_pixels"] == original and max(given["image_pixels"]) == 1000
+
+
+def test_a_photo_smaller_than_a_part_should_be_is_shown_as_a_whole(lake):
+    given = assistant.to_read(lake, "close_up", snapshot((30, 40)), {"left": 0.4, "right": 0.5})["shown"]
+    assert given["original_pixels"] == [30, 40] and given["image_pixels"] == [750, 1000]
 
 
 @pytest.mark.parametrize(
@@ -139,6 +179,18 @@ def test_a_stored_photo_is_found_by_its_hash(lake):
             assistant.to_read(lake, "front_label", unknown)
 
 
+def test_a_stored_file_that_is_not_what_its_name_says_is_not_shown(lake):
+    sha = photos.read_image(snapshot()).sha256
+    folder = lake.root / "blobs" / "images" / sha[:2]
+    folder.mkdir(parents=True)
+    (folder / f"{sha}.jpg.1a2b3c4d.partial").write_bytes(snapshot())
+    with pytest.raises(photos.PhotoError, match="No photo with the SHA-256"):
+        assistant.to_read(lake, "front_label", sha)
+    (folder / f"{sha}.jpg").write_bytes(snapshot(colour="black"))
+    with pytest.raises(photos.PhotoError, match="is damaged"):
+        assistant.to_read(lake, "front_label", sha)
+
+
 def test_a_photo_that_does_not_decode_cannot_be_shown(lake):
     with pytest.raises(photos.PhotoError, match="cannot be shown"):
         assistant.to_read(lake, "front_label", b"\xff\xd8\xff\xe0 not much of a jpeg")
@@ -159,8 +211,10 @@ def test_what_is_left_out_is_unknown_and_what_cannot_be_is_dropped():
 
 def test_a_reader_without_the_instructions_is_recorded_as_such():
     assert assistant.handed_in(read(HILL), "front_label").model == "assistant"
-    with pytest.raises(ValueError, match="prompt_version must be one of v1, "):
+    with pytest.raises(ValueError, match="prompt_version must be one of v3, "):
         assistant.handed_in(read(HILL), "front_label", "claude-9@v3")
+    with pytest.raises(ValueError, match="must be one of"):
+        assistant.handed_in(read(HILL), "front_label", "v1")  # no assistant was ever given that one
 
 
 @pytest.mark.parametrize(
@@ -169,6 +223,8 @@ def test_a_reader_without_the_instructions_is_recorded_as_such():
         (read(HILL, HILL | {"colour": "blue"}), "labels 2 colour: Input should be 'white'"),
         (read(HILL | {"vintage": "old"}), "labels 1 vintage"),
         (read(HILL | {"price": 9}), "labels 1 price: Extra inputs"),
+        (read(HILL | {"abv": True}), "labels 1 abv: .*a number, not true"),
+        (read(*[{"a": 1, "b": 2}] * 200), r"labels 5 b: Extra inputs are not permitted; and 390 more\."),
         (read(HILL | {"\x1b[31m": 9}), r"labels 1 \[31m: Extra"),
         ({"labels": [HILL], "unread_bottles": 0}, "labels 1 legibility: Field required"),
         ({"labels": "Weingut Beispiel", "unread_bottles": 0}, "labels: Input should be a valid list"),
@@ -195,22 +251,144 @@ def test_a_photo_and_its_reading_become_a_bottle(lake):
 
 
 def test_nobody_else_reads_a_photo_even_with_a_key_set(lake, monkeypatch):
+    """Neither a client nor a connection is made, also when an error of either would go unnoticed."""
+    asked = []
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-FAKE")
+    monkeypatch.setattr(anthropic, "Anthropic", lambda *args, **options: asked.append("a client"))
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **options: asked.append("a connection"))
     answer = ingest(lake, snapshot(), "front_label")
     assert answer["extraction_status"] == "skipped" and "no reading was handed in" in answer["messages"][0]
+    assert ingest(lake, snapshot(colour="black"), "front_label", dry_run=True)["read"] is None
     later = ingest(lake, answer["photo_sha256"], "front_label", reading=read(HILL))
-    assert len(later["bottle_ids"]) == 1, "a stored photo can be read later"
+    [bottle_id] = later["bottle_ids"]
+    assert bottle_id, "a stored photo can be read later"
+    with pytest.raises(ValueError, match="no reading to answer for"):
+        ingest(lake, snapshot(colour="black"), "haul_group", answers={1: "new"})
+    cellar.log_tasting(lake, bottle_id, "opened", photo=snapshot(colour="black"))
+    assert asked == []
     program = "import sys, wine_registry.ingest.cellar; sys.exit('anthropic' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", program], check=False).returncode == 0
 
 
 def test_a_photo_nobody_could_read_takes_a_reading_and_one_that_was_read_keeps_its_own(lake):
-    blurred = ingest(lake, snapshot(), "front_label", reading=read())
+    blurred = ingest(lake, snapshot(), "front_label", reading=read({"colour": "red"}))
     assert blurred["extraction_status"] == "illegible" and not blurred["bottle_ids"]
+    little = read({"country_label": "Germany"})
+    assert ingest(lake, snapshot(), "front_label", reading=little)["extraction_status"] == "read"
     first = ingest(lake, snapshot(), "front_label", reading=read(HILL))
+    assert len(first["bottle_ids"]) == 1
     again = ingest(lake, snapshot(), "front_label", reading=read(VALE))
     assert again["bottle_ids"] == first["bottle_ids"] and again["read"] == first["read"]
-    assert "the reading on record was kept" in again["messages"][0]
+    assert "the reading on record was kept" in again["messages"][0] and not again["recorded"]
+
+
+@pytest.mark.parametrize(
+    ("role", "other", "said"),
+    [
+        ("haul_group", read(), "less could be read this time (nothing could be read)"),
+        ("front_label", read({"country_label": "Germany"}), "less could be read this time (fewer wines)"),
+        ("back_label", read({"importer": "Import"}), "hand it in with replace_reading"),
+        ("front_label", read(HILL, VALE), "hand it in with replace_reading"),
+        ("pour_color", read(HILL, pour_hue="gold"), "The colour in the glass was not recorded"),
+    ],
+)
+def test_a_reading_that_names_a_wine_does_not_make_way_by_itself(lake, role, other, said):
+    first = ingest(lake, snapshot(), "front_label", reading=read(HILL))
+    before = on_disk(lake)
+    again = ingest(lake, snapshot(), role, reading=other)
+    assert (again["read"], again["photo_role"]) == (first["read"], "front_label")
+    assert said in " ".join(again["messages"]) and on_disk(lake) == before and not again["recorded"]
+
+
+def test_a_shelf_whose_reading_stays_is_still_a_shelf(lake):
+    ingest(lake, snapshot(), "shelf_scan", reading=read(HILL, VALE))
+    answer = ingest(lake, snapshot(), "haul_group", reading=read(HILL))
+    assert answer["photo_role"] == "shelf_scan" and cellar.bottles(lake) == {}
+    assert "A shelf_scan adds no bottle" in " ".join(answer["messages"])
+
+
+@pytest.mark.parametrize("first", [{"country_label": "Germany"}, HILL | {"not_wine": "vermouth"}])
+def test_a_reading_that_names_no_wine_makes_way_for_one_that_does(lake, first):
+    assert ingest(lake, snapshot(), "front_label", reading=read(first))["bottle_ids"] == []
+    done = ingest(lake, snapshot(), "front_label", reading=read(HILL), answers={1: "new"})
+    assert results(done) == ["new_bottle"] and done["read"]["labels"][0]["not_wine"] is None
+
+
+def test_a_corrected_reading_is_handed_in_on_purpose(lake):
+    wrong = ingest(lake, snapshot(), "haul_group", reading=read(HILL | {"producer": "Weinhaus"}))
+    [bottle_id] = wrong["bottle_ids"]
+    fixed = {"reading": read(HILL, VALE), "replace_reading": True}
+    asked = ingest(lake, snapshot(), "haul_group", **fixed)
+    assert asked["read"]["labels"][0]["producer"] == HILL["producer"] and results(asked) == ["question"] * 2
+    done = ingest(lake, snapshot(), "haul_group", answers={1: bottle_id, 2: "new"})
+    assert bottle_id in done["bottle_ids"] and len(cellar.bottles(lake)) == 2
+    same = ingest(lake, snapshot(), "haul_group", **fixed)
+    assert "says the same" in same["messages"][0] and not same["recorded"]
+    with pytest.raises(ValueError, match="replace_reading are about a reading"):
+        ingest(lake, snapshot(), "haul_group", replace_reading=True)
+    with pytest.raises(ValueError, match="prompt_version and replace_reading are about"):
+        ingest(lake, snapshot(), "haul_group", prompt_version="v99")
+
+
+@pytest.mark.parametrize(("first", "then"), [("shelf_scan", "haul_group"), ("close_up", "front_label")])
+def test_a_photo_used_for_something_else_is_read_again_for_that(lake, first, then):
+    shelf = ingest(lake, snapshot(), first, reading=read(HILL))
+    with pytest.raises(ValueError, match=f"on record as {first}. To use it as {then}, look at it again"):
+        ingest(lake, shelf["photo_sha256"], then)
+    done = ingest(lake, shelf["photo_sha256"], then, reading=read(HILL))
+    assert results(done) == ["new_bottle"] and done["photo_role"] == then
+    unread = ingest(lake, snapshot(colour="black"), first)["photo_sha256"]
+    assert ingest(lake, unread, then)["photo_role"] == then, "nothing was read for the other"
+
+
+def test_a_reading_goes_with_the_photo_it_was_made_of(lake, tmp_path):
+    path = tmp_path / "label.jpg"
+    path.write_bytes(snapshot())
+    given = assistant.to_read(lake, "front_label", path)
+    of = {"photo_sha256": given["photo_sha256"], "reading": read(HILL), "prompt_version": VERSION}
+    path.write_bytes(snapshot(colour="black"))
+    with pytest.raises(ValueError, match="The reading is of another photo"):
+        ingest(lake, path, "front_label", **of)
+    with pytest.raises(photos.PhotoError, match="send the photo itself"):
+        ingest(lake, None, "front_label", **of)
+    assert on_disk(lake) == {}
+    path.write_bytes(snapshot())
+    checked = ingest(lake, path, "front_label", **of)
+    assert not any("could not be checked" in m for m in checked["messages"]) and checked["recorded"]
+    unchecked = ingest(lake, snapshot(colour="black"), "front_label", reading=read(VALE))
+    assert "could not be checked, since no photo_sha256" in unchecked["messages"][-1]
+    with pytest.raises(ValueError, match="The reading is of another photo"):
+        glass = {"reading": read(pour_hue="gold"), "photo_sha256": of["photo_sha256"]}
+        cellar.log_tasting(lake, unchecked["bottle_ids"][0], "opened", photo=snapshot((8, 8)), **glass)
+
+
+def test_what_does_not_open_as_a_picture_was_read_by_nobody(lake):
+    damaged = b"\xff\xd8\xff\xe0 not much of a jpeg"
+    with pytest.raises(ValueError, match="cannot be what was read: the image does not decode"):
+        ingest(lake, damaged, "front_label", reading=read(HILL))
+    assert on_disk(lake) == {}
+    kept = ingest(lake, damaged, "front_label")
+    assert kept["extraction_status"] == "failed" and "does not decode" in kept["messages"][0]
+
+
+def test_a_number_that_no_table_holds_is_not_stored(lake):
+    """The lake is append-only: such a number would stop every later build."""
+    shelf = read(HILL | {"shelf_price_usd": float("inf")}, unread=3_000_000_000)
+    answer = ingest(lake, snapshot(), "haul_group", reading=shelf)
+    assert answer["recorded"] and answer["read"]["unread_bottles"] == 0
+    assert answer["read"]["labels"][0]["shelf_price_usd"] is None
+
+
+def test_every_number_of_a_reading_has_a_limit_on_both_sides():
+    def numbers(field):
+        inside = [*field.get("properties", []), *([field["items"]] if "items" in field else [])]
+        if field["logicalType"] in ("integer", "number"):
+            yield field
+        for each in inside:
+            yield from numbers(each)
+
+    found = list(numbers(contracts.load("raw_bottle_photos").spec("extracted_json")))
+    assert len(found) == 4 and all({"minimum", "maximum"} <= f["logicalTypeOptions"].keys() for f in found)
 
 
 def test_answers_go_by_the_reading_on_record(lake):
@@ -272,6 +450,31 @@ def test_without_a_photo_all_labels_are_settled_together(lake):
     assert results(asked) == ["question"] * 2, "the same reading once more adds nothing by itself"
 
 
+def test_the_photo_of_a_group_is_added_later_with_the_answers_that_are_named(lake):
+    group = read(VALE, HILL)
+    first = ingest(lake, None, "haul_group", reading=group)
+    one, two = first["bottle_ids"]
+    assert f"with answers: label 1 is {one}, label 2 is {two}." in first["messages"][-1]
+    done = ingest(lake, snapshot(), "haul_group", reading=group, answers={1: one, 2: two})
+    assert {b["photo_sha256"] for b in cellar.bottles(lake).values()} == {done["photo_sha256"]}
+    assert len(cellar.bottles(lake)) == 2
+
+
+def test_a_call_without_a_photo_that_comes_twice_adds_one_bottle(lake):
+    cellar.add_bottle(lake, **HILL)
+    call = {"reading": read(HILL), "answers": {1: "new"}}
+    [bottle_id] = ingest(lake, None, "front_label", **call)["bottle_ids"]
+    before = on_disk(lake)
+    again = ingest(lake, None, "front_label", **call)
+    assert results(again) == ["question"] and not again["recorded"] and on_disk(lake) == before
+    assert again["open_labels"][0]["candidates"][0]["bottle_id"] == bottle_id
+    assert "was recorded by the same call before" in again["messages"][0]
+    other = ingest(lake, None, "front_label", **call, price=12)
+    assert results(other) == ["new_bottle"], "with something else to say it is another bottle"
+    cellar.log_tasting(lake, bottle_id, "consumed")
+    assert results(ingest(lake, None, "front_label", **call)) == ["new_bottle"]
+
+
 def test_a_back_label_without_a_photo_fills_in_the_stated_bottle_or_is_not_kept(lake):
     loose = ingest(lake, None, "back_label", reading=read(VALE))
     assert "none in the cellar fits it." in loose["messages"][0] and "is not kept" in loose["messages"][-1]
@@ -311,6 +514,29 @@ def test_a_dry_run_says_what_would_be_written_and_writes_nothing(lake, looked_up
     assert len(set(done["bottle_ids"]) - {here}) == 1
 
 
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_dry_run_refuses_what_the_change_would_be_refused_for(lake, dry_run):
+    with changing(lake, dry_run) as change:
+        change.event(str(uuid4()), "acquired", storage_unit="under the stairs")
+        with pytest.raises(contracts.ContractError, match="storage_unit"):
+            change.write()
+    assert on_disk(lake) == {}
+
+
+def test_a_dry_run_does_not_pay_for_a_reading(lake):
+    with pytest.raises(ValueError, match="A dry run does not ask the API"):
+        ingest(lake, snapshot(), "front_label", extractor=object(), dry_run=True)
+
+
+def test_a_photo_whose_line_is_refused_is_not_stored_either(lake):
+    photo = photos.read_image(snapshot())
+    with changing(lake) as change:
+        change.add("raw_bottle_photos", photo_sha256=photo.sha256, photo_role="selfie")
+        with pytest.raises(contracts.ContractError, match="photo_role"):
+            change.write(photo)
+    assert on_disk(lake) == {}
+
+
 def test_a_dry_run_names_what_is_here_by_its_id(lake):
     here = cellar.add_bottle(lake, **HILL)["bottle_id"]
     asked = ingest(lake, snapshot(), "front_label", reading=read(HILL), dry_run=True)
@@ -320,6 +546,83 @@ def test_a_dry_run_names_what_is_here_by_its_id(lake):
     [label] = told["labels"]
     assert (label["result"], label["bottle_id"], label["on_record_before"]) == ("bottle_here", here, True)
     assert cellar.bottle_state(lake, here)["photo_sha256"] is None
+
+
+# --- place, price, shop and date ----------------------------------------------------------------------------------
+
+
+def test_what_was_said_of_the_photo_is_not_written_on_a_bottle_that_is_here(lake):
+    here = cellar.add_bottle(lake, **HILL, merchant="Shop A", purchase_date=date(2024, 3, 1))["bottle_id"]
+    before = cellar.bottle_state(lake, here)
+    said = {"merchant": "Shop B", "purchase_date": date(2025, 12, 1), "storage_unit": "walk_in_cellar"}
+    group = {"reading": read(VALE, HILL), "answers": {2: here}, **said}
+    told = ingest(lake, snapshot(), "haul_group", **group, dry_run=True)
+    done = ingest(lake, snapshot(), "haul_group", **group)
+    after = cellar.bottle_state(lake, here)
+    assert {k for k in after if after[k] != before[k]} == {"photo_sha256"}
+    [new] = set(done["bottle_ids"]) - {here}
+    assert cellar.bottle_state(lake, new)["merchant"] == "Shop B"
+    [change] = done["changes_to_confirm"]
+    assert told["changes_to_confirm"] == [change] and change["bottle_id"] == here
+    assert change["fields"] == {
+        "storage_unit": {"now": None, "new": "walk_in_cellar"},
+        "merchant": {"now": "Shop A", "new": "Shop B"},
+        "purchase_date": {"now": "2024-03-01", "new": "2025-12-01"},
+    }
+    assert "merchant Shop B (on record: Shop A)" in " ".join(done["messages"])
+    cellar.update_bottle(lake, here, **{k: v["new"] for k, v in change["fields"].items() if k == "merchant"})
+    assert cellar.bottle_state(lake, here)["merchant"] == "Shop B"
+
+
+@pytest.mark.parametrize("role", ["front_label", "haul_group"])
+def test_what_is_said_when_a_photo_comes_again_is_asked_about(lake, role):
+    first = ingest(lake, snapshot(), role, reading=read(HILL), merchant="Shop A")
+    before = on_disk(lake)
+    again = ingest(lake, first["photo_sha256"], role, merchant="Shop B")
+    [change] = again["changes_to_confirm"]
+    assert change["bottle_id"] == first["bottle_ids"][0] and on_disk(lake) == before
+    assert change["fields"] == {"merchant": {"now": "Shop A", "new": "Shop B"}}
+
+
+def test_a_bottle_that_is_gone_is_offered_no_place(lake):
+    gone = cellar.add_bottle(lake, **HILL)["bottle_id"]
+    cellar.log_tasting(lake, gone, "consumed")
+    said = {"storage_unit": "walk_in_cellar", "merchant": "Shop B"}
+    done = ingest(lake, snapshot(), "front_label", reading=read(HILL), bottle_id=gone, **said)
+    assert list(done["changes_to_confirm"][0]["fields"]) == ["merchant"]
+
+
+def test_what_was_said_of_the_photo_is_kept_for_a_label_that_is_answered_later(lake):
+    here = cellar.add_bottle(lake, **HILL)["bottle_id"]
+    said = {"merchant": "Shop B", "purchase_date": date(2025, 12, 1), "price": 20}
+    asked = ingest(lake, snapshot(), "haul_group", reading=read(VALE, HILL), **said)
+    assert results(asked) == ["new_bottle", "question"]
+    assert "are kept for a bottle that is added then" in " ".join(asked["messages"])
+    done = ingest(lake, asked["photo_sha256"], "haul_group", answers={2: "new"})
+    [new] = set(done["bottle_ids"]) - {here, *asked["bottle_ids"]}
+    state = cellar.bottle_state(lake, new)
+    assert (state["merchant"], state["purchase_date"]) == ("Shop B", "2025-12-01")
+    assert state["purchase_price_usd"] is None and done["changes_to_confirm"] == []
+
+
+@pytest.mark.parametrize("source", [None, snapshot()])
+def test_what_is_not_kept_for_the_answer_is_asked_for_again(lake, source):
+    cellar.add_bottle(lake, **HILL)
+    call = {"reading": read(HILL), "merchant": "Shop B", "dry_run": source is not None}
+    asked = ingest(lake, source, "front_label", **call)
+    assert (
+        results(asked) == ["question"] and "Say the place, price, shop and date again" in asked["messages"][0]
+    )
+
+
+def test_a_price_for_one_of_several_labels_is_not_that_of_another(lake):
+    """The answers come with the photo, so the price was said of the group."""
+    here = cellar.add_bottle(lake, **HILL)["bottle_id"]
+    group = {"reading": read(VALE, HILL), "answers": {2: here}, "price": 20, "rack_slot": "A1"}
+    done = ingest(lake, snapshot(), "haul_group", **group)
+    states = [cellar.bottle_state(lake, b) for b in done["bottle_ids"]]
+    assert {(s["purchase_price_usd"], s["rack_slot"]) for s in states} == {(None, None)}
+    assert "price was not recorded, since it is for several bottles" in " ".join(done["messages"])
 
 
 # --- a close-up -----------------------------------------------------------------------------------------------------

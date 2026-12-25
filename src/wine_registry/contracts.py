@@ -14,11 +14,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 import duckdb
 import jsonschema
-from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, create_model
 
 from .settings import CONTRACTS, read_yaml
 
@@ -34,23 +34,40 @@ _PYTHON_TYPES: dict[str, tuple[type, ...]] = {
     "vector": (list, tuple),
     "object": (dict, list, str),
 }
+_COUNT = "SELECT COUNT(*) FROM "
+_NAMED = 3  # rows that an error names for each broken rule
 # A larger number could be written to the lake, and then no build could read it back.
 _LARGEST = {"INTEGER": 2**31 - 1, "BIGINT": 2**63 - 1, "DOUBLE": sys.float_info.max}
-_PYDANTIC_TYPES: dict[str, type] = {"string": str, "integer": int, "number": float, "boolean": bool}
 
 
 class ContractError(ValueError):
     """A row or a file that breaks its contract."""
 
 
+def _no_truth_value(value: Any) -> Any:
+    """Python and Pydantic take true for the number 1."""
+    if isinstance(value, bool):
+        raise ValueError("it should be a number, not true or false")
+    return value
+
+
+_PYDANTIC_TYPES: dict[str, Any] = {
+    "string": str,
+    "integer": Annotated[int, BeforeValidator(_no_truth_value)],
+    "number": Annotated[float, BeforeValidator(_no_truth_value)],
+    "boolean": bool,
+}
+
+
 @dataclass(frozen=True)
 class Check:
-    """One executable rule: `sql` counts the rows that break it, over a table called `table`."""
+    """One executable rule: `sql` counts the rows that break it, over a table called `table`, and `rows` returns them."""
 
     table: str
     id: str
     description: str
     sql: str
+    rows: str
 
 
 @dataclass(frozen=True)
@@ -293,14 +310,15 @@ def checks(table: str) -> tuple[Check, ...]:
     found: list[Check] = []
 
     def add(id_: str, description: str, condition: str) -> None:
-        found.append(Check(table, id_, description, f"SELECT COUNT(*) FROM {table} WHERE {condition}"))
+        rows = f"{table} WHERE {condition}"
+        found.append(Check(table, id_, description, f"{_COUNT}{rows}", f"SELECT * FROM {rows}"))
 
     def duplicates(id_: str, columns: list[str]) -> None:
         cols = ", ".join(columns)
         inner = (
             f"SELECT {cols} FROM {table} WHERE {columns[0]} IS NOT NULL GROUP BY {cols} HAVING COUNT(*) > 1"
         )
-        found.append(Check(table, id_, f"{cols} is unique", f"SELECT COUNT(*) FROM ({inner})"))
+        found.append(Check(table, id_, f"{cols} is unique", f"{_COUNT}({inner})", inner))
 
     if contract.primary_key:
         duplicates("primary_key_unique", contract.primary_key)
@@ -346,7 +364,8 @@ def _sql_rule(table: str, rule: Mapping[str, Any], column: str = "") -> Check:
         )
     query = rule["query"].replace("{object}", table).replace("{property}", column)
     broken = f"SELECT CASE WHEN {_operator(rule, 'n')} THEN GREATEST(n, 1) ELSE 0 END FROM ({query}) AS q(n)"
-    return Check(table, rule["id"], rule["description"], broken)
+    rows = f"SELECT * FROM {query.removeprefix(_COUNT)}" if query.startswith(_COUNT) else ""
+    return Check(table, rule["id"], rule["description"], broken, rows)
 
 
 def broken_rules(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[str]:
@@ -363,8 +382,22 @@ def broken_rules(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[
         for check in checks(table):
             row = con.execute(check.sql).fetchone()
             if row and row[0]:
-                broken.append(f"{table}.{check.id}: {row[0]} rows break it ({check.description})")
+                which = "; ".join(_named_rows(con, check))
+                broken.append(
+                    f"{table}.{check.id}: {row[0]} rows break it ({check.description}){which and f': {which}'}"
+                )
     return broken
+
+
+def _named_rows(con: duckdb.DuckDBPyConnection, check: Check) -> list[str]:
+    """The first rows that break a rule, by the ids every row of the table has, or by what the rule groups by."""
+    if not check.rows:
+        return []
+    found = con.execute(f"{check.rows} LIMIT {_NAMED}")
+    columns = [c[0] for c in found.description or []]
+    ids = [p["name"] for p in load(check.table).properties if p.get("required") and p["name"].endswith("_id")]
+    shown = [c for c in columns if c in ids] or columns[:1]
+    return [", ".join(f"{c} {str(row[columns.index(c)])[:80]!r}" for c in shown) for row in found.fetchall()]
 
 
 # --- the files themselves -------------------------------------------------------------------------------------------

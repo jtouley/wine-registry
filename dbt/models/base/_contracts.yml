@@ -38,10 +38,10 @@ models:
     description: Where the bottle is kept. Null until it has been placed.
   - name: storage_temp_c
     data_type: DOUBLE
-    description: Temperature it is kept at, °C.
+    description: Temperature it is kept at, °C. It does not follow the bottle to another unit.
   - name: rack_slot
     data_type: VARCHAR
-    description: Place inside the unit.
+    description: Place inside the unit. It does not follow the bottle to another unit.
   - name: merchant
     data_type: VARCHAR
     description: Shop it was bought from.
@@ -88,6 +88,10 @@ models:
     data_type: JSON
     description: The validated reading. Null unless extraction_status is read or illegible. A field is null when
       it is not printed or not legible; the model is told never to fill one in from knowledge.
+  - name: bottle_details
+    data_type: JSON
+    description: What the owner said with the photo about the bottles it adds, kept for the labels they were asked
+      about first. Null when nothing was said or no label was left open.
   - name: extraction_model
     data_type: VARCHAR
     description: 'Who read the photo, and with which version of config/label_prompt.md: ''<model>@<prompt version>''

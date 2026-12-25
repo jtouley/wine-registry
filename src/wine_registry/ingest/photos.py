@@ -16,6 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pillow_heif
 from PIL import ExifTags, Image, ImageOps
@@ -49,6 +50,20 @@ class Photo:
     captured_at_source: str
     preview: bytes | None = field(repr=False)
     problem: str = ""
+
+
+@dataclass(frozen=True)
+class Shown:
+    """A picture for the assistant, and what it shows: the part of the photo in fractions, and the sizes in pixels."""
+
+    image: bytes = field(repr=False)
+    part: dict[str, float]
+    original_pixels: tuple[int, int]  # what the photo has there: no closer look shows more
+    image_pixels: tuple[int, int]
+
+    def facts(self) -> dict[str, Any]:
+        sizes = {"original_pixels": [*self.original_pixels], "image_pixels": [*self.image_pixels]}
+        return self.part | sizes
 
 
 def read_image(source: Path | bytes) -> Photo:
@@ -98,12 +113,15 @@ def find(lake: Lake, source: Path | bytes | str) -> Photo:
         return read_image(source)
     if not re.fullmatch(r"[a-f0-9]{64}", source):
         raise PhotoError("A stored photo is named by its SHA-256: 64 digits and letters a to f.")
-    stored = next((lake.root / "blobs" / "images" / source[:2]).glob(f"{source}.*"), None)
+    stored = lake.stored_blob(source)
     if stored is None:
         raise PhotoError(
             f"No photo with the SHA-256 {source} is stored on this computer: send the photo itself."
         )
-    return read_image(stored)
+    photo = read_image(stored)
+    if photo.sha256 != source:
+        raise PhotoError(f"The stored photo {source} is damaged: send the photo itself.")
+    return photo
 
 
 def from_base64(text: str) -> bytes:
@@ -207,21 +225,41 @@ def _preview(image: Image.Image, limits: dict[str, int]) -> bytes:
     return out.getvalue()
 
 
-def for_the_assistant(photo: Photo, part: Mapping[str, float] | None = None) -> bytes:
-    """The photo, or a part of it in all the detail there is, small enough for the tool results of every client."""
+def for_the_assistant(photo: Photo, part: Mapping[str, float] | None = None) -> Shown:
+    """The photo, or a part of it in all the detail there is, small enough for a tool result of claude.ai.
+
+    A part of a few pixels is shown with what is around it, and enlarged: a model reads tiny pictures badly.
+    """
     if photo.preview is None:
         raise PhotoError(f"The photo cannot be shown: {photo.problem}.")
     limits = settings.config("extraction")["photo"]
-    if part is None:
-        with Image.open(io.BytesIO(photo.preview)) as image:
-            return _fitted(image, limits["assistant_longest_side"], limits["assistant_max_bytes"])
     with Image.open(io.BytesIO(photo.data)) as image:
         upright = _plain(image)
-    closer = upright.crop(_box(part, upright.size))
-    return _fitted(closer, limits["preview_longest_side"], limits["assistant_max_bytes"])
+    width, height = upright.size
+    side, box = limits["assistant_longest_side"], (0, 0, width, height)
+    if part is not None:
+        side, box = limits["preview_longest_side"], _box(part, upright.size, limits["part_shortest_side"])
+        upright = _enlarged(upright.crop(box), limits["part_enlarged_to"])
+    data, size = _fitted(upright, side, limits["assistant_max_bytes"])
+    edges = zip(_WHOLE, box, (width, height, width, height), strict=True)
+    return Shown(
+        image=data,
+        part={edge: round(at / whole, 3) for edge, at, whole in edges},
+        original_pixels=(box[2] - box[0], box[3] - box[1]),
+        image_pixels=size,
+    )
 
 
-def _fitted(image: Image.Image, side: int, most: int) -> bytes:
+def _enlarged(image: Image.Image, side: int) -> Image.Image:
+    """With its longest side as long as this at least."""
+    factor = side / max(image.size)
+    if factor <= 1:
+        return image
+    larger = (round(image.width * factor) or 1, round(image.height * factor) or 1)
+    return image.resize(larger, Image.Resampling.LANCZOS)
+
+
+def _fitted(image: Image.Image, side: int, most: int) -> tuple[bytes, tuple[int, int]]:
     """As WebP of at most so many bytes: first coarser, then smaller."""
     quality = 80
     while True:
@@ -229,12 +267,12 @@ def _fitted(image: Image.Image, side: int, most: int) -> bytes:
         small.thumbnail((side, side), Image.Resampling.LANCZOS)
         small.save(out, "WEBP", quality=quality)
         if out.tell() <= most:
-            return out.getvalue()
+            return out.getvalue(), small.size
         side, quality = (side, quality - 10) if quality > 40 else (max(small.size) * 4 // 5, quality)
 
 
-def _box(part: Mapping[str, float], size: tuple[int, int]) -> tuple[int, int, int, int]:
-    """The part in pixels, one at least. An edge that is left out is the edge of the photo."""
+def _box(part: Mapping[str, float], size: tuple[int, int], shortest: int) -> tuple[int, int, int, int]:
+    """The part in pixels, so many at least each way. An edge that is left out is the edge of the photo."""
     edges = _WHOLE | {k: v for k, v in part.items() if v is not None}
     numbers = all(isinstance(v, int | float) and 0 <= v <= 1 for v in edges.values())
     if len(edges) > 4 or not numbers or edges["left"] >= edges["right"] or edges["top"] >= edges["bottom"]:
@@ -242,9 +280,17 @@ def _box(part: Mapping[str, float], size: tuple[int, int]) -> tuple[int, int, in
             "A part of the photo is named by left, top, right and bottom, as fractions of it from 0 to 1: the middle one"
             ' of three bottles side by side is {"left": 0.3, "right": 0.7}.'
         )
-    left, top = int(edges["left"] * size[0]), int(edges["top"] * size[1])
-    right, bottom = round(edges["right"] * size[0]), round(edges["bottom"] * size[1])
-    return left, top, max(left + 1, right), max(top + 1, bottom)
+    left, right = _widened(edges["left"], edges["right"], size[0], shortest)
+    top, bottom = _widened(edges["top"], edges["bottom"], size[1], shortest)
+    return left, top, right, bottom
+
+
+def _widened(start: float, end: float, whole: int, shortest: int) -> tuple[int, int]:
+    """From where to where, in pixels: a stretch that is too short grows to both sides, as far as the photo goes."""
+    first, last = int(start * whole), round(end * whole)
+    length = max(last - first, min(shortest, whole))
+    first = min(max((first + last - length) // 2, 0), whole - length)
+    return first, first + length
 
 
 def _too_large(size: int, limit: int) -> str:

@@ -1,0 +1,11 @@
+wine_registry:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('WINE_REGISTRY_DB') }}"
+      threads: 4
+      # UTC wherever it runs, and nothing fetched while it runs.
+      settings:
+        TimeZone: UTC
+        autoinstall_known_extensions: false

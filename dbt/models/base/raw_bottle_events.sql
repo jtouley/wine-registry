@@ -17,5 +17,5 @@ select
     cast(purchase_date as DATE) as purchase_date,
     cast(provenance_risk as VARCHAR) as provenance_risk,
     cast(note as VARCHAR) as note
-from read_parquet('{{ var("staged") }}/raw_bottle_events.parquet')
+from {{ staged('raw_bottle_events') }}
 qualify row_number() over (partition by event_id order by recorded_at desc) = 1

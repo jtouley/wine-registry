@@ -18,6 +18,7 @@ from . import photos
 from .extract import Reading, model, plain_text, prompt, prompt_for_the_assistant, prompt_version, reading
 
 _READER = "assistant"
+_NAMED = 10  # problems of a reading that are named; the rest are counted
 
 
 def to_read(
@@ -31,7 +32,8 @@ def to_read(
     `image` holds the bytes of a small upright copy without metadata, null without a photo: one that was dropped into
     the chat is there already. With a `part`, by its left, top, right and bottom in fractions of the photo, it is that
     part with the detail of the original, for what was too small to read; the instructions and the schema were given
-    with the whole.
+    with the whole. `shown` says which part of the photo the picture is and how many pixels each has: a small part is
+    widened and enlarged.
     """
     instructions = "\n\n".join([*prompt(role), prompt_for_the_assistant()])
     if part is not None and source is None:
@@ -39,11 +41,13 @@ def to_read(
             "To look closer at a part, the photo itself is needed: its path, or the SHA-256 of a stored one."
         )
     photo = photos.find(lake, source) if source is not None else None
+    shown = photos.for_the_assistant(photo, part) if photo else None
     return {
         "photo_sha256": photo.sha256 if photo else None,
         "photo_role": role,
-        "image": photos.for_the_assistant(photo, part) if photo else None,
-        "media_type": photos.ASSISTANT_TYPE if photo else None,
+        "image": shown.image if shown else None,
+        "media_type": photos.ASSISTANT_TYPE if shown else None,
+        "shown": shown.facts() if shown else None,
         "instructions": instructions if part is None else None,
         "schema": model().model_json_schema() if part is None else None,
         "prompt_version": prompt_version(),
@@ -56,7 +60,9 @@ def handed_in(answer: Mapping[str, Any], role: str, version: str | None = None) 
     What is left out counts as not read. Raises ValueError naming every value that the contract does not allow.
     """
     prompt(role)
-    known = settings.config("extraction")["prompt_versions"]
+    config = settings.config("extraction")
+    versions = list(config["prompt_versions"])
+    known = versions[versions.index(config["assistant_prompts_from"]) :]
     if version is not None and version not in known:
         raise ValueError(
             f"prompt_version must be one of {', '.join(known)}, as it was given, or be left out."
@@ -65,7 +71,9 @@ def handed_in(answer: Mapping[str, Any], role: str, version: str | None = None) 
     try:
         parsed = model().model_validate(_whole(spec, answer))
     except ValidationError as e:
-        problems = "; ".join(f"{_place(error['loc'])}: {error['msg']}" for error in e.errors())
+        problems = "; ".join(f"{_place(error['loc'])}: {error['msg']}" for error in e.errors()[:_NAMED])
+        if e.error_count() > _NAMED:
+            problems += f"; and {e.error_count() - _NAMED} more"
         raise ValueError(f"The reading does not fit its schema, so it was not used. {problems}.") from e
     return reading(parsed.model_dump(), role, f"{_READER}@{version}" if version else _READER)
 

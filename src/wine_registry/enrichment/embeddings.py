@@ -2,6 +2,9 @@
 
 Model, revision and size are read from the contract of mart_wine_embeddings, so a change there re-embeds everything.
 Vectors already made are kept in <lake>/.build/embeddings.parquet, and only new texts are embedded.
+
+The model is downloaded by `fetch` alone, and by a build that is told it may. Everything else uses the copy on this
+computer, and raises ModelMissing without trying the network when there is none.
 """
 
 from __future__ import annotations
@@ -13,7 +16,6 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-import httpx
 import numpy as np
 import pyarrow as pa
 
@@ -32,6 +34,14 @@ TEXTS = {
 }
 
 
+class ModelMissing(EnrichmentError):
+    """The text model is not on this computer, or cannot be read. The message says how to get it."""
+
+
+class NoVectorWarning(UserWarning):
+    """Texts have no vector, for want of the model."""
+
+
 def _options() -> Mapping[str, Any]:
     return contracts.load(TABLE).spec("embedding")["logicalTypeOptions"]
 
@@ -40,29 +50,50 @@ def model_name() -> str:
     return f"{_options()['embeddingModel']}@{_options()['embeddingModelVersion']}"
 
 
+def _snapshot(offline: bool) -> str:
+    """The folder of the model: from the cache of this computer, or downloaded anew."""
+    from huggingface_hub import snapshot_download
+
+    return snapshot_download(
+        _options()["embeddingModel"],
+        revision=_options()["embeddingModelVersion"],
+        allow_patterns=["*.json", "model.safetensors"],
+        local_files_only=offline,
+        force_download=not offline,
+    )
+
+
 @cache
 def _model() -> Any:
-    """The pinned model, from the local Hugging Face cache or else downloaded once (about 30 MB)."""
-    from huggingface_hub import snapshot_download
+    """The pinned model, from the Hugging Face cache of this computer."""
     from model2vec import StaticModel
 
-    repository, revision = _options()["embeddingModel"], _options()["embeddingModelVersion"]
-    failure: Exception | None = None
-    for offline in (True, False):
+    try:
+        return StaticModel.from_pretrained(_snapshot(offline=True))
+    except (
+        Exception
+    ) as e:  # the libraries that read a damaged file raise their own errors, some a bare Exception
+        raise _missing("could not be loaded", e) from e
+
+
+def fetch() -> str:
+    """Download the pinned model, about 30 MB, unless there is one that works; returns its name."""
+    try:
+        _model()
+    except ModelMissing:
         try:
-            folder = snapshot_download(
-                repository,
-                revision=revision,
-                allow_patterns=["*.json", "model.safetensors"],
-                local_files_only=offline,
-            )
-            return StaticModel.from_pretrained(folder)
-        except (OSError, ValueError, httpx.HTTPError) as e:
-            failure = e
-    raise EnrichmentError(
-        f"the text model {model_name()} could not be downloaded ({type(failure).__name__})."
-        f" With a connection, run `uv run hf download {repository} --revision {revision}` and try again."
-    ) from failure
+            _snapshot(offline=False)
+        except Exception as e:  # its client also lets the errors of its HTTP library through
+            raise _missing("could not be downloaded", e) from e
+        _model()
+    return model_name()
+
+
+def _missing(what: str, reason: Exception) -> ModelMissing:
+    return ModelMissing(
+        f"the text model {model_name()} {what} ({type(reason).__name__}). With a connection, run"
+        " `wine-registry fetch model`, then `wine-registry build`."
+    )
 
 
 def embed(texts: Sequence[str]) -> np.ndarray:
@@ -79,11 +110,13 @@ def embed(texts: Sequence[str]) -> np.ndarray:
     return np.divide(vectors, lengths, out=np.zeros_like(vectors), where=lengths > 0)
 
 
-def stage(lake: Lake, staged: Path) -> None:
+def stage(lake: Lake, staged: Path, download: bool = False) -> None:
     """Write embeddings.parquet for every distinct text of the other staged files. Runs last.
 
-    A text without a single known word has no direction to compare, so it gets no row.
+    A text without a single known word has no direction to compare, so it gets no row. Without the model the file holds
+    the vectors kept from before, and ModelMissing is raised once it is written.
     """
+    missing: ModelMissing | None = None
     kept = lake.root / ".build" / "embeddings.parquet"
     kept.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect() as con:
@@ -103,7 +136,10 @@ def stage(lake: Lake, staged: Path) -> None:
                 " AND text_sha IN (SELECT text_sha FROM texts)",
                 [str(kept), model_name()],
             )
-        _add_new(con)
+        try:
+            _add_new(con, download)
+        except ModelMissing as e:
+            missing = e
         partial = kept.with_suffix(".partial")
         # In a fixed order, so that a sync sends only the parts of the file that changed.
         con.execute(
@@ -111,12 +147,16 @@ def stage(lake: Lake, staged: Path) -> None:
         )
     partial.rename(kept)
     shutil.copyfile(kept, staged / "embeddings.parquet")
+    if missing:
+        raise missing
 
 
-def _add_new(con: duckdb.DuckDBPyConnection) -> None:
+def _add_new(con: duckdb.DuckDBPyConnection, download: bool) -> None:
     new = con.execute(
         "SELECT text_sha, text FROM texts ANTI JOIN vectors USING (text_sha) ORDER BY text"
     ).fetchall()
+    if new and download:
+        fetch()
     for start in range(0, len(new), BATCH):
         batch = new[start : start + BATCH]
         vectors = embed([text for _, text in batch])

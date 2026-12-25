@@ -1,0 +1,26 @@
+-- The grapes stated for each wine: ids of ontology/grapes.yaml in the order given, and the names it does not know.
+with stated as (
+    select wine_id, unnest(grapes) as name, generate_subscripts(grapes, 1) as place
+    from {{ ref('int_wine_claims') }}
+),
+
+named as (
+    select s.wine_id, g.grape_id, {{ clean("s.name") }} as name, min(s.place) as place
+    from stated as s
+    left join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("s.name") }}
+    group by s.wine_id, g.grape_id, name
+),
+
+-- Two names of one grape count once, at the first place.
+grapes as (
+    select wine_id, grape_id, case when grape_id is null then name end as unknown_name, min(place) as place
+    from named
+    group by all
+)
+
+select
+    wine_id,
+    coalesce(list(grape_id order by place) filter (where grape_id is not null), []) as grape_ids,
+    coalesce(list(unknown_name order by place) filter (where unknown_name is not null), []) as unknown_names
+from grapes
+group by wine_id
