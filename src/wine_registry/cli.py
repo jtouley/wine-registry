@@ -55,9 +55,22 @@ def _seed(args: argparse.Namespace) -> int:
 
 
 def _correct(args: argparse.Namespace) -> int:
-    from .ingest import cellar
+    """Nothing on record is changed: a line is added that counts from now on. What it changes is shown first."""
+    from .ingest import cellar, fields, wines
 
-    _print(cellar.update_bottle(Lake(), args.bottle_id, **dict(args.fields)))
+    lake = Lake()
+    stated: dict[str, Any] = dict(args.fields)
+    seen = cellar.update_bottle(lake, args.bottle_id, check=True, **stated)
+    bottle = cellar.bottles(lake)[args.bottle_id]
+    before = wines.on_record(lake).get(bottle["wine_id"], {}) | bottle
+    for name, value in stated.items():
+        print(f"{name}: {before.get(fields.ALSO_CALLED.get(name, name))} -> {value}")
+    for message in seen["messages"]:
+        print(message)
+    if not args.yes and input("Record this? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("nothing was written", file=sys.stderr)
+        return 1
+    _print(cellar.update_bottle(lake, args.bottle_id, **stated))
     return 0
 
 
@@ -255,6 +268,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "fields", nargs="+", type=_field, metavar="FIELD=VALUE", help="as in a cellar file: vintage=2022"
     )
+    p.add_argument("--yes", action="store_true", help="record it without asking")
     p = command("ingest", _ingest, "Store photos and, with --read-with-api, read their labels.")
     p.add_argument("photos", nargs="+", type=Path)
     p.add_argument("--role", required=True, choices=contracts.enum("raw_bottle_photos", "photo_role"))
@@ -309,7 +323,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ValueError, LakeError, WarehouseError, OSError, duckdb.Error) as e:
         print(f"wine-registry {args.command}: {e}", file=sys.stderr)
         return 1
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):  # EOFError: a question, and nobody there to answer it
         print(f"wine-registry {args.command}: stopped", file=sys.stderr)
         return 130
 

@@ -211,11 +211,39 @@ def test_a_cellar_file_is_named(lake, capsys):
     assert loaded["added"] == 3 and loaded["bottles"] == seen["bottles"]
 
 
+def test_a_correction_shows_old_and_new_and_is_recorded_once_agreed(lake, monkeypatch, capsys):
+    bottle_id = cellar.add_bottle(lake, producer="Maison Inventée", vintage=2023, price=30)["bottle_id"]
+    cellar.add_bottle(lake, producer="Maison Inventée", vintage=2023)
+    lines = [*lake.rows("raw_wine_records"), *lake.rows("raw_bottle_events")]
+    correct = ["correct", bottle_id, "producer=Maison Trouvée", "price=35"]
+    monkeypatch.setattr("builtins.input", lambda question: "")
+    assert cli.main(correct) == 1
+    said = capsys.readouterr()
+    assert "producer: Maison Inventée -> Maison Trouvée\nprice: 30 -> 35\n" in said.out
+    assert "this holds for 1 more of its bottles" in said.out and "nothing was written" in said.err
+
+    def nobody(question):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", nobody)
+    assert cli.main(correct) == 130
+    assert [*lake.rows("raw_wine_records"), *lake.rows("raw_bottle_events")] == lines
+    monkeypatch.setattr("builtins.input", lambda question: "y")
+    assert cli.main(correct) == 0
+    after = [*lake.rows("raw_wine_records"), *lake.rows("raw_bottle_events")]
+    assert len(after) == len(lines) + 2 and all(line in after for line in lines), (
+        "nothing on record was changed"
+    )
+    assert cellar.bottle_state(lake, bottle_id)["purchase_price_usd"] == 35
+
+
 def test_a_bottle_is_corrected_with_the_words_of_a_cellar_file(lake, capsys):
     bottle_id = cellar.add_bottle(lake, producer="Maison Inventée", vintage=2023)["bottle_id"]
     changed = ["vintage=2022", "grapes=[Merlot]", "purchase_date=2025-01-15", "merchant=The Example Shop"]
-    assert cli.main(["correct", bottle_id, *changed]) == 0
-    state = json.loads(capsys.readouterr().out)["state"]
+    assert cli.main(["correct", bottle_id, *changed, "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "vintage: 2023 -> 2022" in out
+    state = json.loads(out[out.index("{") :])["state"]
     assert (state["purchase_date"], state["merchant"]) == ("2025-01-15", "The Example Shop")
     assert wines.on_record(lake)[state["wine_id"]]["vintage"] == 2022
     for wrong in ("vintage", "=2022", "grapes=[Merlot"):

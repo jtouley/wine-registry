@@ -653,12 +653,12 @@ def add_bottle(lake: Lake, **fields: Any) -> dict[str, Any]:
     }
 
 
-def update_bottle(lake: Lake, bottle_id: str, **fields: Any) -> dict[str, Any]:
+def update_bottle(lake: Lake, bottle_id: str, *, check: bool = False, **fields: Any) -> dict[str, Any]:
     """Record where a bottle is, what it cost, or a detail that was wrong or missing. Only what is given changes.
 
     Another vintage is another wine: the bottle moves to it, and the wine it was taken for stays as it was. A name is
     corrected on the wine itself, for all its bottles, unless the corrected names are those of a wine on record. For a
-    bottle that is another wine than the rest, use move_to_wine.
+    bottle that is another wine than the rest, use move_to_wine. `check` only says what it would touch.
     """
     facts, details = split(fields)
     if not facts and not details:
@@ -679,7 +679,7 @@ def update_bottle(lake: Lake, bottle_id: str, **fields: Any) -> dict[str, Any]:
             change.event(bottle_id, "moved", **place, **({} if corrected else note))
         if corrected or (note and not place):
             change.event(bottle_id, "corrected", **corrected, **note)
-        change.write()
+        change.check() if check else change.write()
     return _updated(change, bottle, wine_id)
 
 

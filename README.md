@@ -27,7 +27,8 @@ uv run wine-registry drink-now
 ```
 
 `seed --check` shows the bottles as they would be recorded, and what to look at. Once they are recorded, a change in the file
-changes nothing: `wine-registry correct <bottle_id> vintage=2022` does, with any field of the file.
+changes nothing: `wine-registry correct <bottle_id> vintage=2022` does, with any field of the file. It shows old and new and
+asks first, and adds a line that counts from then on: what was recorded before stays on record.
 
 `wine-registry ingest` only stores photos. With `--read-with-api` it sends them to the Claude API to read their labels, on a
 key of your own:
