@@ -154,8 +154,8 @@ def kinds_said(limits: Limits) -> list[str]:
         said.append("Only sparkling wines." if limits.sparkling else "No sparkling wine.")
     if limits.sweetness:
         said.append(f"Only {limits.sweetness.replace('_', '-')} wines.")
-    if limits.not_dry:
-        said.append("Only off-dry and sweet wines.")
+    if limits.not_sweetness:
+        said.append(f"Only {limits.said_of_sweetness} wines.")
     return said
 
 

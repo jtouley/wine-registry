@@ -46,7 +46,13 @@ class Limits:
     leave_out: tuple[str, ...] = ()
     max_price_usd: float | None = None
     not_colours: tuple[str, ...] = ()
-    not_dry: bool = False
+    not_sweetness: tuple[str, ...] = ()
+
+    @property
+    def said_of_sweetness(self) -> str:
+        """What `not_sweetness` leaves, in words: "off-dry and sweet"."""
+        left = [s for s in contracts.enum("dim_wines", "sweetness") if s not in self.not_sweetness]
+        return " and ".join(s.replace("_", "-") for s in left)
 
 
 def checked(limits: Limits) -> Limits:
@@ -116,6 +122,9 @@ class Wishes:
         default_factory=dict
     )  # the places of refused, open and unclear words
     items: tuple[Item, ...] = ()
+    looks: tuple[
+        tuple[str, Any], ...
+    ] = ()  # each colour, bubbles and sweetness they want, also those of an "or"
 
     def __bool__(self) -> bool:
         return bool(self.tastes) or self.limits != Limits()
@@ -266,6 +275,11 @@ def read(
         {p: w.stance.meaning for w in wines for p in range(w.start, w.end)},
         {p: w.stance.meaning for w in said if not w.is_wanted for p in _range(w)},
         items,
+        tuple(
+            (w.trait, w.value)
+            for w in others
+            if w.trait in ("colour", "sparkling", "sweetness") and w.is_wanted
+        ),
     )
 
 
@@ -512,6 +526,8 @@ def _limits(said: Sequence[_Said]) -> Limits:
     sweetness, not_sweet = values("sweetness", refused=False), values("sweetness", refused=True)
     if any(v != "dry" for v in not_sweet) and not sweetness:
         sweetness = ["off_dry" if "dry" in not_sweet else "dry"]  # "not too sweet but not too dry either"
+    is_any = len(sweetness) < 2 or {"dry", "sweet"} <= {*sweetness}
+    others = [s for s in contracts.enum("dim_wines", "sweetness") if s not in sweetness]
     return Limits(
         colour=wanted[0] if len(wanted) == 1 else None,
         sparkling=sparkling[0] if len({*sparkling}) == 1 else None,
@@ -519,5 +535,5 @@ def _limits(said: Sequence[_Said]) -> Limits:
         only=tuple(values("country", refused=False)),
         leave_out=tuple(values("country", refused=True)),
         not_colours=tuple(unwanted),
-        not_dry="dry" in not_sweet if not sweetness else len(sweetness) > 1 and "dry" not in sweetness,
+        not_sweetness=tuple(not_sweet if not sweetness else () if is_any else others),
     )

@@ -438,12 +438,20 @@ def test_no_colour_or_two_leave_every_wine_in(similar_cellar):
     for text, said in (
         ("white pepper, crisp acidity", "still wines"),
         (
-            "a red or white, crisp acidity",
-            "The words name red and white, so wines of every colour are listed.",
+            "half rosé half red, crisp acidity",
+            "The words name red and rosé, so wines of every colour are listed.",
         ),
     ):
         answer = recommend(con, tasting_notes=text)
         assert len(answer["recommendations"]) == 2 and said in limits(answer)
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"), [("a red or white, crisp acidity", "ab"), ("a red or rosé, crisp acidity", "b")]
+)
+def test_one_colour_or_another_leaves_the_others_out(similar_cellar, text, kept):
+    con = similar_cellar([reference("a", "Alpha", colour="white", grape="riesling"), reference("b", "Beta")])
+    assert listed(con, tasting_notes=text) == kept
 
 
 def listed(con, **asked):

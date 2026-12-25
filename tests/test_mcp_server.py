@@ -963,46 +963,6 @@ def test_a_label_of_a_bottle_they_may_have_is_asked_about_before_anything_is_wri
     assert len(cellar.bottles(lake)) == 1
 
 
-def test_a_label_of_a_wine_they_drank_and_have_can_be_the_tasting(lake, photo, rebuilds):
-    cellar.add_past_wines(lake, [WINE | {"vintage": 2021}])
-    [note_id] = wines.latest(lake, "raw_tasting_notes")
-    here = cellar.add_bottle(lake, **WINE, vintage=2021)["bottle_id"]
-    label = {
-        "image_path": str(photo),
-        "photo_role": "front_label",
-        "purpose": "past",
-        "reading": reading(LABEL),
-    }
-    asked, _ = call("ingest_bottle_photo", label)
-    [open_label] = asked["open_labels"]
-    assert [t["note_id"] for t in open_label["tastings"]] == [note_id] and "tastings" in asked["next"]
-    done, [question] = call("ingest_bottle_photo", label | {"answers": {"1": note_id}})
-    assert done["recorded"] and "No bottle is added" in question and not AN_ID.search(question)
-    assert "is on record as drunk already" in question and "`again`" not in question
-    assert cellar.bottles(lake)[here]["status"] == "in_cellar"
-
-
-def test_the_answer_for_a_photo_names_the_wine_so_that_a_remark_can_go_to_it(lake, photo, rebuilds):
-    label = {"image_path": str(photo), "photo_role": "front_label", "reading": reading(LABEL)}
-    done, _ = call("ingest_bottle_photo", label | {"purpose": "past"})
-    [wine_id] = {note["wine_id"] for note in wines.latest(lake, "raw_tasting_notes").values()}
-    assert [entry["wine_id"] for entry in done["labels"]] == [wine_id]
-    again, _ = call("ingest_bottle_photo", label | {"purpose": "past"})
-    assert [entry["wine_id"] for entry in again["labels"]] == [wine_id], again
-    owned, _ = call(
-        "ingest_bottle_photo",
-        label
-        | {
-            "reading": reading(LABEL | {"vintage": 2016}),
-            "photo_sha256": None,
-            "image_path": None,
-            "purpose": "cellar",
-        },
-    )
-    [entry] = owned["labels"]
-    assert entry["wine_id"] == cellar.bottles(lake)[entry["bottle_id"]]["wine_id"]
-
-
 def test_a_photo_in_the_chat_is_recorded_by_what_was_read_on_it(lake, rebuilds):
     chat = {
         "photo_role": "haul_group",

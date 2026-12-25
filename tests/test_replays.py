@@ -41,12 +41,6 @@ def picture(colour):
     return file.getvalue()
 
 
-def tasting(r):
-    words = {"score": [None, None, 7, 9], "notes": [None, "Salty.", "Flat."], "again": [None, None, True]}
-    day = {"occurred_at": [None, None, "2026-04-01"]}
-    return {k: r.choice(v) for k, v in (words | day).items()}
-
-
 def send_a_photo(lake, r):
     """And then once more without a word, which must change nothing."""
     bottles, count = [*cellar.bottles(lake)], r.choice([1, 1, 2, 3])
@@ -58,14 +52,12 @@ def send_a_photo(lake, r):
         labels = before["extracted_json"]["labels"]
     numbers = range(1, len(labels) + 1)
     meant = [ANOTHER] * 5 + [INSTEAD] + r.sample(bottles, min(len(bottles), 2))
-    tasted = [*wines.latest(lake, "raw_tasting_notes")]
-    meant += r.sample(tasted, min(len(tasted), 2))
     answers = {n: r.choice(meant) for n in numbers if r.random() < 0.4}
     by_label = {str(n): r.choice(PURPOSES[:-1]) for n in numbers if r.random() < 0.2}
     said = {"purpose": r.choice(PURPOSES), "purpose_by_label": by_label, "answers": answers}
     if said["purpose"] in ("drinking", "elsewhere", "past"):
         over = said["purpose"] == "drinking" and r.random() < 0.5
-        said["tasting"] = tasting(r) | ({"finished": True} if over else {})
+        said["tasting"] = {"score": r.choice([None, 7, 9])} | ({"finished": True} if over else {})
     role = before["photo_role"] if before else "haul_group"
     done = cellar.ingest_photo(lake, photo, role, reading={"labels": labels, "unread_bottles": 0}, **said)
     if sha256 in wines.latest(lake, "raw_bottle_photos"):
@@ -141,8 +133,8 @@ def something_new(lake, r):
     calls = {
         "add": lambda: cellar.add_bottle(lake, **wine, storage_unit="basement_fridge_1"),
         "add, no place": lambda: cellar.add_bottle(lake, **wine),
-        "past": lambda: cellar.add_past_wines(lake, [wine | tasting(r)]),
-        "drunk elsewhere": lambda: cellar.log_drunk_elsewhere(lake, **wine | tasting(r)),
+        "past": lambda: cellar.add_past_wines(lake, [wine]),
+        "drunk elsewhere": lambda: cellar.log_drunk_elsewhere(lake, **wine, score=r.choice([None, 8])),
     }
     calls[name := r.choice([*calls])]()
     return [name]
@@ -198,7 +190,7 @@ def any_call(r, so_far):
 def a_random_cellar(lake, monkeypatch):
     """A lake that random calls have written, and how often each of them did what. The clock and the ids are of the
     test too, so that every run writes the same."""
-    r, now, did = random.Random(3), [datetime(2026, 5, 1)], Counter()
+    r, now, did = random.Random(8), [datetime(2026, 5, 1)], Counter()
 
     def ticking():
         now[0] += timedelta(minutes=7)

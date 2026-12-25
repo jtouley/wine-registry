@@ -48,13 +48,6 @@ class Tasting:
     occurred_at: datetime | date | None = None  # a day when nobody said at what time
     finished: bool = False
     own_bottle: bool | None = None
-    again: bool = False  # they said that it was another time than the one on record
-    under_way: bool = False  # they are drinking it, and nobody named a day: it is now
-
-    @property
-    def says_something(self) -> bool:
-        """More than that they drank it."""
-        return bool(self.taste or self.served or (self.occurred_at and not self.under_way))
 
     def as_one_of_several(self) -> Tasting:
         """What holds for each of several wines drunk together: where and when, not a score or a price."""
@@ -75,14 +68,13 @@ class Tasting:
 def said(fields: Mapping[str, Any]) -> Tasting:
     """Checked before anything is written; raises for a name or a value that raw_tasting_notes does not hold."""
     stated = given(fields)
-    known = (*TASTE, *SERVED, "occurred_at", "finished", "again")
+    known = (*TASTE, *SERVED, "occurred_at", "finished")
     if unknown := [str(k)[:60] for k in stated if k not in known]:
         raise ValueError(f"Unknown: {', '.join(unknown)}. A tasting takes {', '.join(known)}.")
     taste, served = ({c: stated[k] for k, c in names.items() if k in stated} for names in (TASTE, SERVED))
     now = settings.utcnow()
     contracts.complete_row(NOTES, {"note_id": "-", "wine_id": "x", "recorded_at": now} | taste | served)
-    finished, again = bool(stated.get("finished")), bool(stated.get("again"))
-    return Tasting(taste, served, when(stated.get("occurred_at")), finished, again=again)
+    return Tasting(taste, served, when(stated.get("occurred_at")), bool(stated.get("finished")))
 
 
 def when(stated: datetime | date | str | None) -> datetime | date | None:
@@ -124,8 +116,6 @@ def of_a_bottle(
     since = known_since(bottle)
     occurred = tasting.at(change.now, since)
     refuse_before(since, occurred, _what_happened(bottle))
-    if tasting.occurred_at and bottle["status"] in LEAVES:
-        _refuse_another_day(bottle, occurred)
     event_id = None
     if bottle["status"] != status:
         about_it = {"occurred_at": occurred} | ({"event_id": call} if call else {})
@@ -136,7 +126,7 @@ def of_a_bottle(
                 " occurred_at adds it."
             )
     elif _is_the_day(bottle, tasting):
-        event_id = add_the_day(change, bottle, occurred)
+        event_id = _add_the_day(change, bottle, occurred, noted)
     about = given(tasting.taste | {"photo_sha256": photo_sha256})
     if not about:
         return event_id, None
@@ -163,32 +153,20 @@ def says_more(change: Change, bottle: Mapping[str, Any], status: str, tasting: T
     return _is_the_day(bottle, tasting)
 
 
-def _refuse_another_day(bottle: Mapping[str, Any], moment: datetime | None) -> None:
-    last = bottle["status_since"]
-    if moment and last and not is_between(bottle["opened_at"] or last, moment, last):
-        raise ValueError(
-            f"The bottle {bottle['bottle_id']} is already gone: {ended(bottle)}, and not on {settings.day_of(moment)}."
-        )
-
-
-def is_between(first: str, moment: datetime, last: str) -> bool:
-    """Is it one of the days from the first to the last? Those two as the lake keeps them."""
-    begins, ends = (settings.day_of(datetime.fromisoformat(at)) for at in (first, last))
-    return begins <= settings.day_of(moment) <= ends
-
-
 def _is_the_day(bottle: Mapping[str, Any], tasting: Tasting) -> bool:
     return bottle["status_since"] is None and tasting.occurred_at is not None
 
 
-def add_the_day(change: Change, bottle: Mapping[str, Any], occurred: datetime | None) -> str:
+def _add_the_day(
+    change: Change, bottle: Mapping[str, Any], occurred: datetime | None, noted: list[dict[str, Any]]
+) -> str:
     """The event and the notes of a bottle again, with the day that is remembered now."""
     of_it = (e for e in change.events.values() if e["bottle_id"] == bottle["bottle_id"])
     event = next(
         e for e in of_it if e["event_type"] == bottle["status"] and e["event_id"] not in change.left_out
     )
     change.again(EVENTS, event, occurred_at=occurred)
-    for note in _notes_of(change, bottle):
+    for note in noted:
         if note["opened_at"] is None:
             change.again(NOTES, note, opened_at=occurred)
     return event["event_id"]
@@ -208,9 +186,7 @@ def of_a_wine(
     """A wine drunk that was never in the cellar, also without a word on its taste, with the `photo` and the label it was
     read from. Returns the id of the note."""
     occurred = tasting.at(change.now)
-    for note in change.notes():
-        if note["wine_id"] != wine_id or tasting.again:
-            continue
+    for note in _notes_on(change, wine_id):
         if str(note["opened_at"])[:10] == str(occurred)[:10]:
             on = "on that day" if occurred else "on a day nobody named"
             change.say(
@@ -230,6 +206,36 @@ def of_a_wine(
     return line["note_id"]
 
 
+def known_already(change: Change, wine_id: str, tasting: Tasting) -> str | None:
+    """Where it is on record already, for a note that would tell nothing new: what was said of it word for word, only the
+    day, as with the front and the back of one bottle, or only that they had it."""
+    notes = _notes_on(change, wine_id)
+    said = {**tasting.taste, **tasting.served}
+    for note in notes:
+        same = all(note[column] == value for column, value in said.items())
+        when = str(note["opened_at"])[:10] == str(tasting.at(change.now))[:10]
+        if (
+            (tasting.taste or tasting.occurred_at)
+            and same
+            and when
+            and note["own_bottle"] == tasting.own_bottle
+        ):
+            return (
+                f"in note {note['note_id']}, {'with the same words' if tasting.taste else 'on the same day'}"
+            )
+    if not tasting.own_bottle or tasting.occurred_at or tasting.taste:
+        return None
+    if had := [note["note_id"] for note in notes if note["own_bottle"]]:
+        return f"in note {had[0]}"
+    gone = (b for b in change.bottles.values() if b["wine_id"] == wine_id and b["status"] in LEAVES)
+    return next((f"as bottle {b['bottle_id']}, {ended(b)}" for b in gone), None)
+
+
+def _notes_on(change: Change, wine_id: str) -> list[Mapping[str, Any]]:
+    """The notes about a wine that was never in the cellar: on record, and of this change."""
+    return [note for note in change.notes() if note["wine_id"] == wine_id]
+
+
 def completed(change: Change, note_id: str, tasting: Tasting) -> dict[str, Any]:
     """The note again, with what is said now in place of what it said there. The latest line of a note counts."""
     before = change.noted.get(note_id)
@@ -238,10 +244,6 @@ def completed(change: Change, note_id: str, tasting: Tasting) -> dict[str, Any]:
     now = given(tasting.taste | tasting.served | {"opened_at": tasting.at(change.now)})
     if not now:
         raise ValueError("There is nothing to add to the tasting.")
-    if tasting.again:
-        raise ValueError(
-            "What was another time is a tasting of its own: note the wine once more, with `again`."
-        )
     if tasting.served and (before["bottle_id"] or before["own_bottle"]):
         raise ValueError(ONLY_ELSEWHERE)
     if tasting.occurred_at and before["bottle_id"]:

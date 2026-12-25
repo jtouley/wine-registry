@@ -59,8 +59,8 @@ def may_be_sweet(name: str) -> bool:
 
 def allows_sweetness(limits: Limits, found: str | None) -> bool:
     """A wine that doesn't say how sweet it is passes for dry."""
-    is_dry = (found or "dry") == "dry"
-    return limits.sweetness in (None, found or "dry") and not (limits.not_dry and is_dry)
+    sweetness = found or "dry"
+    return limits.sweetness in (None, sweetness) and sweetness not in limits.not_sweetness
 
 
 # --- places ---------------------------------------------------------------------------------------------------------
@@ -345,6 +345,6 @@ def _of_kind(limits: Limits) -> str:
         wanted.append(f"t.is_sparkling = {contracts.literal(limits.sparkling)}")
     if limits.sweetness:
         wanted.append(f"coalesce(t.sweetness, 'dry') = {contracts.literal(limits.sweetness)}")
-    if limits.not_dry:
-        wanted.append("coalesce(t.sweetness, 'dry') <> 'dry'")
+    for sweetness in limits.not_sweetness:
+        wanted.append(f"coalesce(t.sweetness, 'dry') <> {contracts.literal(sweetness)}")
     return " AND ".join(wanted) or "true"

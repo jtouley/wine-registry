@@ -682,7 +682,7 @@ def _without_ids(lake: Lake, text: str) -> str:
 _CODE = re.compile(r"[a-z]+(_[a-z0-9]+)+|[{}]")  # a name that only a program knows
 
 
-_LISTED_IDS = re.compile(r" \((note )?[0-9a-f]{8}-[0-9a-f-]{27}(, [0-9a-f]{8}-[0-9a-f-]{27})*\)")
+_LISTED_IDS = re.compile(r" \([0-9a-f]{8}-[0-9a-f-]{27}(, [0-9a-f]{8}-[0-9a-f-]{27})*\)")
 
 
 def _for_a_person(lake: Lake, message: str) -> str:
@@ -852,8 +852,8 @@ RESULTS = {
 NO_WINE_OF_THEIRS = {"no_producer", "not_wine", "looked_at", "not_said"}
 NOTHING_TO_RECORD = {"question", "waits", *NO_WINE_OF_THEIRS}
 ASK_WHICH = (
-    "Nothing was written. For each of open_labels ask the person whether it is one of its candidates, one of its"
-    " tastings, or another bottle. Then call this again with the same photo and reading, and with answers."
+    "Nothing was written. For each of open_labels ask the person whether it is one of its candidates or another bottle."
+    " Then call this again with the same photo and reading, and with answers."
 )
 
 
@@ -881,8 +881,8 @@ async def ingest_bottle_photo(
     answers: Annotated[
         dict[int, str] | None,
         Field(
-            description="For open_labels, by label number: the bottle_id it is, the note_id of the tasting it is, or"
-            " `new` for one more bottle. Labels left out stay open; {} leaves them all open and records the rest."
+            description="For open_labels, by label number: the bottle_id it is, or `new` for one more bottle. Labels"
+            " left out stay open; {} leaves them all open and records the rest."
         ),
     ] = None,
     confirmation: Confirmation = None,
