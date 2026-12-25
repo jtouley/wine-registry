@@ -4,20 +4,25 @@ left out, and what is not known. Two main ingredients that want different wines 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache
 from typing import Any
 
 from rapidfuzz import fuzz, process
+from rapidfuzz.distance import OSA
 
 from .. import ontology, settings
 from . import clean, wishes
+from .refusals import REFUSED
 from .wishes import BREAK, VINTAGE, Wishes, words_of
 
 CATEGORIES = ("protein", "cooking_method", "sauce_base")
 _HALFWAY = ("fat", "umami", "weight")
 _PARTING = frozenset({BREAK, "and", "or", "with", "in", "on", "then", "but", "for"})
+
+_WHOSE = re.compile(r"\w+['\u2019]s\b")
 
 type _Phrase = tuple[str, ...]
 
@@ -78,6 +83,7 @@ class Reading:
     refused: frozenset[int]  # which of those a negation stands before
     respelled: Mapping[str, str]
     wishes: Wishes
+    has_a_main: bool  # False when an unknown word may be what the dish is about, with nothing else named that could be
 
 
 # --- the word list --------------------------------------------------------------------------------------------------
@@ -142,7 +148,7 @@ def _plurals(known: Collection[_Phrase]) -> dict[str, str]:
     forms: dict[str, str] = {}
     for word in words:
         plurals = [
-            word + "s",
+            *([] if word.endswith("s") else [word + "s"]),
             *([word + "es"] if word.endswith(("s", "x", "z", "ch", "sh", "o", "i")) else []),
         ]
         plurals += [word[:-1] + "ies"] if word.endswith("y") else []
@@ -151,63 +157,105 @@ def _plurals(known: Collection[_Phrase]) -> dict[str, str]:
 
 
 @cache
-def _spelling() -> tuple[list[str], Mapping[str, Any]]:
-    """The words a slip of the pen can stand for, and what makes one."""
-    rule, lexicon = settings.ontology("food_pairing_rules")["spelling"], _lexicon()
-    food = {w for p in lexicon.phrases for w in p}
-    known = (
-        {w for p in lexicon.ignored for w in p}
-        | food
-        | {w for w, one in lexicon.forms.items() if one in food}
-    )
-    return sorted(w for w in known if len(w) >= rule["letters"] - 1), rule
+def _words_meant() -> tuple[list[str], frozenset[str]]:
+    """The words a slip of the pen can stand for, and those of them that name a food."""
+    lexicon = _lexicon()
+    in_food = {w for p in lexicon.phrases for w in p}
+    food = in_food | {w for w, one in lexicon.forms.items() if one in in_food}
+    return sorted(w for w in {w for p in lexicon.ignored for w in p} | food if len(w) > 3), frozenset(food)
+
+
+@cache
+def _words_of_wines() -> frozenset[str]:
+    """Every word in the name of a grape, a place or a country: "noir" is no "nori"."""
+    names = [*ontology.all_names("grape"), *ontology.all_names("place"), *ontology.countries()]
+    return frozenset(w for name in names for w in words_of(name))
 
 
 @cache
 def _respelled(word: str) -> str | None:
-    """The word of the lexicon that an unknown one is a slip of the pen for. The name of a wine or a country is none."""
-    known, rule = _spelling()
-    is_a_name = ontology.grape_id(word) or ontology.resolve(word) or word in ontology.countries()
-    if len(word) < rule["letters"] or word.isdigit() or is_a_name:
+    """The word of the lexicon that an unknown one is a slip of the pen for."""
+    rule = settings.ontology("food_pairing_rules")["spelling"]
+    if word in rule["heard_as"]:
+        return str(rule["heard_as"][word])
+    if word.isdigit() or word in rule["other_words"] or word in _words_of_wines():
         return None
-    found = process.extractOne(word, known, scorer=fuzz.ratio, score_cutoff=rule["likeness"])
-    return found[0] if found else None
+    known, food = _words_meant()
+    near = [w for w, *_ in process.extract(word, known, scorer=OSA.distance, score_cutoff=1, limit=None)]
+    for kind, letters in rule["slips"].items():
+        meant = [w for w in near if len(word) >= letters and _slip(word, w) == kind]
+        if meant := [w for w in meant if w in food] or meant:
+            return meant[0] if len({_lexicon().forms.get(w, w) for w in meant}) == 1 else None
+    if len(word) < rule["alike"]["letters"]:
+        return None
+    found = process.extractOne(word, known, scorer=fuzz.ratio, score_cutoff=rule["alike"]["likeness"])
+    return found[0] if found and not word.endswith(found[0]) else None  # "unsalted" is not "salted"
+
+
+def _slip(word: str, meant: str) -> str | None:
+    """The kind of the one slip between two words, as the ontology names them; None for a changed first letter."""
+    at = next(
+        (i for i, (a, b) in enumerate(zip(word, meant, strict=False)) if a != b), min(len(word), len(meant))
+    )
+    if len(word) != len(meant):
+        longer = max(word, meant, key=len)
+        if longer[at] in (longer[at - 1 : at], longer[at + 1 : at + 2]):
+            return "doubled"
+        return None if at == 0 else "missing" if len(word) < len(meant) else "extra"
+    if word[at : at + 2] == meant[at : at + 2][::-1]:
+        return "swapped"
+    if at == 0:
+        return None
+    return "vowel" if {word[at], meant[at]} <= set("aeiouy") else "other"
 
 
 # --- reading --------------------------------------------------------------------------------------------------------
 
 
-def read(description: str) -> Reading:
+def read(description: str, names: Collection[str] = ()) -> Reading:
+    """`names` are the words in the names of the wines at home: none of them is a slip of the pen for a food."""
     lexicon = _lexicon()
     written = words_of(description)
     for phrase, meant in lexicon.read_as.items():
         written = _replaced(written, phrase, meant)
     known = {w for p in (*lexicon.phrases, *lexicon.ignored, *lexicon.before, *lexicon.after) for w in p}
-    respelled = {w: r for w in written if w not in known and w not in lexicon.forms and (r := _respelled(w))}
+    known |= {*lexicon.forms, *names}
+    respelled = {w: r for w in written if w not in known and (r := _respelled(w))}
     words = [lexicon.forms.get(w, w) for w in (respelled.get(w, w) for w in written)]
     spans = list(_split(words, lexicon))
     asked = wishes.read(
         written,
         {p for start, end in spans if _is_a_food(words[start:end], lexicon) for p in range(start, end)},
+        is_a_wine=lambda name: bool(ontology.grape_id(name) or ontology.resolve(name)),
+        all_food={
+            p for start, end in spans if tuple(words[start:end]) in lexicon.phrases for p in range(start, end)
+        },
     )
     shown = [respelled.get(w, w) for w in written]
     found, left_out, unknown = _sorted(shown, words, spans, asked.used, lexicon)
     runs = _runs(unknown)
+    named = {p for f in (*found, *left_out) for p in range(f.start, f.end)}
     return Reading(
         tuple(written),
         _dishes(found, left_out, words, lexicon),
         tuple(f.shown for f in found),
         tuple(f.shown for f in left_out),
         tuple(tuple(written[p] for p in run) for run in runs),
-        frozenset(i for i, run in enumerate(runs) if unknown[run[0]]),
-        {
-            w: r
-            for w, r in respelled.items()
-            if any(r in phrase for phrase in lexicon.phrases)
-            and not asked.used.intersection(i for i, x in enumerate(written) if x == w)
-        },
+        frozenset(i for i, run in enumerate(runs) if _is_refused(run, unknown, asked)),
+        {w: respelled[w] for i, w in enumerate(written) if w in respelled and i in named},
         asked,
+        _has_a_main(
+            found,
+            words,
+            [r for r in runs if not unknown[r[0]] and not _is_no_food(r, words, found, description)],
+        ),
     )
+
+
+def _is_refused(run: Sequence[int], unknown: Mapping[int, bool], asked: Wishes) -> bool:
+    """The name of a wine by what was made of it (see refusals.py), anything else by the word right before it."""
+    named = {asked.places[p] for p in run if p in asked.places}
+    return REFUSED in named if named else unknown[run[0]]
 
 
 def _replaced(words: list[str], phrase: _Phrase, meant: _Phrase) -> list[str]:
@@ -353,6 +401,50 @@ def _is_main(entry: Mapping[str, Any]) -> bool:
     """What a dish is made of. Cured meat, cheese and an egg go on top of it."""
     groups = settings.ontology("food_pairing_rules")["main_ingredients"]
     return bool(entry.get("main")) or entry.get("protein") in (*(p for g in groups for p in g), "plant")
+
+
+def _is_no_food(run: Sequence[int], words: Sequence[str], found: Sequence[_Found], description: str) -> bool:
+    """Somebody or somewhere: "Emma's lasagna", "barbecue at Dave's", "grilled asparagus for Bob"."""
+    rule, last = settings.ontology("food_pairing_rules")["no_food"], words[run[-1]]
+    before, behind = words[run[0] - 1] if run[0] else "", words[run[-1] + 1 : run[-1] + 2]
+    is_for_somebody = before == "for" and any(f.end < run[0] and not _is_a_side(f) for f in found)
+    is_whose = last.endswith("s") and (
+        any(f.start == run[-1] + 1 for f in found) or last in words_of(" ".join(_WHOSE.findall(description)))
+    )
+    return is_whose or is_for_somebody or before in rule["behind"] or bool({*behind} & {*rule["before"]})
+
+
+def _has_a_main(found: Sequence[_Found], words: Sequence[str], unknown: Sequence[Sequence[int]]) -> bool:
+    """`unknown` has the unknown words that may be food, those side by side together."""
+    return not unknown or any(_may_be_all(f, words, unknown) for f in found)
+
+
+def _is_a_side(one: _Found) -> bool:
+    return one.group in settings.ontology("food_pairing_rules")["sides"]["groups"] or bool(
+        one.entry.get("side")
+    )
+
+
+def _may_be_all(one: _Found, words: Sequence[str], unknown: Sequence[Sequence[int]]) -> bool:
+    """Whether a dish can be about this. Of what goes on top of others, only when no unknown word stands before it but as
+    what kind it is: "zlorp cheese", and not "zlorp with cheese". The "zlorp" of "zlorp chops" may be their meat."""
+    described_by = [
+        words[run[-1]]
+        for run in unknown
+        if run[-1] < one.start and not _PARTING.intersection(words[run[-1] : one.start])
+    ]
+    qualities = tuple(settings.ontology("food_pairing_rules")["no_food"]["endings"])
+    is_described = bool(described_by)
+    if _is_a_side(one) or (
+        one.entry.get("usual") == "any" and not all(w.endswith(qualities) for w in described_by)
+    ):
+        return False
+    if one.group in ("dishes", "desserts"):
+        return True
+    on_top, entry = settings.ontology("food_pairing_rules")["sides"]["on_top"], one.entry
+    if one.group in on_top["groups"] or entry.get("protein") in on_top["proteins"] or entry.get("minor"):
+        return is_described or one.start < unknown[0][0]
+    return is_described or one.group != "eggs_and_plants" or _is_main(entry)
 
 
 def _made_with(usual: Mapping[str, Any], real: Mapping[str, Any]) -> dict[str, Any]:

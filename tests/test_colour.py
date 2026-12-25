@@ -32,6 +32,11 @@ pytestmark = pytest.mark.usefixtures("lake")
         ("white zinfandel, sweet strawberry", "rose"),
         ("an orange wine, apricot, tea", "orange"),
         ("vin blanc, green apple", "white"),
+        ("a red that's not sweet, not too heavy", "red"),
+        ("a red thats light", "red"),
+        ("a white I'd open with friends", "white"),
+        ("a red who's soft", "red"),
+        ("a red, there's no oak in it", "red"),
     ],
 )
 def test_a_stated_colour_is_read(text, colour):

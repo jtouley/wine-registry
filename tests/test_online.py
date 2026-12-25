@@ -85,7 +85,7 @@ PUBLISHED = {
 }
 ALL = set(online.settings.config("online")["tools"])
 WRITING = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
-WRITING |= {"add_order", "update_order"}
+WRITING |= {"add_order", "update_order", "save_web_pages"}
 BOTTLE = {"producer": "Domaine Imaginaire", "vintage": 2021}
 YES = mcp_server.WRITE_IT
 
@@ -1215,6 +1215,7 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
         "take_back": {},
         "add_order": {"ordered": [BOTTLE | {"bottles": 2}]},
         "update_order": {"what": "arrived"},
+        "save_web_pages": {"pages": [{}]},
     }
     assert set(given) == WRITING
     for tool, arguments in given.items():

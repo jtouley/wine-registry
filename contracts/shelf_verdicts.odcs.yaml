@@ -29,7 +29,7 @@ schema:
           - {value: BUY, description: "A good match for what they like with nothing against its price; when they said nothing, a tag below the usual price of this wine."}
           - {value: PASS, description: "Not what they asked for, over their budget, or far from what they like."}
           - {value: OVERPRICED, description: "Costs clearly more than this wine does elsewhere, or than its maker's other wines of the same place and level."}
-          - {value: UNSURE, description: "Nothing decides it: no fair price to compare with, a tag somewhat above it, or a wine only half like what they like."}
+          - {value: UNSURE, description: "Nothing decides it: no fair price to compare with, a tag somewhat above it or far above what wines of its place cost, or a wine only half like what they like."}
       - {name: fit, logicalType: string, physicalType: VARCHAR, description: "How near it comes to what the person says they like, in words; null when they said nothing or too little is known of the wine."}
       - {name: shelf_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price on the tag. Null when it is not known, or is in another currency."}
       - {name: typical_price_usd, logicalType: number, physicalType: DOUBLE, description: "Usual price of this wine. Null when there is no fair comparison."}

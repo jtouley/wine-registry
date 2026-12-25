@@ -438,12 +438,79 @@ def test_no_colour_or_two_leave_every_wine_in(similar_cellar):
     for text, said in (
         ("white pepper, crisp acidity", "still wines"),
         (
-            "a red or white, crisp acidity",
-            "The words name red and white, so wines of every colour are listed.",
+            "half rosé half red, crisp acidity",
+            "The words name red and rosé, so wines of every colour are listed.",
         ),
     ):
         answer = recommend(con, tasting_notes=text)
         assert len(answer["recommendations"]) == 2 and said in limits(answer)
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"), [("a red or white, crisp acidity", "ab"), ("a red or rosé, crisp acidity", "b")]
+)
+def test_one_colour_or_another_leaves_the_others_out(similar_cellar, text, kept):
+    con = similar_cellar([reference("a", "Alpha", colour="white", grape="riesling"), reference("b", "Beta")])
+    assert listed(con, tasting_notes=text) == kept
+
+
+def listed(con, **asked):
+    """The keys of the reference wines listed, in alphabetical order."""
+    found = recommend(con, limit=20, **asked)["recommendations"]
+    return "".join(sorted(r["reference_id"].removeprefix("winemag:") for r in found))
+
+
+@pytest.mark.parametrize("text", ["I wouldn't want a red, crisp acidity", "crisp acidity, red isn't for me"])
+def test_what_the_words_refuse_is_left_out_and_not_looked_for(similar_cellar, text):
+    con = similar_cellar([reference("a", "Alpha", colour="white", grape="riesling"), reference("b", "Beta")])
+    assert listed(con, tasting_notes=text) == "a"
+
+
+def test_not_dry_leaves_the_sweet_wines(similar_cellar):
+    sweet = reference(
+        "a", "Alpha", colour="white", grape="riesling", title="Alpha 2019 Late Harvest Sweet Riesling"
+    )
+    con = similar_cellar([sweet, reference("b", "Beta", colour="white", grape="riesling")])
+    answer = recommend(con, tasting_notes="a white that's not dry, crisp acidity")
+    assert [r["producer"] for r in answer["recommendations"]] == ["Alpha"]
+    assert "Only off-dry and sweet wines, as your words say." in answer["limits"]
+
+
+def test_words_that_may_be_a_refusal_get_a_question_and_no_wine(similar_cellar):
+    con = similar_cellar([reference("a", "Alpha"), reference("b", "Beta")])
+    answer = recommend(con, tasting_notes="crisp acidity, I don't hate reds")
+    assert answer["recommendations"] == [] and "whether you want reds or not" in " ".join(answer["remarks"])
+
+
+def test_a_wine_whose_name_says_the_other_colour_is_not_among_only_white_wines(similar_cellar):
+    white = {"colour": "white", "axes": (4, 3, 2, 0, 0, 2, 1)}
+    references = [
+        reference("a", "Alpha", "riesling", **white),
+        reference("b", "Beta", "g2", title="Beta 2014 Red Cloud (Somewhere)", **white),
+        reference("c", "Gamma", "g3", title="Gamma 2014 White (Red Mountain)", **white)
+        | {"appellation_label": "Red Mountain"},
+        reference(
+            "d", "Delta", "g4", title="Delta 2014 Blanc (Red Hill)", **white
+        ),  # both, so the table decides
+        reference("e", "Red Cellars", "g5", title="Red Cellars 2014 Grauburgunder", **white),
+    ]
+    assert listed(similar_cellar(references), tasting_notes="a crisp white") == "acde"
+
+
+def test_only_dry_wines_have_none_that_may_as_well_be_sweet(similar_cellar):
+    white = {"colour": "white", "axes": (4, 3, 2, 0, 0, 2, 1)}
+    references = [
+        reference("a", "Alpha", "g1", title="Alpha 2014 Muscat (Dry Creek Valley)", **white),
+        reference("b", "Beta", "g2", title="Beta 2014 Dry Muscat (Somewhere)", **white),
+        reference("c", "Gamma", "g3", title="Gamma 2014 Grauburgunder", **white),
+    ]
+    con, why = similar_cellar(references), "where the name doesn't say which"
+    assert listed(con, tasting_notes="a crisp white, not sweet") == "bc"
+    assert why in limits(recommend(con, tasting_notes="a crisp white, not sweet"))
+    assert listed(con, tasting_notes="a crisp white", asked=Limits(sweetness="dry")) == "bc"
+    # Nobody asked for a dry one: most are, and that is all the answer says.
+    assert listed(con, tasting_notes="a crisp white") == "abc"
+    assert why not in limits(recommend(con, tasting_notes="a crisp white"))
 
 
 # --- the limits -----------------------------------------------------------------------------------------------------
@@ -451,8 +518,7 @@ def test_no_colour_or_two_leave_every_wine_in(similar_cellar):
 
 def found_by(con, **more):
     """The keys of the reference wines listed for the seed, in alphabetical order."""
-    answer = recommend(con, seed_wine_id="seed", limit=20, **more)
-    return "".join(sorted(r["reference_id"].removeprefix("winemag:") for r in answer["recommendations"]))
+    return listed(con, seed_wine_id="seed", **more)
 
 
 def test_by_default_the_colour_the_bubbles_and_the_sweetness_of_the_seed_are_kept(similar_cellar):

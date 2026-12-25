@@ -100,6 +100,7 @@ def bought(*merchants: str, status: str = "in_cellar") -> list[dict[str, Any]]:
 
 PLACES = [
     {"appellation_id": "an-italy", "name": "Italy", "level": "country", "aliases": ["Italian"]},
+    {"appellation_id": "a-spain", "name": "Spain", "level": "country"},
     {"appellation_id": "a-burgundy", "name": "Burgundy", "level": "region"},
     {"appellation_id": "fr-burgundy-saint-romain", "name": "Saint-Romain", "parent_id": "a-burgundy"}
     | {"level": "appellation", "colours": ["white", "red"]},
@@ -287,7 +288,12 @@ def test_without_a_listing_there_are_search_words(
         ("something like my 2019 Domaine Essai Saint-Romain, I paid $48", "Saint-Romain"),
         ("Pinot Noir from Burgundy, not Chardonnay", "Burgundy Pinot Noir"),
         ("rosé", "rosé wine"),
-        ("an off-dry white, or sparkling", "off-dry sparkling white wine"),
+        ("an off-dry white, or sparkling", "off-dry white or sparkling wine"),
+        ("red or rosé from Spain", "red or rosé wine from Spain"),
+        ("a crisp white or a light red", "white or red wine"),
+        ("a red or white Burgundy", "red or white Burgundy"),
+        ("a dry or off-dry Riesling", "dry or off-dry Riesling"),
+        ("dry sparkling rosé", "dry sparkling rosé wine"),
         ("dry Riesling", "dry Riesling"),
         ("an Italian red", "red wine from Italy"),
         ("Italian Pinot Noir", "Pinot Noir from Italy"),
