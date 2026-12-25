@@ -152,6 +152,8 @@ def test_no_place_is_guessed(label: str | None):
         ("Muskat Ottonel", "muscat_ottonel"),
         ("Moscato Giallo", "moscato_giallo"),
         ("Orange Muscat", "orange_muscat"),
+        ("Meritage", "meritage"),
+        ("White Meritage", "bordeaux_white_blend"),
         ("Not a grape", None),
         ("", None),
         (None, None),
@@ -159,6 +161,30 @@ def test_no_place_is_guessed(label: str | None):
 )
 def test_grapes_by_any_of_their_names(written: str | None, grape: str | None):
     assert ontology.grape_id(written) == grape
+
+
+@pytest.mark.parametrize(
+    ("left", "grape"),
+    [
+        ("Sauvignon Bl", "sauvignon_blanc"),  # though a blend's name begins so too
+        ("Sauvignon Bl…", "sauvignon_blanc"),
+        ("CHARDONN", "chardonnay"),
+        ("Tempra", "tempranillo"),
+        ("Merl", None),  # too short
+        ("Caber", None),  # Sauvignon or Franc
+        ("Garnacha Tint", None),  # Tinta or Tintorera
+        ("Sauvignon Blanc-Sem", None),  # a blend
+        ("Albillo", None),  # a whole word: another grape than Albillo Mayor
+        ("Nerello", None),
+    ],
+)
+def test_a_name_the_photo_cut_is_a_grape_when_it_can_be_only_one(
+    lake: Lake, tmp_path: Path, left: str, grape: str | None
+):
+    assert ontology.grape_id(left) == grape
+    cut = {r["name_norm"]: r["grape_id"] for r in staged(lake, tmp_path)("ontology_cut_grape_names")}
+    assert cut.get(ontology.normalise(left)) == grape
+    assert not cut.keys() & {r["name_norm"] for r in staged(lake, tmp_path)("ontology_grape_names")}
 
 
 def test_a_single_grape_is_only_named_for_a_place_of_one_kind_of_wine(lake: Lake, tmp_path: Path):
@@ -239,6 +265,18 @@ def test_a_missing_colour_is_taken_from_the_place_or_the_grape():
     assert ontology.style("fr-provence-bandol", ["mourvedre"], None) is None  # red or rosé
     assert ontology.style("es-rioja", ["macabeo", "tempranillo"], None) is None
     assert ontology.style(None, [], "red") is None
+
+
+def test_meritage_is_red_or_white_by_the_colour_of_the_wine(lake: Lake, tmp_path: Path):
+    for colour, blend in (("red", "bordeaux_red_blend"), ("white", "bordeaux_white_blend")):
+        style, other = (ontology.style(None, [grape], colour) for grape in ("meritage", blend))
+        assert style is not None and other is not None
+        assert style | {"scope_id": blend} == other
+    for no_colour in (None, "rose"):
+        assert ontology.style(None, ["meritage"], no_colour) is None
+    assert (ontology.style(None, ["meritage", "merlot"], None) or {})["colour"] == "red"
+    colours = {g["grape_id"]: g["colour"] for g in staged(lake, tmp_path)("ontology_grapes")}
+    assert [grape for grape, colour in colours.items() if colour is None] == ["meritage"]
 
 
 def test_a_caller_cannot_change_the_ontology():
@@ -627,6 +665,7 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
         },
         "grapes": {
             "made_as": {},
+            "cut_name_letters": 5,
             "not_in_register": [],
             "grapes": [{"id": i, "name": i, "colour": "red"} for i in ("testone", "testtwo")],
             "legal_blends": [
@@ -700,6 +739,9 @@ def negation(**fields: Any) -> Edit:
         ("grapes", grape(colour="green"), "unknown colour green"),
         ("grapes", grape(sparkling=True), "whether it is sparkling goes with a glass"),
         ("grapes", lambda f: f["legal_blends"][0].update(grape="testten"), "the grape testten"),
+        ("grapes", lambda f: f["grapes"][0].update(styles={"red": "testten"}), "the grape testten"),
+        ("grapes", lambda f: f["grapes"][0].update(styles={"mauve": "testtwo"}), "unknown colour mauve"),
+        ("grapes", lambda f: f["grapes"][0].pop("colour"), "unknown colour None"),
         ("grapes", lambda f: f["legal_blends"][0].update(appellation="tl-moor"), "the node tl-moor"),
         ("soils_and_climate", lambda f: f["node_soils"].update({"tl-burgundy": ["cheese"]}), "cheese"),
         ("soils_and_climate", lambda f: f["node_climates"].update({"tl-moor": "alpine"}), "the node tl-moor"),

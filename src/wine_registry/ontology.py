@@ -89,6 +89,7 @@ class _Graph:
     names: dict[str, str]  # normalised name to id
     grapes: dict[str, dict[str, Any]]  # id to its entry in grapes.yaml
     grape_names: dict[str, str]
+    cut_grape_names: dict[str, str]  # what a photo can leave of one, to id
     styles: dict[tuple[str, str, str], dict[str, Any]]  # (scope, id, colour) to its row
     rose_places: frozenset[str]  # ids of the places where black grapes do not tell the colour
 
@@ -127,7 +128,8 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
     )
     rose = set(regions["rose_of_black_grapes"])
     rose_places = frozenset(i for i, path in paths.items() if rose & set(path))
-    return _Graph(rows, paths, names, grapes, grape_names, styles, rose_places)
+    cut = _cut_grape_names(grapes, grape_names, grape_file["cut_name_letters"])
+    return _Graph(rows, paths, names, grapes, grape_names, cut, styles, rose_places)
 
 
 def _paths(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, ...]]:
@@ -446,6 +448,26 @@ def _grape_names(grapes: Mapping[str, Mapping[str, Any]], folder: Path) -> dict[
 # --- styles ---------------------------------------------------------------------------------------------------------
 
 
+def _cut_grape_names(
+    grapes: Mapping[str, Mapping[str, Any]], names: Mapping[str, str], letters: int
+) -> dict[str, str]:
+    """Every beginning of a grape's name that ends inside a word and can be of no other grape. Blends do not count:
+    "Sauvignon Bl" is a Sauvignon Blanc, though "Sauvignon Blanc-Semillon" begins so too."""
+    begin: dict[str, set[str]] = {}
+    inside: set[str] = set()
+    for name, grape in names.items():
+        if not grapes[grape].get("is_blend"):
+            for end in range(1, len(name)):
+                begin.setdefault(name[:end], set()).add(grape)
+                if " " not in name[end - 1 : end + 1]:
+                    inside.add(name[:end])
+    return {
+        cut: next(iter(begin[cut]))
+        for cut in sorted(inside - names.keys())
+        if len(begin[cut]) == 1 and len(cut.replace(" ", "")) >= letters
+    }
+
+
 @cache
 def axes() -> tuple[str, ...]:
     """The structure axes, in the order of every structure_vector."""
@@ -507,9 +529,10 @@ def _grape_styles(
     """Every grape in its own colour, and in the colours it can also be made into."""
     styles = {}
     for grape, entry in grapes.items():
-        found = {entry["colour"]: _style(entry)}
+        named = {colour: _style(grapes[other]) for colour, other in entry.get("styles", {}).items()}
+        found = named or {entry["colour"]: _style(entry)}
         for colour, rule in made_as.items():
-            if entry["colour"] == rule["from"]:
+            if entry.get("colour") == rule["from"]:
                 found[colour] = _style(grapes[rule["style"]])
         for colour, given in found.items():
             if given:
@@ -559,14 +582,17 @@ def _readings(label: str, cuvee: str | None) -> list[str]:
 
 
 def grape_id(name: str | None) -> str | None:
-    """The id of a grape, or of a blend a source names in its place; None when the ontology does not know it."""
-    return _current().grape_names.get(normalise(name)) if name else None
+    """The id of a grape, or of a blend a source names in its place; None when the ontology does not know it.
+
+    A name the photo cut inside a word, "Sauvignon Bl", counts when it can only be one grape."""
+    graph, wanted = _current(), normalise(name or "")
+    return graph.grape_names.get(wanted) or graph.cut_grape_names.get(wanted)
 
 
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
     """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
-    colours = {graph.grapes[g]["colour"] for g in grape_ids if g in graph.grapes}
+    colours = {graph.grapes[g].get("colour") for g in grape_ids if g in graph.grapes} - {None}
     shared = colours.pop() if len(colours) == 1 else None
     if len(made) == 1:  # grapes of another colour mean that the place or the grapes are not right
         return made[0] if shared in (None, made[0]) or made[0] == "rose" else None
@@ -652,6 +678,8 @@ def _staged_columns() -> dict[str, dict[str, str]]:
         | columns("BOOLEAN", "is_sparkling", "unlike_grape"),
         "ontology_grapes": columns("VARCHAR", "grape_id", "name", "colour") | columns("BOOLEAN", "is_blend"),
         "ontology_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
+        # Only for names read from a label, and only when ontology_grape_names does not have them.
+        "ontology_cut_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
         "vintage_shifts": columns("VARCHAR", "appellation_id", "colour")
         | columns("INTEGER", "vintage", "shift_years")
         | columns("VARCHAR", "note"),
@@ -685,10 +713,18 @@ def stage(lake: Lake, staged: Path) -> None:
         "ontology_rose_places": [{"appellation_id": i} for i in sorted(graph.rose_places)],
         "ontology_styles": list(graph.styles.values()),
         "ontology_grapes": [
-            {"grape_id": i, "name": g["name"], "colour": g["colour"], "is_blend": g.get("is_blend", False)}
+            {
+                "grape_id": i,
+                "name": g["name"],
+                "colour": g.get("colour"),
+                "is_blend": g.get("is_blend", False),
+            }
             for i, g in graph.grapes.items()
         ],
         "ontology_grape_names": [{"name_norm": n, "grape_id": i} for n, i in graph.grape_names.items()],
+        "ontology_cut_grape_names": [
+            {"name_norm": n, "grape_id": i} for n, i in graph.cut_grape_names.items()
+        ],
         "vintage_shifts": _shifts(graph),
         "taxonomy_terms": [{"term": t, "axis": a, "effect": e} for t, (a, e) in _terms().items()],
         "taxonomy_negation": [
@@ -892,14 +928,16 @@ def _grape_problems(file: Mapping[str, Any], folder: Path) -> Iterator[str]:
     held: dict[str, str] = {}
     for grape in entries:
         where = f"grape {grape['id']}"
-        if grape["colour"] not in contracts.enum("dim_wines", "colour"):
-            yield f"{where}: unknown colour {grape['colour']}"
-        yield from _value_problems(where, grape, {"id", "name", "colour", "is_blend", "aliases"})
+        known = contracts.enum("dim_wines", "colour")
+        colours = grape.get("styles") or [grape.get("colour")]
+        yield from (f"{where}: unknown colour {colour}" for colour in colours if colour not in known)
+        yield from _value_problems(where, grape, {"id", "name", "colour", "is_blend", "aliases", "styles"})
         for name in {normalise(n, folder) for n in (grape["name"], *grape.get("aliases", []))}:
             if held.setdefault(name, grape["id"]) != grape["id"]:
                 yield f"the name {name!r} could be grape {held[name]} or {grape['id']}"
     ids = {g["id"] for g in entries}
     named = [rule["style"] for rule in file["made_as"].values()] + [b["grape"] for b in file["legal_blends"]]
+    named += [other for grape in entries for other in grape.get("styles", {}).values()]
     yield from (f"grapes.yaml names the grape {g}, which does not exist" for g in named if g not in ids)
 
 
