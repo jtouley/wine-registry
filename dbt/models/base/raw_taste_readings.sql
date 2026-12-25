@@ -5,7 +5,7 @@ select
   CAST("aspect_id" AS VARCHAR) AS "aspect_id",
   CAST("reading_id" AS VARCHAR) AS "reading_id",
   CAST("remark_id" AS VARCHAR) AS "remark_id",
-  CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
+  CASE WHEN "recorded_at" IS NULL OR ((NOT regexp_matches(CAST("recorded_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("recorded_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("recorded_at" AS TIMESTAMP) = "recorded_at") THEN CAST("recorded_at" AS TIMESTAMP) ELSE error('recorded_at: the file holds a value that is no TIMESTAMP') END AS "recorded_at",
   CAST("instructions" AS VARCHAR) AS "instructions",
   CAST("aspect_kind" AS VARCHAR) AS "aspect_kind",
   CAST("term" AS VARCHAR) AS "term",

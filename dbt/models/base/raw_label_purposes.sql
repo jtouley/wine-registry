@@ -5,7 +5,7 @@ select
   CAST("photo_sha256" AS VARCHAR) AS "photo_sha256",
   CASE WHEN "photo_label" IS NULL OR (CAST("photo_label" AS INTEGER) = "photo_label" AND CAST("photo_label" AS INTEGER) = CAST("photo_label" AS DOUBLE)) THEN CAST("photo_label" AS INTEGER) ELSE error('photo_label: the file holds a value that is no INTEGER') END AS "photo_label",
   CAST("purpose" AS VARCHAR) AS "purpose",
-  CAST("recorded_at" AS TIMESTAMP) AS "recorded_at"
+  CASE WHEN "recorded_at" IS NULL OR ((NOT regexp_matches(CAST("recorded_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("recorded_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("recorded_at" AS TIMESTAMP) = "recorded_at") THEN CAST("recorded_at" AS TIMESTAMP) ELSE error('recorded_at: the file holds a value that is no TIMESTAMP') END AS "recorded_at"
 from {{ staged('raw_label_purposes') }}
 )
 qualify row_number() over (

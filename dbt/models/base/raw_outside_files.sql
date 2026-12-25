@@ -7,13 +7,13 @@ select
   CAST("sha256" AS VARCHAR) AS "sha256",
   CASE WHEN "size" IS NULL OR (CAST("size" AS BIGINT) = "size" AND CAST("size" AS BIGINT) = CAST("size" AS DOUBLE)) THEN CAST("size" AS BIGINT) ELSE error('size: the file holds a value that is no BIGINT') END AS "size",
   CAST("url" AS VARCHAR) AS "url",
-  CAST("retrieved_at" AS TIMESTAMP) AS "retrieved_at",
+  CASE WHEN "retrieved_at" IS NULL OR ((NOT regexp_matches(CAST("retrieved_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("retrieved_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("retrieved_at" AS TIMESTAMP) = "retrieved_at") THEN CAST("retrieved_at" AS TIMESTAMP) ELSE error('retrieved_at: the file holds a value that is no TIMESTAMP') END AS "retrieved_at",
   CAST("licence" AS VARCHAR) AS "licence",
   CAST("version" AS VARCHAR) AS "version",
   CAST("cut_from_sha256" AS VARCHAR) AS "cut_from_sha256",
   CASE WHEN "cut_from_size" IS NULL OR (CAST("cut_from_size" AS BIGINT) = "cut_from_size" AND CAST("cut_from_size" AS BIGINT) = CAST("cut_from_size" AS DOUBLE)) THEN CAST("cut_from_size" AS BIGINT) ELSE error('cut_from_size: the file holds a value that is no BIGINT') END AS "cut_from_size",
   CAST("cut_query" AS VARCHAR) AS "cut_query",
-  CAST("recorded_at" AS TIMESTAMP) AS "recorded_at"
+  CASE WHEN "recorded_at" IS NULL OR ((NOT regexp_matches(CAST("recorded_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("recorded_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("recorded_at" AS TIMESTAMP) = "recorded_at") THEN CAST("recorded_at" AS TIMESTAMP) ELSE error('recorded_at: the file holds a value that is no TIMESTAMP') END AS "recorded_at"
 from {{ staged('raw_outside_files') }}
 )
 qualify row_number() over (

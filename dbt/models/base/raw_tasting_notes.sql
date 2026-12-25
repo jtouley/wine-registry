@@ -5,8 +5,8 @@ select
   CAST("note_id" AS VARCHAR) AS "note_id",
   CAST("bottle_id" AS VARCHAR) AS "bottle_id",
   CAST("wine_id" AS VARCHAR) AS "wine_id",
-  CAST("opened_at" AS TIMESTAMP) AS "opened_at",
-  CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
+  CASE WHEN "opened_at" IS NULL OR ((NOT regexp_matches(CAST("opened_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("opened_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("opened_at" AS TIMESTAMP) = "opened_at") THEN CAST("opened_at" AS TIMESTAMP) ELSE error('opened_at: the file holds a value that is no TIMESTAMP') END AS "opened_at",
+  CASE WHEN "recorded_at" IS NULL OR ((NOT regexp_matches(CAST("recorded_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("recorded_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("recorded_at" AS TIMESTAMP) = "recorded_at") THEN CAST("recorded_at" AS TIMESTAMP) ELSE error('recorded_at: the file holds a value that is no TIMESTAMP') END AS "recorded_at",
   CAST("photo_sha256" AS VARCHAR) AS "photo_sha256",
   CASE WHEN "photo_label" IS NULL OR (CAST("photo_label" AS INTEGER) = "photo_label" AND CAST("photo_label" AS INTEGER) = CAST("photo_label" AS DOUBLE)) THEN CAST("photo_label" AS INTEGER) ELSE error('photo_label: the file holds a value that is no INTEGER') END AS "photo_label",
   CAST("acidity" AS DOUBLE) AS "acidity",
@@ -16,13 +16,13 @@ select
   CAST("finish_length" AS DOUBLE) AS "finish_length",
   CAST("personal_score_10" AS DOUBLE) AS "personal_score_10",
   CAST("note_text" AS VARCHAR) AS "note_text",
-  CAST("would_rebuy" AS BOOLEAN) AS "would_rebuy",
+  CASE WHEN "would_rebuy" IS NULL OR (CAST("would_rebuy" AS BOOLEAN) = "would_rebuy") THEN CAST("would_rebuy" AS BOOLEAN) ELSE error('would_rebuy: the file holds a value that is no BOOLEAN') END AS "would_rebuy",
   CAST("paired_dish" AS VARCHAR) AS "paired_dish",
-  CAST("own_bottle" AS BOOLEAN) AS "own_bottle",
+  CASE WHEN "own_bottle" IS NULL OR (CAST("own_bottle" AS BOOLEAN) = "own_bottle") THEN CAST("own_bottle" AS BOOLEAN) ELSE error('own_bottle: the file holds a value that is no BOOLEAN') END AS "own_bottle",
   CAST("venue" AS VARCHAR) AS "venue",
   CAST("menu_price_usd" AS DOUBLE) AS "menu_price_usd",
   CAST("menu_price_for" AS VARCHAR) AS "menu_price_for",
-  CAST("taken_back" AS BOOLEAN) AS "taken_back"
+  CASE WHEN "taken_back" IS NULL OR (CAST("taken_back" AS BOOLEAN) = "taken_back") THEN CAST("taken_back" AS BOOLEAN) ELSE error('taken_back: the file holds a value that is no BOOLEAN') END AS "taken_back"
 from {{ staged('raw_tasting_notes') }}
 )
 qualify row_number() over (

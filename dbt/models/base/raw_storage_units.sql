@@ -4,7 +4,7 @@ select * from (
 select
   CAST("record_id" AS VARCHAR) AS "record_id",
   CAST("storage_unit" AS VARCHAR) AS "storage_unit",
-  CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
+  CASE WHEN "recorded_at" IS NULL OR ((NOT regexp_matches(CAST("recorded_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("recorded_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("recorded_at" AS TIMESTAMP) = "recorded_at") THEN CAST("recorded_at" AS TIMESTAMP) ELSE error('recorded_at: the file holds a value that is no TIMESTAMP') END AS "recorded_at",
   CAST("storage_name" AS VARCHAR) AS "storage_name",
   CAST("storage_temp_c" AS DOUBLE) AS "storage_temp_c"
 from {{ staged('raw_storage_units') }}

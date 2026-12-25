@@ -12,9 +12,9 @@ select
   CAST("bottle_details" AS JSON) AS "bottle_details",
   CAST("extraction_model" AS VARCHAR) AS "extraction_model",
   CAST("near_duplicate_of" AS VARCHAR) AS "near_duplicate_of",
-  CAST("captured_at" AS TIMESTAMP) AS "captured_at",
+  CASE WHEN "captured_at" IS NULL OR ((NOT regexp_matches(CAST("captured_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("captured_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("captured_at" AS TIMESTAMP) = "captured_at") THEN CAST("captured_at" AS TIMESTAMP) ELSE error('captured_at: the file holds a value that is no TIMESTAMP') END AS "captured_at",
   CAST("captured_at_source" AS VARCHAR) AS "captured_at_source",
-  CAST("ingested_at" AS TIMESTAMP) AS "ingested_at"
+  CASE WHEN "ingested_at" IS NULL OR ((NOT regexp_matches(CAST("ingested_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("ingested_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("ingested_at" AS TIMESTAMP) = "ingested_at") THEN CAST("ingested_at" AS TIMESTAMP) ELSE error('ingested_at: the file holds a value that is no TIMESTAMP') END AS "ingested_at"
 from {{ staged('raw_bottle_photos') }}
 )
 qualify row_number() over (

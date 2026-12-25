@@ -55,7 +55,7 @@ build-constraint-dependencies = [
 ]
 
 [tool.uv.sources]
-odcs-covenant = { git = "https://github.com/jtouley/covenant" }
+odcs-covenant = { git = "https://github.com/jtouley/covenant", tag = "v0.1.0" }
 
 [build-system]
 requires = ["hatchling"]

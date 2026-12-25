@@ -9,7 +9,7 @@ select
   CAST("response_json" AS JSON) AS "response_json",
   CAST("wine_id" AS VARCHAR) AS "wine_id",
   CAST("credits_used" AS DOUBLE) AS "credits_used",
-  CAST("fetched_at" AS TIMESTAMP) AS "fetched_at"
+  CASE WHEN "fetched_at" IS NULL OR ((NOT regexp_matches(CAST("fetched_at" AS VARCHAR), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') OR regexp_matches(CAST("fetched_at" AS VARCHAR), '( ?(Z|UTC|[-+]00(:?00)?))$')) AND CAST("fetched_at" AS TIMESTAMP) = "fetched_at") THEN CAST("fetched_at" AS TIMESTAMP) ELSE error('fetched_at: the file holds a value that is no TIMESTAMP') END AS "fetched_at"
 from {{ staged('raw_vivino_lookups') }}
 )
 qualify row_number() over (
