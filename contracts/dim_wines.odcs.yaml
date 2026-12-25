@@ -127,7 +127,7 @@ schema:
         physicalType: VARCHAR
         description: "Where the serving temperature comes from; null without one."
         enum: [{value: stated}, {value: appellation, description: "The style of its appellation."}, {value: grape, description: "The style of its main stated grape."}, {value: label, description: "The style of the kind of blend its label names."}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
-      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time as stated, else that of its style; 0 for none. For a red wine after its peak see mart_drink_now."}
       - name: glass
         logicalType: string
         physicalType: VARCHAR

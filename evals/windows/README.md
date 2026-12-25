@@ -32,11 +32,12 @@ Two shares with a stroke between them are of two halves of the houses.
 | the others | 107 | 1,910 | 94% | 2% |
 
 Every place counted alike, 90% are within 2 years.
+The structure comes from the same grape: for 93% of the wines all seven values are within one point of the stated grape's, for 1% one is two or more off.
 
 | The name says | Wines | Classed as a blend | Within 2 years | 5 or more off |
 |---|---|---|---|---|
 | which blend it is | 324 | 89% | 87% | 12% |
-| "Blend" and no more | 1410 | 87% | 45% | 51% |
+| "Blend" and no more | 1,410 | 87% | 45% | 51% |
 
 "Off" is the largest distance between the two curves at the start of the peak, its end, or the last year to drink it.
 
@@ -47,7 +48,7 @@ Every place counted alike, 90% are within 2 years.
   halves show that the figures don't hang on single houses, no more.
 - **The two halves share their places**, and the rule is about places. The third table counts by place instead.
 - The curves of the grapes are estimates (`ontology/grapes.yaml`). This measures whether a wine gets the estimate its grape would give,
-  not whether it is at its best then.
+  not whether it is at its best then. The same goes for the structure.
 - Nearly every reviewer names a grape. Wines on whose label none is named may be different ones.
 - In the last table a wine classed as "Red Blend" can still be the blend that its name says, or not: the class doesn't tell. "Blend"
   alone is compared with the curve of any red or white blend.

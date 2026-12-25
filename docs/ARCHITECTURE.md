@@ -255,7 +255,8 @@ bottles. None of this changes the cellar.
 5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
    ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
-   DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other.
+   DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
+   one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).
 
 The tables are rebuilt when a line was added, a setting changed or the day is new.
 

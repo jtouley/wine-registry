@@ -763,6 +763,7 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
             ],
         },
         "vintage_charts": {"charts": [chart]},
+        "serving": {"after_peak": {"colours": ["red"], "decant_minutes": None, "advice": "Invented."}},
         "tasting_taxonomy": {
             "axes": {"acidity": {}, "body": {}},
             "terms": {"acidity": {"crisp": 1}, "body": {}},
@@ -847,6 +848,18 @@ def negation(**fields: Any) -> Edit:
         ("soils_and_climate", lambda f: f.update(soils={"cheese": {}}), "its soils are not those"),
         ("vintage_charts", lambda f: f["charts"][0].update(node="tl-moor"), "the node tl-moor"),
         ("vintage_charts", lambda f: f["charts"].append(f["charts"][0]), "red 2001 is there twice"),
+        (
+            "serving",
+            lambda f: f["after_peak"].update(colours=["purple"]),
+            "after_peak: unknown colour purple",
+        ),
+        (
+            "serving",
+            lambda f: f["after_peak"].update(decant_minutes="half an hour"),
+            "'half an hour' is not a",
+        ),
+        ("serving", lambda f: f["after_peak"].update(decant_minutes=-5), "-5 is not a whole number from 0"),
+        ("serving", lambda f: f["after_peak"].update(advice=""), "after_peak: no advice"),
         ("tasting_taxonomy", lambda f: f["terms"].update(bite={"sharp": 1}), "an unknown axis bite"),
         ("tasting_taxonomy", lambda f: f["terms"]["body"].update({"as light as air": -1}), "not one or two"),
         ("tasting_taxonomy", lambda f: f["terms"]["body"].update(crisp=1), "'crisp' is there twice"),
@@ -873,12 +886,19 @@ def test_two_places_apart_cannot_share_a_name(broken: Callable[[str, Edit], list
     assert found == ["the name 'hill' could be tl-burgundy-hill or tl-burgundy-moor"]
 
 
-def test_a_key_written_twice_is_a_problem(tmp_path: Path):
+@pytest.mark.parametrize(
+    ("name", "line", "again", "key"),
+    [
+        ("tasting_taxonomy", "    crisp: 0.75\n", "    crisp: 1\n", "crisp"),
+        ("serving", "  colours: [red]\n", "  colours: [white]\n", "colours"),
+    ],
+)
+def test_a_key_written_twice_is_a_problem(tmp_path: Path, name: str, line: str, again: str, key: str):
     shutil.copytree(settings.ONTOLOGY, tmp_path / "ontology")
-    file = tmp_path / "ontology" / "tasting_taxonomy.yaml"
-    file.write_text(file.read_text().replace("    crisp: 0.75\n", "    crisp: 0.75\n    crisp: 1\n"))
+    file = tmp_path / "ontology" / f"{name}.yaml"
+    file.write_text(file.read_text().replace(line, line + again))
     (problem,) = ontology.problems(tmp_path / "ontology")
-    assert "written twice: ['crisp']" in problem
+    assert f"written twice: ['{key}']" in problem
 
 
 def test_yaml_is_read_without_its_c_library():

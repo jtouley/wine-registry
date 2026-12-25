@@ -18,6 +18,7 @@ from wine_registry import ontology, settings
 from wine_registry.ontology import normalise
 
 YEARS = ("drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years")
+AXES = ontology.axes()
 Curve = tuple[int, ...]
 GRAPH = ontology._current()
 BLENDS = {
@@ -115,6 +116,12 @@ def _off(told: Curve | None, wine: Wine) -> int | None:
     return max(abs(a - b) for a, b in zip(told[1:], stated[1:], strict=True)) if told and stated else None
 
 
+def _structure_apart(wine: Wine) -> float:
+    grapes = (GRAPH.implied[wine.place or "", wine.colour], wine.grape)
+    told, stated = (GRAPH.styles["grape", grape, wine.colour] for grape in grapes)
+    return max(abs(told[axis] - stated[axis]) for axis in AXES)
+
+
 def _tell(off: Sequence[int]) -> tuple[str, str]:
     share = (sum(o <= 2 for o in off), sum(o >= 5 for o in off))
     return (f"{share[0] / len(off):.0%}", f"{share[1] / len(off):.0%}") if off else ("-", "-")
@@ -167,6 +174,12 @@ def _of_places(among: list[Wine]) -> Iterator[str]:
     yield from _table(("As built, by place and colour", "Places", "Wines", *head[3:]), *rows)
     good = sum(sum(o <= 2 for o in offs) / len(offs) for offs in sizes) / len(sizes)
     yield f"Every place counted alike, {good:.0%} are within 2 years."
+    apart = [_structure_apart(w) for w, _ in built]
+    near, far = (sum(o <= 1 for o in apart) / len(apart), sum(o >= 2 for o in apart) / len(apart))
+    yield (
+        f"The structure comes from the same grape: for {near:.0%} of the wines all seven values are within one point of"
+        f" the stated grape's, for {far:.0%} one is two or more off."
+    )
     yield ""
 
 
@@ -177,7 +190,7 @@ def _of_names(among: list[Wine]) -> Iterator[str]:
     for title, some in (("which blend it is", named), ('"Blend" and no more', alone)):
         blends = [w for w, _ in some if GRAPH.grapes[w.grape].get("is_blend")]
         off = [o for w, blend in some if (o := _off(curve("grape", blend, w.colour), w)) is not None]
-        rows.append((title, f"{len(some)}", f"{len(blends) / len(some):.0%}", *_tell(off)))
+        rows.append((title, f"{len(some):,}", f"{len(blends) / len(some):.0%}", *_tell(off)))
     yield from _table(
         ("The name says", "Wines", "Classed as a blend", "Within 2 years", "5 or more off"), *rows
     )
