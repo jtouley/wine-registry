@@ -19,13 +19,19 @@ Needs [uv](https://docs.astral.sh/uv/) and Python 3.12.
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
 make setup
 uv run wine-registry init      # a lake in ./lake, on this computer only
-uv run wine-registry fetch     # open datasets: appellations and reviewed wines
-uv run wine-registry seed seeds/mine.yaml    # optional: bottles you have; write the file like seeds/example.yaml
+uv run wine-registry fetch     # open datasets, and the small model that compares tasting notes
+uv run wine-registry seed --check seeds/mine.yaml    # optional: bottles you have, in a file like seeds/example.yaml
+uv run wine-registry seed seeds/mine.yaml            # the same, recorded
 uv run wine-registry build
 uv run wine-registry drink-now
 ```
 
-To read labels from photos, give it access to the Claude API:
+`seed --check` shows the bottles as they would be recorded, and what to look at. Once they are recorded, a change in the file
+changes nothing: `wine-registry correct <bottle_id> vintage=2022` does, with any field of the file. It shows old and new and
+asks first, and adds a line that counts from then on: what was recorded before stays on record.
+
+`wine-registry ingest` only stores photos. With `--read-with-api` it sends them to the Claude API to read their labels, on a
+key of your own:
 
 ```sh
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
@@ -34,7 +40,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 What is sent is a smaller copy, without location or other metadata. The API may keep it for up to 30 days, and longer if it is
 flagged as a breach of the usage policy. A barcode read from a label is looked up at Open Food Facts, which gets the number only.
 
-To keep a private copy on Hugging Face (`hf auth login` first). It refuses a dataset that is not private. Photos go there as they
+To keep a private copy on Hugging Face (`uv run hf auth login` first). It refuses a dataset that is not private. Photos go there as they
 were taken, with the location if your camera stores one:
 
 ```sh
@@ -42,11 +48,25 @@ uv run wine-registry init --remote <you>/wine-registry-data --create
 uv run wine-registry sync
 ```
 
+After `fetch` the first sync is about 240 MB, since the open datasets go along; without them it is under 1 MB.
+
+On another computer, or in a cloud session that starts empty, get what is there **before you add anything**:
+
+```sh
+uv run wine-registry init --remote <you>/wine-registry-data
+uv run wine-registry sync --pull
+```
+
+A computer that lacks files of the dataset can still send its own. It replaces neither the tables nor the settings there, and
+says so.
+
 To update, run `git pull && make setup`, on every computer that shares the lake before any of them uses something new. An older
 version cannot build a lake with, say, a bottle in a kind of storage unit it does not know. Its tables then stay as they were, and
 nothing is lost.
 
 ### Connect it to Claude
+
+*The server and its tools are not in the repository yet: they come with the next changes, and this is how they will be used.*
 
 ```sh
 claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp
@@ -78,7 +98,8 @@ the server with `WINE_REGISTRY_MCP_WRITES=1`.
 ## How far to trust it
 
 - **Drinking windows and structure** (acidity, tannin and so on) are typical values for the appellation or grape unless the
-  answer says they were stated for the wine. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
+  answer says they were stated for the wine: beside each year of a window stands whether it `is_estimate`, and
+  `structure_basis` is then `stated`. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
 - **Recommendations** search review corpora whose prices are years old. They say what is alike, not what is in stock.
 - **Label reading** is a model's reading. It is told to leave out what it can't see, and you can correct it.
 - **Counting bottles**: a label that may be of a bottle you have adds nothing until you say whether it is that one or another. Two

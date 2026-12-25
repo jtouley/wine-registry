@@ -16,7 +16,8 @@ CONTRACTS = ROOT / "contracts"
 ONTOLOGY = ROOT / "ontology"
 CONFIG = ROOT / "config"
 DBT = ROOT / "dbt"
-USER_AGENT = "wine-registry/0.1 (+https://github.com/jtouley/wine-registry)"
+# Sent with every request. The program and nothing else: an address of this repository would name its owner.
+USER_AGENT = "wine-registry/0.1"
 
 
 def lake_dir() -> Path:
@@ -50,7 +51,10 @@ def utcnow() -> datetime:
 def today() -> date:
     """The day drink_status is worked out for: $WINE_REGISTRY_AS_OF, else today on this computer."""
     as_of = os.environ.get("WINE_REGISTRY_AS_OF")
-    return date.fromisoformat(as_of) if as_of else date.today()
+    try:
+        return date.fromisoformat(as_of) if as_of else date.today()
+    except ValueError as e:
+        raise ValueError(f"WINE_REGISTRY_AS_OF is {as_of!r}, not a day written YYYY-MM-DD") from e
 
 
 def recommendations(lake_root: Path) -> dict[str, Any]:

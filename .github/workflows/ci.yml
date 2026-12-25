@@ -30,6 +30,7 @@ jobs:
         run: |
           if [ -n "${BEFORE//0/}" ]; then export COMPLEXITY_BASE="$BEFORE"; fi
           make lint
+      - run: make validate-odcs
 
   # Every test. No network, no secret, no real data.
   test:

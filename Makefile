@@ -40,7 +40,7 @@ test-fast:       ## the tests that do not build the warehouse
 	uv run pytest -n auto -m "not dbt"
 
 # make ingest PHOTOS="IMG_1.jpg IMG_2.heic" ROLE=front_label
-ingest:          ## store and read photos: PHOTOS="a.jpg b.jpg" ROLE=front_label [ARGS="--storage-unit ..."]
+ingest:          ## store photos: PHOTOS="a.jpg b.jpg" ROLE=front_label [ARGS="--read-with-api --storage-unit ..."]
 	$(RUN) ingest $(PHOTOS) --role $(ROLE) $(ARGS)
 
 dbt-build:       ## rebuild the tables and test every contract
@@ -52,7 +52,7 @@ validate-odcs:   ## contracts, ontology, generated dbt files and exported tables
 codegen:         ## write the dbt files that follow from the contracts
 	$(RUN) codegen --write
 
-fetch:           ## download the pinned open datasets
+fetch:           ## download the pinned open datasets and the text model
 	$(RUN) fetch
 
 sync-hf:         ## send new files to the private dataset
