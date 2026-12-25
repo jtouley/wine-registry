@@ -268,14 +268,11 @@ def _kind(con: duckdb.DuckDBPyConnection, looking_for: str | None) -> tuple[str 
     liking, remarks = read_liking(Places(con), looking_for)
     said = liking.likes
     limits = said.wishes.limits
-    parts = [
-        "sparkling" if limits.sparkling else "",
-        limits.sweetness if limits.sweetness not in (None, "dry") else "",
-        {"rose": "rosé"}.get(limits.colour or "", limits.colour),
-        " or ".join(n.name for n in said.named if n.place),
-        " or ".join(n.name for n in said.named if n.grape and not n.place),
-    ]
-    kind = " ".join(p for p in parts if p) or None
+    traits = [limits.sweetness, "sparkling" if limits.sparkling else None, limits.colour]
+    parts = [config()["said_as"].get(trait, trait) for trait in traits if trait]
+    places, grapes = ([n.name for n in said.named if bool(n.grape) is grape] for grape in (False, True))
+    parts += [" or ".join(names) for names in (places, grapes) if names]
+    kind = " ".join(parts if places or grapes or not parts else [*parts, "wine"]) or None
     if kind is None:
         return None, [*remarks, "Name a place, a grape or a colour, and the search words will name it too."]
     if said.words or said.years:

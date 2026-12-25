@@ -79,4 +79,5 @@ check:
   - "that it is in stock at this shop, not only at another branch or to order"
   - "how old the page is"
 ask_the_shop: "Do you have {kind} in stock, which vintage is it, and what does a bottle cost?"
+said_as: {off_dry: off-dry, rose: rosé} # the words of the tables
 any_wine: "a wine like the one I'm after" # in that question, when no kind was named

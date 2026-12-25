@@ -226,7 +226,9 @@ def test_without_a_listing_it_says_so(tables: Tables) -> None:
     [
         ("something like my 2019 Domaine Essai Saint-Romain, I paid $48", "Saint-Romain"),
         ("Pinot Noir from Burgundy, not Chardonnay", "Burgundy Pinot Noir"),
-        ("rosé", "rosé"),
+        ("rosé", "rosé wine"),
+        ("an off-dry white, or sparkling", "off-dry sparkling white wine"),
+        ("dry Riesling", "dry Riesling"),
         ("Domaine Essai 'Les Inventés' 2019, bought at Quill", None),
     ],
 )
@@ -238,6 +240,8 @@ def test_only_the_kind_of_wine_goes_into_the_search_words(
     assert {s["search_words"].partition(" VT ")[2] for s in answer["shops"]} == {kind or "wine"}
     said = " ".join([str(answer["ask_the_shop"]), *(s["search_words"] for s in answer["shops"])])
     assert not any(word in said for word in ("2019", "Essai", "48", "Invent", "paid"))
+    told = any("Makers, years and the rest are left out." in r for r in answer["remarks"])
+    assert told == ("Essai" in looking_for and kind is not None)
 
 
 def test_a_listed_name_is_data(tables: Tables) -> None:
@@ -253,9 +257,14 @@ def test_shops_they_bought_from_come_first(tables: Tables) -> None:
     found = [
         *QUILLHAVEN,
         shop("chain", "Grand Cask #12"),
+        shop("misnoted", "Tamsin Wines"),
         shop("other", "Grand Cask", town="Osprey", zip=None, miles=60),
     ]
-    records = [*bought("Dram", "Grand Cask", "Quilt Wine"), *bought("Larkspur", status="cancelled")]
+    records = [
+        *bought("Dram", "Grand Cask", "Quilt Wine"),
+        *bought("Larkspur", status="cancelled"),
+        *({**line, "is_current": False} for line in bought("Tamsin")),
+    ]
     answer = find_wine_shops(
         tables(dim_wine_shops=found, fct_cellar_inventory=records), "05999", radius_miles=40
     )
@@ -266,6 +275,7 @@ def test_shops_they_bought_from_come_first(tables: Tables) -> None:
         "Quill Wine & Spirits": "maybe",
         "Osprey Wine Shop": "not on record",
         "Larkspur Cellars": "not on record",
+        "Tamsin Wines": "not on record",
     }
     assert names(answer)[0] == "Dram Liquors"
     assert answer["to_confirm"] == [
@@ -283,3 +293,16 @@ def test_a_name_that_two_shops_have(tables: Tables, on_record: str, town: str, s
     con = tables(dim_wine_shops=two, fct_cellar_inventory=bought(on_record))
     [found] = find_wine_shops(con, f"{town}, VT")["shops"]
     assert found["bought_there_before"] == said
+
+
+@pytest.mark.parametrize(
+    ("on_record", "listed", "said"),
+    [
+        ("Wine Shop", "The Wine Shop", "maybe"),
+        ("The Wine Shop, Osprey", "Osprey Wine Shop", "yes"),
+        ("Osprey Wines", "Osprey Wine Shop", "maybe"),
+        ("Osprey Wines", "The Wine Shop", "not on record"),
+    ],
+)
+def test_a_name_of_words_that_many_shops_have(on_record: str, listed: str, said: str) -> None:
+    assert shops.same_shop(on_record, listed, "Osprey") == said
