@@ -13,7 +13,7 @@ from .finished import Reading
 from .ingest import wines
 from .ingest.change import HERE, NEVER_HERE, TASTINGS, bottles
 from .lake import Lake
-from .queries import WINDOW, rows
+from .queries import WINDOW, rows, to_look_up
 
 _AXES = ("acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness", "aromatic_spice")
 _WINES, _EVENTS = "raw_wine_records", "raw_bottle_events"
@@ -41,9 +41,8 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
     lines = reading.lines([_WINES, _EVENTS])
     if found := rows(reading.con, "SELECT * FROM mart_cellar_current WHERE bottle_id = ?", [bottle_id]):
         [bottle] = found
-        name, worked_out = bottle["display_name"], _worked_out(reading.con, bottle)
-        if from_pages := bottle.get("facts_from_the_web"):
-            worked_out = {"nobody_stated_but_a_web_page_says": from_pages, **worked_out}
+        name = bottle["display_name"]
+        worked_out = _from_the_web(reading.con, bottle) | _worked_out(reading.con, bottle)
     else:
         if bottle_id not in bottles(lines):
             lines = here
@@ -115,6 +114,15 @@ def _voice(line: Mapping[str, Any]) -> dict[str, Any]:
     photo = {"photo_sha256": line["photo_sha256"]} if line.get("photo_sha256") else {}
     recorded = _day(line["recorded_at"])
     return {"by": contracts.meaning(_WINES, "source", line["source"]), "recorded_on": recorded, **photo}
+
+
+def _from_the_web(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> dict[str, Any]:
+    """What only a web page says, and what no page has said yet, with the words to search for."""
+    web = {
+        "nobody_stated_but_a_web_page_says": bottle.get("facts_from_the_web"),
+        "look_up": to_look_up(con).get(bottle["wine_id"]),
+    }
+    return {name: value for name, value in web.items() if value}
 
 
 def _worked_out(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> dict[str, Any]:

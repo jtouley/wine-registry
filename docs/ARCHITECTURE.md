@@ -475,6 +475,8 @@ for all of them.
   another page only when it names the same ones, and to those on record only when the largest is among them. They add no grape.
 - **`facts_from_the_web`** names the page of each such fact in the list of bottles, the drink-now queue, the choice for a dish and the
   explanation of a bottle.
+- **What is still missing** is asked of the assistant: `look_up_wine` and `explain_bottle` name the facts a page may have
+  (`looked_up` in `config/web_facts.yaml`), with the words to search for. These are the wine's name and year alone.
 - **The other facts** (region, sweetness, serving temperature) are kept in the same lines. No table uses them yet.
 
 ## From a label to a drinking window
