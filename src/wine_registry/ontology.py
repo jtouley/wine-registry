@@ -116,6 +116,9 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
             country = file.country.lower()
             paths[new] = (country, new)
             rows[new] = _register_row(file, new, rows[country], added[new])
+    prescribed = _prescribed(register, grapes, grape_names, folder)
+    for row in rows.values():
+        row["prescribed_grapes"] = prescribed.get(row["pdo_id"], [])
     names = _names(own, register_names, rows, paths, folder)
     styles = (
         _appellation_styles(regions["styles"], rows, paths)
@@ -197,6 +200,7 @@ class _File:
     country: str
     names: tuple[str, ...]
     wines: tuple[_Wine, ...]
+    varieties: frozenset[str]  # main and secondary, of all its wines, as the register writes them
 
 
 @dataclass(frozen=True)
@@ -220,7 +224,8 @@ def _register(
         # One row per wine name; "na" stands for missing.
         found = con.execute(
             "SELECT PDOid, min(Country), min(PDOnam), WineNam, list(DISTINCT Color ORDER BY Color),"
-            " list(Main_var ORDER BY Color, Main_var) FILTER (WHERE Main_var <> 'na')"
+            " list(Main_var ORDER BY Color, Main_var) FILTER (WHERE Main_var <> 'na'),"
+            " list(Second_var ORDER BY Color, Second_var) FILTER (WHERE Second_var <> 'na')"
             " FROM read_parquet(?) WHERE PDOid IS NOT NULL AND WineNam IS NOT NULL"
             " GROUP BY PDOid, WineNam ORDER BY PDOid, WineNam",
             [str(snapshot)],
@@ -228,15 +233,13 @@ def _register(
     finally:
         con.close()
     known = contracts.enum("dim_wines", "colour")
-    files: dict[str, tuple[str, str, list[_Wine]]] = {}
-    for pdo_id, country, name, wine, colours, varieties in found:
+    files: dict[str, tuple[str, str, list[_Wine], set[str]]] = {}  # and its varieties
+    for pdo_id, country, name, wine, colours, main, secondary in found:
         written = {_plain(c or "") for c in colours}
-        ids = (
-            _register_grape(v, grapes, grape_names, folder)
-            for text in varieties or []
-            for v in text.split(";")
-        )
-        files.setdefault(pdo_id, (country, name, []))[2].append(
+        ids = (_register_grape(v, grapes, grape_names, folder) for v in _varieties(main))
+        _, _, wines, varieties = files.setdefault(pdo_id, (country, name, [], set()))
+        varieties |= {*_varieties(main), *_varieties(secondary)}
+        wines.append(
             _Wine(
                 tuple(_wine_names(wine, name.split("/"))),
                 tuple(c for c in known if c in written),
@@ -244,19 +247,54 @@ def _register(
             )
         )
     return [
-        _File(pdo_id, country, tuple(p.strip() for p in name.split("/")), tuple(wines))
-        for pdo_id, (country, name, wines) in files.items()
+        _File(
+            pdo_id,
+            country,
+            tuple(p.strip() for p in name.split("/")),
+            tuple(wines),
+            frozenset(varieties),
+        )
+        for pdo_id, (country, name, wines, varieties) in files.items()
     ]
+
+
+def _varieties(lists: Iterable[str] | None) -> list[str]:
+    return [variety.strip() for text in lists or [] for variety in text.split(";")]
+
+
+def _variety(text: str) -> tuple[str, str]:
+    """The name and the berry's colour in 'Pinot Noir N'."""
+    name, _, code = text.rpartition(" ")
+    return (name, code) if re.fullmatch("[A-Z][a-z]?", code) else (text, "")
+
+
+def _prescribed(
+    register: Sequence[_File], grapes: Mapping[str, Mapping[str, Any]], names: Mapping[str, str], folder: Path
+) -> dict[str, list[str]]:
+    """The grapes the rules of each file allow: every one a label may mean by a variety of the register.
+
+    A label often gives the family alone. Moscato may be the register's Moscato Giallo, and Bonarda is short for the
+    Croatina of the Oltrepò Pavese, "Bonarda dell'Oltrepò Pavese". So a grape counts when its name is how one of the
+    variety's names begins, whatever the berry's colour.
+    """
+    single = {name: grape for name, grape in names.items() if not grapes[grape].get("is_blend")}
+    called: dict[str, list[str]] = {}
+    for name, grape in single.items():
+        called.setdefault(grape, []).append(name)
+    meant: dict[str, set[str]] = {}
+    for variety in frozenset().union(*(file.varieties for file in register)):
+        name = normalise(_variety(variety)[0], folder)
+        words = (n.split() for n in (name, *called.get(single.get(name, ""), [])))
+        begin = {" ".join(w[:end]) for w in words for end in range(1, len(w) + 1)}
+        meant[variety] = {single[n] for n in begin & single.keys()}
+    return {file.pdo_id: sorted(set().union(*(meant[v] for v in file.varieties))) for file in register}
 
 
 def _register_grape(
     text: str, grapes: Mapping[str, Mapping[str, Any]], names: Mapping[str, str], folder: Path
 ) -> str | None:
-    """'Pinot Noir N' to pinot_noir. The code behind the name is the berry's colour; it tells Malvasia N, a red
-    grape, from the white ones of the same name."""
-    name, _, code = text.strip().rpartition(" ")
-    if not re.fullmatch("[A-Z][a-z]?", code):
-        name, code = text, ""
+    """'Pinot Noir N' to pinot_noir. The code tells Malvasia N, a red grape, from the white ones of the same name."""
+    name, code = _variety(text)
     grape = names.get(normalise(name, folder))
     if grape and code and (code == "N") != (grapes[grape]["colour"] == "red"):
         return None

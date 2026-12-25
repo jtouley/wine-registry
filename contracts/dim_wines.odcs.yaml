@@ -63,7 +63,7 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "Where the grapes come from."
-        enum: [{value: stated}, {value: appellation, description: "The appellation's authorised main varieties, not this wine's actual blend."}, {value: unknown}]
+        enum: [{value: stated}, {value: appellation, description: "The grapes usual in the appellation, not this wine's actual blend."}, {value: unknown}]
       - {name: soils, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Soil ids: stated for the wine, else those of its appellation. May be empty.", items: {logicalType: string}}
       - name: oak_regime
         logicalType: string

@@ -8,13 +8,31 @@
 # pdo_id    file number in the EU register, only for names found there. Several nodes may share one: the crus of an
 #           appellation are part of its file. The colours, grapes and names of the PDO snapshot are added to the node.
 # colours   red, white, rose, orange. Cru tiers and climats without their own take them from the node above, as they
-# grapes    do grapes, soils and pdo_id. Grapes are ids of grapes.yaml, the main ones first.
+# grapes    do grapes, soils and pdo_id. Grapes are ids of grapes.yaml, the main ones first: those usual in the place, no rule.
 #
 # A region that is also an appellation (Champagne, Rioja, Bordeaux) is one node. "Bourgogne" on a label is the
 # appellation of that name, a node of its own under the region Burgundy. A dry wine from a Barsac estate is Bordeaux
 # Blanc; the appellation Barsac is only the sweet wine.
 # Outside Italy a place that stands on its own (Rioja, Santorini, Bierzo) is a region too. Only a wine made in several
 # regions (Vin de France, Cava) hangs directly under its country.
+
+# Which grapes the law of a place prescribes is not written here. It comes from the EU register, which we hold for France
+# and Italy (dim_appellations.prescribed_grapes). Everywhere else that list is empty, and no grape is against a rule:
+#   United States  A viticultural area names no grape, only where the grapes grow (85%) and the wine is finished:
+#                  27 CFR 4.25(e)(3), https://www.law.cornell.edu/cfr/text/27/4.25
+#   Australia      Nor does a geographical indication: Wine Australia Regulations 2018, sections 25 and 26,
+#                  https://www.legislation.gov.au/F2018L00286
+#   New Zealand    Nor there: Geographical Indications (Wine and Spirits) Registration Act 2006, section 21,
+#                  https://www.wipo.int/wipolex/en/text/497133
+#   Chile          One list for the whole country, no other for a valley: Decreto 464 of 1994, article 3(b),
+#                  https://www.wipo.int/wipolex/es/text/489551
+#   South Africa   One list for the whole country: Wine of Origin Scheme, table 1,
+#                  https://www.gov.za/sites/default/files/gcis_document/202503/52342rg11813gn6003df.pdf
+#   Argentina      A geographical indication names none; a DOC does, of which we hold no list: Ley 25.163, articles 4, 6
+#                  and 15, https://www.argentina.gob.ar/normativa/nacional/norma-60510/texto
+#   Austria, Germany, Greece, Hungary, Portugal, Spain
+#                  Every protected name has a list, as EU law asks, but we hold none of them: Regulation (EU)
+#                  1308/2013, article 94(2), https://www.legislation.gov.uk/eur/2013/1308/article/94
 
 nodes:
   # France

@@ -25,6 +25,8 @@ select 'colours_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellation
 union all
 select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE grapes IS NULL) as broken_rows
 union all
+select 'prescribed_grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE prescribed_grapes IS NULL) as broken_rows
+union all
 select 'soils_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE soils IS NULL) as broken_rows
 union all
 select 'soils_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_appellations') }} WHERE NOT list_has_all(['kimmeridgian_limestone', 'portlandian_limestone', 'clay_limestone', 'fissured_limestone', 'gravel', 'gravel_limestone', 'sand', 'clay', 'granite', 'pink_granite', 'schist', 'slate', 'volcanic', 'chalk', 'calcareous_marl', 'sandstone', 'loess', 'alluvial', 'galets_roules', 'flint'], soils)) as broken_rows

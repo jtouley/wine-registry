@@ -45,17 +45,18 @@ NODES = [
         "level": "country",
         "colours": [],
         "grapes": [],
+        "prescribed_grapes": [],
         "soils": [],
     },
     HILL
     | {"appellation_id": "tl-hill", "name": "Hill of Test", "level": "appellation", "parent_id": "tl"}
-    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]},
+    | {"colours": ["white"], "grapes": ["testone"], "prescribed_grapes": ["testone"], "soils": ["chalk"]},
     HILL
     | {"appellation_id": "tl-hill-crag", "name": "Crag", "level": "climat", "parent_id": "tl-hill"}
-    | {"colours": ["white"], "grapes": ["testone"], "soils": ["chalk"]},
+    | {"colours": ["white"], "grapes": ["testone"], "prescribed_grapes": ["testone"], "soils": ["chalk"]},
     HILL
     | {"appellation_id": "tl-vale", "name": "Vale of Test", "level": "appellation", "parent_id": "tl"}
-    | {"colours": ["white", "red"], "grapes": ["testone", "testtwo"], "soils": []},
+    | {"colours": ["white", "red"], "grapes": ["testtwo"], "prescribed_grapes": [], "soils": []},
 ]
 NAMES = {
     "Hill of Test": ("tl-hill", 2),
@@ -1191,7 +1192,7 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
         f"unread_photo:{SHA['haul']}",
     ):
         assert id_ in items
-    # No list of grapes is broken by a blend, and two photos of a glass say nothing about bottles.
+    # A grape that is only unusual breaks no rule, and two photos of a glass say nothing about bottles.
     assert "grape_not_authorised:blend" not in items and f"near_duplicate_photo:{SHA['glass']}" not in items
     detail = items["grape_not_authorised:voices"]["detail"]
     assert "Mystery Grape" in detail and "testtwo" in detail

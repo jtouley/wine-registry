@@ -430,12 +430,13 @@ def test_a_vintage_moves_every_place_of_its_region(lake: Lake, tmp_path: Path):
 # --- the EU register ------------------------------------------------------------------------------------------------
 
 
-def register(lake: Lake, *wines: tuple[str, str, str, str, str]) -> None:
-    """A snapshot with these rows of (PDOid, PDOnam, WineNam, Color, Main_var), every column text."""
+def register(lake: Lake, *wines: tuple[str, ...]) -> None:
+    """A snapshot with these rows of (PDOid, PDOnam, WineNam, Color, Main_var, Second_var), every column text. The last
+    may be left out."""
     path = snapshot_path(lake, pdo.SNAPSHOT)
     path.parent.mkdir(parents=True)
-    columns = ("PDOid", "PDOnam", "WineNam", "Color", "Main_var")
-    rows = [dict(zip(columns, w, strict=True)) | {"Country": w[0][4:6]} for w in wines]
+    columns = ("PDOid", "PDOnam", "WineNam", "Color", "Main_var", "Second_var")
+    rows = [dict(zip(columns, (*w, "na"), strict=False)) | {"Country": w[0][4:6]} for w in wines]
     pq.write_table(pa.Table.from_pylist(rows), path)
 
 
@@ -453,6 +454,49 @@ def test_the_register_adds_to_the_places_it_shares(lake: Lake, tmp_path: Path):
     assert nodes[f"{CHABLIS}-1er-cru"]["grapes"] == ["chardonnay", "pinot_noir"]
     assert nodes[CHABLIS]["source"] == "ontology"
     assert ontology.resolve("Chablis Invented") == CHABLIS
+
+
+def test_only_the_register_prescribes_grapes(lake: Lake, tmp_path: Path):
+    register(
+        lake,
+        ("PDO-FR-A0736", "Chablis", "Chablis", "White", "Chardonnay B", "Aligoté B; Unheard Of B"),
+        ("PDO-FR-A0736", "Chablis", "Chablis Premier Cru", "White", "Chardonnay B; Pinot Blanc B"),
+        ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", "na", "Unheard Of N"),
+    )
+    nodes = {n["appellation_id"]: n for n in staged(lake, tmp_path)("ontology_appellations")}
+    # The main and secondary varieties of all wines of the file, for all its places; what is usual there stays apart.
+    for place in (CHABLIS, f"{CHABLIS}-1er-cru", f"{CHABLIS}-1er-cru-montee-de-tonnerre"):
+        assert nodes[place]["prescribed_grapes"] == ["aligote", "chardonnay", "pinot_blanc"]
+    assert nodes[CHABLIS]["grapes"] == ["chardonnay"]
+    # No rule is known where the register names no grape we know, above an appellation, or outside its two countries.
+    for label in ("Collina Inventata", "Côte de Nuits", "Napa Valley", "Barossa Valley", "Rioja"):
+        assert nodes[ontology.resolve(label)]["prescribed_grapes"] == []
+    assert "cabernet_sauvignon" in nodes[ontology.resolve("Napa Valley")]["grapes"]
+
+
+@pytest.mark.parametrize(
+    ("variety", "allowed", "not_allowed"),
+    [
+        (
+            "Moscato Giallo B",
+            {"moscato_giallo", "muscat"},
+            "pinot_noir",
+        ),  # a label often says no more than Moscato
+        ("Croatina N", {"croatina", "bonarda"}, "barbera"),  # "Bonarda dell'Oltrepò Pavese"
+        ("Malvasia N", {"malvasia"}, "muscat"),  # the family is white here, this one is red
+        ("Bonarda N", {"bonarda"}, "croatina"),  # not Argentina's, but a label of the place says just this
+        ("Sauvignon B", {"sauvignon_blanc"}, "cabernet_sauvignon"),
+        ("Pinot Bianco B", {"pinot_blanc"}, "white_blend"),
+    ],
+)
+def test_a_rule_allows_what_a_label_may_call_the_grape(
+    lake: Lake, tmp_path: Path, variety: str, allowed: set[str], not_allowed: str
+):
+    register(lake, ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", variety))
+    node = next(
+        n for n in staged(lake, tmp_path)("ontology_appellations") if n["appellation_id"] == "pdo-it-a9999"
+    )
+    assert allowed <= set(node["prescribed_grapes"]) and not_allowed not in node["prescribed_grapes"]
 
 
 def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):

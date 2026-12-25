@@ -14,18 +14,21 @@ wines as (
     select * from known where wine_id in (select wine_id from bottles)
 ),
 
--- What is wrong with the stated grapes: not authorised by the appellation, where it lists any, or not in the ontology.
+-- What is wrong with the stated grapes: not allowed by the rules of the place, where they name any, or not in the ontology.
+-- A grape that is only unusual somewhere breaks no rule: an American viticultural area prescribes none.
 odd_grapes as (
     select w.wine_id, u.name as grape, 'is not a name the grape list knows' as problem
     from wines as w
     inner join {{ ref('int_wine_grapes') }} as g on g.wine_id = w.wine_id, unnest(g.unknown_names) as u (name)
     union all
-    select w.wine_id, o.name, 'is not among the main grapes of ' || n.name
+    select w.wine_id, o.name, 'is not among the grapes the rules of ' || n.name || ' allow'
     from wines as w
     inner join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
     cross join unnest(w.grapes) as s (grape_id)
     inner join {{ staged('ontology_grapes') }} as o on o.grape_id = s.grape_id
-    where w.grapes_basis = 'stated' and n.grapes <> [] and not o.is_blend and not list_contains(n.grapes, s.grape_id)
+    where
+        w.grapes_basis = 'stated' and n.prescribed_grapes <> [] and not o.is_blend
+        and not list_contains(n.prescribed_grapes, s.grape_id)
 ),
 
 -- The bottle a photo belongs to, when it is only one.

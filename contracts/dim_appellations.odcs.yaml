@@ -6,9 +6,9 @@ version: 0.1.0
 status: draft
 domain: wine
 description:
-  purpose: "The regional ontology: every country, region, appellation, cru tier and climat a bottle can resolve to, with its parents, soils and authorised grapes."
+  purpose: "The regional ontology: every country, region, appellation, cru tier and climat a bottle can resolve to, with its parents, soils, usual grapes and, where its rules name them, prescribed grapes."
   usage: "Join dim_wines.appellation_id here. Walk up with parent_id, or read the path in hierarchy."
-  limitations: "Two sources: this repository's ontology (soils, climate, tiers) and the France/Italy PDO dataset (names, authorised grapes). Rows known only from the PDO dataset have no soil, climate or region."
+  limitations: "Two sources: this repository's ontology (soils, climate, tiers) and the France/Italy PDO dataset (names, colours, prescribed grapes). Rows known only from the PDO dataset have no soil, climate or region."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "https://doi.org/10.6084/m9.figshare.25393261.v2", description: "PDO wine data for Italy and France, taken from the European Commission's eAmbrosia register."}
 schema:
@@ -38,7 +38,8 @@ schema:
       - {name: hierarchy, logicalType: string, physicalType: VARCHAR, required: true, description: "Names from the country down to this node, joined by ' → '."}
       - {name: aliases, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Other names a label may print. May be empty.", items: {logicalType: string}}
       - {name: colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Colours the appellation covers, when known. May be empty.", items: {logicalType: string}}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids (ontology/grapes.yaml) of the main authorised varieties over all colours. May be empty.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids (ontology/grapes.yaml) usual here, over all colours, the main ones first. No rule: a wine of another grape is not wrong. May be empty.", items: {logicalType: string}}
+      - {name: prescribed_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids that the place's rules allow, main and secondary, over all colours, as the EU register has them. A variety of the register that a label may give a shorter name counts for that name too. Empty when no rule is known here: the place prescribes none, or no list of it is held (everywhere but France and Italy).", items: {logicalType: string}}
       - name: soils
         logicalType: array
         physicalType: "VARCHAR[]"
