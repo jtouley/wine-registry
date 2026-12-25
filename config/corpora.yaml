@@ -9,6 +9,7 @@ staged_columns: [reference_id, corpus, title, producer, vintage, variety, countr
 
 corpora:
   winemag:
+    rating_out_of: 100
     # The dataset joins two collections; most wines of the older one, which has no titles, are also in the newer.
     one_per: [winery, designation, variety, province, region_1, description]
     prefer: title IS NULL, title
@@ -26,6 +27,7 @@ corpora:
       note_text: description
 
   xwines:
+    rating_out_of: 5
     # Still wines only: the tables cannot say that a wine is sparkling or fortified, and would describe it by its grape.
     keep: "Type IN ('Red', 'White', 'Rosé')"
     one_per: [WineName, WineryName, RegionName, Type]
@@ -51,6 +53,7 @@ corpora:
   # Not a download: the wines seen in the stored Vivino lookups (config/vivino.yaml), less the cellar's own.
   vivino:
     title: "Vivino, through Firecrawl Alexandria"
+    rating_out_of: 5
     home: https://alexandria.firecrawl.dev/providers/vivino-com
     licence: "Vivino's terms; private use only"
     staged: vivino_wines

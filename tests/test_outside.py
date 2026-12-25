@@ -102,7 +102,7 @@ def catalog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Catalog:
 
 
 @pytest.fixture
-def shared(tmp_path: Path, hub: FakeHub) -> tuple[Lake, Lake]:
+def two_lakes(tmp_path: Path, hub: FakeHub) -> tuple[Lake, Lake]:
     """The lakes of two computers, both with nothing in them, and one dataset."""
     lakes = Lake(tmp_path / "first"), Lake(tmp_path / "second")
     for lake in lakes:
@@ -353,9 +353,9 @@ def test_an_unknown_source_is_named(lake: Lake) -> None:
 
 
 def test_another_computer_gets_it_from_the_dataset(
-    shared: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog
+    two_lakes: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog
 ) -> None:
-    first, second = shared
+    first, second = two_lakes
     assert outside.fetch(second) == {"invented": False}
     outside.refresh(first, "invented")
     assert first.push("Outside data").commit_url
@@ -365,9 +365,9 @@ def test_another_computer_gets_it_from_the_dataset(
 
 
 def test_a_refresh_looks_in_the_dataset_first(
-    shared: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog
+    two_lakes: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog
 ) -> None:
-    first, second = shared
+    first, second = two_lakes
     outside.refresh(first, "invented")
     first.push("Outside data")
     assert outside.refresh(second, "invented") == {"wines": "was stored already"}
@@ -375,11 +375,11 @@ def test_a_refresh_looks_in_the_dataset_first(
 
 
 def test_a_file_the_dataset_has_without_a_line_is_not_asked_for(
-    shared: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog, hub: FakeHub
+    two_lakes: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog, hub: FakeHub
 ) -> None:
     hub.files[f"raw/outside/{sha(CSV)}"] = CSV
-    outside.refresh(shared[0], "invented")
-    [line] = shared[0].rows("raw_outside_files")
+    outside.refresh(two_lakes[0], "invented")
+    [line] = two_lakes[0].rows("raw_outside_files")
     assert (line["sha256"], line["retrieved_at"]) == (sha(CSV), None) and not publisher.asked
 
 
@@ -434,36 +434,36 @@ def test_a_source_is_here_when_all_its_files_are(
 
 
 def test_a_public_dataset_is_told_of(
-    shared: tuple[Lake, Lake],
+    two_lakes: tuple[Lake, Lake],
     hub: FakeHub,
     publisher: Publisher,
     catalog: Catalog,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     hub.private = False
-    outside.fetch(shared[0])
+    outside.fetch(two_lakes[0])
     assert "someone/cellar is public" in capsys.readouterr().err
-    outside.refresh(shared[0], "invented")
+    outside.refresh(two_lakes[0], "invented")
     assert "someone/cellar is public" in capsys.readouterr().err
 
 
 def test_fetch_brings_the_tables_from_before_the_files_were_stored(
-    shared: tuple[Lake, Lake], catalog: Catalog, hub: FakeHub
+    two_lakes: tuple[Lake, Lake], catalog: Catalog, hub: FakeHub
 ) -> None:
     catalog({"wines": file(CSV)}, snapshot={"name": "invented-1.parquet", "made_from": [sha(CSV)]})
     hub.files["raw/external_snapshots/invented-1.parquet"] = b"a table"
-    assert outside.fetch(shared[0]) == {"invented": True}
+    assert outside.fetch(two_lakes[0]) == {"invented": True}
 
 
 def test_fetch_brings_no_file_of_the_cellar(
-    shared: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog, hub: FakeHub
+    two_lakes: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog, hub: FakeHub
 ) -> None:
     hub.files |= {
         "profile.yaml": b"{}",
         "raw/tasting_notes/dt=2026-01-01/010203000000-0123abcd.jsonl": b"{}\n",
     }
-    outside.fetch(shared[1])
-    assert not (shared[1].root / "raw").exists() and not (shared[1].root / "profile.yaml").exists()
+    outside.fetch(two_lakes[1])
+    assert not (two_lakes[1].root / "raw").exists() and not (two_lakes[1].root / "profile.yaml").exists()
 
 
 def test_nothing_is_made_from_a_damaged_file(lake: Lake, publisher: Publisher, catalog: Catalog) -> None:
@@ -474,9 +474,9 @@ def test_nothing_is_made_from_a_damaged_file(lake: Lake, publisher: Publisher, c
 
 
 def test_a_damaged_file_is_neither_called_stored_nor_sent_and_there_is_a_way_out(
-    shared: tuple[Lake, Lake], hub: FakeHub, publisher: Publisher, catalog: Catalog
+    two_lakes: tuple[Lake, Lake], hub: FakeHub, publisher: Publisher, catalog: Catalog
 ) -> None:
-    first, second = shared
+    first, second = two_lakes
     outside.refresh(first, "invented")
     kept = first.root / "raw/outside" / sha(CSV)
     kept.write_bytes(CSV[:-3])

@@ -36,6 +36,7 @@ flowchart TD
 | `raw/taste_remarks/` | What the person said about wine, word for word, and what others wrote of their taste, when they passed it on |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
+| `raw/buying_habits/` | What the person said of how they buy: rules and habits |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
 | `raw/outside_files/` | Where each came from, when, and under which licence |
@@ -68,8 +69,45 @@ The manifest also names the lines its tables were made of, and that decides whos
 the dataset's tables lack reads its own, worked out again when they are older than its lines, also after a sync has sent that
 line. Where the newer lines are not, the answer says of what day the tables are and that newer entries exist. Tables made with
 other settings, another ontology or another version than those here are read and named; `wine-registry build` applies the ones
-here. Tables that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
+here. What counts as another version is what a build is made with, not the code that only asks (`warehouse.definitions`). Tables
+that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
 for a year, when the tables are built; read in a later year, the answer says that too.
+
+### After a change
+
+A chat app gives up on a call after a while, and a call it gave up on reads as "not recorded". So a change is not kept waiting
+for a build, nor for a dataset that is silent: its lines are appended and sent in one commit, the answer says `recorded`, and the
+tables follow in a thread of their own (`renewal.py`).
+
+- **Before a change** the lines of other computers are fetched, for eight seconds at the most. When that fails, the change is made
+  from what is here and the answer says so. The next change does not wait for the same dataset again.
+- **`recorded` stands for lines that are in the dataset**, or here when none is set. When they could not be sent within fifteen
+  seconds the answer says `not_in_the_dataset_yet` instead, and they go along with the next try, a few minutes later.
+- **Several changes in a row** lead to one build. The tables go to the dataset only on top of the lines they were made of; when
+  another computer sent lines meanwhile, they are fetched and the tables worked out again.
+- **A question asked in between** is answered at once from the last whole tables, and begins with a note that names the changes
+  they lack ("Recorded, but not in this answer yet"). The note is worked out from the line files, so another program, or this one
+  after a restart, says the same. `explain_bottle` knows a new bottle from its lines.
+- **If the server ends in between**, the lines are safe and the tables are older than they are. The next question, on any computer
+  that has the outside data, finishes the job.
+- **The server never downloads the text model.** Where `wine-registry fetch` did not get it, tables in the dataset that hold the
+  vectors of tasting text are kept, and only this computer uses its own.
+- **The same bottle twice** within a quarter of an hour is added once: `add_bottle` looks for the first while it holds the lake's
+  lock, by its wine and details, says so, and adds another when the person says that there is one more.
+
+### Taking a change back
+
+Every answer to a change has a `change_id`: the time of the first line it wrote. `take_back` finds all lines of that change, or of
+the last one, and adds lines that state again what stood there before (`ingest/undo.py`). So a bottle added twice leaves, one drunk
+by mistake is here again with its notes gone, and a corrected name has its old spelling. Nothing is deleted, and a change taken
+back can be taken back itself. Where a later change rests on the one that is meant, the answer says how the bottle stands now and
+writes nothing.
+
+### What day it is
+
+The lake's times are in UTC. A day is the owner's: `WINE_REGISTRY_TIME_ZONE`, else the clock of the computer that runs the server.
+A day to come is refused. A bottle cannot have been drunk before the day it was bought, by the purchase date as it was last stated.
+Where nobody stated one, any earlier day is accepted.
 
 ## Contracts
 
@@ -90,6 +128,17 @@ another computer. Reading the lake then stops and says to update, before anythin
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
 out, and `mart_review_queue` names it and says how to correct it.
+
+## How a bottle is found
+
+`query_cellar`, `get_drink_now_queue` and `look_up_wine` read what was asked in one way (`asked.py`). Case, accents, hyphens and
+apostrophes are no difference, and small words between names are passed over. A colour is understood as one, and a place by any
+of its names, with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
+`ontology/regions_hierarchy.yaml`. A wine of which only the region is on record is in that region's country.
+
+When nothing is found, the answer says what was searched and how many bottles there are, which part of the question found nothing,
+the closest names, and how many bottles have, say, no country on record. So "you have none" is not said of a bottle that is only
+spelled otherwise. A long list ends after 200 lines and says how much it left out.
 
 ## Where the bottles are
 
@@ -293,6 +342,20 @@ and whose words they are. A new conversation starts from it. It weighs nothing.
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
 
+**How they buy** (`taste/habits.py`) is neither liking nor disliking, and is kept apart from both. A rule limits what is
+suggested for buying, and never what is suggested from the cellar. It says where it applies ("of German wine only Riesling"
+leaves all other wine alone), can have exceptions ("nothing from Spain except Priorat") and an end ("no reds this summer"). A
+habit ("a red Chile gathers dust") limits nothing, and what is left lying isn't disliked. What the cellar's events say about
+habits is not worked out, because the day a bottle was recorded is not the day it was bought.
+
+A statement doesn't count while a name in it only sounds like their words, while the ontology lacks a place in it, while it
+shuts out what another rule names, or while it is somebody else's: a rule that another assistant proposes is one when the person
+says so. Every answer names the rules that hold afterwards and what they leave out together.
+
+Whether a wine passes (`taste/buying.py`) is yes, no or can't tell, with the reason: a wine is often on record without its
+grapes, or as a blend. Whoever asks has to say so and not take it for a yes or a no. That a grape is usual in the place is said
+beside it.
+
 ## From a label to a drinking window
 
 1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, order, Open Food Facts), then the latest.
@@ -315,8 +378,8 @@ bottles. None of this changes the cellar.
    - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
      the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
      (`serve_temp_basis`).
-5. **The window** is the vintage plus the curve, moved by the vintage chart. An owner's peak years override it, with the computed
-   ones kept beside them.
+5. **The window** is the vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An
+   owner's peak years override it, with the computed ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
    DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
    one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).
@@ -352,9 +415,46 @@ is not what they like, so the cellar itself is never read as a taste.
   taste, it has the one question to ask first.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
+## Online
+
+`online.py` serves the same tools over HTTP, for any app that speaks MCP. `space/` is its image, [ONLINE.md](ONLINE.md) says what
+the owner clicks.
+
+- **One person.** The owner signs in with Hugging Face. The account's fixed id is compared then, and with the connection of an app
+  at every request. Hugging Face's token answers that one question and is not kept.
+- **Any app, by one click of the owner** (`sign_in.py`). An app needs nothing but the address: it names itself by a document that it
+  publishes, or registers itself, as the MCP specification says. Neither gives it anything. The owner sees a page with the name of the
+  app, the whole address that the access goes to, a warning when that is new, and the choice between reading and saving. No answer
+  sends the browser on to an app without that click. An answer goes to an https address, to the owner's own device, or by a link that
+  belongs to one app (a name with a dot, or one in `config/online.yaml`): any other link could open an address that the page does
+  not show.
+- **Nothing for strangers.** Before the owner has signed in, the server keeps nothing for a caller and looks nothing up: a registration
+  is signed and handed back, and a sign-in that is under way is a signed cookie. So a stranger can neither fill its disk nor make it
+  fetch an address.
+- **Tokens** (`connections.py`) are random and good for an hour, their renewals are used once, except by an app that has a secret.
+  Only their hashes are kept, in one small file for each app. The owner can make one by hand for a script, with an end date.
+- **What an app may do** is looked up at every request, so a change on the owner's page counts at once. `config/online.yaml` names
+  the tools that are online. None takes the path of a file.
+- **No key leaves.** The key of the dataset is a secret of the Space. No other process can read the server's memory or environment,
+  also of the same user, and the programs it starts get no key.
+- **Nothing lives there.** The disk is empty at every start. Questions read the finished tables of the dataset, and a change is
+  `recorded` once the dataset has it; until then the answer says that it is not saved. Tables that a stopped server left behind the
+  lines are worked out after the next start. Only the connections outlast a restart, in a storage bucket, without which the server
+  does not start.
+- **No sessions.** Every request stands alone, so a chat goes on after a restart. The price: an app of the protocol before 2026-07-28
+  gets no question from the server, and goes the way of two calls (Safety, below). A yes is good once, and for the run of the server
+  that asked for it: its key and the list of used ones are in memory, side by side, so neither outlives the other.
+- **Limits** (`config/online.yaml`) on the size of a request, on how long a stranger's may take, and on open connections. One photo is
+  opened at a time, and its number of pixels is read before it is opened.
+
 ## Safety
 
-- Write tools ask the person first, in the client, with every field that will be written.
+- A change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
+  gets one. For any other app the first call saves nothing: it returns what it would save and a value, and a second call with that
+  value saves. The value is good for exactly what was shown, for 15 minutes and once (`confirmations.py`). The same call sent
+  again gets the same answer and saves nothing more. The key and the used values are in memory alone, so after a restart the same
+  question is asked again. The server cannot check that the assistant asked in between.
+- A tool's description and its answers carry the rules that matter, since some apps do not pass the server's instructions on.
 - `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
   and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
   that a single value takes is not limited.
