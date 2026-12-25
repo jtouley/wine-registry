@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import subprocess
+import sys
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -11,7 +14,7 @@ import duckdb
 import numpy as np
 import pytest
 
-from wine_registry import contracts
+from wine_registry import contracts, settings
 from wine_registry.enrichment import EnrichmentError, embeddings
 from wine_registry.lake import Lake
 
@@ -204,3 +207,29 @@ def test_a_model_of_another_size_is_refused(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(embeddings, "_model", Small)
     with pytest.raises(EnrichmentError, match="shape"):
         embeddings.embed(["cherry"])
+
+
+def test_a_test_that_builds_says_that_it_needs_no_model(tmp_path: Path) -> None:
+    """Otherwise it passes where the model is in the cache, and fails elsewhere."""
+    (tmp_path / "test_two.py").write_text("""
+import pytest
+from wine_registry import warehouse
+from wine_registry.ingest import cellar
+
+def said_of(lake, folder):
+    bottle = cellar.add_bottle(lake, producer="Quillo", vintage=2021)["bottle_id"]
+    cellar.log_tasting(lake, bottle, "corked", notes="Awful after all")
+    warehouse.stage_all(lake, folder, download=True)
+
+def test_silent(lake, tmp_path): said_of(lake, tmp_path)
+
+@pytest.mark.usefixtures("no_text_model")
+def test_said(lake, tmp_path): said_of(lake, tmp_path)
+""")
+    run = [sys.executable, "-m", "pytest", "-q", "-p", "conftest", "-p", "no:cacheprovider"]
+    env = os.environ | {"PYTHONPATH": str(settings.ROOT / "tests")}
+    done = subprocess.run(
+        [*run, f"--basetemp={tmp_path / 'runs'}"], cwd=tmp_path, env=env, capture_output=True, text=True
+    )
+    assert "ERROR at teardown of test_silent" in done.stdout and "2 passed" in done.stdout
+    assert "AssertionError: a test went for the text model: give it `no_text_model`" in done.stdout
