@@ -347,7 +347,10 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   says that there is one after all. When another computer wrote that the bottle was drunk after it was taken back, the queue asks.
 - **A day that is remembered later** is added with `log_tasting` and the status the bottle has.
 - **A faulty bottle** is gone like one that was drunk: `corked`, `flawed_premox` (oxidised) or `flawed_other`, with the person's
-  words in the note. What it was like says nothing about the wine, so neither the palate nor a likeness takes it (`is_faulty`).
+  words in the note. What it was like says nothing about the wine, so neither the palate nor a likeness takes it (`is_faulty`), and
+  a remark on it is no dislike. What was said of it on an earlier day, before anybody found a fault, still counts
+  (`int_faulty_bottles`): the wine was good on the first evening, and only the rest turned. "I drank it", and later "it was corked":
+  the entry of that bottle is changed after a yes (`log_tasting` with `instead`), with the day it has, and no other one is touched.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.
@@ -392,7 +395,8 @@ statement is a remark with `said_by`. It is theirs only after their yes (`vouch`
 Every line repeats the whole remark, with the days it was said, confirmed and taken back, so that a history can be told from it.
 
 `fct_taste_aspects` has the aspects of all remarks that stand, one row each, with the words, the wines and wineries they are about,
-and whose words they are. A new conversation starts from it. It weighs nothing.
+and whose words they are. A new conversation starts from it. It weighs nothing. What was said of a faulty bottle is marked
+(`is_faulty`): it is kept, and counts for nothing.
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.

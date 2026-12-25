@@ -13,7 +13,7 @@ from typing import Any
 
 from .. import contracts, settings
 from ..lake import Lake
-from .change import EVENTS, HERE, LEAVES, NOTES, Change, ended, refuse_unless_it_arrived
+from .change import EVENTS, FAULTY, HERE, LEAVES, NOTES, Change, ended, refuse_unless_it_arrived
 from .fields import given
 
 # What a caller says, and the column that holds it.
@@ -111,26 +111,24 @@ def of_a_bottle(
     tasting: Tasting,
     photo_sha256: str | None = None,
     call: str | None = None,
+    *,
+    instead: bool = False,
 ) -> tuple[str | None, str | None]:
     """Give a bottle of the cellar its new status, and note what was thought of it: the ids of the event and the note.
     Of one that has this status already, it adds the day or the taste that is not on record yet. A `call` is the id of
-    a call that has no photo to tell it by."""
-    bottle_id, noted = bottle["bottle_id"], _notes_of(change, bottle)
+    a call that has no photo to tell it by. `instead`: one that `ended_otherwise` gets this status in place of its own."""
+    if instead and ended_otherwise(bottle, status):
+        return _put_right(change, bottle, status, tasting, photo_sha256)
     if bottle["status"] in LEAVES and not says_more(change, bottle, status, tasting):
-        more = (
-            f" To add to what was said of it, use add_to_tasting with {noted[0]['note_id']}." if noted else ""
-        )
-        raise ValueError(f"The bottle {bottle_id} is already gone: {ended(bottle)}.{more}")
+        raise ValueError(_already_gone(change, bottle, status))
     refuse_unless_it_arrived(bottle)
-    since = known_since(bottle)
-    occurred = tasting.at(change.now, since)
-    refuse_before(since, occurred, _what_happened(bottle))
+    occurred = _time_of(change, bottle, tasting)
     if occurred and bottle["status"] == status:
         _refuse_another_day(change, bottle, occurred)
     event_id = None
     if bottle["status"] != status:
         about_it = {"occurred_at": occurred} | ({"event_id": call} if call else {})
-        event_id = change.event(bottle_id, status, **about_it)["event_id"]
+        event_id = change.event(bottle["bottle_id"], status, **about_it)["event_id"]
         if occurred is None:
             change.say(
                 f"Nobody said when, so no day is on record. If they remember it, log_tasting with {status} and"
@@ -138,12 +136,62 @@ def of_a_bottle(
             )
     elif _is_the_day(bottle, tasting):
         event_id = add_the_day(change, bottle, occurred)
+    return event_id, _note_of(change, bottle, tasting, occurred, photo_sha256, call)
+
+
+def ended_otherwise(bottle: Mapping[str, Any], status: str) -> bool:
+    """Whether this says of a bottle that is gone that it ended another way: it was drunk, and turns out to have been
+    corked, or the other way round. Then the person may mean the same bottle, and not another one of the wine."""
+    ends = ("consumed", *FAULTY)
+    return bottle["status"] in ends and status in ends and status != bottle["status"]
+
+
+def _put_right(
+    change: Change, bottle: Mapping[str, Any], status: str, tasting: Tasting, photo_sha256: str | None
+) -> tuple[str, str | None]:
+    """The event that ended it is written again with this status. A day on record stays."""
+    occurred = _time_of(change, bottle, tasting)
+    if occurred:
+        _refuse_another_day(change, bottle, occurred)
+    event_id = _its_event_again(change, bottle, status, occurred if _is_the_day(bottle, tasting) else None)
+    if occurred is None and bottle["status_since"]:
+        occurred = datetime.fromisoformat(bottle["status_since"])
+    return event_id, _note_of(change, bottle, tasting, occurred, photo_sha256)
+
+
+def _time_of(change: Change, bottle: Mapping[str, Any], tasting: Tasting) -> datetime | None:
+    since = known_since(bottle)
+    occurred = tasting.at(change.now, since)
+    refuse_before(since, occurred, _what_happened(bottle))
+    return occurred
+
+
+def _note_of(
+    change: Change,
+    bottle: Mapping[str, Any],
+    tasting: Tasting,
+    occurred: datetime | None,
+    photo_sha256: str | None,
+    call: str | None = None,
+) -> str | None:
     about = given(tasting.taste | {"photo_sha256": photo_sha256})
     if not about:
-        return event_id, None
+        return None
     ids = {"note_id": call} if call else {}
     opened = datetime.fromisoformat(bottle["opened_at"]) if bottle["opened_at"] else occurred
-    return event_id, change.add(NOTES, **ids, bottle_id=bottle_id, opened_at=opened, **about)["note_id"]
+    return change.add(NOTES, **ids, bottle_id=bottle["bottle_id"], opened_at=opened, **about)["note_id"]
+
+
+def _already_gone(change: Change, bottle: Mapping[str, Any], status: str) -> str:
+    said = f"The bottle {bottle['bottle_id']} is already gone: {ended(bottle)}."
+    if ended_otherwise(bottle, status):
+        return f"{said} If they say that this very bottle ended otherwise, log_tasting with `instead` puts it right."
+    noted = _notes_of(change, bottle)
+    return (
+        f"{said} To add to what was said of it, use add_to_tasting with {noted[0]['note_id']}."
+        if noted
+        else said
+    )
 
 
 def would_add(lake: Lake, bottle: Mapping[str, Any], status: str, fields: Mapping[str, Any]) -> bool:
@@ -173,6 +221,7 @@ def _refuse_another_day(change: Change, bottle: Mapping[str, Any], moment: datet
     elif bottle["status"] in LEAVES and not is_between(bottle["opened_at"] or last, moment, last):
         raise ValueError(
             f"The bottle {bottle['bottle_id']} is already gone: {ended(bottle)}, and not on {settings.day_of(moment)}."
+            " To add to that very bottle, leave the day out."
         )
 
 
@@ -196,12 +245,19 @@ def _is_the_day(bottle: Mapping[str, Any], tasting: Tasting) -> bool:
 
 def add_the_day(change: Change, bottle: Mapping[str, Any], occurred: datetime | None) -> str:
     """The event and the notes of a bottle again, with the day that is remembered now."""
+    return _its_event_again(change, bottle, bottle["status"], occurred)
+
+
+def _its_event_again(
+    change: Change, bottle: Mapping[str, Any], status: str, occurred: datetime | None
+) -> str:
+    """The event that gave a bottle its status once more, with the status it had in truth, and the day if that is new."""
     of_it = (e for e in change.events.values() if e["bottle_id"] == bottle["bottle_id"])
     event = next(
         e for e in of_it if e["event_type"] == bottle["status"] and e["event_id"] not in change.left_out
     )
-    change.again(EVENTS, event, occurred_at=occurred)
-    for note in _notes_of(change, bottle):
+    change.again(EVENTS, event, event_type=status, **given({"occurred_at": occurred}))
+    for note in _notes_of(change, bottle) if occurred else ():
         if note["opened_at"] is None:
             change.again(NOTES, note, opened_at=occurred)
     return event["event_id"]

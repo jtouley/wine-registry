@@ -1056,6 +1056,8 @@ PEAKS: dict[str, tuple[Row, Row, tuple[int, int, int, int]]] = {
 HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
     "drunk-twice": ([("consumed", 3), ("consumed", 4)], "consumed"),
     "drunk-though-corked": ([("corked", 3), ("consumed", 4)], "corked"),
+    "drunk-though-faulty": ([("flawed_other", 3), ("consumed", 4)], "flawed_other"),
+    "faulty-though-oxidised": ([("flawed_premox", 3), ("flawed_other", 4)], "flawed_premox"),
     "given-then-drunk": ([("gifted", 3), ("opened", 4), ("consumed", 5)], "gifted"),
     "opened-too-early": ([("opened", -1)], "opened"),
     "acquired-twice": ([("moved", 1), ("acquired", 2)], "in_cellar"),

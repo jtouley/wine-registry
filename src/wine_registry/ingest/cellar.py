@@ -2732,11 +2732,13 @@ def log_tasting(
     prompt_version: str | None = None,
     photo_sha256: str | None = None,
     occurred_at: datetime | date | None = None,
+    instead: bool = False,
     check: bool = False,
 ) -> dict[str, Any]:
     """Record that a bottle was opened, drunk, given away or found faulty, and what the owner thought of it.
 
-    For a bottle that is open or gone already, the same `status` adds the day, when none is on record.
+    For a bottle that is open or gone already, the same `status` adds the day, when none is on record. `instead`: they
+    say of a bottle that is on record as drunk that it was faulty, or the other way round; its entry is changed.
 
     `photo` is of the wine in the glass, `reading` what the assistant read on it, as in `ingest_photo`. `check` writes
     nothing, and raises what would be refused.
@@ -2777,7 +2779,7 @@ def log_tasting(
                 "What was read was not recorded: the colour in the glass is kept with its photo, and none came."
             )
         event_id, note_id = drinking.of_a_bottle(
-            change, bottle, status, tasting, image.sha256 if image else None
+            change, bottle, status, tasting, image.sha256 if image else None, instead=instead
         )
         change.write(image)
     return {

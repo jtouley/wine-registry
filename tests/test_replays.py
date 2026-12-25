@@ -14,6 +14,7 @@ from PIL import Image
 from wine_registry import contracts, settings, warehouse
 from wine_registry.enrichment import openfoodfacts
 from wine_registry.ingest import cellar, mistakes, orders, undo, wines
+from wine_registry.ingest.change import TASTINGS
 from wine_registry.ingest.labels import ANOTHER, INSTEAD
 
 NOBODY = "a bottle that nobody has"
@@ -78,10 +79,11 @@ def send_a_photo(lake, r):
 
 def something_about_a_bottle(lake, r):
     bottle = r.choice([*cellar.bottles(lake)] or [NOBODY])
-    kind = r.choice(["opened", "consumed", "gifted", "corked"])
+    kind = r.choice(TASTINGS)
     change = r.choice([{"storage_unit": "kitchen_fridge"}, {"vintage": 2016}, {"no_year_on_label": True}])
+    said = {"score": r.choice([None, 8]), "instead": r.random() < 0.5}
     calls = {
-        "log": lambda: cellar.log_tasting(lake, bottle, kind, score=r.choice([None, 8])),
+        "log": lambda: cellar.log_tasting(lake, bottle, kind, **said),
         "update": lambda: cellar.update_bottle(lake, bottle, **change),
         "another wine": lambda: cellar.move_to_wine(lake, bottle, **stated(r, PRODUCERS)),
         "take back": lambda: mistakes.take_back_bottle(lake, bottle, confirmed=True),
