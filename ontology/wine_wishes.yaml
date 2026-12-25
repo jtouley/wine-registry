@@ -137,6 +137,8 @@ refusals:
   there_may_be_none: [have, got, find, do, get, stock, sell, carry]
   # Tastes that are things: in "hardly any tannin, red" a new wish begins behind the comma, in "a sweet, oaky red" none does.
   things: [oak, tannin, tannins, acid, acidity, alcohol, sugar, sweetness, body, butter, bubbles, fizz]
+  # Before one of these, a "not" leaves a little of it: "without much oak".
+  much_of: [much, many, lot, lots, too, high, strong, less, fewer, low, lower, light, short, hardly, barely, minimal, little]
   # It depends on what follows, so it is asked: "reds make me ill", "reds make me happy".
   makes_me: [makes me, make me, gives me, give me, makes us, make us, gives us, give us, does to me, do to me]
   # What a "not" behind a wish may be said with: "red wouldn't be right". With one of `harmless` it is no refusal: "a red isn't a must".

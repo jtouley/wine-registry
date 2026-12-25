@@ -322,13 +322,14 @@ def _taste(words: Sequence[str], wish: _Said) -> Taste:
 
 
 def _as_said(words: Sequence[str], wish: _Said) -> str:
-    """The word with what qualifies it: "not too heavy", and "not too heavy" for "nothing too heavy" as well."""
-    said = " ".join(words[wish.start : wish.end])
+    """The word with what qualifies it: "not too heavy", and "not too heavy" for "nothing too heavy" as well; "no oak"."""
+    said, before = " ".join(words[wish.start : wish.end]), words[wish.stance.start : wish.start]
     if wish.is_wanted:
         return said
-    between = [w for w in words[wish.stance.start : wish.start] if w in _table().file["degrees"]]
-    is_a_thing = words[wish.start] in _table().file["refusals"]["things"] and not between
-    return " ".join(["no" if is_a_thing else "not", *between, said])
+    file = _table().file
+    if words[wish.start] in file["refusals"]["things"]:
+        return f"not much {said}" if {*before} & {*file["refusals"]["much_of"]} else f"no {said}"
+    return " ".join(["not", *(w for w in before if w in file["degrees"]), said])
 
 
 def _said(words: Sequence[str], food: Collection[int], *, is_about_wine: bool) -> list[_Said]:

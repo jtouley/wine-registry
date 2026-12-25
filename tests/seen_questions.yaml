@@ -106,7 +106,7 @@ dishes:
   - {ask: monkfish for us and sausages for the kids, first: [WHITE, CRISP, ROSE], says: [One wine for the monkfish and the sausages]}
   # with a wish
   - {ask: a red under 25 with sausages and lentils, first: [lutin, illusoria, sognata, inventiva, sansdate, entame], says: [Only red wines, more than \$25]}
-  - {ask: a white without much oak for turbot, first: [CRISP, tiede], says: ["As you asked: not oak"]}
+  - {ask: a white without much oak for turbot, first: [CRISP, tiede], says: ["As you asked: not much oak"]}
   - {ask: bubbles with smoked trout, first: [BUBBLES], none: [WHITE, RED, ROSE, AROMATIC], says: [Only sparkling]}
   - {ask: anything but red with venison, first: [ROSE, WHITE, AROMATIC], none: [RED], says: [No red wine, "Without that wish: .*Légende"]}
   - {ask: "not a sweet one please, we have spicy shrimp", first: [CRISP, WHITE, ROSE], none: [wolke], says: [Only dry wines, shrimp]}
