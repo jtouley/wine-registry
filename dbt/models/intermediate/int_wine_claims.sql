@@ -86,7 +86,7 @@ merged as (
         {% endfor %}
         -- Which facts only reference data gives. A page goes before those (int_wine_facts).
         list_filter([
-            {% for fact in ["appellation_label", "colour", "abv"] %}
+            {% for fact in ["appellation_label", "region_label", "country_label", "colour", "abv"] %}
             case
                 when list_contains({{ var("web_facts")["weaker_than_a_page"] }}, arg_min(source, strength) filter (where {{ fact }} is not null))
                     then '{{ fact }}'

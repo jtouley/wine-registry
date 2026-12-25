@@ -45,16 +45,13 @@ page_contradictions as (
             when 'colour' then case
                 when w.colour_basis in ('stated', 'label', 'appellation') and f.said <> w.colour
                     then 'the colour ' || f.said || ', on record ' || w.colour
+                -- Then the grapes on record are those of another colour, or it would count (int_wine_traits).
+                when w.colour_basis in ('grape', 'unknown') and not f.is_disputed
+                    then 'the colour ' || f.said || ', on record ' || array_to_string(w.grapes, ', ')
             end
             when 'abv' then case
                 when abs(try_cast(f.said as double) - w.abv) > {{ var("web_facts")["abv_may_differ"] }}
                     then f.said || ' % alcohol, on record ' || w.abv || ' %'
-            end
-            when 'appellation_label' then case
-                when
-                    not starts_with(theirs.hierarchy || ' → ', ours.hierarchy || ' → ')
-                    and not starts_with(ours.hierarchy || ' → ', theirs.hierarchy || ' → ')
-                    then 'the place ' || f.said || ', on record ' || w.appellation_label
             end
             when 'grapes' then case
                 when f.knows_all_grapes and w.grapes <> [] and not list_has_all(map_keys(f.shares), w.grapes)
@@ -63,10 +60,17 @@ page_contradictions as (
         end as otherwise
     from wines as w
     inner join {{ ref('int_page_facts') }} as f on f.wine_id = w.wine_id
-    left join {{ staged('ontology_names') }} as n
-        on f.fact = 'appellation_label' and n.name_norm = {{ normalise("f.said") }}
-    left join {{ ref('dim_appellations') }} as theirs on theirs.appellation_id = n.appellation_id
-    left join {{ ref('dim_appellations') }} as ours on ours.appellation_id = w.appellation_id
+    union all by name
+    select w.wine_id, f.contradicted_by_page.page, f.contradicted_by_page.otherwise
+    from wines as w
+    inner join {{ ref('int_wine_facts') }} as f on f.wine_id = w.wine_id
+    union all by name
+    select w.wine_id, p.page, array_to_string(f.otherwise, ' and ') || ', so nothing of it is used' as otherwise
+    from wines as w
+    inner join {{ ref('int_page_fit') }} as f on f.wine_id = w.wine_id and f.otherwise <> []
+    inner join (
+        select distinct finding_id, {{ clean("publisher") }} || ', ' || url as page from {{ ref('int_page_makers') }}
+    ) as p on p.finding_id = f.finding_id
 ),
 
 -- Where pages contradict each other about what nobody else states.

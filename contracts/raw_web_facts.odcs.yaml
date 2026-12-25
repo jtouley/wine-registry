@@ -88,7 +88,7 @@ schema:
         description: "Sweetness."
         enum: [{value: dry}, {value: off_dry}, {value: sweet}]
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for a sparkling wine."}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes, main one first, each by its name alone.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes, main one first, each by its name alone.", items: {logicalType: string, logicalTypeOptions: {pattern: "^[^\\n]{1,60}$"}}}
       - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each grape in percent, in the order of grapes; null for one without a share. Null as a whole when the page states none.", items: {logicalType: number, required: false}, customProperties: [{property: atMostTogether, value: 101, description: "100, and what rounding adds."}]}
       - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent.", logicalTypeOptions: {minimum: 0, maximum: 25}}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C.", logicalTypeOptions: {minimum: 0, maximum: 30}}

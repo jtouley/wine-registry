@@ -1,7 +1,8 @@
 -- Colour, sparkling or still, grapes and soils of every wine: what was stated, else what its label says, else what its
 -- appellation implies: its usual grapes only where its rules prescribe grapes, and never for a stated one that the
--- ontology does not know. A colour on a page that was read comes after all that the label tells. For the colour the grapes come last, when they share a colour and the appellation makes such a wine: Champagne is
--- made of black grapes too, and so is the rosé of Provence. A colour that nothing tells stays null, and
+-- ontology does not know. A colour on a page that was read comes after all that the label tells. For the colour the grapes
+-- come last, when they share a colour and the appellation makes such a wine: Champagne is made of black grapes too, and so is
+-- the rosé of Provence. A colour that nothing tells stays null, and
 -- mart_review_queue asks for it. ontology.style() in Python reads the appellation and the grapes alike.
 -- A wine whose appellation does not resolve is here too, with a null appellation_id.
 with placed as (
@@ -9,7 +10,8 @@ with placed as (
         c.wine_id,
         n.appellation_id,
         c.colour as stated_colour,
-        c.colour_on_a_page as page_colour,
+        c.colour_on_a_page,
+        c.has_grapes_of_a_page,
         c.is_sparkling as stated_sparkling,
         ' ' || coalesce({{ normalise("c.appellation_label") }}, '') || ' ' as label,
         ' ' || {{ normalise("concat_ws(' ', c.cuvee, c.classification)") }} || ' ' as cuvee,
@@ -84,7 +86,16 @@ evidence as (
                 then g.colour
         end as grape_colour,
         coalesce(p.stated_sparkling, case when t.is_sparkling or s.appellation_id is not null then true end)
-            as told_sparkling
+            as told_sparkling,
+        -- Not against the grapes that somebody stated. Red ones make a rosé too, and a white wine that sparkles; white ones an
+        -- orange wine.
+        case
+            when
+                p.has_grapes_of_a_page or g.colour is null or p.colour_on_a_page = g.colour
+                or (g.colour = 'red' and (p.colour_on_a_page = 'rose' or (p.colour_on_a_page = 'white' and told_sparkling)))
+                or (g.colour = 'white' and p.colour_on_a_page = 'orange')
+                then p.colour_on_a_page
+        end as page_colour
     from placed as p
     left join told as t on t.wine_id = p.wine_id
     left join sparkling_places as s on s.appellation_id = p.appellation_id

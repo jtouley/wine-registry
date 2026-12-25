@@ -1765,7 +1765,8 @@ def get_drink_now_queue(
     A bottle without a window says why in `reason`, and that is not a reason to wait: nobody knows its years, so name
     none. For white and red,
     call it once for each. There are no pairing rules here yet: for a meal choose from this queue, by date and place, and
-    say that the match with the dish is your own judgement.
+    say that the match with the dish is your own judgement. facts_from_the_web are from the pages it names, not from the label:
+    say whose word it is.
     """
 
     def queue(reading: finished.Reading) -> dict[str, Any]:
