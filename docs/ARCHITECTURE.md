@@ -9,7 +9,8 @@ flowchart TD
     talk --> events[events, corrections, notes]
     ingest --> raw[(lake: blobs and append-only JSONL)]
     events --> raw
-    open[Open datasets, stored Vivino answers] --> raw
+    open[Open datasets, asked for once] --> raw
+    vivino[Vivino answers] --> raw
     ontology[ontology/ and config/] --> dbt
     contracts[contracts/ ODCS] -->|generate base models and tests| dbt
     raw --> dbt[dbt on DuckDB]
@@ -32,7 +33,9 @@ flowchart TD
 | `raw/tasting_notes/` | Scores and notes |
 | `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
 | `raw/vivino/` | Vivino answers, as received |
-| `raw/external_snapshots/` | Pinned open datasets |
+| `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them |
+| `raw/outside_files/` | Where each came from, when, and under which licence |
+| `raw/external_snapshots/` | Tables made of such files before those were stored |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
 
 Two processes can write at once, because each write is a new file. Changes to the cellar and paid Vivino calls take turns all the

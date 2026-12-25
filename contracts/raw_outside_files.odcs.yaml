@@ -1,0 +1,43 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_outside_files
+name: Files of outside sources
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Where every stored file of an outside source came from, when, under which licence, and how to make it again."
+  usage: "The file itself is raw/outside/<sha256>. catalog/<source>.yaml says which files a build reads. The latest line about a file holds."
+  limitations: "Private: a licence that lets the owner keep a file does not let the owner pass it on."
+schema:
+  - name: raw_outside_files
+    physicalName: raw_outside_files
+    physicalType: table
+    logicalType: object
+    description: "One row per time a file was stored."
+    dataGranularityDescription: "One row per record_id."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/outside_files}
+      - {property: latestBy, value: recorded_at}
+    properties:
+      - {name: record_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the line.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: source, logicalType: string, physicalType: VARCHAR, required: true, description: "The source, by its id in catalog/.", logicalTypeOptions: {pattern: "^[a-z][a-z0-9_]*$"}}
+      - {name: sha256, logicalType: string, physicalType: VARCHAR, required: true, description: "Checksum of the stored file, and its name.", logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
+      - {name: size, logicalType: integer, physicalType: BIGINT, required: true, description: "Its size in bytes.", logicalTypeOptions: {minimum: 0}}
+      - {name: url, logicalType: string, physicalType: VARCHAR, required: true, description: "The publisher's address of the file as sent.", logicalTypeOptions: {pattern: "^https://.+$"}}
+      - {name: retrieved_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the publisher sent the file, UTC. Null for one that was on disk already, when nobody noted it."}
+      - {name: licence, logicalType: string, physicalType: VARCHAR, required: true, description: "The licence as verified when the file was stored, by its id in catalog/."}
+      - {name: version, logicalType: string, physicalType: VARCHAR, required: true, description: "The publisher's version or revision."}
+      - {name: cut_from_sha256, logicalType: string, physicalType: VARCHAR, description: "For a cut, a smaller table made from a file that is not stored: the checksum of that file as sent. Null for a file stored as sent.", logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
+      - {name: cut_from_size, logicalType: integer, physicalType: BIGINT, description: "The size of that file in bytes.", logicalTypeOptions: {minimum: 0}}
+      - {name: cut_query, logicalType: string, physicalType: VARCHAR, description: "The whole DuckDB query that made the cut from that file. Run again on it, it gives the same table."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+    quality:
+      - id: a_cut_says_how_it_was_made
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "A cut names the file it was made from, its size and the query; a file stored as sent names none of them."
+        query: "SELECT COUNT(*) FROM {object} WHERE (cut_from_sha256 IS NULL) <> (cut_query IS NULL) OR (cut_from_sha256 IS NULL) <> (cut_from_size IS NULL)"
+        mustBe: 0

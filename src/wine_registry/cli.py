@@ -147,8 +147,6 @@ def _build(args: argparse.Namespace) -> int:
 
 
 def _sync(args: argparse.Namespace) -> int:
-    from . import warehouse
-
     lake = Lake()
     if args.pull:
         pulled = lake.pull()
@@ -156,29 +154,49 @@ def _sync(args: argparse.Namespace) -> int:
         for note in pulled.notes:
             print(note, file=sys.stderr)
         return _build(args)
+    return _send(lake, args.message, replace_settings=args.replace_settings)
+
+
+def _send(lake: Lake, message: str, *, replace_settings: bool = False) -> int:
+    from . import warehouse
+
     if lake.remote:
         # The new files go all the same: they are the cellar, and the tables can wait.
         try:
             warehouse.ensure_fresh(lake)
         except (ValueError, OSError, warehouse.WarehouseError, duckdb.Error) as e:
             print(f"the tables could not be rebuilt: {e}", file=sys.stderr)
-    sync = lake.push(args.message, replace_settings=args.replace_settings)
+    sync = lake.push(message, replace_settings=replace_settings)
     print(f"{sync.commit_url}: {sync.detail}" if sync.commit_url else sync.detail)
     return 0 if sync.complete else 1
 
 
 def _fetch(args: argparse.Namespace) -> int:
     """The text model comes last: without it the datasets are here all the same."""
-    from .enrichment import corpora, embeddings, pdo
+    from .enrichment import embeddings, outside
 
-    lake = Lake()
-    if args.what in ("pdo", "all"):
-        print(f"pdo: {pdo.fetch(lake)}")
-    if args.what in ("corpora", "all"):
-        print(f"corpora: {corpora.fetch(lake)}")
+    complete = True
+    if args.what in ("data", "all"):
+        for source, here in outside.fetch(Lake()).items():
+            print(f"{source}: {'here' if here else f'not stored yet: `wine-registry refresh {source}`'}")
+            complete = complete and here
     if args.what in ("model", "all"):
         print(f"text model: {embeddings.fetch()}")
-    return 0
+    return 0 if complete else 1
+
+
+def _refresh(args: argparse.Namespace) -> int:
+    """The one command that asks a publisher. What it stores goes to the dataset at once, so that nobody asks again."""
+    from .enrichment import outside
+
+    lake = Lake()
+    for source in args.sources:
+        for name, done in outside.refresh(lake, source, args.folder).items():
+            print(f"{source}, {name}: {done}")
+    if not lake.remote:
+        print("on this computer only: no dataset is set")
+        return 0
+    return _send(lake, f"Outside data: {', '.join(args.sources)}")
 
 
 def _vivino(args: argparse.Namespace) -> int:
@@ -324,8 +342,19 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--replace-settings", action="store_true", help="send profile.yaml although the dataset holds another"
     )
-    p = command("fetch", _fetch, "Download the pinned open datasets into the lake, and the text model.")
-    p.add_argument("what", nargs="?", default="all", choices=("all", "pdo", "corpora", "model"))
+    p = command("fetch", _fetch, "Bring the outside data from your dataset, and the public text model.")
+    p.add_argument("what", nargs="?", default="all", choices=("all", "data", "model"))
+    p = command(
+        "refresh", _refresh, "Store the files of a source in catalog/, once, from its publisher or a folder."
+    )
+    p.add_argument("sources", nargs="+", metavar="source", help="its id: the name of its file in catalog/")
+    p.add_argument(
+        "--from",
+        dest="folder",
+        type=Path,
+        metavar="FOLDER",
+        help="a folder that has the files as sent; asks nobody",
+    )
     p = command(
         "vivino-fill", _vivino, "Load Vivino pages into the lake through Firecrawl, within a credit budget."
     )

@@ -1,8 +1,24 @@
 # Data sources
 
-The code is public. No outside data is in this repository: `wine-registry fetch` downloads the datasets into the private lake,
-and Vivino answers are stored there as they arrive. Pins, licences and column mappings are in `config/corpora.yaml`.
-A new pin is stored as a new file beside the old one. Until it is fetched, the source is left out with a warning.
+The code is public. No outside data is in this repository: each file of a source is asked for once, and stays in the private lake
+and its dataset as it was sent. Vivino answers are stored there as they arrive.
+
+1. **`catalog/<source>.yaml`** names the files of a source by their SHA-256, with its version, licence and the citation its authors
+   ask for, how DuckDB reads each file (`read`), and the query that makes one table of them (`table`).
+2. **`wine-registry refresh <source>`** stores what is not stored yet. It looks in the dataset first, then asks the publisher, and
+   sends the files to the dataset. `--from <folder>` takes files you already have. No other command asks a publisher.
+3. **The file** is `raw/outside/<its SHA-256>`, byte for byte. A line in `raw/outside_files/` says where it came from, when, and
+   under which licence.
+4. **Everything after that** is made from the stored files, whose checksums are checked first. Another way of reading them is a new
+   build, never a download. `wine-registry fetch` brings them from the dataset to another computer.
+
+A file too large to keep is stored as a cut: a smaller table made from it by the query in `cut`. Its line has the query, and the
+checksum and size of the publisher's file, so that anyone who has that file can make the cut again. X-Wines' 21 million ratings are
+one: what is stored is how many ratings of each value a wine has.
+
+A new pin is a new file beside the old one; until it is stored, the source is left out with a warning. Tables in
+`raw/external_snapshots/` (`snapshot` in the catalog) were made before the files themselves were stored. They are read until those
+are there. How the columns of the wine sources map to one table is in `config/corpora.yaml`.
 
 The datasets and the text model are public and are downloaded without a key. The Hugging Face key (`HF_TOKEN`, or a saved login)
 opens the private dataset and goes there alone. Hugging Face limits what one address may download without a key, in five minutes
@@ -23,7 +39,7 @@ address, such as a cloud machine or an office, what others downloaded counts too
 
 - Candiago S., Tscholl S., Bassani L., Fraga H., Egarter Vigl L. (2024), *Quality wines in Italy and France: A dataset
   of protected designation of origin specifications*, Data in Brief 54, 110408,
-  <https://doi.org/10.1016/j.dib.2024.110408>. Changed here: stored as Parquet, values untouched.
+  <https://doi.org/10.1016/j.dib.2024.110408>. Unchanged here.
 - de Azambuja R.X., Morais A.J., Filipe V. (2023), *X-Wines: A Wine Dataset for Recommender Systems and Machine Learning*, Big
   Data Cogn. Comput. 7, 20, <https://doi.org/10.3390/bdcc7010020>. The authors ask for this citation, licence or not.
 - Wine Reviews was collected by zackthoutt from Wine Enthusiast.
@@ -36,7 +52,7 @@ address, such as a cloud machine or an office, what others downloaded counts too
 - **Wine Reviews.** The licence is the collector's. The reviews were written by Wine Enthusiast, which did not grant it. So the
   text stays in the private lake, and no review is quoted in code, tests or documentation.
 - **X-Wines.** The authors gathered it from the open web in 2022 and waived their own rights; the sites' are not mentioned. Of the
-  21 million ratings only the average and the count per wine are kept, and no user number.
+  21 million ratings only how many of each value a wine has is kept, and no user number.
 
 ## Vivino
 

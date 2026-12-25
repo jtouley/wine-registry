@@ -25,6 +25,7 @@ import pytest
 
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
+from wine_registry.enrichment import outside as stored
 from wine_registry.ingest import change, units
 from wine_registry.lake import Lake
 
@@ -569,7 +570,7 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     lake.append("raw_wine_records", [crossed | later | {"peak_start": 2025, "peak_end": 2029}])
     snapshots = lake.root / "raw/external_snapshots"
     snapshots.mkdir()
-    for name in ("later", "xwines-older"):
+    for name in ("later", "xwines-older", Path(stored.entry("winemag")["snapshot"]).stem):
         shutil.copyfile(lake.root / "warehouse/mart_palate.parquet", snapshots / f"{name}.parquet")
     return BuiltCellar(lake, first, second, copy, failure.value, build(lake, LATER))
 
@@ -1740,6 +1741,7 @@ def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     assert f"absent: eambrosia_pdo, xwines\nwarning: {unfit}\nwarning: xwines" in str(result)
     manifest = json.loads((built_cellar.lake.root / "manifest.json").read_text())
     assert (manifest["sources"], manifest["warnings"]) == (result.sources, result.warnings)
+    assert {name: said["pin"] for name, said in manifest["outside"].items()} == {"winemag": "df95e59727a2"}
 
 
 @dbt

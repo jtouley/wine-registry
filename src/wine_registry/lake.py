@@ -6,7 +6,8 @@ always be rebuilt.
 
     blobs/images/<sha256[:2]>/<sha256>.<ext>
     raw/<table folder>/dt=YYYY-MM-DD/<time>-<random>.jsonl
-    raw/external_snapshots/<name>.parquet
+    raw/outside/<sha256>                            a file of an outside source, as its publisher sent it
+    raw/external_snapshots/<name>.parquet           tables made of such files, from before those were stored
     warehouse/<table>.parquet, manifest.json        rebuilt; replaced by a sync
     profile.yaml                                    the owner's own settings, if any
 
@@ -36,6 +37,7 @@ from . import contracts, settings
 REMOTE_FILE = ".remote.json"
 UNSET_REMOTE = "<owner>/<dataset>"
 PROFILE = "profile.yaml"
+OUTSIDE = "raw/outside"
 SNAPSHOTS = "raw/external_snapshots"
 _PARTIAL = ".partial"  # a file that is still being written
 _WHY_PRIVATE = "the cellar holds prices, places and photos. Make it private."
@@ -125,6 +127,27 @@ class Lake:
             _add(path, data)
         return sha, path
 
+    def put_outside(self, data: bytes) -> str:
+        """Store a file of an outside source under its SHA-256, which is returned; a second time changes nothing."""
+        sha = hashlib.sha256(data).hexdigest()
+        path = self.root / OUTSIDE / sha
+        if not path.exists() or path.read_bytes() != data:
+            _add(path, data)
+        return sha
+
+    def has_outside(self, sha: str) -> bool:
+        return (self.root / OUTSIDE / sha).is_file()
+
+    def outside(self, sha: str) -> Path:
+        """The stored file with this SHA-256. Raises when it is not what its name says: nothing is made from it."""
+        path = self.root / OUTSIDE / sha
+        with path.open("rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != sha:
+                raise LakeError(
+                    f"{OUTSIDE}/{sha} is damaged: delete it, then run `wine-registry refresh` for its source"
+                )
+        return path
+
     def blob_path(self, sha: str, extension: str) -> Path:
         """Where the image with this SHA-256 is stored, or would be."""
         return self.stored_blob(sha) or self.root / "blobs" / "images" / sha[:2] / f"{sha}.{extension}"
@@ -172,6 +195,7 @@ class Lake:
         """Changes whenever a file that a build reads is added: names are unique and files never change."""
         read = [p for table in contracts.names("raw") for p in self.files(table)]
         read += sorted((self.root / SNAPSHOTS).glob("*.parquet"))
+        read += sorted(p for p in (self.root / OUTSIDE).glob("*") if p.suffix != _PARTIAL)
         names = (f"{p.relative_to(self.root).as_posix()}:{p.stat().st_size}" for p in read)
         return hashlib.sha256("\n".join(names).encode()).hexdigest()
 
@@ -298,8 +322,9 @@ class Lake:
         replaced = [name for name in held if _is_regular(self.root / name)]
         return added, replaced, [name for name in (*found, *held) if name not in {*added, *replaced}]
 
-    def pull(self) -> Pull:
+    def pull(self, *folders: str) -> Pull:
         """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
+        With `folders`, only what lies in them.
 
         The tables are not fetched: they are rebuilt from the raw files. Raises, with nothing here changed, when a file
         here is not the one of that name in the dataset.
@@ -311,6 +336,8 @@ class Lake:
             api = _api()
             info = api.repo_info(dataset, repo_type="dataset")
             there = _listed(api, dataset, info.sha)
+        if folders:
+            there = {name: f for name, f in there.items() if name.startswith(tuple(f"{d}/" for d in folders))}
         missing = self._missing(there)
         here = [name for name in there if name not in missing and name != PROFILE]
         if other := [name for name in here if not _is_copy(self.root / name, there[name])]:
@@ -381,6 +408,7 @@ def _kinds() -> re.Pattern[str]:
     return re.compile(
         r"blobs/images/([0-9a-f]{2})/\1[0-9a-f]{62}\.[a-z]+"
         rf"|(?:{tables})/dt=[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}/[0-9]{{12}}-[0-9a-f]{{8}}\.jsonl"
+        rf"|{OUTSIDE}/[0-9a-f]{{64}}"
         rf"|{SNAPSHOTS}/[A-Za-z0-9][A-Za-z0-9._-]*\.parquet"
     )
 

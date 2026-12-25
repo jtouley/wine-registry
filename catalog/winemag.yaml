@@ -1,0 +1,25 @@
+# One outside source. The fields have the names of health-data-registry's catalog; docs/DATA_SOURCES.md says what they mean here.
+id: winemag
+title: "Wine Reviews (Wine Enthusiast, collected in 2017)"
+publisher: "zackthoutt on Kaggle; Hugging Face copy by spawn99"
+version: e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d
+grain: "One row per review as collected. The set joins two collections, so a review can be there twice."
+licence: {id: cc-by-nc-sa-4.0, name: CC BY-NC-SA 4.0, terms_url: "https://creativecommons.org/licenses/by-nc-sa/4.0/", redistribution: false}
+citation: "zackthoutt, Wine Reviews, https://www.kaggle.com/datasets/zynicide/wine-reviews; Hugging Face copy by spawn99"
+source:
+  landing_url: https://huggingface.co/datasets/spawn99/wine-reviews
+  files:
+    train:
+      url: https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/train-00000-of-00001.parquet
+      sha256: 206876718697536f44129cfb3024ff0667a55f611fd8757a2be56048ea3280d3
+      read: "read_parquet({file})"
+    test:
+      url: https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/test-00000-of-00001.parquet
+      sha256: 6e0f900fc2669008e431baa27ddeecffb11022613ccbe6fbd5c7a217dcbaec34
+      read: "read_parquet({file})"
+    validation:
+      url: https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/validation-00000-of-00001.parquet
+      sha256: a4f1af8be18aab687fc93d3df5fb572bad5a196657ac826995bfb13e242a7745
+      read: "read_parquet({file})"
+table: FROM train UNION ALL FROM test UNION ALL FROM validation
+snapshot: winemag-df95e59727a2.parquet

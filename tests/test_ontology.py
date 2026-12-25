@@ -17,7 +17,7 @@ import pytest
 import yaml
 
 from wine_registry import contracts, ontology, settings
-from wine_registry.enrichment import SnapshotWarning, pdo, snapshot_path
+from wine_registry.enrichment import SnapshotWarning, outside
 from wine_registry.lake import Lake
 
 PELAVERGA = "it-piedmont-langhe-verduno-pelaverga"
@@ -481,7 +481,8 @@ def test_a_vintage_moves_every_place_of_its_region(lake: Lake, tmp_path: Path):
 def register(lake: Lake, *wines: tuple[str, ...]) -> None:
     """A snapshot with these rows of (PDOid, PDOnam, WineNam, Color, Main_var, Second_var), every column text. The last
     may be left out."""
-    path = snapshot_path(lake, pdo.SNAPSHOT)
+    path = outside.snapshot_path(lake, "eambrosia_pdo")
+    assert path
     path.parent.mkdir(parents=True)
     columns = ("PDOid", "PDOnam", "WineNam", "Color", "Main_var", "Second_var")
     rows = [dict(zip(columns, (*w, "na"), strict=False)) | {"Country": w[0][4:6]} for w in wines]
@@ -661,9 +662,10 @@ def test_a_name_of_ours_beats_the_same_name_in_the_register(lake: Lake):
 
 def test_another_version_of_the_register_is_left_out_with_a_warning(lake: Lake, tmp_path: Path):
     register(lake, ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", "na"))
-    stored = snapshot_path(lake, pdo.SNAPSHOT)
-    stored.rename(stored.with_name(f"{pdo.SNAPSHOT}-0123456789ab.parquet"))
-    with pytest.warns(SnapshotWarning, match="wine-registry fetch"):
+    stored = outside.snapshot_path(lake, "eambrosia_pdo")
+    assert stored
+    stored.rename(stored.with_name("eambrosia_pdo-0123456789ab.parquet"))
+    with pytest.warns(SnapshotWarning, match="wine-registry refresh"):
         nodes = staged(lake, tmp_path)("ontology_appellations")
     assert {n["source"] for n in nodes} == {"ontology"}
 

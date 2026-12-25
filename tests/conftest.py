@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import socket
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import duckdb
 import pytest
 
 from wine_registry import contracts, settings
+from wine_registry import lake as lake_module
 from wine_registry.lake import Lake
 
 Tables = Callable[..., duckdb.DuckDBPyConnection]
@@ -97,3 +99,56 @@ def tables() -> Tables:
         return con
 
     return build
+
+
+class FakeHub:
+    """Stands in for HfApi: holds the files of a dataset, and remembers what each commit sent."""
+
+    def __init__(self):
+        self.private, self.files, self.fails = True, {}, None
+        self.commits, self.created, self.down = [], [], None
+
+    @property
+    def sha(self):
+        return f"{len(self.commits):040}"
+
+    def repo_info(self, dataset, repo_type):
+        if self.down:
+            raise self.down
+        return SimpleNamespace(private=self.private, sha=self.sha)
+
+    def create_repo(self, dataset, repo_type, private, exist_ok):
+        self.created.append((dataset, private))
+
+    def list_repo_tree(self, dataset, recursive, revision, repo_type):
+        assert recursive and revision == self.sha
+        return [
+            SimpleNamespace(path=name, size=len(data), blob_id=git_sha(data), lfs=None)
+            for name, data in self.files.items()
+        ]
+
+    def snapshot_download(self, dataset, repo_type, revision, local_dir, allow_patterns):
+        for name in allow_patterns:
+            (local_dir / name).parent.mkdir(parents=True, exist_ok=True)
+            (local_dir / name).write_bytes(self.files[name])
+
+    def create_commit(self, dataset, operations, commit_message, repo_type, parent_commit):
+        if self.fails:
+            raise self.fails
+        if parent_commit != self.sha:
+            raise ValueError("412: the dataset has changed since")
+        self.commits.append([o.path_in_repo for o in operations])
+        self.files |= {o.path_in_repo: Path(o.path_or_fileobj).read_bytes() for o in operations}
+        return SimpleNamespace(commit_url=f"https://hub.test/{dataset}/commit/{len(self.commits)}")
+
+
+def git_sha(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+@pytest.fixture
+def hub(monkeypatch: pytest.MonkeyPatch) -> FakeHub:
+    """The dataset of every lake that names one, held in memory."""
+    hub = FakeHub()
+    monkeypatch.setattr(lake_module, "_api", lambda: hub)
+    return hub
