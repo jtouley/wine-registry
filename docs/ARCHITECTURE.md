@@ -215,6 +215,29 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well. Until there is one, it is the mean of everything bought,
   and answers say so.
 
+## Online
+
+`online.py` serves the same tools over HTTP, for any app that speaks MCP. `space/` is its image, [ONLINE.md](ONLINE.md) says what
+the owner clicks.
+
+- **One person.** The owner signs in with Hugging Face. The account's fixed id is compared then, and with the connection of an app
+  at every request. Hugging Face's token answers that one question and is not kept.
+- **Any app, by one click of the owner** (`sign_in.py`). An app needs nothing but the address: it names itself by a document that it
+  publishes, or registers itself, as the MCP specification says. Neither gives it anything. The owner sees a page with the name of the
+  app and the host that the access goes to, a warning when that is new, and the choice between reading and saving. No answer sends the
+  browser on to an app without that click.
+- **Nothing for strangers.** Before the owner has signed in, the server keeps nothing for a caller and looks nothing up: a registration
+  is signed and handed back, and a sign-in that is under way is a signed cookie. So a stranger can neither fill its disk nor make it
+  fetch an address.
+- **Tokens** (`connections.py`) are random and good for an hour, their renewals are used once, except by an app that has a secret.
+  Only their hashes are kept, in one small file for each app. The owner can make one by hand for a script, with an end date.
+- **What an app may do** is looked up at every request, so a change on the owner's page counts at once. `config/online.yaml` names
+  the tools that are online. None takes the path of a file.
+- **No key leaves.** The key of the dataset is a secret of the Space. No other process can read the server's memory or environment,
+  also of the same user, and the programs it starts get no key.
+- **Nothing lives there.** The disk is empty at every start. Questions read the finished tables of the dataset, and a change is
+  `recorded` once the dataset has it. Only the connections outlast a restart, in a storage bucket.
+
 ## Safety
 
 - A change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
