@@ -216,7 +216,9 @@ def test_a_wine_drunk_elsewhere_is_recorded_without_a_bottle(lake, tmp_path):
 
     before = count(lake)
     again = tell(lake, RIDGE, **said)
-    assert results(again) == ["drunk"] and "on record as drunk from this photo" in " ".join(again["messages"])
+    assert results(again) == ["already_drunk"] and "on record as drunk from this photo" in " ".join(
+        again["messages"]
+    )
     assert count(lake) == before
 
 
@@ -227,7 +229,7 @@ def test_without_a_word_on_it_a_wine_is_still_on_record_as_drunk(lake, tmp_path)
     again = tell(lake, SHORE, purpose="elsewhere")
     assert "by the same call" in again["messages"][0] and len(rows(lake, NOTES)) == 1
     told = tell(lake, SHORE, purpose="elsewhere", source=photo(tmp_path))
-    assert results(told) == ["drunk"] and told["note_ids"] == []
+    assert results(told) == ["already_drunk"] and told["note_ids"] == []
     assert "nobody said when" in " ".join(told["messages"]) and len(rows(lake, NOTES)) == 1
     tell(lake, SHORE, purpose="drinking")
     tell(lake, SHORE, purpose="elsewhere", tasting={"venue": "Osteria"})
@@ -309,8 +311,8 @@ def test_one_answer_holds_for_several_photos_of_past_wines(lake, tmp_path):
     answer = cellar.ingest_photos(lake, sent, purpose="past")
     first, refused, third = answer["photos"]
     assert "missing.jpg" in refused["refused"] and answer["messages"] == ["Refused: photo 2."]
-    assert results(first) == ["drunk"] and results(third) == ["drunk", "drunk"]
-    assert "on record as drunk already, a bottle they had once" in " ".join(third["messages"])
+    assert results(first) == ["drunk"] and results(third) == ["drunk", "already_drunk"]
+    assert "on record already, as drunk, nobody said when" in " ".join(third["messages"])
     assert len(rows(lake, NOTES)) == 2, "the same wine in two photos was had once, as far as anybody said"
     before = count(lake)
     cellar.ingest_photos(lake, sent, purpose="past")
@@ -367,7 +369,7 @@ def test_the_back_of_a_wine_that_was_drunk_is_asked_about_when_it_says_less(
     assert rows(lake, NOTES) == [note] and [*wines.on_record(lake).values()] == [front]
 
     done = tell(lake, label, **said, answers={"1": note["note_id"]})
-    assert results(done) == ["drunk"] and rows(lake, NOTES) == [note]
+    assert results(done) == ["already_drunk"] and rows(lake, NOTES) == [note]
     [wine] = wines.on_record(lake).values()
     assert {k: v for k, v in wine.items() if v and wine[k] != front.get(k)} == adds
     if stored:
@@ -389,7 +391,7 @@ def test_who_made_it_told_for_a_back_label_makes_no_second_wine(lake, tmp_path, 
     assert [t["note_id"] for t in entry["tastings"]] == [note["note_id"]]
     done = tell(lake, label, **said, producer=producer, answers={1: note["note_id"]})
     [wine] = wines.on_record(lake).values()
-    assert results(done) == ["drunk"] and rows(lake, NOTES) == [note]
+    assert results(done) == ["already_drunk"] and rows(lake, NOTES) == [note]
     assert (wine["producer"], wine["importer"]) == ("Domaine Essai", "Test")
 
 
@@ -469,10 +471,21 @@ def test_a_wine_they_are_drinking_is_not_taken_for_one_of_another_day(lake):
     assert len(rows(lake, NOTES)) == 2
 
 
-def test_a_wine_by_hand_that_may_be_on_record_as_drunk_is_pointed_out(lake):
+def test_a_wine_by_hand_that_may_be_on_record_as_drunk_is_asked_about_before_it_is_written(lake):
     first = cellar.add_past_wines(lake, [FRONT])["wines"][0]["note_id"]
-    [second] = cellar.add_past_wines(lake, [BACKS["no cuvée"][0]])["wines"]
-    assert first in " ".join(second["messages"]) and "take_back_tasting" in " ".join(second["messages"])
+    said, before = BACKS["no year"][0] | {"notes": "Lovely."}, count(lake)
+    [asked] = cellar.add_past_wines(lake, [said])["wines"]
+    assert (asked["note_id"], asked["wine"]["wine_id"]) == (None, None) and count(lake) == before
+    assert [t["note_id"] for t in asked["tastings"]] == [first] and "Nothing was" in asked["messages"][0]
+    [another] = cellar.add_past_wines(lake, [said | {"again": True}])["wines"]
+    assert another["note_id"] not in (None, first) and len(rows(lake, NOTES)) == 2
+
+
+def test_a_bottle_that_is_gone_is_asked_about_too_when_a_past_wine_is_said_by_hand(lake):
+    here = there(lake, **FRONT)
+    cellar.log_tasting(lake, here, "consumed", occurred_at="2025-05-03")
+    [asked] = cellar.add_past_wines(lake, [BACKS["no year"][0]])["wines"]
+    assert [t["bottle_id"] for t in asked["tastings"]] == [here] and rows(lake, NOTES) == []
 
 
 @pytest.mark.parametrize("back", BACKS)
@@ -635,7 +648,7 @@ def test_the_same_call_twice_is_one_drink(lake, finished):
     tell(lake, RIDGE, **said)
     before = count(lake)
     again = tell(lake, RIDGE, **said)
-    assert results(again) == ["consumed" if finished else "opened"] and count(lake) == before
+    assert results(again) == ["already_gone" if finished else "bottle_here"] and count(lake) == before
     assert f"by the same call before, as bottle {bottles[0]}" in " ".join(again["messages"])
     tell(lake, bottle_id=bottles[1], role="close_up", **said)
     before = count(lake)
@@ -644,7 +657,7 @@ def test_the_same_call_twice_is_one_drink(lake, finished):
     away = {"purpose": "elsewhere", "tasting": {"score": 9}}
     tell(lake, {"producer": "Altri"}, **away)
     before = count(lake)
-    assert results(tell(lake, {"producer": "Altri"}, **away)) == ["drunk"] and count(lake) == before
+    assert results(tell(lake, {"producer": "Altri"}, **away)) == ["already_drunk"] and count(lake) == before
     another = away | {"tasting": {"score": 5, "again": True}}
     assert results(tell(lake, {"producer": "Altri"}, **another)) == ["drunk"]
     assert count(lake) != before, "something else was said"
@@ -654,7 +667,7 @@ def test_a_bottle_added_by_a_call_that_comes_again_is_asked_about_also_when_it_i
     [bottle_id] = tell(lake, RIDGE, purpose="cellar")["bottle_ids"]
     cellar.log_tasting(lake, bottle_id, "gifted")
     again = tell(lake, RIDGE, purpose="cellar")
-    assert results(again) == ["question"] and "which is gone (gifted" in " ".join(again["messages"])
+    assert results(again) == ["question"] and "which is gone (given away" in " ".join(again["messages"])
     assert len(cellar.bottles(lake)) == 1
 
 
@@ -777,7 +790,7 @@ def test_a_wine_drunk_from_a_photo_is_not_added_when_the_exception_is_forgotten(
     source, exceptions = photo(tmp_path), {2: "elsewhere"}
     tell(lake, RIDGE, SHORE, purpose="cellar", purpose_by_label=exceptions, source=source)
     again = tell(lake, RIDGE, SHORE, purpose="cellar", source=source)
-    assert results(again) == ["bottle_here", "drunk"] and len(cellar.bottles(lake)) == 1
+    assert results(again) == ["bottle_here", "already_drunk"] and len(cellar.bottles(lake)) == 1
 
 
 def test_the_prompt_version_goes_with_every_purpose(lake, tmp_path):

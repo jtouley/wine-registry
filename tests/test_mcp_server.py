@@ -609,6 +609,24 @@ def test_every_change_can_be_taken_back_in_the_same_chat(lake, theirs, photo, re
         assert {b: (s["status"], s["purchase_price_usd"]) for b, s in cellar.bottles(lake).items()} == before
 
 
+def test_a_remark_that_is_taken_back_is_shown_and_the_words_before_it_stay(lake, rebuilds):
+    past = WINE | {"vintage": 2021}
+    [noted] = cellar.add_past_wines(lake, [past | {"notes": "Stony.", "score": 8}])["wines"]
+    cellar.add_to_tasting(lake, noted["note_id"], notes="That one was corked.", score=3)
+    _, [question] = call("take_back")
+    assert question.splitlines() == [
+        "Take this back?",
+        "- tasting: no longer “That one was corked.”, score 8 (now: score 3)",
+    ]
+    [note] = wines.latest(lake, "raw_tasting_notes").values()
+    assert (note["note_text"], note["personal_score_10"]) == ("Stony.", 8)
+    _, [question] = call("take_back")
+    assert "- tasting: again “That one was corked.”, score 3 (now: score 8)" in question
+    [other] = cellar.add_past_wines(lake, [WINE | {"vintage": 1998, "notes": "Tired."}])["wines"]
+    _, [question] = call("take_back")
+    assert "- tasting: no longer on record: “Tired.”" in question and other["note_id"] not in question
+
+
 def test_two_changes_at_once_each_get_their_own_id(lake, shared, rebuilds):
     async def at_once():
         async def handler(message, response_type, params, context):
@@ -953,6 +971,76 @@ def test_the_answer_for_a_photo_names_the_wine_so_that_a_remark_can_go_to_it(lak
     )
     [entry] = owned["labels"]
     assert entry["wine_id"] == cellar.bottles(lake)[entry["bottle_id"]]["wine_id"]
+
+
+def of_a_drink(purpose="past", **more):
+    """The photo of a wine they drank, sent in the chat: the answer, and what the person was asked."""
+    photo = {"photo_role": "front_label", "purpose": purpose, "reading": reading(LABEL)}
+    return call("ingest_bottle_photo", photo | more)
+
+
+def test_what_they_say_with_a_photo_does_not_look_saved(lake, rebuilds):
+    """The tool has no place for the words."""
+    cellar.add_past_wines(lake, [WINE | {"vintage": 2021, "notes": "Stony."}])
+    [note] = wines.latest(lake, "raw_tasting_notes").values()
+    before = lines(lake)
+    for once_more, says in ((False, "is on record as drunk already"), (True, "is noted as drunk")):
+        answers = {"answers": {"1": "new"}} if once_more else {}
+        answer, asked = of_a_drink(**answers)
+        [label] = answer["labels"]
+        assert label["result"] == ("drunk" if once_more else "already_drunk")
+        assert label["wine_id"] == note["wine_id"] and "wine is not saved by this" in answer["what_they_said"]
+        assert says in "".join(asked) or (lines(lake) == before and "on record already" in answer["next"])
+    assert [n["note_text"] for n in wines.latest(lake, "raw_tasting_notes").values()] == ["Stony.", None]
+
+
+def test_a_second_evening_in_a_restaurant_is_asked_about(lake, rebuilds, clock):
+    clock("2026-09-12T21:00")
+    first, _ = of_a_drink("elsewhere")
+    clock("2026-10-20T21:00")
+    before = lines(lake)
+    open_, asked = of_a_drink("elsewhere")
+    [label] = open_["open_labels"]
+    assert asked == [] and lines(lake) == before and "or another time" in open_["next"]
+    assert [t["note_id"] for t in label["tastings"]] == first["note_ids"]
+    second, [question] = of_a_drink("elsewhere", answers={"1": "new"})
+    assert "is noted as drunk" in question
+    kept = wines.latest(lake, "raw_tasting_notes")
+    assert [n["own_bottle"] for n in kept.values()] == [False, False]
+    assert [*kept] == [*first["note_ids"], *second["note_ids"]]
+
+
+def test_a_remark_on_a_bottle_that_is_gone_is_not_asked_about_as_a_bottle_that_goes(lake, rebuilds, clock):
+    clock("2026-10-02T21:30")
+    bottle = {"bottle_id": cellar.add_bottle(lake, **WINE)["bottle_id"], "status": "consumed"}
+    call("log_tasting_event", bottle | {"day": "today"})
+    clock("2026-10-09T10:00")
+    done, [question] = call("log_tasting_event", bottle | {"notes": "Lovely."})
+    assert question.splitlines() == [
+        "Add this to what is on record of the bottle that you drank on 2026-10-02?",
+        "- wine: Domaine Imaginaire Les Tests Chablis Premier Cru",
+        "- what you said: Lovely.",
+    ]
+    before = lines(lake)
+    more, asked = call("log_tasting_event", bottle | {"notes": "And good with cheese."})
+    assert asked == [] and lines(lake) == before and more["already_recorded"] == "drunk since 2026-10-02"
+    assert more["wine_id"] == done["wine_id"] and "wine is not saved by this" in more["what_they_said"]
+
+
+@pytest.mark.parametrize(
+    ("status", "asked"),
+    [
+        ("opened", "that is open? No day is on record."),
+        ("consumed", "that you drank? No day is on record."),
+        ("gifted", "that you gave away? No day is on record."),
+        ("flawed_premox", "that you found faulty? No day is on record."),
+    ],
+)
+def test_the_question_says_what_happened_to_the_bottle_and_that_no_day_is_known(lake, theirs, status, asked):
+    cellar.log_tasting(lake, theirs, status)
+    said = {"bottle_id": theirs, "status": status, "notes": "Lovely."}
+    _, [question] = call("log_tasting_event", said)
+    assert question.splitlines()[0] == f"Add this to what is on record of the bottle {asked}"
 
 
 def test_a_photo_in_the_chat_is_recorded_by_what_was_read_on_it(lake, rebuilds):

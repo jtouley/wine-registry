@@ -74,8 +74,27 @@ mistakes_in_doubt as (
     group by m.bottle_id, m.wine_id
 ),
 
+-- Photos of wines they drank that added no bottle, of which something was recorded. One that came with one more remark is
+-- on no tasting: that one has a photo of its own, or none.
+photos_of_a_drink as (
+    select photo_sha256
+    from {{ ref('raw_label_purposes') }}
+    group by photo_sha256
+    having bool_and(purpose in ('past', 'elsewhere', 'drinking'))
+    intersect
+    (
+        select photo_sha256 from {{ ref('raw_wine_records') }}
+        union
+        select photo_sha256 from {{ ref('raw_bottle_events') }}
+    )
+    except
+    select photo_sha256 from {{ ref('raw_bottle_events') }} where event_type = 'acquired'
+),
+
 photos_of_no_bottle as (
     select photo_sha256 from {{ ref('raw_tasting_notes') }} where photo_sha256 is not null and bottle_id is null
+    union
+    select photo_sha256 from photos_of_a_drink
     union
     select photo_sha256
     from {{ ref('raw_bottle_events') }}
@@ -420,6 +439,7 @@ items as (
     from photos
     where
         near_duplicate_of is not null and near_duplicate_of not in (select photo_sha256 from photos_of_no_bottle)
+        and photo_sha256 not in (select photo_sha256 from photos_of_a_drink)
         and photo_role not in ('shelf_scan', 'pour_color')
         and not shows_no_wine and not (is_of_the_gone and is_like_the_gone)
     union all by name

@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from wine_registry import contracts, settings
-from wine_registry.ingest import cellar, wines
+from wine_registry.ingest import cellar, drinking, wines
 from wine_registry.ingest.labels import ANOTHER
 
 ESSAI = {"producer": "Domaine Essai", "cuvee": "Les Bancs", "vintage": 2020, "appellation_label": "Chablis"}
@@ -41,6 +41,15 @@ def tastings(lake):
 
 def words(lake):
     return [n["note_text"] for n in tastings(lake)]
+
+
+def days(lake):
+    """Of the tastings, and of the bottles that are gone."""
+    known = (
+        [n["opened_at"] for n in tastings(lake)],
+        [b["status_since"] for b in cellar.bottles(lake).values()],
+    )
+    return tuple([day and str(settings.day_of(day)) for day in of] for of in known)
 
 
 def lines(lake):
@@ -119,7 +128,10 @@ def test_the_same_picture_without_a_new_word_notes_nothing(lake, send, way, purp
     note, wine_lines = tastings(lake), len([*lake.rows("raw_wine_records")])
     answer = send(purpose, **again(way))
     assert tastings(lake) == note and len([*lake.rows(NOTES)]) == 1 and answer["note_ids"] == []
-    assert "no second tasting was noted" in text(answer) and "`again`" in text(answer)
+    assert "no second tasting was noted" in text(answer) and "answers: the label's number with 'new'" in text(
+        answer
+    )
+    assert answer["labels"][0]["result"] == "already_drunk"
     if way == "a reading alone":
         assert len([*lake.rows("raw_wine_records")]) == wine_lines and not answer["recorded"]
 
@@ -358,6 +370,243 @@ def test_a_day_is_remembered_for_a_bottle_that_is_gone(lake, send):
     day = cellar.bottles(lake)[bottle_id]["status_since"]
     assert datetime.fromisoformat(day) == settings.start_of(date(2025, 5, 3))
     assert [(n["opened_at"], n["note_text"]) for n in tastings(lake)] == [(day, FLAT)]
+
+
+# --- no word is lost, and no day is moved ---------------------------------------------------------------------------
+
+
+def by_photo(purpose):
+    return lambda lake, send, **said: send(purpose, quality=60, tasting=said)
+
+
+def by_hand(lake, send, **said):
+    [done] = cellar.add_past_wines(lake, [ESSAI | said])["wines"]
+    return done
+
+
+def elsewhere_by_hand(lake, send, **said):
+    return cellar.log_drunk_elsewhere(lake, **ESSAI, **said)
+
+
+@pytest.mark.parametrize(
+    ("first", "later"),
+    [
+        (by_photo("past"), by_photo("past")),
+        (by_photo("elsewhere"), by_photo("elsewhere")),
+        (by_hand, by_hand),
+        (elsewhere_by_hand, elsewhere_by_hand),
+        (lambda lake, send, notes: drunk(lake, notes=notes), by_photo("past")),
+        (lambda lake, send, notes: drunk(lake, notes=notes), by_hand),
+    ],
+    ids=["past", "elsewhere", "by hand", "elsewhere by hand", "a bottle", "a bottle, by hand"],
+)
+def test_a_day_after_a_tasting_was_noted_is_of_another_evening(lake, send, clock, first, later):
+    clock("2026-06-15T20:00")
+    first(lake, send, notes="Stony.")
+    gone = days(lake)[1]
+    clock("2026-10-02T10:00")
+    later(lake, send, notes="Lovely.", occurred_at="2026-10-01")
+    assert words(lake) == ["Stony.", "Lovely."] and days(lake) == ([None, "2026-10-01"], gone)
+
+
+def test_that_day_is_of_another_evening_also_when_one_of_two_has_no_day(lake, send, clock):
+    clock("2026-06-15T20:00")
+    send(quality=80, tasting={"notes": "Salty.", "occurred_at": "2026-06-03"})
+    [stony] = send(tasting={"notes": "Stony."}, answers={1: ANOTHER})["note_ids"]
+    clock("2026-06-20T20:00")
+    send(tasting={"notes": "Thin."}, answers={1: stony})
+    clock("2026-10-02T10:00")
+    send(quality=60, tasting={"notes": "Lovely.", "occurred_at": "2026-06-17"})
+    assert words(lake) == ["Salty.", "Stony.\nThin.", "Lovely."], "it counts when it was noted first"
+    assert days(lake)[0] == ["2026-06-03", None, "2026-06-17"]
+
+
+@pytest.mark.parametrize("gone", [False, True], ids=["a past wine", "a bottle"])
+def test_an_answer_does_not_move_a_tasting_to_a_day_after_it_was_noted(lake, send, clock, gone):
+    clock("2026-06-15T20:00")
+    answer = drunk(lake) if gone else send()["note_ids"][0]
+    clock("2026-10-02T10:00")
+    said, written = {"notes": "Lovely.", "occurred_at": "2026-10-01"}, lines(lake)
+    with pytest.raises(ValueError, match="written down on 2026-06-15, so it was not on 2026-10-01"):
+        send(quality=60, tasting=said, answers={1: answer})
+    if gone:
+        with pytest.raises(ValueError, match="written down on 2026-06-15, so it was not on 2026-10-01"):
+            cellar.log_tasting(lake, answer, "consumed", **said)
+    assert lines(lake) == written
+    send(quality=60, tasting=said | {"occurred_at": "2026-06-14"}, answers={1: answer})
+    assert words(lake) == ["Lovely."] and "2026-06-14" in days(lake)[gone], "the day before is remembered"
+
+
+@pytest.mark.parametrize(
+    ("there", "now"),
+    [
+        ("Not flat.", "flat"),
+        ("Would not buy again.", "buy again"),
+        ("Not good at all.", "good"),
+        ("Good, a little flat.", "flat"),
+    ],
+)
+def test_words_inside_others_are_another_remark(lake, send, there, now):
+    send(tasting={"notes": there})
+    send(quality=60, tasting={"notes": now})
+    assert words(lake) == [f"{there}\n{now}"]
+    send(quality=60, tasting={"notes": f"{now.capitalize()}."})
+    assert words(lake) == [f"{there}\n{now}"], "said twice"
+
+
+@pytest.mark.parametrize("say", [by_photo("past"), by_hand])
+def test_words_that_one_of_two_evenings_has_can_be_of_the_other(lake, send, clock, say):
+    clock("2026-06-04T20:00")
+    send(tasting={"notes": "Lovely.", "occurred_at": "2026-06-03"})
+    clock("2026-08-21T20:00")
+    send(tasting={"occurred_at": "2026-08-20"})
+    clock("2026-08-22T20:00")
+    asked = say(lake, send, notes="Lovely.")
+    listed = asked.get("tastings") or asked["open_labels"][0]["tastings"]
+    assert [t["drunk_on"] for t in listed] == ["2026-08-20", "2026-06-03"] and words(lake) == [
+        "Lovely.",
+        None,
+    ]
+    cellar.add_to_tasting(lake, listed[0]["note_id"], notes="Lovely.")
+    assert words(lake) == ["Lovely.", "Lovely."]
+
+
+@pytest.mark.parametrize(
+    ("say", "said"),
+    [
+        (by_photo("past"), {"notes": "Lovely."}),
+        (by_photo("elsewhere"), {"notes": "Lovely.", "venue": "Osteria Finta"}),
+        (by_hand, {"notes": "Lovely."}),
+        (by_hand, {"score": 8}),
+    ],
+)
+def test_had_it_again_and_it_was_as_good_as_last_time(lake, send, clock, say, said):
+    clock("2026-09-01T20:00")
+    say(lake, send, **said)
+    for month in (10, 11):
+        clock(f"2026-{month}-01T20:00")
+        say(lake, send, **said, again=True)
+        written = lines(lake)
+        clock(f"2026-{month}-01T20:02")
+        say(lake, send, **said, again=True)
+        assert lines(lake) == written, "the same call twice"
+    assert words(lake) == [said.get("notes")] * 3
+    assert [n["personal_score_10"] for n in tastings(lake)] == [said.get("score")] * 3
+
+
+def test_another_time_can_be_said_with_the_answer_too(lake, send, clock):
+    clock("2026-09-01T20:00")
+    send(tasting={"notes": "Lovely."})
+    clock("2026-10-01T20:00")
+    for _ in range(2):
+        send(tasting={"notes": "Lovely."}, answers={1: ANOTHER})
+        assert words(lake) == ["Lovely.", "Lovely."]
+
+
+@pytest.mark.parametrize("words_said", [None, {"notes": "Lovely."}])
+def test_a_label_in_the_chat_can_come_with_the_same_words_another_evening(lake, send, clock, words_said):
+    """No picture tells the two apart. A call that came twice comes within minutes."""
+    dinner = {"purpose": "elsewhere", "quality": None, "tasting": words_said}
+    clock("2026-09-12T21:00")
+    send(**dinner)
+    for month in (10, 11):
+        clock(f"2026-{month}-20T21:00")
+        written = lines(lake)
+        assert send(**dinner)["open_labels"] and lines(lake) == written
+        for minutes in (1, 3):
+            clock(f"2026-{month}-20T21:0{minutes}")
+            answer = send(**dinner, answers={1: ANOTHER})
+            assert len(tastings(lake)) == month - 8, "each evening once"
+        assert answer["labels"][0]["result"] == "already_drunk" and "by the same call before" in text(answer)
+
+
+def test_another_bottle_can_be_emptied_with_the_same_words(lake, send, clock):
+    tonight = {"purpose": "drinking", "quality": None, "tasting": {"finished": True}}
+    for day in ("2026-05-10", "2026-10-10"):
+        clock(f"{day}T20:00")
+        bottle_id = cellar.add_bottle(lake, **ESSAI)["bottle_id"]
+        clock(f"{day}T20:01")
+        assert send(**tonight)["bottle_ids"] == [bottle_id]
+        clock(f"{day}T20:02")
+        assert send(**tonight)["labels"][0]["result"] == "already_gone"
+    assert days(lake)[1] == ["2026-05-10", "2026-10-10"]
+
+
+def test_the_note_of_a_bottle_that_is_gone_is_no_answer_for_a_label_that_names_no_producer(lake, send):
+    """Else the words would go to a wine of their own, without a producer."""
+    drunk(lake, notes="Stony.")
+    [note], written = tastings(lake), lines(lake)
+    nameless = ESSAI | {"producer": None}
+    with pytest.raises(ValueError, match="is not of the wine of note"):
+        send(quality=60, wine=nameless, tasting={"notes": "Lovely."}, answers={1: note["note_id"]})
+    assert lines(lake) == written
+
+
+def test_words_go_after_those_that_a_tasting_has_by_its_number_too(lake, send):
+    [note_id] = send(tasting={"notes": "Not flat.", "score": 5})["note_ids"]
+    for _ in range(2):
+        cellar.add_to_tasting(lake, note_id, notes="Flat.", score=4)
+    assert [(n["note_text"], n["personal_score_10"]) for n in tastings(lake)] == [("Not flat.\nFlat.", 4)]
+
+
+# --- whose day it is ------------------------------------------------------------------------------------------------
+
+
+def test_an_evening_is_of_the_day_it_was_where_they_live(lake, send, clock):
+    clock("2026-10-02T21:30")
+    bottle_id = drunk(lake, day=settings.utcnow())
+    cellar.add_bottle(lake, **ESSAI)
+    clock("2026-10-09T10:00")
+    asked = send(quality=60, tasting={"notes": "Lovely."})
+    assert f"bottle {bottle_id}, consumed on 2026-10-02 (without a note)" in text(asked)
+    assert asked["open_labels"][0]["tastings"][0]["drunk_on"] == "2026-10-02" and "2026-10-03" not in text(
+        asked
+    )
+    send(quality=60, tasting={"notes": "Lovely.", "occurred_at": "2026-10-02"}, answers={1: bottle_id})
+    assert words(lake) == ["Lovely."] and days(lake)[1][0] == "2026-10-02"
+
+
+@pytest.mark.parametrize("evening", ["2026-07-10", "2026-12-10"])
+def test_the_back_of_the_bottle_on_the_table_is_asked_about_after_seven_too(lake, send, clock, evening):
+    clock(f"{evening}T18:45")
+    send("drinking")
+    clock(f"{evening}T19:15")
+    asked = send("drinking", quality=60, role="back_label", wine=ESSAI | {"vintage": None})
+    assert [t["drunk_on"] for t in asked["open_labels"][0]["tastings"]] == [evening] and words(lake) == [None]
+
+
+def test_an_evening_does_not_end_at_midnight(lake, send, clock):
+    clock("2026-10-10T22:00")
+    send("drinking", tasting={"notes": "Fizzy."})
+    [note] = tastings(lake)
+    clock("2026-10-11T00:20")
+    send("drinking", quality=60, tasting={"notes": "Flat now."})
+    [after] = tastings(lake)
+    assert (after["note_text"], after["opened_at"]) == ("Fizzy.\nFlat now.", note["opened_at"])
+    clock("2026-10-11T19:00")
+    send("drinking", quality=40, tasting={"notes": "Another one."})
+    assert words(lake) == ["Fizzy.\nFlat now.", "Another one."]
+
+
+def test_the_hour_on_record_stays_when_the_day_is_said_again(lake, send, clock):
+    clock("2026-10-10T18:30")
+    send("drinking", tasting={"notes": "Lovely."})
+    [note] = tastings(lake)
+    clock("2026-10-11T09:00")
+    send(quality=60, tasting={"notes": "A headache from it.", "occurred_at": "2026-10-10"})
+    [after] = tastings(lake)
+    assert (after["note_text"], after["opened_at"]) == ("Lovely.\nA headache from it.", note["opened_at"])
+
+
+def test_the_days_of_a_bottle_are_those_where_they_live(clock):
+    """West of UTC an evening is on the next day there: of the bottle, and of the day that is asked about."""
+    clock("2026-10-10T12:00")
+    opened, empty = "2026-10-01T23:00:00", "2026-10-03T01:30:00"  # the evenings of the 1st and the 2nd
+    for day, was in ((30, False), (1, True), (2, True), (3, False)):
+        noon = datetime(2026, 9 if day == 30 else 10, day, 16)
+        assert drinking.is_between(opened, noon, empty) is was
+    assert drinking.is_between(opened, datetime(2026, 10, 3, 3), empty), "late in the evening of the 2nd"
+    assert not drinking.is_between(opened, datetime(2026, 10, 3, 5), empty), "past midnight"
 
 
 # --- by hand --------------------------------------------------------------------------------------------------------

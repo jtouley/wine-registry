@@ -50,6 +50,11 @@ purpose:
     looking: Only looked at, in a shop or on a list. Nothing is recorded.
     ordered: Bought and not here yet. The photo is not kept, and add_order takes what was ordered.
 
+# What is said of a wine that is on record as drunk: is it of that time? Both numbers are estimates, meant to be adjusted.
+occasions:
+  same_evening_hours: 8 # since they began a wine; what they say of it as they drink it is of that evening, past midnight too
+  repeated_call_minutes: 15 # the same said again so soon, or the same bottle added, is one call that came twice
+
 # Pictures that show no wine but can show a name, an address or an order number, by the photo_role they come with. The lake
 # never deletes, so they are refused before anything is stored.
 papers:

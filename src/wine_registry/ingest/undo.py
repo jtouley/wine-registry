@@ -34,12 +34,13 @@ class ChangedSince(ValueError):
 
 @dataclass(frozen=True)
 class TakenBack:
-    """What a change taken back makes of each bottle and wine it touched: as it is on record, and as it then is."""
+    """What a change taken back makes of each bottle, wine and tasting it touched: as it is on record, and as it then is.
+    A tasting that is taken back counts as none."""
 
     change_id: str
     bottles: dict[str, Pair]
     wines: dict[str, Pair]
-    notes: int  # what was said of a taste, and goes along
+    notes: list[Pair]
 
 
 def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = False) -> TakenBack:
@@ -79,8 +80,16 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
                 w: (facts.get(w), now.get(w))
                 for w in sorted({line["wine_id"] for t, line in taken if t == WINES})
             },
-            sum(table == NOTES for table, _ in taken),
+            [
+                (_if_it_counts(line), _if_it_counts(_said_before(everything, table, line)))
+                for table, line in taken
+                if table == NOTES
+            ],
         )
+
+
+def _if_it_counts(note: Row | None) -> Row | None:
+    return None if note is None or note["taken_back"] else note
 
 
 def _lines(lake: Lake) -> list[tuple[str, dict[str, Any]]]:

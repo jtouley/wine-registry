@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import itertools
 import json
 import shutil
 import socket
 import threading
 from collections.abc import Callable, Iterator, Mapping
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import duckdb
 import httpx2
@@ -65,6 +68,21 @@ def lake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
     monkeypatch.setenv("WINE_REGISTRY_LAKE", str(root))
     monkeypatch.delenv("WINE_REGISTRY_AS_OF", raising=False)
     return Lake(root)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
+    """Set the time, as in "2026-10-01T21:30", where the owner lives: in the evening it is the next day in UTC."""
+    zone = "America/New_York"
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+
+    def at(text: str) -> None:
+        there = datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone))
+        now = there.astimezone(UTC).replace(tzinfo=None)
+        ticks = itertools.count()  # no two lines at one moment
+        monkeypatch.setattr(settings, "utcnow", lambda: now + timedelta(microseconds=next(ticks)))
+
+    return at
 
 
 @pytest.fixture(params=["HF_TOKEN", "a saved login"])

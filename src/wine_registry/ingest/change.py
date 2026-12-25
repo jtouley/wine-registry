@@ -35,6 +35,7 @@ MISTAKE = "entered_by_mistake"  # the event of a bottle that never was
 # What comes first in the life of a bottle, whatever the dates say. Of what became of an order an arrival counts before
 # a cancellation: a bottle that somebody had in hand did come.
 _FIRST = ("ordered", "acquired", "arrived_broken", "cancelled")
+_IN_WORDS = {"gifted": "given away", "flawed_premox": "found faulty"}  # that do not say it by themselves
 # The status after an event that is not called like it.
 _STATUS_AFTER = {"ordered": "on_order", "acquired": "in_cellar"}
 
@@ -99,8 +100,9 @@ def bottle_among(known: Mapping[str, dict[str, Any]], bottle_id: str) -> dict[st
 
 def ended(bottle: Mapping[str, Any]) -> str:
     """How a bottle left the cellar, and when, in words."""
-    how = bottle["status"].replace("_", " ")
-    return f"{how} on {bottle['status_since'][:10]}" if bottle["status_since"] else f"{how}, nobody said when"
+    how = _IN_WORDS.get(bottle["status"], bottle["status"].replace("_", " "))
+    since = bottle["status_since"]
+    return f"{how} on {settings.day_of(since)}" if since else f"{how}, nobody said when"
 
 
 def refuse_unless_it_arrived(bottle: Mapping[str, Any]) -> None:
@@ -196,6 +198,11 @@ class Change:
         new = {line["note_id"]: _kept(NOTES, line) for line in self.lines[NOTES]}
         notes = (self.noted | new).values()
         return [note for note in notes if bool(note["taken_back"]) == taken_back]
+
+    def first_said(self, table: str, **of: Any) -> datetime:
+        """When this was first written down. What adds to it later is a line of its own, with a later time."""
+        said = [line["recorded_at"] for line in self.lake.rows(table) if of.items() <= line.items()]
+        return datetime.fromisoformat(min(said)) if said else self.now
 
     def mistakes(self) -> set[str]:
         """The bottles that were entered by mistake."""

@@ -89,8 +89,9 @@ def start_of(day: date) -> datetime:
     return datetime.combine(day, time(), time_zone()).astimezone(UTC).replace(tzinfo=None)
 
 
-def day_of(moment: datetime) -> date:
-    """The owner's day in which a moment of the lake falls."""
+def day_of(moment: datetime | str) -> date:
+    """The owner's day in which a time of the lake falls."""
+    moment = datetime.fromisoformat(moment) if isinstance(moment, str) else moment
     return moment.replace(tzinfo=UTC).astimezone(time_zone()).date()
 
 

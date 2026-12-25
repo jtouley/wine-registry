@@ -5,6 +5,7 @@ When it was is what the person says. A day that nobody named stays unknown: it i
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -124,8 +125,8 @@ def of_a_bottle(
     since = known_since(bottle)
     occurred = tasting.at(change.now, since)
     refuse_before(since, occurred, _what_happened(bottle))
-    if tasting.occurred_at and bottle["status"] in LEAVES:
-        _refuse_another_day(bottle, occurred)
+    if occurred and bottle["status"] == status:
+        _refuse_another_day(change, bottle, occurred)
     event_id = None
     if bottle["status"] != status:
         about_it = {"occurred_at": occurred} | ({"event_id": call} if call else {})
@@ -163,9 +164,13 @@ def says_more(change: Change, bottle: Mapping[str, Any], status: str, tasting: T
     return _is_the_day(bottle, tasting)
 
 
-def _refuse_another_day(bottle: Mapping[str, Any], moment: datetime | None) -> None:
+def _refuse_another_day(change: Change, bottle: Mapping[str, Any], moment: datetime) -> None:
     last = bottle["status_since"]
-    if moment and last and not is_between(bottle["opened_at"] or last, moment, last):
+    if last is None:
+        refuse_after(
+            first_noted(change, bottle), moment, f"The bottle {bottle['bottle_id']}: {ended(bottle)}"
+        )
+    elif bottle["status"] in LEAVES and not is_between(bottle["opened_at"] or last, moment, last):
         raise ValueError(
             f"The bottle {bottle['bottle_id']} is already gone: {ended(bottle)}, and not on {settings.day_of(moment)}."
         )
@@ -173,8 +178,16 @@ def _refuse_another_day(bottle: Mapping[str, Any], moment: datetime | None) -> N
 
 def is_between(first: str, moment: datetime, last: str) -> bool:
     """Is it one of the days from the first to the last? Those two as the lake keeps them."""
-    begins, ends = (settings.day_of(datetime.fromisoformat(at)) for at in (first, last))
-    return begins <= settings.day_of(moment) <= ends
+    return settings.day_of(first) <= settings.day_of(moment) <= settings.day_of(last)
+
+
+def is_this_evening(began: str | None, now: datetime) -> bool:
+    """Is a wine that they are drinking now the one they began then? An evening does not end at midnight."""
+    if began is None:
+        return False
+    evening = timedelta(hours=settings.config("extraction")["occasions"]["same_evening_hours"])
+    same_day = settings.day_of(began) == settings.day_of(now)
+    return same_day or abs(now - datetime.fromisoformat(began)) < evening
 
 
 def _is_the_day(bottle: Mapping[str, Any], tasting: Tasting) -> bool:
@@ -208,10 +221,11 @@ def of_a_wine(
     """A wine drunk that was never in the cellar, also without a word on its taste, with the `photo` and the label it was
     read from. Returns the id of the note."""
     occurred = tasting.at(change.now)
+    day = occurred and settings.day_of(occurred)
     for note in change.notes():
         if note["wine_id"] != wine_id or tasting.again:
             continue
-        if str(note["opened_at"])[:10] == str(occurred)[:10]:
+        if (note["opened_at"] and settings.day_of(note["opened_at"])) == day:
             on = "on that day" if occurred else "on a day nobody named"
             change.say(
                 f"{wine_id} is on record as drunk {on} already (note {note['note_id']}), so it is there twice now. Ask"
@@ -231,7 +245,8 @@ def of_a_wine(
 
 
 def completed(change: Change, note_id: str, tasting: Tasting) -> dict[str, Any]:
-    """The note again, with what is said now in place of what it said there. The latest line of a note counts."""
+    """The note again, with what is said now: words after those it has, the rest in place of what it said there. The
+    latest line of a note counts."""
     before = change.noted.get(note_id)
     if before is None or before["taken_back"]:
         raise ValueError(f"There is no tasting {str(note_id)[:60]!r}.")
@@ -249,7 +264,26 @@ def completed(change: Change, note_id: str, tasting: Tasting) -> dict[str, Any]:
             "The day of a bottle of the cellar goes with the bottle: log_tasting with its status and occurred_at adds it,"
             " when none is on record."
         )
+    if before["note_text"] and "note_text" in now:
+        now["note_text"] = with_words(before["note_text"], now["note_text"])
     return change.again(NOTES, before, **now)
+
+
+def with_words(there: str, words: str) -> str:
+    """What was said once and what is said now, each on its line. What is there already isn't said twice."""
+    return there if has_said(there, words) else f"{there}\n{words}"
+
+
+def has_said(there: str | None, words: str) -> bool:
+    """Was this said there, as remarks of their own? "Flat" is not in "Not flat"."""
+    said = _remarks(words)
+    return bool(said) and said <= _remarks(there or "")
+
+
+def _remarks(text: str) -> set[str]:
+    """Its lines and their sentences, but for capitals, spaces and the full stop."""
+    parts = (" ".join(part.split()).casefold().rstrip(" .!") for part in re.split(r"\n|(?<=[.!?])\s", text))
+    return {part for part in parts if part}
 
 
 def known_since(bottle: Mapping[str, Any]) -> datetime | None:
@@ -265,6 +299,20 @@ def _what_happened(bottle: Mapping[str, Any]) -> str:
     if bottle["opened_at"]:
         return "opened"
     return "here" if bottle["order_id"] and bottle["acquired_at"] else "bought"
+
+
+def first_noted(change: Change, bottle: Mapping[str, Any]) -> datetime:
+    """When it was first written down that a bottle has the status it has."""
+    return change.first_said(EVENTS, bottle_id=bottle["bottle_id"], event_type=bottle["status"])
+
+
+def refuse_after(noted: datetime, occurred: datetime, what: str) -> None:
+    """What was written down one day did not happen on a later one."""
+    ahead = timedelta() if settings.time_zone() else _FIRST_TO_SEE_A_DAY
+    if settings.day_of(occurred) > settings.day_of(noted + ahead):
+        raise ValueError(
+            f"{what}. That was written down on {settings.day_of(noted)}, so it was not on {settings.day_of(occurred)}."
+        )
 
 
 def refuse_before(since: datetime | None, occurred: datetime | None, event: str) -> None:

@@ -221,7 +221,16 @@ def a_random_cellar(lake, monkeypatch):
 @pytest.mark.dbt
 def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_text_model):
     lake, did = a_random_cellar
-    kinds = {"new_bottle", "bottle_here", "drunk", "looked_at", "question", "taken_back", "refused"}
+    kinds = {
+        "new_bottle",
+        "bottle_here",
+        "drunk",
+        "already_drunk",
+        "looked_at",
+        "question",
+        "taken_back",
+        "refused",
+    }
     undone = {"bottle brought back", "tasting taken back", "undone", "undone and brought back"}
     assert kinds | {"another wine", *undone} <= did.keys()
     assert {"ordered", "arrived", "cancelled", "step taken back"} <= did.keys()

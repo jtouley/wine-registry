@@ -2684,6 +2684,37 @@ def test_who_made_it_is_asked_until_that_label_is_answered(lake: Lake, patched: 
     assert all("2015" in item["detail"] and ";" not in item["detail"] for item in items)
 
 
+@dbt
+def test_nobody_is_asked_about_the_photo_of_a_wine_they_said_more_of(lake: Lake, patched: pytest.MonkeyPatch):
+    """An app that sends a picture on makes another file of it, which looks like the first one."""
+
+    def sent(name: str, purpose: str, quality: int, **said: Any) -> Row:
+        file, wine = io.BytesIO(), {"legibility": "clear", "producer": f"Mas {name}", "vintage": 2019}
+        pictures[name].save(file, "JPEG", quality=quality)
+        read = {"labels": [wine], "unread_bottles": 0}
+        return cellar.ingest_photo(
+            lake, file.getvalue(), "front_label", purpose=purpose, reading=read, **said
+        )
+
+    grey = Image.linear_gradient("L")
+    pictures = {"Alpha": Image.radial_gradient("L"), "Bravo": grey.rotate(90), "Charlie": grey.rotate(270)}
+    # Once by hand, and two remarks since.
+    cellar.add_past_wines(lake, [{"producer": "Mas Alpha", "vintage": 2019}])
+    for quality, words in ((90, "Stony."), (50, "Lovely.")):
+        sent("Alpha", "past", quality, tasting={"notes": words})
+    # One of two bottles is gone, and what is said now is of that one.
+    [gone] = sent("Bravo", "cellar", 90)["bottle_ids"]
+    cellar.add_bottle(lake, producer="Mas Bravo", vintage=2019)
+    cellar.log_tasting(lake, gone, "consumed")
+    assert sent("Bravo", "past", 50, tasting={"notes": "Lovely."}, answers={1: gone})["near_duplicate_of"]
+    # Two that were added are asked about.
+    sent("Charlie", "cellar", 90)
+    twice = sent("Charlie", "cellar", 50, answers={1: "new"})["photo_sha256"]
+
+    items = build(lake, AS_OF).all("mart_review_queue", kind="near_duplicate_photo")
+    assert [item["photo_sha256"] for item in items] == [twice]
+
+
 # What may be known of a bottle. The last place is planted with one grape by its rules, and the vale has its own curve.
 KNOWN: dict[str, tuple[Row, ...]] = {
     "place": tuple(
