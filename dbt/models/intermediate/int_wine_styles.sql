@@ -2,7 +2,8 @@
 -- The grape is the first stated one with a style in that colour. When none is known, the label may name a kind of blend,
 -- such as a Meritage. When nobody stated any either, the place may tell how the wine ages (_implied in ontology.py); it
 -- never stands in for a stated grape the ontology does not know. And a rosé or an orange wine has at least the one style
--- of its colour, whatever it is of. Each is marked as what it is, never as a grape.
+-- of its colour, whatever it is of. Each is marked as what it is, never as a grape. grape_note says when a stated grape
+-- speaks for a wine of which it is not the main part.
 -- It says nothing about a wine from a place that makes another kind of wine than its grapes suggest (unlike_grape: sweet,
 -- fortified or aged under flor). The style of a still wine says nothing about a sparkling one, nor the other way round.
 {% set curve = ["drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years"] %}
@@ -37,6 +38,19 @@ grape_styles as (
         on s.scope = 'grape' and s.scope_id = g.grape_id and s.colour = w.colour
         and coalesce(s.is_sparkling = w.told_sparkling, true)
     qualify row_number() over (partition by w.wine_id order by g.place nulls last) = 1
+),
+
+-- Of a stated grape that speaks for a wine of which it is not the main part: which one, and what is known of the rest.
+partial as (
+    select
+        g.wine_id,
+        list_position(m.grape_ids, g.scope_id) as nth,
+        m.shares[nth] as share,
+        'The years are those of ' || m.names[nth] || coalesce(', ' || format('{:g}', share) || ' % of the wine', '')
+        || coalesce(', because its main grape, "' || m.unknown_main || '", is not known', '') || '.' as note
+    from grape_styles as g
+    inner join {{ ref('int_wine_grapes') }} as m on m.wine_id = g.wine_id
+    where g.told_by = 'grape' and (m.unknown_main is not null or share < {{ var("main_grape_from") }})
 )
 
 select
@@ -58,6 +72,7 @@ select
         when place_has_a_curve then [a.{{ curve | join(", a.") }}]
         when curve_source is not null then [g.{{ curve | join(", g.") }}]
     end as curve,
+    case when curve_source = 'grape' then p.note end as grape_note,
     coalesce(a.serve_temp_min_c, g.serve_temp_min_c, c.serve_temp_min_c) as serve_temp_min_c,
     coalesce(a.serve_temp_max_c, g.serve_temp_max_c, c.serve_temp_max_c) as serve_temp_max_c,
     case
@@ -78,5 +93,6 @@ left join {{ staged('ontology_styles') }} as a
     on a.scope = 'appellation' and a.scope_id = w.appellation_id and a.colour = w.colour
     and (a.unlike_grape or coalesce(a.is_sparkling = w.told_sparkling, true))
 left join grape_styles as g on g.wine_id = w.wine_id and a.unlike_grape is not true
+left join partial as p on p.wine_id = w.wine_id
 -- The usual range of the colour, for a still wine of which no more is known.
 left join {{ staged('ontology_serving') }} as c on c.colour = w.colour and not w.is_sparkling and a.unlike_grape is not true

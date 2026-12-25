@@ -8,6 +8,7 @@ claims as (
     select
         c.*,
         g.only_name as grape,
+        g.shares,
         concat_ws(' ', c.producer, c.appellation_label, c.classification, c.cuvee, '') as said,
         string_split({{ normalise("g.only_name") }}, ' ') as grape_words,
         -- What tells the grape in a name: its first and its last word ("Barbera d'Asti", "Verduno Pelaverga"), but no
@@ -75,6 +76,7 @@ select
     coalesce(n.country, c.country_label) as country,
     coalesce(n.region, c.region_label) as region,
     t.grapes,
+    c.shares as grape_shares,
     t.usual_grapes,
     t.grapes_basis,
     t.unknown_grapes,

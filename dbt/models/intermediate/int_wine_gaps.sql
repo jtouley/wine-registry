@@ -10,6 +10,7 @@ with facts as (
         d.lacks_a_curve,
         d.missing_peak_year,
         d.a_stated_peak_year,
+        d.grape_note,
         concat_ws(
             ' and ',
             case

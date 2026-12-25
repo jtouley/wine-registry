@@ -18,6 +18,7 @@ bottles as (
         w.appellation_id,
         w.lacks_grape,
         w.unknown_grapes,
+        d.grape_note,
         -- A year the owner did not state is called what it is.
         case when c.peak_start_is_estimate then 'estimated peak' else 'peak' end as peak_from,
         case when c.peak_end_is_estimate then 'estimated peak' else 'peak' end as peak_to,
@@ -37,6 +38,7 @@ bottles as (
         w.glass
     from {{ ref('mart_cellar_current') }} as c
     left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
+    left join {{ ref('int_drink_windows') }} as d on d.wine_id = c.wine_id
     left join openings as o on o.bottle_id = c.bottle_id
 )
 
@@ -83,7 +85,7 @@ select
         else decant_minutes
     end as decant_minutes,
     glass,
-    case
+    concat_ws(' ', case
         when is_open and opened_at is null then 'Open, nobody said since when: finish it first.'
         when is_open then 'Open since ' || strftime({{ local('opened_at') }}, '%Y-%m-%d') || ': finish it first.'
         when at_risk and is_past then 'It stood on a warm shop shelf before it was bought, and its ' || window_to || ' ended in ' || drink_by || '.'
@@ -109,7 +111,7 @@ select
         when is_sparkling then 'No drinking window: no ageing curve covers this sparkling wine.'
         when lacks_grape then 'No drinking window: nobody stated its grape.'
         else 'No drinking window: no ageing curve covers this wine.'
-    end as reason,
+    end, case when not is_open and not at_risk then grape_note end) as reason,
     case when not is_open then nullif(concat_ws(
         ' ',
         case

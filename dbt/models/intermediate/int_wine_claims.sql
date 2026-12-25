@@ -43,7 +43,8 @@ merged as (
         {% for field in fields %}
         arg_min({{ field }}, strength) as {{ field }},
         {% endfor %}
-        arg_min(nullif(grapes, []), strength) as grapes,
+        -- The shares are those of the line whose grapes count.
+        arg_min({'names': grapes, 'shares': grape_shares}, strength) filter (where grapes <> []) as made_of,
         arg_min(vintage, strength) as stated_vintage,
         min(strength) filter (where vintage is not null) as vintage_strength,
         case when arg_min(is_nv, strength) then min(strength) filter (where is_nv is not null) end as nv_strength,
@@ -83,7 +84,9 @@ possible as (
 
 settled as (
     select
-        * exclude (start_strength, end_strength, possible_start, possible_end),
+        * exclude (start_strength, end_strength, possible_start, possible_end, made_of),
+        made_of.names as grapes,
+        made_of.shares as grape_shares,
         case when possible_start > possible_end and start_strength > end_strength then null else possible_start end as peak_start,
         case when possible_start > possible_end and end_strength > start_strength then null else possible_end end as peak_end
     from possible

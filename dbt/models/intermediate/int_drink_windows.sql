@@ -13,6 +13,7 @@ with known as (
         c.peak_end as stated_end,
         c.window_override_reason,
         s.curve,
+        s.grape_note as whose_years,
         [v.window_start, v.window_start, v.window_end, v.window_end] as vivino_window,
         m.shift_years,
         m.note as chart_note,
@@ -66,7 +67,8 @@ select
     computed_window[2] as computed_peak_start,
     computed_window[3] as computed_peak_end,
     vintage_shift_years,
-    coalesce(window_override_reason, case when on_curve then chart_note end) as window_note,
+    case when window_source = 'grape' then whose_years end as grape_note,
+    coalesce(window_override_reason, nullif(concat_ws(' ', case when on_curve then chart_note end, grape_note), '')) as window_note,
     window_override_reason,
     -- Which years are not the owner's own, null without a window: under an owner's peak, the outer years may still come
     -- from the curve.

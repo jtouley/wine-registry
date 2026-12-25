@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_wines
 name: Wines, enriched from the ontology
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -57,7 +57,8 @@ schema:
       - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva."}
       - {name: country, logicalType: string, physicalType: VARCHAR, required: true, description: "Country."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region of the resolved node, else as stated."}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes, main one first. Empty when nobody stated one the ontology knows: never filled from the place.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes, main one first: by their shares when these tell it, else as stated. Empty when nobody stated one the ontology knows: never filled from the place.", items: {logicalType: string}}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each of grapes in the wine, percent, in the same order. Null inside where none was stated, and null when none was at all.", items: {logicalType: number, required: false}}
       - {name: usual_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grapes usual in the place, main one first, when nobody stated any and its rules name grapes (dim_appellations.prescribed_grapes). Good for finding the wine under a likely grape, never for saying what it is made of. Else empty.", items: {logicalType: string}}
       - name: grapes_basis
         logicalType: string
@@ -118,7 +119,7 @@ schema:
       - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "What the curve and vintage chart give, kept beside an owner's override."}
       - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "What the curve and vintage chart give, kept beside an owner's override."}
       - {name: vintage_shift_years, logicalType: integer, physicalType: INTEGER, required: true, description: "Years the vintage chart moves the window; 0 when it says nothing."}
-      - {name: window_note, logicalType: string, physicalType: VARCHAR, description: "The owner's reason for an override, or the vintage chart's note."}
+      - {name: window_note, logicalType: string, physicalType: VARCHAR, description: "The owner's reason for an override, else the vintage chart's note, and whose years these are when they are those of a grape that is not the main part of the wine."}
       - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone. Null when they gave none, also where window_note then holds the chart's note."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}

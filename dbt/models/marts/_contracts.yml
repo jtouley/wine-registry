@@ -293,8 +293,12 @@ models:
     description: Region of the resolved node, else as stated.
   - name: grapes
     data_type: VARCHAR[]
-    description: 'Ids of the stated grapes, main one first. Empty when nobody stated one the ontology knows: never
-      filled from the place.'
+    description: 'Ids of the stated grapes, main one first: by their shares when these tell it, else as stated.
+      Empty when nobody stated one the ontology knows: never filled from the place.'
+  - name: grape_shares
+    data_type: DOUBLE[]
+    description: Share of each of grapes in the wine, percent, in the same order. Null inside where none was stated,
+      and null when none was at all.
   - name: usual_grapes
     data_type: VARCHAR[]
     description: Grapes usual in the place, main one first, when nobody stated any and its rules name grapes (dim_appellations.prescribed_grapes).
@@ -380,7 +384,8 @@ models:
     description: Years the vintage chart moves the window; 0 when it says nothing.
   - name: window_note
     data_type: VARCHAR
-    description: The owner's reason for an override, or the vintage chart's note.
+    description: The owner's reason for an override, else the vintage chart's note, and whose years these are when
+      they are those of a grape that is not the main part of the wine.
   - name: window_override_reason
     data_type: VARCHAR
     description: The owner's reason alone. Null when they gave none, also where window_note then holds the chart's
