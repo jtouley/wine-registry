@@ -143,8 +143,9 @@ A build exports its tables only when every rule holds. When one breaks, the prev
 and the first rows that break it.
 
 A line with a value that this version does not know, such as a kind of event that came later, was written by a newer version on
-another computer. A change then stops and says to update, before anything is misread or written on top. An answer of the
-server that comes from the tables passes over the line, and says in one sentence that there is one.
+another computer. A change that reads such a line stops and says to update, before anything is misread or written on top. One
+that does not need it, such as a tasting beside an unknown photo role, goes through. An answer of the server that comes from the
+tables passes over the line. It says in one sentence that there is one, and names the bottle it is about.
 
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left

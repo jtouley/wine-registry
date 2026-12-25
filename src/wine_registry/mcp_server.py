@@ -56,7 +56,7 @@ from .ingest import assistant, cellar, drinking, photos, undo, units, web, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
-from .renewal import Renewal, has_newer_lines, in_no_table
+from .renewal import Renewal, by_a_newer_version, in_words, new_lines
 from .waiting import in_the_background
 from .warehouse import NO_VECTORS, WarehouseError
 
@@ -330,11 +330,12 @@ def _read(question: Callable[[finished.Reading], dict[str, Any]]) -> dict[str, A
 
 def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]:
     """What an answer from these tables has to say first."""
-    unsent = in_no_table(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else []
+    here = new_lines(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else {}
+    unsent, recorded = in_words(lake, here), new_lines(lake, reading.manifest)
     notes = [f"{ONLY_HERE}: {'; '.join(unsent)}."] if unsent else []
-    if lacks := [line for line in in_no_table(lake, reading.manifest) if line not in unsent]:
+    if lacks := [line for line in in_words(lake, recorded) if line not in unsent]:
         notes.append(f"Recorded, but not in this answer yet: {'; '.join(lacks)}.")
-    if newer := has_newer_lines(lake, reading.manifest):
+    if newer := by_a_newer_version(recorded):
         notes.append(BY_A_NEWER_VERSION)
     # That they are being worked out needs no advice to do it by hand.
     named = lacks or unsent or newer
@@ -352,7 +353,7 @@ def _nothing_to_read(lake: Lake, renewal: Renewal) -> str:
         return "No bottle is on record yet. Add one, from a photo of its label or by its name."
     if trouble := renewal.trouble():
         return "; ".join(map(_for_the_chat, trouble))
-    lacks = "; ".join(in_no_table(lake, {"raw_files": []}))
+    lacks = "; ".join(in_words(lake, new_lines(lake, {"raw_files": []})))
     return f"The tables are being worked out for the first time, with {lacks}. Ask again in a minute."
 
 
