@@ -133,6 +133,14 @@ def test_the_name_in_full_from_a_second_photo_stays_when_the_first_one_comes_aga
     assert wines.on_record(lake)[wine_id]["producer"] == FULL["producer"]
 
 
+def test_a_label_of_another_vintage_corrects_no_name(lake, tmp_path):
+    [bottle_id] = show(lake, tmp_path, "teal", SHORT)["bottle_ids"]
+    other = FULL | {"vintage": SHORT["vintage"] + 1}
+    shown = show(lake, tmp_path, "olive", other, bottle_id=bottle_id)
+    assert shown["read_otherwise"] == []
+    assert "Nothing about the wine was taken from the photo" in " ".join(shown["messages"])
+
+
 def test_what_the_owner_stated_counts_more_than_a_photo(lake, tmp_path):
     bottle_id = cellar.add_bottle(lake, **SHORT)["bottle_id"]
     shown = show(lake, tmp_path, "olive", FULL, bottle_id=bottle_id)
