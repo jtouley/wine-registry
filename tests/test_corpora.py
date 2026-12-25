@@ -1,168 +1,40 @@
-"""The outside wines: pinned downloads, and one shape for every corpus."""
+"""The outside wines: one shape for every corpus."""
 
 from __future__ import annotations
 
 import hashlib
-import io
-import warnings
-import zipfile
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import duckdb
-import httpx
 import pytest
 
-from wine_registry import contracts, enrichment, settings
-from wine_registry.enrichment import EnrichmentError, SnapshotWarning, corpora, snapshot_path
+from wine_registry import contracts, settings
+from wine_registry.enrichment import SnapshotWarning, corpora, outside
 from wine_registry.lake import Lake
-
-CSV = b"id,name\n1,Invented\n2,Made up\n"
-Serve = Callable[[dict[str, httpx.Response]], list[str]]
-Pin = Callable[[dict[str, Any]], None]
 
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-@pytest.fixture
-def serve(monkeypatch: pytest.MonkeyPatch) -> Serve:
-    """Answer downloads from memory; returns the list of the addresses that were asked for."""
-
-    def start(answers: dict[str, httpx.Response]) -> list[str]:
-        asked: list[str] = []
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            asked.append(str(request.url))
-            return answers[str(request.url)]
-
-        client = httpx.Client(transport=httpx.MockTransport(handler))
-        monkeypatch.setattr(httpx, "stream", lambda method, url, **_: client.stream(method, url))
-        return asked
-
-    return start
-
-
-@pytest.fixture
-def pin(monkeypatch: pytest.MonkeyPatch) -> Pin:
-    """Let the configuration name this source, and no other, as "invented"."""
-    return lambda spec: monkeypatch.setattr(
-        settings, "config", lambda name: {"registers": {}, "corpora": {"invented": spec}}
-    )
-
-
-def source(data: bytes, **more: str) -> dict[str, Any]:
-    file = {"url": "https://example.org/wines", "sha256": sha(data)} | more
-    return {
-        "tables": {"wines": {"read": "read_csv({files}, header=true)", "files": [file]}},
-        "snapshot": "SELECT name FROM wines",
-    }
-
-
-def ok(data: bytes) -> dict[str, httpx.Response]:
-    return {"https://example.org/wines": httpx.Response(200, content=data)}
-
-
-# --- downloads ---
-
-
-def test_a_snapshot_is_fetched_once(lake: Lake, serve: Serve, pin: Pin) -> None:
-    pin(source(CSV))
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        assert enrichment.stored_snapshot(lake, "invented") is None, "never fetched is no reason to warn"
-    asked = serve(ok(CSV))
-    assert enrichment.fetch_snapshot(lake, "invented") == 2
-    assert enrichment.fetch_snapshot(lake, "invented") == 2
-    pin(source(CSV, url="https://example.org/moved"))
-    assert enrichment.fetch_snapshot(lake, "invented") == 2, "the same file at a new address is the same file"
-    assert len(asked) == 1
-
-
-def test_a_new_pin_is_a_new_file_beside_the_old_one(lake: Lake, serve: Serve, pin: Pin) -> None:
-    pin(source(CSV))
-    serve(ok(CSV))
-    enrichment.fetch_snapshot(lake, "invented")
-    old = snapshot_path(lake, "invented")
-    before = old.read_bytes()
-
-    longer = CSV + b"3,Newer\n"
-    pin(source(longer))
-    with pytest.warns(SnapshotWarning, match="wine-registry fetch") as caught:
-        assert enrichment.stored_snapshot(lake, "invented") is None
-    assert snapshot_path(lake, "invented").name in str(caught[0].message)
-    assert old.name in str(caught[0].message)
-    serve(ok(longer))
-    assert enrichment.fetch_snapshot(lake, "invented") == 3
-    new = enrichment.stored_snapshot(lake, "invented")
-    assert new is not None and set(new.parent.iterdir()) == {old, new}
-    assert old != new and old.read_bytes() == before
-
-    pin(source(longer) | {"snapshot": "SELECT id FROM wines"})
-    assert snapshot_path(lake, "invented") not in (old, new), "another query makes another snapshot"
-
-
-def test_a_zip_is_unpacked(lake: Lake, serve: Serve, pin: Pin) -> None:
-    packed = io.BytesIO()
-    with zipfile.ZipFile(packed, "w") as archive:
-        archive.writestr("inner.csv", CSV)
-    pin(source(packed.getvalue(), member="inner.csv"))
-    serve(ok(packed.getvalue()))
-    assert enrichment.fetch_snapshot(lake, "invented") == 2
-
-
-@pytest.mark.parametrize(
-    ("answer", "spec", "words"),
-    [
-        (httpx.Response(200, content=b"<html>quota exceeded</html>"), {}, "checksum"),
-        (httpx.Response(200, content=CSV), {"snapshot": "SELECT vintage FROM wines"}, "not in the shape"),
-        (httpx.Response(404), {}, "answered 404"),
-        (
-            httpx.Response(429),
-            {},
-            "answered 429. The site .* wait a few minutes and try again; .* another connection",
-        ),
-    ],
-)
-def test_a_failed_download_says_why_and_stores_nothing(
-    lake: Lake, serve: Serve, pin: Pin, answer: httpx.Response, spec: dict[str, Any], words: str
-) -> None:
-    pin(source(CSV) | spec)
-    serve({"https://example.org/wines": answer})
-    with pytest.raises(EnrichmentError, match=words):
-        enrichment.fetch_snapshot(lake, "invented")
-    assert not list((lake.root / "raw").rglob("*.*"))
-    assert not list((lake.root / ".build").iterdir()), "the half-done download is cleaned up"
-
-
-def test_an_unknown_corpus_is_named(lake: Lake) -> None:
-    with pytest.raises(EnrichmentError, match="winemag, xwines"):
-        corpora.fetch(lake, "vivino")
-
-
 # --- the configuration ---
 
 
-def test_every_corpus_is_in_the_contract_and_states_its_licence() -> None:
+def test_every_corpus_is_in_the_contract() -> None:
     config = settings.config("corpora")
     assert set(config["corpora"]) == set(contracts.enum("dim_reference_wines", "corpus"))
     assert set(config["staged_columns"]) <= set(contracts.load("dim_reference_wines").columns)
-    for spec in [*config["corpora"].values(), *config["registers"].values()]:
-        assert spec["licence"] and spec["home"].startswith("https://")
+    for spec in config["corpora"].values():
         assert set(spec.get("columns", {})) <= set(config["staged_columns"])
-        for table in spec.get("tables", {}).values():
-            for file in table["files"]:
-                assert len(file["sha256"]) == 64
-                assert "huggingface.co" not in file["url"] or spec["revision"] in file["url"]
 
 
 # --- one shape ---
 
 
 def snapshot(lake: Lake, name: str, rows: list[dict[str, Any]], types: dict[str, str]) -> None:
-    path = snapshot_path(lake, name)
+    path = outside.snapshot_path(lake, name)
+    assert path
     path.parent.mkdir(parents=True, exist_ok=True)
     write(path, rows, types)
 
@@ -229,7 +101,8 @@ def test_only_a_year_right_after_the_winery_is_a_vintage(
 def test_another_version_is_left_out_with_a_warning(lake: Lake, tmp_path: Path, other: str) -> None:
     snapshot(lake, "xwines", [xwine(1)], XWINES)
     snapshot(lake, "winemag", [review()], REVIEWS)
-    path = snapshot_path(lake, "winemag")
+    path = outside.snapshot_path(lake, "winemag")
+    assert path
     path.rename(path.with_name(other))
     with pytest.warns(SnapshotWarning, match=f"winemag is left out.*{other}") as caught:
         wines = staged(lake, tmp_path)

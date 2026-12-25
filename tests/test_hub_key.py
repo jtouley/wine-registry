@@ -24,8 +24,8 @@ import pytest
 from huggingface_hub import constants
 from huggingface_hub.utils import build_hf_headers
 
-from wine_registry import enrichment, settings
-from wine_registry.enrichment import embeddings
+from wine_registry import settings
+from wine_registry.enrichment import embeddings, outside
 
 FILE = b"{}"
 
@@ -90,7 +90,7 @@ def test_a_pinned_file_is_downloaded_without_the_key(
     careless: str, site: Site, tmp_path: Path, host: str
 ) -> None:
     file = {"url": f"https://{host}/datasets/a/b/resolve/1/wines", "sha256": hashlib.sha256(FILE).hexdigest()}
-    assert enrichment.download(file, tmp_path).read_bytes() == FILE
+    assert outside.download(file, tmp_path).read_bytes() == FILE
     (request,) = site.requests
     assert request.url.host == host and request.headers["user-agent"] == settings.USER_AGENT
     assert not carry(site.requests, careless)
