@@ -164,6 +164,7 @@ def test_a_wider_circle_and_a_shorter_list(quillhaven: duckdb.DuckDBPyConnection
         ("05999 USA", "Quillhaven, VT 05999"),
         ("near me, 05999", "Quillhaven, VT 05999"),
         ("near me in Quillhaven, VT", "Quillhaven, VT"),
+        ("Quillhaven, VT, near me", "Quillhaven, VT"),
         ("05999, VT.", "Quillhaven, VT 05999"),
         ("Osprey, VT 05999", "Quillhaven, VT 05999"),
         ("Saint Orrin, VT", "St. Orrin, VT"),
@@ -242,6 +243,8 @@ def test_a_zip_code_without_a_shop_goes_by_its_town(quillhaven: duckdb.DuckDBPyC
     [
         ("near quillhaven, Vermont", "wine shop Quillhaven VT white Saint-Romain"),
         ("Quillhaven 05999", "wine shop 05999 white Saint-Romain"),
+        ("Quillhaven near me", None),
+        ("Quillhaven, VT near me", "wine shop Quillhaven VT white Saint-Romain"),
         ("Quillhaven", None),
         ("9 Mill St Quillhaven VT", None),
         ("the fridge I keep at my aunt's in Quillhaven VT", None),

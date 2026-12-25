@@ -47,7 +47,7 @@ some_are_far: "Some shops listed for {place} are more than {miles} miles from it
 no_listing: "No listing of shops is stored here yet, so no shop is named. The search words are for a web search, and the place in them was not checked."
 longest_town: 4 # words
 before_a_place: [near, nearby, around, in, by, outside, close to, next to, me, here] # "near me" is no place, and not Maine
-after_a_place: [usa, us, u s a, u s, united states, united states of america, america]
+after_a_place: [near me, near here, around me, around here, nearby, usa, us, u s a, u s, united states, united states of america, america]
 town_likeness: 80 # 0 to 100: from here a town is offered as "did you mean"
 # Written in two ways, in towns' names.
 town_words: {saint: st, sainte: ste, fort: ft, mount: mt, north: n, south: s, east: e, west: w}
