@@ -1,6 +1,7 @@
 -- The outside wines closest to the palate. One producer, then one grape, fills only so much of the list.
 -- Empty while no review has a vector to compare with the palate's: structure alone is not the score this table promises.
 {% set settings = var("recommendations") %}
+-- A wine that is on order is bought already, so it is no news either. One whose order came to nothing is.
 with owned as (
     select distinct
         {{ normalise("w.producer") }} as producer_norm,
@@ -12,7 +13,9 @@ with owned as (
     where
         w.producer is not null
         and (
-            w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+            w.wine_id in (
+                select wine_id from {{ ref('int_bottle_states') }} where is_current and status not in ('cancelled', 'arrived_broken')
+            )
             or w.wine_id in (select wine_id from {{ ref('fct_tasting_notes') }} where own_bottle)
         )
 ),

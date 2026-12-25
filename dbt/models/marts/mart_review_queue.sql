@@ -2,14 +2,17 @@ with bottles as (
     select * from {{ ref('mart_cellar_current') }}
 ),
 
--- Wines a bottle is known to be now, or was to the last: one the owner re-identified is not asked about again.
+-- Wines a bottle is known to be now, or was to the last: one the owner re-identified is not asked about again. One on
+-- order is among them; one whose order came to nothing is not.
 known as (
     select *
     from {{ ref('int_wine_gaps') }}
-    where wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+    where wine_id in (
+        select wine_id from {{ ref('int_bottle_states') }} where is_current and status not in ('cancelled', 'arrived_broken')
+    )
 ),
 
--- Those with a bottle left. Nobody can look at the label of the others any more.
+-- Those with a bottle left in the cellar. Nobody can look at the label of the others any more.
 wines as (
     select * from known where wine_id in (select wine_id from bottles)
 ),
@@ -47,7 +50,7 @@ mistakes as (
     select bottle_id from {{ ref('raw_bottle_events') }} where event_type = 'entered_by_mistake'
 ),
 
--- One computer took the bottle back, and what another one wrote after that says that it was drunk.
+-- One computer took the bottle back, and what another one wrote after that says that it was drunk, or that it arrived.
 mistakes_in_doubt as (
     select m.bottle_id, m.wine_id, string_agg(l.what, ', ' order by l.recorded_at, l.what) as entries
     from (
@@ -62,7 +65,7 @@ mistakes_in_doubt as (
     inner join (
         select bottle_id, recorded_at, event_type as what
         from {{ ref('raw_bottle_events') }}
-        where event_type in ('opened', 'consumed', 'gifted', 'flawed_premox')
+        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'flawed_premox')
         union all by name
         select bottle_id, recorded_at, 'a tasting' as what
         from {{ ref('raw_tasting_notes') }}
@@ -125,6 +128,8 @@ contradictions as (
         e.bottle_id,
         any_value(coalesce(b.wine_id, e.wine_id)) as wine_id,
         bool_or(e.contradiction = 'never_acquired') as was_never_acquired,
+        any_value(e.settled_type) filter (where e.contradiction = 'settled_otherwise' and e.event_type <> e.settled_type) as disputed,
+        bool_or(e.contradiction = 'before_it_arrived') as has_not_arrived,
         bool_and(e.is_possible) as counts,
         string_agg(
             replace(e.event_type, '_', ' ') || ' on ' || coalesce({{ minute('e.occurred_at') }}, 'a day nobody named')
@@ -132,6 +137,12 @@ contradictions as (
                 when 'after_the_end' then ', after it was ' || replace(e.end_type, '_', ' ') || ' on '
                     || coalesce({{ minute('e.end_at') }}, 'a day nobody named')
                 when 'acquired_again' then ', though it was acquired before'
+                when 'ordered_again' then ', though it was ordered before'
+                when 'never_ordered' then ', though it was never on order'
+                when 'before_it_arrived' then ', though it has not arrived'
+                when 'settled_otherwise' then ', though it ' || {{ order_came_to('e.settled_type') }} || ' on '
+                    || coalesce({{ minute('e.settled_at') }}, 'a day nobody named')
+                when 'before_it_was_ordered' then ', before it was ordered on ' || {{ minute('e.ordered_at') }}
                 when 'before_it_was_acquired' then ', before it was acquired on ' || {{ minute('e.acquired_at') }}
                 else ''
             end
@@ -144,6 +155,21 @@ contradictions as (
     group by e.bottle_id
 ),
 
+-- The last day on which an order may still come, as exactly as somebody said it: of a year or a month its end.
+awaited as (
+    select
+        b.*,
+        w.display_name,
+        case length(b.expected_arrival)
+            when 4 then last_day(try_cast(b.expected_arrival || '-12-01' as date))
+            when 7 then last_day(try_cast(b.expected_arrival || '-01' as date))
+            else try_cast(b.expected_arrival as date)
+        end as expected_by
+    from {{ ref('int_bottle_states') }} as b
+    left join {{ ref('int_wine_enriched') }} as w on w.wine_id = b.wine_id
+    where b.is_current and b.status = 'on_order'
+),
+
 items as (
     select
         'unmatched_appellation' as kind,
@@ -151,6 +177,7 @@ items as (
         wine_id,
         null as bottle_id,
         null as photo_sha256,
+        null as order_id,
         case
             when appellation_label is null then display_name || ' has no appellation on record.'
             else '"' || appellation_label || '" (' || display_name || ') is not an appellation the ontology knows.'
@@ -260,6 +287,11 @@ items as (
         || case
             when c.was_never_acquired
                 then 'It was never acquired, so it is left out of the cellar. Add its acquired event, or add these again with the right bottle_id'
+            when c.disputed is not null
+                then 'Did the bottle come? Until somebody says otherwise it ' || {{ order_came_to('c.disputed') }}
+                    || ', and the rest is left out. Add the wrong event again as corrected to take it back'
+            when c.has_not_arrived
+                then 'What happens to a bottle that is not here is left out. Record that it arrived, or add these again with the right bottle_id'
             when c.counts then 'It counts all the same, but one of the dates is wrong. Add that event again with the right one'
             else 'What cannot have happened is left out. Add the wrong event again as it should have been, or as corrected to take it back'
         end
@@ -378,14 +410,27 @@ items as (
     where
         (extraction_status <> 'read' and not is_of_the_gone)
         or (extraction_status = 'read' and photo_role = 'haul_group' and coalesce(unread_bottles, 1) > 0)
+    union all by name
+    select
+        'overdue_order' as kind,
+        'check' as severity,
+        order_id,
+        count(*) || case when count(*) = 1 then ' bottle' else ' bottles' end || ' on order'
+        || coalesce(' from ' || any_value(merchant), '') || coalesce(' since ' || min(purchase_date), '') || ' ('
+        || string_agg(distinct display_name, '; ' order by display_name) || ') should have come by ' || max(expected_by)
+        || '. Did they? Record the arrival, a cancellation, or when it is expected now.' as detail
+    from awaited
+    group by order_id
+    having max(expected_by) < date '{{ var("as_of") }}'
 )
 
 select
-    kind || ':' || coalesce(photo_sha256, bottle_id, wine_id, storage_unit) as item_id,
+    kind || ':' || coalesce(photo_sha256, bottle_id, order_id, wine_id, storage_unit) as item_id,
     kind,
     severity,
     wine_id,
     bottle_id,
     photo_sha256,
+    order_id,
     detail
 from items

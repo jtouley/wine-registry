@@ -392,6 +392,29 @@ def test_names_alone_tell_what_is_at_home(shop, vintage, here, expected):
     assert answer["already_yours"] == [f'"2021 Domaine Durand Chablis": {expected}']
 
 
+@pytest.mark.parametrize(
+    ("vintage", "here", "statuses", "expected"),
+    [
+        (2021, False, ["on_order"] * 12 + ["cancelled"], "12 bottles of it are on order."),
+        (2021, True, ["in_cellar", "on_order"], "You have 1 bottle of it. 1 bottle of it is on order."),
+        (2019, False, ["on_order", "on_order"], "2 bottles of it of another year (2019) are on order."),
+        (None, False, ["on_order"], "1 bottle of it whose year is not known is on order."),
+        (2021, False, ["cancelled", "arrived_broken"], None),
+        (2021, False, ["cancelled", "consumed"], "You have had it before (2021)."),
+    ],
+)
+def test_what_is_only_on_order_is_said_to_be_and_was_not_had_before(shop, vintage, here, statuses, expected):
+    mine = owned(vintage, here=here)
+    [wine] = mine["dim_wines"]
+    log = [
+        {"event_id": str(n), "bottle_id": str(n), "wine_id": wine["wine_id"], "status": s, "is_current": True}
+        for n, s in enumerate(statuses)
+    ]
+    chablis = {"producer": "Domaine Durand", "appellation_label": "Chablis", "vintage": 2021}
+    told = judge(shop(**mine, fct_cellar_inventory=log), [chablis])["already_yours"]
+    assert told == ([f'"2021 Domaine Durand Chablis": {expected}'] if expected else [])
+
+
 def test_another_wine_of_the_same_maker_is_not_the_one_at_home(shop):
     con = shop(**owned(2021))
     others = [label(cuvee="Vieilles Vignes"), label(appellation_label="Sancerre", colour="white")]

@@ -535,13 +535,14 @@ def _known(con: duckdb.DuckDBPyConnection, seed: _Seed, atlas: Atlas, exclude_ow
 
 
 def _owned(con: duckdb.DuckDBPyConnection, seed: _Seed) -> list[str]:
-    """The producer, colour and grape of every reference wine that was theirs once, or is the seed itself. One they only had
-    elsewhere is no bottle they have had enough of."""
+    """The producer, colour and grape of every reference wine that was theirs once, or is the seed itself. What is on order
+    is theirs too, unless it was cancelled or came broken. One they only had elsewhere is no bottle they have had enough of."""
     mine = rows(
         con,
         "SELECT producer, colour, grapes, usual_grapes FROM mart_cellar_current"
         " UNION SELECT producer, colour, grapes, usual_grapes FROM dim_wines"
-        " WHERE wine_id IN (SELECT wine_id FROM fct_cellar_inventory)"
+        " WHERE wine_id IN (SELECT wine_id FROM fct_cellar_inventory WHERE bottle_id NOT IN"
+        " (SELECT bottle_id FROM fct_cellar_inventory WHERE is_current AND status IN ('cancelled', 'arrived_broken')))"
         " OR wine_id IN (SELECT wine_id FROM fct_tasting_notes WHERE own_bottle)",
     )
     if seed.wine:

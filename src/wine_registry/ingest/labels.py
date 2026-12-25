@@ -19,6 +19,7 @@ _NOW = {
     "drinking": "to be the one they are drinking",
     "elsewhere": "to have been drunk elsewhere",
     "past": "to be a bottle they had once",
+    "ordered": "to be on order and not here yet",
 }
 
 
@@ -140,7 +141,7 @@ def _led_to(purpose: str, tasting: Mapping[str, Any]) -> bool:
 def _where(bottle: Mapping[str, Any]) -> str:
     if bottle["status"] in LEAVES:
         return ended(bottle)
-    return "in the cellar" if bottle["status"] == "in_cellar" else "opened"
+    return "in the cellar" if bottle["status"] == "in_cellar" else bottle["status"].replace("_", " ")
 
 
 def on_record(change: Change, row: Mapping[str, Any], of_one_bottle: bool) -> dict[int, OnRecord]:

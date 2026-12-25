@@ -28,7 +28,7 @@ flowchart TD
 | `blobs/images/<first two hex digits>/<sha256>.<ext>` | Photos, byte for byte |
 | `raw/extractions/dt=<day>/` | One line per photo: hashes, role, what was read, by whom and with which prompt version |
 | `raw/wine_records/` | Statements about wines, and who made them |
-| `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty, entered by mistake |
+| `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty, entered by mistake; ordered, cancelled, arrived broken |
 | `raw/tasting_notes/` | Scores and notes |
 | `raw/label_purposes/` | What the person said the wine on each label of a photo is to them |
 | `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
@@ -79,6 +79,9 @@ and quality rules. They are used three ways, so nothing can drift:
 
 A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule
 and the first rows that break it.
+
+A line with a value that this version does not know, such as a kind of event that came later, was written by a newer version on
+another computer. Reading the lake then stops and says to update, before anything is misread or written on top.
 
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
@@ -144,6 +147,7 @@ A photo of a label does not say it, so the person is asked, and until they said,
 | `elsewhere` | The wine and the tasting, with where it was drunk and the price on the menu if they said so. No bottle |
 | `past` | A bottle of theirs that they had once: the wine, and that it was theirs. No bottle, no day, no opinion unless they say one |
 | `looking` | Nothing |
+| `ordered` | Nothing from the photo, which is not kept either: `add_order` takes what the order says (next section) |
 
 A wine that was never in the cellar has its `wine_id` in `raw_tasting_notes` in place of a `bottle_id`. With a score it counts for
 the palate. It is not in the inventory, the drinking queue, the counts or the review queue. One drunk elsewhere may still be
@@ -168,11 +172,44 @@ ones stay.
 | anything | nothing, or the same | Nothing changes, and the answer says what is on record |
 | a bottle | it was drunk, and the bottle does not say so | Asked: that very bottle, one more (`new`), or a mistake (`instead`) |
 | a tasting | it is a bottle to keep, or was drunk otherwise | Asked: both are true (`new`), or the tasting was a mistake (`instead`) |
-| only looked at | what the wine is to them | As for a new photo |
+| a bottle | it is only on order | Asked: one more is on order (`new`), or the bottle was a mistake (`instead`) |
+| only looked at, or on order | what the wine is to them | As for a new photo |
 | a bottle or a tasting that was taken back | what would enter it again | Asked: bring it back, or one more (`new`) |
 
 With `instead`, the wrong entry is taken back and the right one recorded. A bottle that was here before its photo came only loses
 the photo. A bottle is never opened or finished because a photo came again.
+
+## Wine on order
+
+What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `ordered` event, and the bottles of one order share an
+`order_id` of our own. It follows from what was handed in, so the same order entered on two computers is one.
+
+- **What is kept** is the wines, the shop, the day, the prices, shipping and duties, and when it is to arrive, as exactly as that was
+  said. There is no field for the shop's order number, an address or a payment detail, and an unknown field is refused by name.
+- **Shipping and duties** are for the whole order. They are shared out evenly in whole cents, and the cents left over go to the first
+  bottles, so the shares add up to the amount. They stay apart from the price, on each bottle, also when it is cancelled.
+- **It arrives** as a person says it: the case, or six of them (`record_arrival`, by the order or the wine and a number). Which
+  bottles these are does not matter, so the package picks them, and each keeps its share of the costs. If two orders fit, it asks
+  which. The day is the one they name, or none. Where the bottles were put is asked once, after they are recorded, and
+  `place_bottles` takes the answer for all of them. What came otherwise than ordered, such as another vintage, is a `corrected`
+  event beside `acquired`. The rest stays on order.
+- **The same said twice** adds nothing. When as many bottles are on record for that day already, or without a day when none is
+  named, the answer asks whether it is about those, however many deliveries they came in. That it is about more is said with the
+  number on record (`besides`), so a call that is sent again counts too few and is asked about, not added. An order works alike.
+- **Told first:** each step has a `dry_run`, which returns the same answer with nothing written. `take_back` has `confirmed`.
+- **An order that is late** is in the review queue, one line for the order, once the day, month or year by which it was said to come
+  has passed. Of an order without such a day nobody is reminded.
+- **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked
+  for its place, photo, price or year. The audit names what is on order beside its totals. It cannot be opened, placed or
+  photographed. Recommendations and similar wines take it for bought, so they do not offer it again, and in a shop the answer
+  says that it is on order. A cancelled bottle and one that came broken are only in the history (`fct_cellar_inventory`): nobody
+  had them before.
+- **A label of a wine that is on order** asks whether it is one of those, instead of adding a bottle.
+- **What was wrong** is taken back step by step (`take_back`, after the person confirmed it), by writing the event again as one that
+  states nothing. `correct_order` puts right the shop, the day or the costs.
+- **Two computers** can disagree. An arrival counts before a cancellation, whatever the dates: somebody had the bottle in hand. The
+  other event is left out, and `mart_review_queue` asks whether the bottle came. When both record a delivery without a day, five
+  bottles here and six there, that is taken for one told twice: six came. If it was two, the other five are still on order.
 
 ## Which wine, which bottle
 
@@ -243,7 +280,7 @@ bottles. None of this changes the cellar.
 
 ## From a label to a drinking window
 
-1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, Open Food Facts), then the latest.
+1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, order, Open Food Facts), then the latest.
 2. **The appellation is resolved** by exact match on a normalised name, including the vineyard. There is no fuzzy matching: a name
    the ontology does not know goes to `mart_review_queue`, and the bottle stays visible in the cellar.
 3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
