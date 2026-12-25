@@ -13,7 +13,7 @@ from PIL import Image
 
 from wine_registry import contracts, settings, warehouse
 from wine_registry.enrichment import openfoodfacts
-from wine_registry.ingest import cellar, mistakes, orders, wines
+from wine_registry.ingest import cellar, mistakes, orders, undo, wines
 from wine_registry.ingest.labels import ANOTHER, INSTEAD
 
 NOBODY = "a bottle that nobody has"
@@ -99,6 +99,35 @@ def something_taken_back(lake, r):
     return []
 
 
+def what_is_on_record(lake):
+    notes = wines.latest(lake, "raw_tasting_notes").items()
+    states = {b: {k: v for k, v in s.items() if "recorded" not in k} for b, s in cellar.bottles(lake).items()}
+    facts = wines.on_record(lake)
+    return (
+        states,
+        {n: note["note_text"] for n, note in notes if not note["taken_back"]},
+        {s["wine_id"]: facts.get(s["wine_id"]) for s in states.values()},
+    )
+
+
+def a_change_undone(lake, r):
+    """Mostly the last one, and then sometimes brought back by undoing that."""
+    before, starts = what_is_on_record(lake), []
+    for at in sorted(line["recorded_at"] for table in undo.TABLES for line in lake.rows(table)):
+        if not starts or datetime.fromisoformat(at) - datetime.fromisoformat(starts[-1]) > timedelta(
+            minutes=1
+        ):
+            starts.append(at)
+    if not starts:
+        return []
+    undo.take_back(lake, r.choice([None, None, r.choice(starts)]), confirmed=True)
+    if r.random() < 0.5:
+        undo.take_back(lake, confirmed=True)
+        assert what_is_on_record(lake) == before, "undone and brought back, it is not what it was"
+        return ["undone and brought back"]
+    return ["undone"]
+
+
 def something_new(lake, r):
     wine = stated(r, PRODUCERS)
     calls = {
@@ -152,6 +181,11 @@ CALLS = (
 )
 
 
+def any_call(r, so_far):
+    """Whole changes are undone once enough is on record for that."""
+    return a_change_undone if so_far >= 180 and r.random() < 0.5 else r.choice(CALLS)
+
+
 @pytest.fixture
 def a_random_cellar(lake, monkeypatch):
     """A lake that random calls have written, and how often each of them did what. The clock and the ids are of the
@@ -166,10 +200,10 @@ def a_random_cellar(lake, monkeypatch):
         patch.setattr(settings, "utcnow", ticking)
         patch.setattr(uuid, "uuid4", lambda: uuid.UUID(int=r.getrandbits(128), version=4))
         patch.setattr(openfoodfacts, "lookup", lambda code: None)
-        for _ in range(180):
+        for so_far in range(205):
             written = every_line(lake)
             try:
-                did.update(r.choice(CALLS)(lake, r))
+                did.update(any_call(r, so_far)(lake, r))
             except ValueError:
                 did["refused"] += 1
                 assert every_line(lake) == written, "a call that was refused wrote something"
@@ -180,7 +214,8 @@ def a_random_cellar(lake, monkeypatch):
 def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_text_model):
     lake, did = a_random_cellar
     kinds = {"new_bottle", "bottle_here", "drunk", "looked_at", "question", "taken_back", "refused"}
-    assert kinds | {"another wine", "bottle brought back", "tasting taken back"} <= did.keys()
+    undone = {"bottle brought back", "tasting taken back", "undone", "undone and brought back"}
+    assert kinds | {"another wine", *undone} <= did.keys()
     assert {"ordered", "arrived", "cancelled", "step taken back"} <= did.keys()
     assert {"in_cellar", "opened", "consumed", "on_order", "cancelled"} <= {
         bottle["status"] for bottle in cellar.bottles(lake).values()
