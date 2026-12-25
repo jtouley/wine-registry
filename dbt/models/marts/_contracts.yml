@@ -293,10 +293,15 @@ models:
     description: Region of the resolved node, else as stated.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grape ids, main one first. May be empty.
+    description: 'Ids of the stated grapes, main one first. Empty when nobody stated one the ontology knows: never
+      filled from the place.'
+  - name: usual_grapes
+    data_type: VARCHAR[]
+    description: Grapes usual in the place, main one first, when nobody stated any and its rules name grapes (dim_appellations.prescribed_grapes).
+      Good for finding the wine under a likely grape, never for saying what it is made of. Else empty.
   - name: grapes_basis
     data_type: VARCHAR
-    description: Where the grapes come from.
+    description: What is known of its grapes.
   - name: soils
     data_type: VARCHAR[]
     description: 'Soil ids: stated for the wine, else those of its appellation. May be empty.'
@@ -386,6 +391,9 @@ models:
   - name: serve_temp_max_c
     data_type: DOUBLE
     description: Serving temperature, upper end, °C.
+  - name: serve_temp_basis
+    data_type: VARCHAR
+    description: Where the serving temperature comes from; null without one.
   - name: decant_minutes
     data_type: INTEGER
     description: Decanting time as stated, else that of its style; 0 for none. For a red wine after its peak see
@@ -631,7 +639,11 @@ models:
     description: Path from the country to the appellation.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grape ids. May be empty.
+    description: Ids of the stated grapes, as in dim_wines. Empty when nobody stated one.
+  - name: usual_grapes
+    data_type: VARCHAR[]
+    description: Grapes usual in the place, when nobody stated any (dim_wines.usual_grapes). For finding a bottle
+      under a likely grape, never for saying what it is made of.
   - name: status
     data_type: VARCHAR
     description: In the cellar or open.
@@ -732,7 +744,7 @@ models:
   - name: needs_review
     data_type: BOOLEAN
     description: 'True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour,
-      the vintage, a peak year or an ageing curve is missing.'
+      the vintage, the grape, a peak year or an ageing curve is missing.'
   - name: as_of
     data_type: DATE
     description: 'The day drink_status is worked out for: today on the clock of the computer that builds the tables,
@@ -749,7 +761,7 @@ models:
   - name: queue_position
     data_type: BIGINT
     description: '1 is the most urgent: open bottles, then storage risks, then past peak, then the nearest end of
-      window.'
+      window, then those without a window, and those on hold last.'
   - name: wine_id
     data_type: VARCHAR
     description: The wine.
@@ -804,6 +816,9 @@ models:
   - name: serve_temp_max_f
     data_type: DOUBLE
     description: Serving temperature, upper end, °F.
+  - name: serve_temp_basis
+    data_type: VARCHAR
+    description: Where the serving temperature comes from; null without one.
   - name: decant_minutes
     data_type: INTEGER
     description: 'Decanting time; 0 for none. Null for a red wine after its peak whose style has a time above 0,
@@ -865,7 +880,7 @@ models:
     description: Resolved appellation name, else as stated.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grape ids. May be empty.
+    description: Ids of the stated grapes. Empty when nobody stated one the ontology knows.
   - name: merchant
     data_type: VARCHAR
     description: Shop it was ordered from.

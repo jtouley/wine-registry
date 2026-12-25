@@ -10,7 +10,7 @@ import duckdb
 from rapidfuzz import fuzz
 
 from .. import ontology, settings
-from ..queries import rows
+from ..queries import likely_grapes, rows
 from . import config, quoted
 from .colour import grape_colours
 from .reference import allows_sweetness, said_sweetness
@@ -167,7 +167,7 @@ class _Names:
 
     def fits(self, name: str, bottle: Mapping[str, Any]) -> bool:
         grape = ontology.grape_id(name)
-        if grape and grape in (bottle["grapes"] or []):  # a Champagne is no Pinot, whatever is in it
+        if grape and grape in likely_grapes(bottle):  # a Champagne is no Pinot, whatever is in it
             return bottle["colour"] != "white" or grape_colours().get(grape) == "white"
         place, at = ontology.resolve(name), bottle["appellation_id"]
         while at and place:

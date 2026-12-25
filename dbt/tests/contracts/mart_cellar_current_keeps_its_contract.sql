@@ -13,6 +13,8 @@ select 'is_sparkling_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cella
 union all
 select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE grapes IS NULL) as broken_rows
 union all
+select 'usual_grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE usual_grapes IS NULL) as broken_rows
+union all
 select 'status_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status IS NULL) as broken_rows
 union all
 select 'status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status NOT IN ('in_cellar', 'opened')) as broken_rows
