@@ -2,7 +2,7 @@
 
 A change is recorded and sent at once; the tables follow, in a thread of their own. A chat app does not wait as long as a
 build takes, and a call that it gave up on reads as "not recorded". Until then an answer names what it lacks
-(`in_words`). If this process ends in between, the lines are safe, the tables are older than they are, and whoever asks
+(`in_no_table`). If this process ends in between, the lines are safe, the tables are older than they are, and whoever asks
 next finishes the job (`Renewal.start`).
 """
 
@@ -217,7 +217,7 @@ def new_lines(lake: Lake, manifest: Mapping[str, Any]) -> dict[str, list[dict[st
     return lines
 
 
-def in_words(lake: Lake, lines: Lines) -> list[str]:
+def in_no_table(lake: Lake, lines: Lines) -> list[str]:
     """The same, for the person. An answer without it reads as if they did not have the wine."""
     if not lines:
         return []

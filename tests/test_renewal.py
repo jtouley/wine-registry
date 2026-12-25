@@ -13,7 +13,7 @@ from wine_registry import lake as lake_module
 from wine_registry.enrichment import outside
 from wine_registry.ingest import cellar, undo
 from wine_registry.lake import SNAPSHOTS, HubError, Lake
-from wine_registry.renewal import Renewal, in_words, new_lines
+from wine_registry.renewal import Renewal, in_no_table, new_lines
 
 OUTSIDE = f"{SNAPSHOTS}/wines.parquet"
 TRY_AGAIN = Renewal._try_again  # `rebuilds` takes it out: it would go on when a test is over
@@ -46,7 +46,7 @@ def add(lake, producer):
 
 def lacking(lake, manifest):
     """What the tables lack, as an answer from them names it."""
-    return in_words(lake, new_lines(lake, manifest))
+    return in_no_table(lake, new_lines(lake, manifest))
 
 
 def seen(lake):

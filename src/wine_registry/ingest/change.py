@@ -101,20 +101,22 @@ def bottle_among(known: Mapping[str, dict[str, Any]], bottle_id: str) -> dict[st
 def ended(bottle: Mapping[str, Any]) -> str:
     """How a bottle left the cellar, and when, in words."""
     how = bottle["status"].replace("_", " ")
-    return f"{how} on {bottle['status_since'][:10]}" if bottle["status_since"] else f"{how}, nobody said when"
+    since = bottle["status_since"]
+    return f"{how} on {settings.day_of(since)}" if since else f"{how}, nobody said when"
 
 
 def refuse_unless_it_arrived(bottle: Mapping[str, Any]) -> None:
     """Nothing can be done with a bottle that is on order, was cancelled or came broken."""
     if bottle["status"] not in NEVER_HERE:
         return
-    since = bottle["status_since"]
-    day = (
-        f"{'since' if bottle['status'] == 'on_order' else 'on'} {since[:10]}" if since else "nobody said when"
-    )
+    if bottle["status"] == "on_order":
+        day = f"since {bottle['purchase_date']}" if bottle["purchase_date"] else ""
+    else:
+        since = bottle["status_since"]
+        day = f"on {settings.day_of(since)}" if since else ""
     then = "Record its arrival first, with record_arrival." if bottle["status"] == "on_order" else ""
     raise ValueError(
-        f"The bottle {bottle['bottle_id']} is not here: {bottle['status'].replace('_', ' ')}, {day}."
+        f"The bottle {bottle['bottle_id']} is not here: {bottle['status'].replace('_', ' ')}, {day or 'nobody said when'}."
         f" {then or 'If that is wrong, take it back with take_back.'}"
     )
 

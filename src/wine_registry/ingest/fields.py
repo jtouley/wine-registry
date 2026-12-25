@@ -7,7 +7,7 @@ cannot hold together.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -62,8 +62,7 @@ def split(fields: Mapping[str, Any]) -> tuple[Facts, dict[str, Any]]:
         raise ValueError(
             "A wine has a vintage, or is non-vintage, or its label states no year: one of the three."
         )
-    # Where the owner is, the day may already be the next one.
-    if details.get("purchase_date", date.min) > now.date() + timedelta(days=1):
+    if details.get("purchase_date", date.min) > settings.latest_day():
         raise ValueError("purchase_date is in the future")
     refuse_what_cannot_be(facts)
     refuse_bought_before_the_vintage(facts.get("vintage"), details.get("purchase_date"))

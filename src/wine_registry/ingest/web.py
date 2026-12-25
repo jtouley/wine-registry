@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Mapping, Sequence
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
@@ -84,7 +84,7 @@ def add_nothing_found(
 ) -> dict[str, Any]:
     """Keep that a search found nothing, so that it is not made again at once."""
     words = search_words.strip()
-    line = {"wanted": list(wanted), "search_words": words, "read_on": settings.utcnow().date()}
+    line = {"wanted": list(wanted), "search_words": words, "read_on": settings.day_of(settings.utcnow())}
     with changing(lake, dry_run=check) as change:
         kept = _keep(change, wine_id, "nothing_found", words.lower(), line)
         change.write()
@@ -96,14 +96,12 @@ def _stated(page: Mapping[str, Any]) -> dict[str, Any]:
     unknown = [str(k) for k in line if k not in FIELDS]
     if unknown:
         raise ValueError(f"Unknown: {', '.join(unknown)}. It can be {', '.join(FIELDS)}.")
-    # Where the assistant is, the day may already be the next one.
-    today = settings.utcnow().date()
     line |= {name: _day(name, line[name]) for name in ("read_on", "published_on") if name in line}
-    if line.get("read_on", date.min) > today + timedelta(days=1):
+    if line.get("read_on", date.min) > settings.latest_day():
         raise ValueError("read_on is in the future")
     if line.get("published_on") and line["published_on"].year < line.get("page_vintage", 0):
         raise ValueError(f"A page of {line['published_on']} cannot speak of the {line['page_vintage']}.")
-    return {"read_on": today} | line
+    return {"read_on": settings.day_of(settings.utcnow())} | line
 
 
 def _day(name: str, value: Any) -> Any:

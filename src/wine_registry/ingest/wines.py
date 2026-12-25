@@ -204,8 +204,8 @@ def when(wine: Mapping[str, Any]) -> str:
 
 def name(wine: Mapping[str, Any], wine_id: str = "") -> str:
     """What a wine is called, from what is stated of it: the display_name of dbt's int_wine_enriched, which has the same
-    rule. A classification or a vineyard that the rest says already is left out, and so is the grape: one, since two are
-    a blend. The `wine_id` stands in where there is no name at all."""
+    rule. A classification or a vineyard that the rest says already is left out, and so is the grape. The `wine_id`
+    stands in where no name but the grape was stated."""
     producer, cuvee, place, rank = (_visible(wine.get(f) or "") for f in NAMES)
     norm = ontology.normalise
     parts = [producer, place]
@@ -213,14 +213,37 @@ def name(wine: Mapping[str, Any], wine_id: str = "") -> str:
         parts.append(rank)
     if not norm(cuvee) or f" {norm(cuvee)} " not in f" {norm(place)} ":
         parts.append(cuvee)
-    grapes = [_visible(grape) for grape in wine.get("grapes") or []]
-    if len(grapes) == 1:
-        # Its first or its last word: the "d" of "Nero d'Avola" is in many a name.
-        words, said = norm(grapes[0]).split(), norm(f"{producer} {place} {rank} {cuvee}").split()
-        parts += [] if {*words[:1], *words[-1:]} & {*said} else grapes
     parts = [part for part in parts if part] or [wine_id]
+    if not _says_the_grape(f"{producer} {place} {rank} {cuvee}", grape := _only_grape(wine)):
+        parts.append(grape)
     vintage = "NV" if when(wine) == "nv" else str(wine.get("vintage") or "")
     return " ".join(filter(None, [vintage, *parts]))
+
+
+def _only_grape(wine: Mapping[str, Any]) -> str:
+    """The grape, spelled as it was stated first, when it was the only one: two names of one grape are one. Several are a
+    blend, also when they were stated in one text with a sign between them, such as a comma: the name of a grape has
+    letters only."""
+    stated = [(ontology.grape_id(grape), _visible(grape)) for grape in wine.get("grapes") or []]
+    first = {grape_id or name: name for grape_id, name in reversed(stated) if name}
+    only = [*first.values()][0] if len(first) == 1 else ""
+    return only if all(c in " .·'’-" or unicodedata.category(c)[0] in "LM" for c in only) else ""
+
+
+def _says_the_grape(names: str, grape: str) -> bool:
+    """By its first or its last word: the "d" of "Nero d'Avola" is in many a name. A colour or another word that many
+    grapes share tells none. The whole grape is found in any alphabet, which `normalise` does not keep."""
+    words = ontology.normalise(grape).split()
+    telling = {*words[:1], *words[-1:]} - ontology.words_that_tell_no_grape()
+    return bool(telling & {*ontology.normalise(names).split()}) or f" {key(grape)} " in f" {key(names)} "
+
+
+def key(name: str) -> str:
+    """What two names are compared by: their letters and digits, without case and accents. A Greek sigma is one letter,
+    also at the end of a word. The dbt macro name_key does the same."""
+    split = unicodedata.normalize("NFD", name.lower()).replace("ς", "σ")
+    letters = "".join(c for c in split if unicodedata.category(c)[0] != "M")
+    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", letters)))
 
 
 # --- ids ------------------------------------------------------------------------------------------------------------
