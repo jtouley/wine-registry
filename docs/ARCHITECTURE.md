@@ -126,7 +126,7 @@ writes nothing.
 ### What day it is
 
 The lake's times are in UTC. A day is the owner's: `WINE_REGISTRY_TIME_ZONE`, else the clock of the computer that runs the server.
-Nine in the evening in Detroit is the next day in UTC, so no date is cut out of a stored time: every one that an answer shows, or
+Nine in the evening in New York is the next day in UTC, so no date is cut out of a stored time: every one that an answer shows, or
 that two events are compared by, comes from `settings.day_of`, and in the models from the macro `local`. `tests/test_days.py`
 notices a new one that doesn't. The one time in the lake that isn't UTC is the one a camera wrote into its photo
 (`captured_at_source` is `exif`): that is the owner's clock already. A day that somebody named is stored as the moment at which it

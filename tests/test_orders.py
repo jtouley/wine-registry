@@ -391,12 +391,14 @@ def test_what_came_after_an_arrival_was_recorded_is_something_else(lake, monkeyp
     assert rest["recorded"] and not {*rest["bottles"]} & {*first["bottles"]}
 
 
-@pytest.mark.parametrize("zone", ["UTC", "America/Detroit", "Europe/Paris", "Asia/Tokyo", "Pacific/Honolulu"])
+@pytest.mark.parametrize(
+    "zone", ["UTC", "America/New_York", "Europe/Paris", "Asia/Tokyo", "Pacific/Honolulu"]
+)
 def test_a_day_is_the_same_on_a_computer_of_another_zone(lake, monkeypatch, zone):
     monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
     order(lake)
     orders.record_arrival(lake, bottles=6, arrived_on=DAY + timedelta(days=9))
-    for other in ("UTC", "America/Detroit", "Asia/Tokyo"):
+    for other in ("UTC", "America/New_York", "Asia/Tokyo"):
         monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", other)
         for days, same in {8: False, 9: True, 10: False}.items():
             said = {"bottles": 6, "arrived_on": DAY + timedelta(days=days)}
@@ -407,7 +409,7 @@ def test_a_day_is_the_same_on_a_computer_of_another_zone(lake, monkeypatch, zone
 def test_the_day_of_an_order_is_the_one_that_was_said_wherever_it_was_recorded(lake, monkeypatch):
     monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "UTC")
     [bottle_id] = ids(order(lake, RIDGE | {"bottles": 1}))
-    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "America/Detroit")
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "America/New_York")
     with pytest.raises(ValueError, match=f"not here: on order, since {DAY}."):
         cellar.log_tasting(lake, bottle_id, "opened")
     assert [event["on"] for event in provenance._recorded(lake, bottle_id)] == [str(DAY)]

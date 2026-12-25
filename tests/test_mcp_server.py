@@ -579,13 +579,13 @@ def test_today_is_the_day_where_the_person_is(lake, theirs, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("zone", "day"), [("America/Detroit", "2050-01-15"), ("UTC", "2050-01-16"), ("Asia/Tokyo", "2050-01-16")]
+    ("zone", "day"), [("America/New_York", "2050-01-15"), ("UTC", "2050-01-16"), ("Asia/Tokyo", "2050-01-16")]
 )
 def test_a_bottle_drunk_in_the_evening_is_drunk_since_that_day(lake, theirs, monkeypatch, zone, day):
     monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
     monkeypatch.setattr(
         settings, "utcnow", lambda: datetime(2050, 1, 16, 2)
-    )  # nine in the evening in Detroit
+    )  # nine in the evening in New York
     drunk = {"bottle_id": theirs, "status": "consumed", "day": "today"}
     answer, [question] = call("log_tasting_event", drunk)
     assert answer["recorded"] and f"- day: {day}" in question

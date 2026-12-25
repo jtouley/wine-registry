@@ -20,11 +20,11 @@ LABEL = {"labels": [WINE | {"legibility": "clear"}], "unread_bottles": 0}
 
 @pytest.fixture(
     params=[
-        ("America/Detroit", datetime(2026, 1, 16, 2), date(2026, 1, 15)),  # nine in the evening
-        ("America/Detroit", datetime(2026, 7, 16, 1), date(2026, 7, 15)),  # the same in summer
+        ("America/New_York", datetime(2026, 1, 16, 2), date(2026, 1, 15)),  # nine in the evening
+        ("America/New_York", datetime(2026, 7, 16, 1), date(2026, 7, 15)),  # the same in summer
         ("Asia/Tokyo", datetime(2026, 5, 2, 20), date(2026, 5, 3)),  # five in the morning
     ],
-    ids=["Detroit in winter", "Detroit in summer", "Tokyo"],
+    ids=["New York in winter", "New York in summer", "Tokyo"],
 )
 def today(request, monkeypatch):
     zone, now, day = request.param
@@ -79,7 +79,7 @@ def test_a_photo_of_what_they_drink_comes_twice_on_one_evening(lake, today, monk
 
 def test_an_evening_goes_on_past_midnight(lake, monkeypatch):
     """The front of a label at 23:55 and its back at 00:05 are of one bottle, or it is asked. Not so the next noon."""
-    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "America/Detroit")
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "America/New_York")
 
     def show(at, **label):
         monkeypatch.setattr(settings, "utcnow", lambda: settings.from_the_clock(at))
@@ -205,7 +205,7 @@ def test_tools_and_prices_have_the_owners_day_too(tmp_path, today):
     assert words == f"the cheapest US offer on Vivino on {today}"
 
 
-@pytest.mark.parametrize(("zone", "year"), [("America/Detroit", 2026), ("Asia/Tokyo", 2027), ("UTC", 2027)])
+@pytest.mark.parametrize(("zone", "year"), [("America/New_York", 2026), ("Asia/Tokyo", 2027), ("UTC", 2027)])
 def test_a_year_begins_where_they_are(monkeypatch, zone, year):
     monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
     monkeypatch.setattr(settings, "utcnow", lambda: datetime(2027, 1, 1, 2))
