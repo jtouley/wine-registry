@@ -131,6 +131,7 @@ def test_only_the_table_a_question_names_is_fetched_and_only_once(here: Computer
 def test_the_queries_of_the_package_run_on_it(here: Computer, hub: FakeHub) -> None:
     with finished.tables(here.lake) as reading:
         assert [b["bottle_id"] for b in queries.query_cellar(reading.con)] == ["first"]
+        assert queries.query_cellar(reading.con, sql_filter="bottle_id <> 'first'") == []
         assert reading.commit == hub.sha
 
 

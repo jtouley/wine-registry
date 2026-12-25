@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-import threading
+import tempfile
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 import duckdb
 
-from . import contracts, ontology
+from . import contracts, ontology, upstream
 
-FILTER_SECONDS = 5.0
+_CELLAR = "mart_cellar_current"
 _PLACES = "country, region, appellation, hierarchy"
 _MOST = 10_000  # bottles in one answer
 
@@ -73,37 +74,24 @@ def query_cellar(
 
 
 def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str]:
-    """Bottle ids for which a caller's own SQL condition holds.
+    """Bottle ids for which a caller's own SQL condition holds. A condition can add rows of its own, so not each of
+    them has to be a bottle that exists.
 
-    The condition runs in a database of its own that holds one copy of the cellar table and nothing else, and cannot
-    reach files, the network or extensions. It is told to stop after a few seconds, which one long step does not heed.
+    upstream.select checks and runs it, over a file. A connection does not say from which one its table comes, so this
+    makes a copy, in a folder that nobody else on this computer can read.
     """
-    cellar = con.sql("SELECT * FROM mart_cellar_current").to_arrow_table()
-    sandbox = duckdb.connect(config={"memory_limit": "512MB", "threads": "2"})
-    try:
-        sandbox.register("incoming", cellar)
-        sandbox.execute("CREATE TABLE mart_cellar_current AS SELECT * FROM incoming")
-        sandbox.unregister("incoming")
-        sandbox.execute("SET enable_external_access = false")
-        sandbox.execute("SET lock_configuration = true")
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / f"{_CELLAR}.parquet"
+        con.sql(f"SELECT * FROM {_CELLAR}").write_parquet(str(copy))
         # The newline keeps a trailing comment from swallowing the bracket.
-        sql = f"SELECT bottle_id FROM mart_cellar_current WHERE ({condition}\n)"
-        statements = sandbox.extract_statements(sql)
-        if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
-            raise FilterError("sql_filter must be one condition, as after WHERE, not a statement")
-        timer = threading.Timer(FILTER_SECONDS, sandbox.interrupt)
-        timer.start()
+        sql = f"SELECT bottle_id FROM {_CELLAR} WHERE ({condition}\n)"
         try:
-            return {r[0] for r in sandbox.execute(sql).fetchall()}
-        finally:
-            timer.cancel()
-    except duckdb.InterruptException as e:
-        raise FilterError(f"sql_filter took longer than {FILTER_SECONDS:.0f} seconds") from e
-    except duckdb.Error as e:
-        columns = ", ".join(contracts.load("mart_cellar_current").columns)
-        raise FilterError(f"sql_filter failed: {str(e).splitlines()[0][:300]}. Columns: {columns}") from e
-    finally:
-        sandbox.close()
+            _, found = upstream.select(sql, {_CELLAR: copy})
+        except upstream.QueryRefused as e:
+            columns = f" Columns: {', '.join(contracts.load(_CELLAR).columns)}."
+            more = columns if e.code == "unknown_column" else ""
+            raise FilterError(f"sql_filter, one condition as after WHERE: {e}{more}") from e
+    return {bottle_id for (bottle_id,) in found if isinstance(bottle_id, str)}
 
 
 def drink_now(

@@ -274,9 +274,8 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 ## Safety
 
 - Write tools ask the person first, in the client, with every field that will be written.
-- `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
-  and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
-  that a single value takes is not limited.
+- SQL that someone typed never runs in the server. `query_cellar`'s condition goes the way of a typed SELECT
+  (`upstream.select`, above), over a copy of the cellar table and nothing else.
 - A photo is kept byte for byte, and so with the place where it was taken, if the camera wrote that into it. A sync sends it like
   that to the owner's private dataset, and nowhere else.
 - The copy given to whoever reads a photo is made anew from the pixels: smaller, and without location or any other metadata. It
