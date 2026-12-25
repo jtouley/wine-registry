@@ -13,7 +13,7 @@ from wine_registry import lake as lake_module
 from wine_registry.enrichment import outside
 from wine_registry.ingest import cellar, undo
 from wine_registry.lake import SNAPSHOTS, HubError, Lake
-from wine_registry.renewal import Renewal, in_no_table
+from wine_registry.renewal import Renewal, in_no_table, new_lines
 from wine_registry.taste import remarks
 
 OUTSIDE = f"{SNAPSHOTS}/wines.parquet"
@@ -45,6 +45,11 @@ def add(lake, producer):
     return cellar.add_bottle(lake, producer=producer, vintage=2020)["bottle_id"]
 
 
+def lacking(lake, manifest):
+    """What the tables lack, as an answer from them names it."""
+    return in_no_table(lake, new_lines(lake, manifest))
+
+
 def seen(lake):
     """The bottles a reader gets, and whether the answer has to say that something is missing."""
     with finished.tables(lake, build=False) as reading:
@@ -67,7 +72,7 @@ def test_several_changes_in_a_row_lead_to_one_build(lake, another_computer, rebu
 
 def test_until_the_tables_are_there_an_answer_names_what_it_lacks(lake, another_computer, rebuilds):
     before, state = sorted(cellar.bottles(lake)), json.loads((lake.root / "manifest.json").read_text())
-    assert in_no_table(lake, state) == []
+    assert lacking(lake, state) == []
     rebuilds.wait.clear()
     second = add(lake, "Domaine Deux")
     third = cellar.add_bottle(lake, producer="Domaine Trois", quantity=3)["bottle_ids"]
@@ -79,7 +84,7 @@ def test_until_the_tables_are_there_an_answer_names_what_it_lacks(lake, another_
     renewing.changed()
     renewing.wait(0.3)
     assert seen(lake) == (before, True), "the last tables, whole, while new ones are worked out"
-    named = in_no_table(Lake(lake.root), state)
+    named = lacking(Lake(lake.root), state)
     assert named == [
         "2020 Domaine Deux (added)",
         "3 x Domaine Trois (added)",
@@ -89,26 +94,26 @@ def test_until_the_tables_are_there_an_answer_names_what_it_lacks(lake, another_
     ], "from the lines, so another program or this one after a restart says the same"
     crisp = {"aspect_kind": "word", "term": "crisp", "feeling": "liked", "quote": "crisp"}
     said = remarks.remember(lake, "I like it crisp", [crisp])["remark_id"]
-    assert in_no_table(lake, state)[-1] == "“I like it crisp” (what they said)"
+    assert lacking(lake, state)[-1] == "“I like it crisp” (what they said)"
     other = remarks.remember(lake, "It has to be crisp", [crisp], replaces=said)["remark_id"]
-    named = in_no_table(lake, state)[-2:]
+    named = lacking(lake, state)[-2:]
     assert named == ["“I like it crisp” (replaced since)", "“It has to be crisp” (what they said)"]
     for remark_id in (other, said):
         remarks.take_back(lake, remark_id)
-    assert all("(taken back)" in one for one in in_no_table(lake, state)[-2:]), "each remark once"
+    assert all("(taken back)" in one for one in lacking(lake, state)[-2:]), "each remark once"
     cellar.log_tasting(lake, third[0], "opened")
     undo.take_back(lake, confirmed=True)
     rebuilds.wait.set()
     renewing.changed()
     renewing.wait(20)
     assert seen(lake) == (sorted(cellar.bottles(lake)), False)
-    assert in_no_table(lake, json.loads((lake.root / "manifest.json").read_text())) == []
+    assert lacking(lake, json.loads((lake.root / "manifest.json").read_text())) == []
 
 
 def test_a_long_list_of_what_is_lacking_ends(lake):
     for number in range(14):
         add(lake, f"Domaine {number}")
-    named = in_no_table(lake, {"raw_files": []})
+    named = lacking(lake, {"raw_files": []})
     assert len(named) == 11 and named[-1] == "and 4 more"
 
 
@@ -215,7 +220,7 @@ def test_tables_are_never_replaced_by_ones_without_their_outside_data(
     assert "Wine Reviews" in trouble and why in trouble
     assert rebuilds == [] and seen(reader)[0] == before
     with finished.tables(reader, build=False) as reading:
-        assert in_no_table(reader, reading.manifest) == ["2020 Domaine Deux (added)"], "it is named instead"
+        assert lacking(reader, reading.manifest) == ["2020 Domaine Deux (added)"], "it is named instead"
     if not hub.down:
         assert {*reader.sources()} <= {*hub.files}, "the bottle is sent all the same"
 

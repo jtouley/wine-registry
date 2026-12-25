@@ -23,6 +23,8 @@ select 'longitude_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wine_shop
 union all
 select 'longitude_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wine_shops') }} WHERE longitude < -180 OR longitude > 180) as broken_rows
 union all
+select 'is_open_stated_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wine_shops') }} WHERE is_open_stated IS NULL) as broken_rows
+union all
 select 'confidence_limits' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wine_shops') }} WHERE confidence < 0 OR confidence > 1) as broken_rows
 union all
 select 'release_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wine_shops') }} WHERE release IS NULL) as broken_rows

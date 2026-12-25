@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_taste_aspects
 name: What was said about taste
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
   purpose: "What the owner likes and dislikes, thing by thing, with the words it rests on: to go by in a new conversation without asking again."
-  usage: "Show the words with whatever is concluded from them. Their own taste is what is `meant_for` themselves and `is_own`. For the wine a row is about, a reason that has a `corrected_by` no longer counts; in general it still does."
+  usage: "Show the words with whatever is concluded from them. Their own taste is what is `meant_for` themselves and `is_own`. For the wine a row is about, a reason that has a `corrected_by` no longer counts; in general it still does. What `is_faulty` counts neither for the wine nor for their taste."
   limitations: "A reading of what they said, made by a model; now and then it holds something they did not mean. Private. Nothing is counted or weighed here, and a strength is a word and no score. A name that only sounded like their words is left out until they confirm it."
 schema:
   - name: fct_taste_aspects
@@ -94,6 +94,7 @@ schema:
         enum: [{value: clear}, {value: likely}]
       - {name: quote, logicalType: string, physicalType: VARCHAR, required: true, description: "The part of the words it rests on."}
       - {name: corrected_by, logicalType: string, physicalType: VARCHAR, description: "remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place, an occasion, a dish."}
+      - {name: is_faulty, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It was said of a bottle that was found faulty (fct_tasting_notes has the same rule): their words, and no liking or dislike of the wine."}
     quality:
       - id: wines_on_record
         dimension: consistency

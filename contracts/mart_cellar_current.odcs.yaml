@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_cellar_current
 name: "The cellar now"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: wine
 description:
@@ -64,7 +64,7 @@ schema:
       - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
       - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end."}
       - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by."}
-      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "The peak worked out without the owner's years: from the curve and the vintage chart, or from Vivino. The same as peak_start when the owner set none."}
+      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "The peak worked out without the owner's years or a published window: from the curve and the vintage chart, or from Vivino. The same as peak_start when there is neither."}
       - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year."}
       - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "What the owner gave as a reason for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none."}
       - name: drink_status

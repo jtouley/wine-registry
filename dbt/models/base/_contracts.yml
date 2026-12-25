@@ -620,7 +620,8 @@ models:
     description: The wine and year as the page has it, when it is not this one.
   - name: producer
     data_type: VARCHAR
-    description: Producer.
+    description: Who made the wine, as the page names it. On the producer's own page the publisher stands for it
+      when it is left out.
   - name: cuvee
     data_type: VARCHAR
     description: The wine's own name as the page has it. It only completes a name that the label did not show whole.
@@ -660,8 +661,9 @@ models:
     description: Serving temperature, upper end, °C.
   - name: windows
     data_type: JSON
-    description: 'Drinking windows the page gives, one for each who states one. Only with a first and a last year:
-      "best after 2027" is no window, and stays in the quote.'
+    description: 'Drinking windows the page gives for a normal bottle, one for each who states one; never that of
+      a magnum. Only with a first and a last year: "best after 2027" is no window, and stays in the quote. Both
+      years stand in the words of quote, or are counted from them.'
   - name: taste_words
     data_type: VARCHAR
     description: 'What the page says of this wine''s taste, in its exact words and only a few: "bright, crisp acidity".
@@ -669,8 +671,8 @@ models:
       wine as well.'
   - name: quote
     data_type: VARCHAR
-    description: 'The few words of the page that the other facts rest on. A page that counts has these or taste_words:
-      who has not read it can give neither.'
+    description: 'The few words of the page that the other facts rest on, with the years of a window, the alcohol
+      and the shares in them. A page that counts has these or taste_words: who has not read it can give neither.'
   - name: taken_back
     data_type: BOOLEAN
     description: 'True for a reading that the person took back: it says nothing any more. Null otherwise.'

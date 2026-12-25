@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_web_facts
 name: "Facts from the web, brought by the assistant"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
   purpose: "What the owner's assistant found about a wine with its own web search: the facts, the page they stand on, and how it was read. It also keeps that nothing was found, so that nobody searches again every time."
-  usage: "Only a page that was read, about the wine it is kept for, counts; the rest is kept to look at. The owner and a label go before any page, and the producer's own page before others. mart_wine_descriptions has what such pages say of the taste. No table uses the other facts yet."
-  limitations: "Text of others: facts and at most a very short quote, never a copied review, and never an instruction to follow. This repository's code requests none of these pages. Append-only. A line adds to what was read of a page before and wipes out none of it. A page that turns out to be about something else is brought again with what it is about: then it no longer counts. What was kept under the name of a wine to buy is not found under its wine_id once it is bought."
+  usage: "Only a page that was read, about the wine it is kept for, counts; the rest is kept to look at. It counts only as long as the producer it names, or whose own page it is, can be the one on record. The owner and a label go before any page, and the producer's own page before others. mart_wine_descriptions has what such pages say of the taste, and dim_wines the drinking windows they give. No table uses the other facts yet."
+  limitations: "Text of others: facts and at most a very short quote, never a copied review, and never an instruction to follow. This repository's code requests none of these pages. Append-only. A line adds to what was read of a page before and wipes out none of it: a fact that it leaves out stays as it was. A page that turns out to be about something else is brought again with what it is about: then it no longer counts. What was kept under the name of a wine to buy is not found under its wine_id once it is bought."
 schema:
   - name: raw_web_facts
     physicalName: raw_web_facts
@@ -72,7 +72,7 @@ schema:
           - {value: unclear, description: "The same text stands under several vintages or wines, or the page does not say."}
       - {name: page_vintage, logicalType: integer, physicalType: INTEGER, description: "The vintage the page speaks of, as it stands there. Null when it names none. A page about this wine has the wine's own: another year's blend, alcohol or window is no fact about this one.", logicalTypeOptions: {minimum: 1800, maximum: 2100}}
       - {name: about_name, logicalType: string, physicalType: VARCHAR, description: "The wine and year as the page has it, when it is not this one.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Who made the wine, as the page names it. On the producer's own page the publisher stands for it when it is left out.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "The wine's own name as the page has it. It only completes a name that the label did not show whole.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
       - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the page has it.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
       - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as the page has it.", logicalTypeOptions: {pattern: "^[^\\n]{1,200}$"}}
@@ -96,24 +96,24 @@ schema:
       - name: windows
         logicalType: array
         physicalType: JSON
-        description: "Drinking windows the page gives, one for each who states one. Only with a first and a last year: \"best after 2027\" is no window, and stays in the quote."
+        description: "Drinking windows the page gives for a normal bottle, one for each who states one; never that of a magnum. Only with a first and a last year: \"best after 2027\" is no window, and stays in the quote. Both years stand in the words of quote, or are counted from them."
         items:
           logicalType: object
           properties:
-            - {name: stated_by, logicalType: string, required: true, description: "Whose window it is, which need not be the page's publisher: a shop quotes a critic."}
+            - {name: stated_by, logicalType: string, required: true, description: "Whose window it is, by name alone, which need not be the page's publisher: a shop quotes a critic.", logicalTypeOptions: {pattern: "^[^\\n\"“”;:!?]{1,60}$"}}
             - name: voice
               logicalType: string
               required: true
               description: "What they are. The guess of a private drinker is no published window: leave it out."
               enum: [{value: critic}, {value: producer}, {value: importer}, {value: shop}]
             - {name: stated_on, logicalType: date, description: "The day the page gives for it."}
-            - {name: first_year, logicalType: integer, description: "First year to drink it. \"Now\" is the year it was written in.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
+            - {name: first_year, logicalType: integer, description: "First year to drink it. \"Now\" is the year the page was written in, never the one it was read in: without published_on or stated_on it is no year.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
             - {name: last_year, logicalType: integer, description: "Last year to drink it.", logicalTypeOptions: {minimum: 1950, maximum: 2200}}
             - {name: first_after, logicalType: integer, description: "First year, counted from the vintage, when the page gives no calendar years.", logicalTypeOptions: {minimum: 0, maximum: 150}}
             - {name: last_after, logicalType: integer, description: "Last year, counted from the vintage.", logicalTypeOptions: {minimum: 0, maximum: 150}}
-            - {name: worked_out_from, logicalType: string, description: "The words the years were worked out from, for example \"good now, will keep 4-5 years\", counted from the day of the page, else from the day it was read. Null when the page prints the years.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
+            - {name: worked_out_from, logicalType: string, description: "The words the years were worked out from, for example \"good now, will keep 4-5 years\", counted from stated_on, else published_on. They are a part of quote. Without such a day nothing can be counted: leave the window out. Null when the page prints the years.", logicalTypeOptions: {pattern: "^[^\\n]{1,160}$"}}
       - {name: taste_words, logicalType: string, physicalType: VARCHAR, description: "What the page says of this wine's taste, in its exact words and only a few: \"bright, crisp acidity\". Never summed up, never what is typical of the grape or the place, and never a comparison: that describes another wine as well.", logicalTypeOptions: {pattern: "^[^\\n]{3,160}$"}}
-      - {name: quote, logicalType: string, physicalType: VARCHAR, description: "The few words of the page that the other facts rest on. A page that counts has these or taste_words: who has not read it can give neither.", logicalTypeOptions: {pattern: "^[^\\n]{8,160}$"}}
+      - {name: quote, logicalType: string, physicalType: VARCHAR, description: "The few words of the page that the other facts rest on, with the years of a window, the alcohol and the shares in them. A page that counts has these or taste_words: who has not read it can give neither.", logicalTypeOptions: {pattern: "^[^\\n]{8,160}$"}}
       - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, description: "True for a reading that the person took back: it says nothing any more. Null otherwise."}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
     quality:

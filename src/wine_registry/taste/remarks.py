@@ -33,6 +33,9 @@ _SAID = (
 )
 
 Aspects = Sequence[Mapping[str, Any]]
+OF_A_FAULTY_BOTTLE = (
+    "That bottle was faulty: their words are kept, and count neither against the wine nor for their taste."
+)
 
 
 def remember(
@@ -105,12 +108,16 @@ def remember(
             again = f"To read it another way, or say what it is about, send all of it again with `replaces` {earlier}."
             return _nothing_new("This was noted before.", earlier, again)
         remark_id = _keep(lake, remark, rows, instructions, earlier, dry_run)
-        noted, messages = _noted(lake, remark, rows), [*_to_settle(rows), *_by_name_only(rows), *corrected]
         return {
             "remark_id": remark_id,
-            "noted": noted,
+            "noted": _noted(lake, remark, rows),
             "aspects": rows,
-            "messages": messages,
+            "messages": [
+                *_to_settle(rows),
+                *_by_name_only(rows),
+                *corrected,
+                *([OF_A_FAULTY_BOTTLE] if _is_on_a_fault(lake, remark) else []),
+            ],
             "said_before": _said_before(lake, remark, rows),
         }
 
@@ -119,8 +126,9 @@ def _said_before(
     lake: Lake, remark: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
     """What else they said of the same wine, or the other way round of the same grape, place or style, the latest first:
-    they may have changed their mind. Nothing when they said how it goes with an earlier one, or when it isn't theirs."""
-    if remark["replaces"] or remark["corrects"] or remark["said_by"]:
+    they may have changed their mind. Nothing when they said how it goes with an earlier one, or when it isn't theirs. A
+    faulty bottle changes no mind, before or after."""
+    if remark["replaces"] or remark["corrects"] or remark["said_by"] or _is_on_a_fault(lake, remark):
         return []
     of_it, feels = set(_wine_ids(lake, remark)), {(r["aspect_kind"], r["term"], r["feeling"]) for r in rows}
     turned = {"liked": "disliked", "disliked": "liked"}
@@ -133,7 +141,7 @@ def _said_before(
         )
         is_new = _said(line) == _said({column: change.as_kept(remark[column]) for column in _SAID})
         if _is_own(line) and not is_new and (is_other_way or of_it & set(_wine_ids(lake, line))):
-            found.append(line)
+            found += [] if _is_on_a_fault(lake, line) else [line]
     found.sort(key=lambda line: (line["said_on"], line["recorded_at"]), reverse=True)
     return [{name: line[name] for name in ("remark_id", "said_on", "words")} for line in found[:3]]
 
@@ -355,7 +363,7 @@ def _out_of_the_tastings(lake: Lake, gone: Sequence[Mapping[str, Any]]) -> list[
             ):
                 continue
             left = telling.beyond(note["note_text"], [line["words"]])
-            if note["note_text"] and left != note["note_text"].strip():
+            if left != note["note_text"]:
                 now.again(change.NOTES, note, note_text=left)
     return now.lines[change.NOTES]
 
@@ -590,6 +598,13 @@ def _noted(lake: Lake, remark: Mapping[str, Any], rows: Sequence[Mapping[str, An
     return phrases.noted(
         shown, kind=remark["kind"], meant_for=remark["meant_for"], about=called, said_by=passed_on_by
     )
+
+
+def _is_on_a_fault(lake: Lake, remark: Mapping[str, Any]) -> bool:
+    """Whether it is about a bottle that was found faulty: the `is_faulty` of fct_taste_aspects, but for what was said on an
+    earlier day."""
+    known = change.bottles(lake) if remark["about_kind"] == "bottle" else {}
+    return any(known.get(bottle_id, {}).get("status") in change.FAULTY for bottle_id in remark["about"] or ())
 
 
 def _by_name_only(rows: Sequence[Mapping[str, Any]]) -> list[str]:

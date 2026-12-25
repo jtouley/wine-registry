@@ -19,6 +19,13 @@ aspects as (
     where a.aspect_kind <> 'nothing' and a.name_is is distinct from 'to_confirm'
 ),
 
+of_faulty_bottles as (
+    select distinct a.remark_id
+    from aspects as a, unnest(a.about) as i (bottle_id)
+    inner join {{ ref('int_faulty_bottles') }} as f on f.bottle_id = i.bottle_id
+    where a.about_kind = 'bottle' and {{ said_of_the_fault("a.noted_at", "f") }}
+),
+
 makers as (
     select a.aspect_id, list(distinct {{ normalise("w.producer") }} order by {{ normalise("w.producer") }}) as wineries
     from aspects as a, unnest(a.wine_ids) as i (wine_id)
@@ -61,7 +68,8 @@ select
     a.strength,
     a.sureness,
     a.quote,
-    case when a.aspect_kind in ('axis', 'word', 'style', 'other') then a.corrected_by end as corrected_by
+    case when a.aspect_kind in ('axis', 'word', 'style', 'other') then a.corrected_by end as corrected_by,
+    a.remark_id in (select remark_id from of_faulty_bottles) as is_faulty
 from aspects as a
 left join makers as m on m.aspect_id = a.aspect_id
 left join {{ ref('int_wine_enriched') }} as w on w.wine_id = case when a.any_vintage then a.about[1] else a.wine_ids[1] end

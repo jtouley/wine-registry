@@ -29,14 +29,11 @@ _FOR = {"someone_else": "somebody else's taste", "dish": "what a dish or an occa
 
 def beyond(note: str | None, remarks: Iterable[str]) -> str | None:
     """The sentences of a note on a tasting that are no sentence of these remarks: a sentence is shown once. "Great." stays
-    beside "Not great, sorry": when in doubt both are kept."""
+    beside "Not great, sorry": when in doubt both are kept. A note that loses none comes back as it was written."""
     said = [sentence for words in remarks for sentence in _sentences(words)]
-    left = [
-        sentence
-        for sentence in _sentences(note)
-        if not any(vocabulary.are_the_same(sentence, one) for one in said)
-    ]
-    return " ".join(left) or None
+    sentences = _sentences(note)
+    left = [one for one in sentences if not any(vocabulary.are_the_same(one, other) for other in said)]
+    return note if len(left) == len(sentences) else " ".join(left) or None
 
 
 def _sentences(text: str | None) -> list[str]:
@@ -128,7 +125,7 @@ def _what_became(lake: Lake) -> dict[str, list[str]]:
 
 _REMARKS = "SELECT * FROM fct_taste_aspects ORDER BY said_on DESC NULLS LAST, noted_at DESC, aspect_id"
 _TASTINGS = """
-    SELECT wine_id, display_name, note_text, opened_at FROM fct_tasting_notes
+    SELECT wine_id, display_name, note_text, opened_at, is_faulty FROM fct_tasting_notes
     WHERE trim(note_text) <> '' ORDER BY opened_at DESC NULLS LAST, note_id
 """
 _NAMES = """
@@ -189,6 +186,7 @@ def _remark(rows: Sequence[Mapping[str, Any]], named: Mapping[str, str]) -> dict
         "not_for_this_wine_any_more": read[False],
         "written_by": _written_by(first),
         "not_theirs_yet": not first["is_own"],
+        "of_a_faulty_bottle": first["is_faulty"],
         "is": _KINDS.get(first["kind"]),
         "says": _FOR.get(first["meant_for"]),
         "remark_id": first["remark_id"],
@@ -212,7 +210,8 @@ def _tasting(
     if (left := beyond(note["note_text"], of_it)) is None:
         return None
     day = settings.day_of(note["opened_at"]).isoformat() if note["opened_at"] else None
-    return {"said_on": day, "words": left, "about": note["display_name"]}
+    known = {"said_on": day, "words": left, "about": note["display_name"]}
+    return known | ({"of_a_faulty_bottle": True} if note["is_faulty"] else {})
 
 
 def _names_in(rows: Sequence[Mapping[str, Any]], known: Mapping[str, Mapping[str, Any]]) -> set[str]:

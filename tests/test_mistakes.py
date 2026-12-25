@@ -64,12 +64,14 @@ def test_of_two_entries_of_one_bottle_the_bare_one_is_proposed(lake, tmp_path):
     assert here(lake) == [real]
 
 
-@pytest.mark.parametrize("status", ["consumed", "gifted"])
-def test_a_bottle_that_is_gone_says_how_it_went(lake, status):
+@pytest.mark.parametrize(
+    ("status", "how"), [("consumed", "consumed"), ("gifted", "given away"), ("flawed_premox", "found faulty")]
+)
+def test_a_bottle_that_is_gone_says_how_it_went(lake, status, how):
     bottle_id = cellar.add_bottle(lake, **SHORT)["bottle_id"]
     cellar.log_tasting(lake, bottle_id, status, occurred_at="2025-06-01T18:00:00", score=8)
     asked = mistakes.take_back_bottle(lake, bottle_id)
-    assert f"{status} on 2025-06-01" in asked["question"] and "a tasting" in asked["question"]
+    assert f"{how} on 2025-06-01" in asked["question"] and "a tasting" in asked["question"]
 
 
 def test_a_bottle_that_was_taken_back_comes_back_as_it_was(lake):

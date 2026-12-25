@@ -3,3 +3,9 @@
 # Parts of an address that only say where a link was clicked, by how their names begin. Two addresses that differ in nothing
 # else are one page.
 ignored_in_addresses: [utm_, gclid, fbclid, msclkid, srsltid, mc_]
+
+# Whoever gives a drinking window is shown beside its years, so that is a name: at most so many words, and none of these, with
+# which a page could speak as the person or as this server. The number is an estimate.
+voice:
+  most_words: 8
+  never: [owner, you, your, yours, assistant, server]

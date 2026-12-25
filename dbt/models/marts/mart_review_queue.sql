@@ -65,7 +65,7 @@ mistakes_in_doubt as (
     inner join (
         select bottle_id, recorded_at, event_type as what
         from {{ ref('raw_bottle_events') }}
-        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'flawed_premox')
+        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other')
         union all by name
         select bottle_id, recorded_at, 'a tasting' as what
         from {{ ref('raw_tasting_notes') }}
@@ -74,8 +74,27 @@ mistakes_in_doubt as (
     group by m.bottle_id, m.wine_id
 ),
 
+-- Photos of wines they drank that added no bottle, of which something was recorded. One that came with one more remark is
+-- on no tasting: that one has a photo of its own, or none.
+photos_of_a_drink as (
+    select photo_sha256
+    from {{ ref('raw_label_purposes') }}
+    group by photo_sha256
+    having bool_and(purpose in ('past', 'elsewhere', 'drinking'))
+    intersect
+    (
+        select photo_sha256 from {{ ref('raw_wine_records') }}
+        union
+        select photo_sha256 from {{ ref('raw_bottle_events') }}
+    )
+    except
+    select photo_sha256 from {{ ref('raw_bottle_events') }} where event_type = 'acquired'
+),
+
 photos_of_no_bottle as (
     select photo_sha256 from {{ ref('raw_tasting_notes') }} where photo_sha256 is not null and bottle_id is null
+    union
+    select photo_sha256 from photos_of_a_drink
     union
     select photo_sha256
     from {{ ref('raw_bottle_events') }}
@@ -127,8 +146,6 @@ photos as (
 recorded_of_photos as (
     select photo_sha256, photo_label, recorded_at, photo_label is null as is_of_the_whole from {{ ref('raw_bottle_events') }}
     union all
-    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_tasting_notes') }}
-    union all
     select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_wine_records') }}
 ),
 
@@ -138,7 +155,7 @@ nameless as (
     select
         l.photo_sha256,
         string_agg(nullif(concat_ws(' ', l.vintage, l.appellation_label, l.cuvee), ''), '; ' order by l.label_number) as labels
-    from (select *, count(*) over (partition by photo_sha256) as labels_on_it from {{ ref('stg_extractions') }}) as l
+    from {{ ref('stg_extractions') }} as l
     inner join {{ ref('raw_bottle_photos') }} as f on f.photo_sha256 = l.photo_sha256
     inner join {{ ref('raw_label_purposes') }} as p
         on p.photo_sha256 = l.photo_sha256 and p.photo_label = l.label_number and p.purpose not in ('looking', 'ordered')
@@ -149,11 +166,7 @@ nameless as (
             from recorded_of_photos as r
             where
                 r.photo_sha256 = l.photo_sha256
-                and (
-                    r.is_of_the_whole
-                    or (r.photo_label = l.label_number and r.recorded_at > f.ingested_at)
-                    or (l.labels_on_it = 1 and f.photo_role <> 'haul_group')
-                )
+                and (r.is_of_the_whole or (r.photo_label = l.label_number and r.recorded_at > f.ingested_at))
         )
     group by l.photo_sha256
 ),
@@ -316,6 +329,35 @@ items as (
     where c.peak_start is distinct from c.stated_peak_start or c.peak_end is distinct from c.stated_peak_end
     union all by name
     select
+        'published_windows_disagree' as kind,
+        'check' as severity,
+        w.wine_id,
+        case
+            when p.why_unused is not null
+                then 'The drinking windows published for ' || w.display_name || ' are not used, because ' || p.why_unused || ': '
+            else 'The peak stated for ' || w.display_name || ', ' || d.peak_start || ' to ' || d.peak_end
+                || ', lies outside every published drinking window. The owner''s years stand. Published: '
+        end
+        || p.said || '.' as detail
+    from wines as w
+    inner join {{ ref('int_published_windows') }} as p on p.wine_id = w.wine_id
+    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
+    where p.why_unused is not null or (d.window_source = 'owner_override' and (d.peak_end < p.span[1] or d.peak_start > p.span[4]))
+    union all by name
+    select
+        'page_of_another_producer' as kind,
+        'check' as severity,
+        w.wine_id,
+        'Nothing is used of what these pages say of ' || w.display_name || ', because they name '
+        || case when w.producer is null then 'different producers' else 'another producer than ' || w.producer end || ': '
+        || array_to_string(list_sort(list(distinct '"' || replace(p.maker, '"', '''') || '" (' || p.url || ')')), '; ')
+        || '. Look at the label, and say who made it.' as detail
+    from wines as w
+    inner join {{ ref('int_page_makers') }} as p on p.wine_id = w.wine_id
+    where p.is_of_another
+    group by w.wine_id, w.display_name, w.producer
+    union all by name
+    select
         'contradictory_event' as kind,
         'check' as severity,
         c.wine_id,
@@ -426,6 +468,7 @@ items as (
     from photos
     where
         near_duplicate_of is not null and near_duplicate_of not in (select photo_sha256 from photos_of_no_bottle)
+        and photo_sha256 not in (select photo_sha256 from photos_of_a_drink)
         and photo_role not in ('shelf_scan', 'pour_color')
         and not shows_no_wine and not (is_of_the_gone and is_like_the_gone)
     union all by name

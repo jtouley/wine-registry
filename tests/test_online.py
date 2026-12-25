@@ -31,6 +31,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import httpx
 import pytest
 import uvicorn
+from conftest import export, wine_shop
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.cimd import CIMDDocument, CIMDFetchError
@@ -1341,6 +1342,24 @@ def test_what_they_said_is_noted_by_an_app_that_may_save_and_read_by_one_that_ma
         assert note == "Recorded, but not in this answer yet: “Cava is dull” (what they said)."
     rebuilds.wait.set()
     mcp_server._renewal(mcp_server.Lake()).wait(20)
+
+
+def test_shops_are_looked_for_near_a_town_that_the_person_names(
+    online_server, hub, rebuilds, tables, tmp_path
+):
+    """The server knows an address of whoever asks, and that is of a data centre: it takes no place from it."""
+    lake = a_cellar(tmp_path / "before")
+    export(lake, tables, "a bottle", shops=[wine_shop("a", "Quill Wines")])
+    lake.push("With a listing of shops")
+    online.start(online_server)
+    until_ready()
+    ask_it = partial(ask, online_server, App(online_server).connect()["access_token"], "find_wine_shops")
+    unclear = ask_it({"place": "near me"})
+    assert (
+        unclear["question"].startswith("Which town") and unclear["shops"] == [] and unclear["place"] is None
+    )
+    found = ask_it({"place": "Quillhaven, VT", "looking_for": "a Pinot Noir, 2019, for $40"})
+    assert [shop["search_words"] for shop in found["shops"]] == ['"Quill Wines" Quillhaven VT Pinot Noir']
 
 
 def test_after_an_update_the_server_says_that_it_is_at_work_and_then_answers(
