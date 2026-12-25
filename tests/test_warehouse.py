@@ -1033,7 +1033,10 @@ def test_without_the_text_model_the_cellar_is_built_and_a_later_build_adds_the_v
     lake.append("raw_bottle_events", [event("mine", "acquired", -9, "peak", **FULL)])
     warehouse.ensure_fresh(lake)
     [vivino_said, model_said] = json.loads((lake.root / "manifest.json").read_text())["warnings"]
-    assert "recommendations are missing or incomplete" in model_said and "`uv run hf download" in model_said
+    assert (
+        "recommendations are missing or incomplete" in model_said
+        and "`wine-registry fetch model`" in model_said
+    )
     with warehouse.connect(lake) as con:
         counts = {name: con.table(name).count("*").fetchall()[0][0] for name in contracts.names("mart")}
     assert (counts["mart_cellar_current"], counts["mart_drink_now"], counts["mart_palate"]) == (1, 1, 1)

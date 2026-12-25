@@ -90,11 +90,9 @@ def fetch() -> str:
 
 
 def _missing(what: str, reason: Exception) -> ModelMissing:
-    repository, revision = _options()["embeddingModel"], _options()["embeddingModelVersion"]
     return ModelMissing(
         f"the text model {model_name()} {what} ({type(reason).__name__}). With a connection, run"
-        f" `uv run hf download {repository} --revision {revision} --force-download`,"
-        " then `wine-registry build`."
+        " `wine-registry fetch model`, then `wine-registry build`."
     )
 
 

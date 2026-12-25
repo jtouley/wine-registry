@@ -155,7 +155,7 @@ def test_without_the_model_the_old_vectors_stay_and_the_command_is_named(
 ) -> None:
     write(tmp_path, corpus=["cherry"])
     for _ in range(2):
-        with pytest.raises(embeddings.ModelMissing, match="hf download minishlab/potion-base-8M --revision"):
+        with pytest.raises(embeddings.ModelMissing, match="run `wine-registry fetch model`"):
             embeddings.stage(lake, tmp_path)
         assert stored(tmp_path) == {}
     assert model_cache.downloads == 0, "only a build that may download does"
