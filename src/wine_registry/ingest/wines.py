@@ -212,11 +212,12 @@ def name(wine: Mapping[str, Any], wine_id: str = "") -> str:
 
 def _only_grape(wine: Mapping[str, Any]) -> str:
     """The grape, spelled as it was stated first, when it was the only one: two names of one grape are one. Several are a
-    blend, also when they were stated in one text, for the name of a grape has letters only."""
+    blend, also when they were stated in one text with a sign between them, such as a comma: the name of a grape has
+    letters only."""
     stated = [(ontology.grape_id(grape), _visible(grape)) for grape in wine.get("grapes") or []]
     first = {grape_id or name: name for grape_id, name in reversed(stated) if name}
     only = [*first.values()][0] if len(first) == 1 else ""
-    return only if all(c in " .'’-" or unicodedata.category(c)[0] in "LM" for c in only) else ""
+    return only if all(c in " .·'’-" or unicodedata.category(c)[0] in "LM" for c in only) else ""
 
 
 def _says_the_grape(names: str, grape: str) -> bool:

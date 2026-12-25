@@ -1120,6 +1120,10 @@ SHOWN_AS: dict[str, tuple[Row, str]] = {
         {"appellation_label": "Alto Adige", "vintage": 2017, "grapes": ["Sauvignon Bl", "Sauvignon Blanc"]},
         "2017 Mas Essai Alto Adige Sauvignon Bl",
     ),
+    "middle-dot": (
+        {"appellation_label": "Alto Adige", "vintage": 2018, "grapes": ["Xarel·lo"]},
+        "2018 Mas Essai Alto Adige Xarel·lo",
+    ),
     # The place says it already, in whole or in part, or the maker does.
     "barbera": (
         {"appellation_label": "Barbera d'Asti", "vintage": 2020, "grapes": ["Barbera"]},
