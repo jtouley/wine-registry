@@ -1235,7 +1235,7 @@ def test_answers_on_what_to_open_say_what_is_from_a_page(
 
 @pytest.mark.dbt
 def test_what_nobody_has_said_is_asked_for_until_a_page_says_it(of_wine: Callable[..., Row]):
-    asked = {"wanted": ["producer", "place", "colour"], "search_words": "2021 Anonimo"}
-    assert of_wine("nobody-knows", "explained")["worked_out"]["look_up"] == asked
+    asked = of_wine("nobody-knows", "explained")["worked_out"]["look_up"]
+    assert (asked["wanted"], asked["search_words"]) == (["producer", "place", "colour"], "2021 Anonimo")
     assert of_wine("nobody-knows", "found")["look_up"] == asked
     assert "look_up" not in of_wine("bare", "explained")["worked_out"]

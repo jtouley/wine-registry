@@ -174,13 +174,15 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         "Look here before you search the web",
         "never from an outside wine of that name, and neither does a drinking window",
         "When nothing fits, or only wines that are alike, search the web yourself",
-        "from a shop: then its name stays out of every search",
+        "from a shop, its name stays out of every search",
+        "search that shop's own site for the words on the label",
     ):
         assert rule in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
     for rule in (
         "knows nothing of their stock",
-        "Whenever they name a shop, call this with it as `shop` before you search the web",
+        "whose label tells too little to know which wine it is, call this with it as `shop` before you search the web",
+        "Not when the wine is known and they ask for a fact of it, such as its grape: then the shop stays out of every search",
         "In searches of your own too, name only the kind of wine: no maker, year, price or note",
         "Ask about `to_confirm` only when they say that they bought there.",
         "End with the `credit`, word for word, whenever you name a shop from here.",
@@ -1980,4 +1982,5 @@ def test_shops_near_a_place_and_what_to_ask_them(lake, theirs, tables):
     unclear, _ = call("find_wine_shops", {"place": "near me"})
     assert unclear["question"] == "Which town, with its state, or which ZIP code?" and unclear["shops"] == []
     assert unclear["next"].startswith("Put the question to the person now")
-    assert "A bottle of theirs stays out of every search" in answer["next"]
+    assert "a bottle of theirs stays out of every search" in answer["next"]
+    assert "with the words on the label in place of the kind" in answer["next"]

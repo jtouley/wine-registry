@@ -116,9 +116,16 @@ def nothing_found(con: duckdb.DuckDBPyConnection, **asked: str | None) -> dict[s
     return asked_for.nothing(_all_bottles(con), said, tests) if given else {}
 
 
+# It goes with the words, since the person may have named all of this in the same chat.
+_HOW_TO_SEARCH = (
+    "Search for these words, with at most the name of the wanted fact beside them. A search tells its words to strangers, so"
+    " nothing else from the chat or the cellar goes into one, nor into the next: no shop, price, place it is kept in, or person."
+)
+
+
 def to_look_up(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, Any]]:
     """For each wine here that lacks a fact a web page may have: which, and the words to search for. These are the wine's name and
-    year alone, never what was paid, a shop, a place it is kept in or a note: a search tells its words to others."""
+    year alone, never what was paid, a shop, a place it is kept in or a note. Reads the whole cellar, for it is small."""
     facts = settings.config("web_facts")["looked_up"]
     here = rows(
         con,
@@ -136,7 +143,11 @@ def to_look_up(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, Any]]:
         # A place that is on record, and that the ontology doesn't know, is none to look up.
         wanted = [fact for fact in wanted if fact != "place" or not wine["has_place"]]
         if wanted := ["producer"] * wine["lacks_producer"] + wanted:
-            asked[wine["wine_id"]] = {"wanted": wanted, "search_words": wine["display_name"]}
+            asked[wine["wine_id"]] = {
+                "wanted": wanted,
+                "search_words": wine["display_name"],
+                "how": _HOW_TO_SEARCH,
+            }
     return asked
 
 

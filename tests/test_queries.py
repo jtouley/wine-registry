@@ -419,10 +419,13 @@ def test_what_a_page_may_say_is_asked_for_by_the_name_of_the_wine_alone(tables):
     con = tables(
         mart_cellar_current=[*cellar, cellar[0] | {"bottle_id": "another"}], mart_review_queue=questions
     )
-    assert queries.to_look_up(con) == {
-        "wine-1": {"wanted": ["producer", "colour", "grapes"], "search_words": "2021 Parallax"},
-        "wine-2": {"wanted": ["drinking_window"], "search_words": "Wine 2"},
+    asked = queries.to_look_up(con)
+    assert {of: (wine["wanted"], wine["search_words"]) for of, wine in asked.items()} == {
+        "wine-1": (["producer", "colour", "grapes"], "2021 Parallax"),
+        "wine-2": (["drinking_window"], "Wine 2"),
     }
+    # The person may have named all of it in the same chat, and then only this keeps it out of a search.
+    assert asked["wine-1"]["how"].endswith("no shop, price, place it is kept in, or person.")
 
 
 def test_every_question_a_page_may_answer_is_one_of_the_queue():

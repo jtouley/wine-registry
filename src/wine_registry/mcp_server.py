@@ -123,9 +123,10 @@ mcp: FastMCP = FastMCP(
         " they are.\n"
         f"{TASTE_LATER}\n"
         "Look here before you search the web, and say which facts come from the web. What a page says of a wine is kept with"
-        " save_web_pages, so that nobody has to search for it again. When they name a shop, ask find_wine_shops for it, with"
-        " its town, and search that shop's own site. Show at most three wines with name, size, price and page, and ask which"
-        " one it is, also when"
+        " save_web_pages, so that nobody has to search for it again. When they name a shop to buy in, or because the label"
+        " tells too little to know which wine it is: ask find_wine_shops for it, with its town, and search that shop's own site,"
+        " for the words on the label when there is one. Once the wine is known, the shop stays out of every search about it."
+        " Show at most three wines with name, size, price and page, and ask which one it is, also when"
         " only one fits. Take the year from the bottle or the person, never from the shop, and call a price 'online, store"
         " not confirmed' unless the page names the store.\n"
         "A bottle with no_year_on_record: ask for a photo of its label or capsule when you recommend or show that very"
@@ -618,9 +619,11 @@ ONLY_THEY_KNOW = (
     " states named here are only those with a shop on record: no reason to choose one, and neither are the web or their records."
 )
 ONLY_THE_KIND = (
-    "Search for the kind of wine, with `search_its_page` and `search_words`. A bottle of theirs stays out of every search, also of"
-    " one to learn what it is like: no maker, name, year, price or note. What isn't on record about it, ask them. Only when they"
-    " want that very wine is it searched by its name."
+    "When they ask for a fact of a wine that look_up_wine finds in the cellar, don't search this shop. To find out which wine a"
+    " label means that isn't there: search the shop's own page first, with the words on the label in place of the kind in"
+    " `search_its_page`. Else search for the kind of wine, with `search_its_page` and `search_words`: a bottle of theirs stays"
+    " out of every search, also of one to learn what it is like: no maker, name, year, price or note. What isn't on record about"
+    " it, ask them. Only when they want that very wine is it searched by its name."
 )
 CAN_BE_UNDONE = "If they say that it was wrong, take_back undoes all of it."
 
@@ -1975,9 +1978,10 @@ def look_up_wine(
     The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
     a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
     with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. A wine
-    of theirs that lacks a fact has it in `look_up`, with the search words: use those and add nothing to them. Not
-    so when they want something like a bottle of theirs from a shop: then its name stays out of every search, so go by what is on
-    record, and ask them for the rest. For bottles of a place or a grape use query_cellar.
+    of theirs that lacks a fact has it in `look_up`, with the words to search for and what never goes into a search. When a
+    label tells too little and they name the shop it is from, find_wine_shops comes first: search that shop's own site for the
+    words on the label. When they want something like a bottle of theirs from a shop, its name stays out of every search: go by
+    what is on record, and ask them for the rest. For bottles of a place or a grape use query_cellar.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
@@ -2019,15 +2023,18 @@ def find_wine_shops(
 ) -> dict[str, Any]:
     """The shop that they name, as in "I bought it at Dram Liquors in Quillhaven", or shops near a place where they could buy wine.
 
-    Whenever they name a shop, call this with it as `shop` before you search the web, whatever they ask about the wine, and go by
-    `about_the_shop`. For wine like one of theirs, look that one up first, and pass on its place, grape and colour. An answer with
-    `question` has no shops: put that to the person and wait. Don't settle it yourself.
+    When they name a shop to buy in, or the one a bottle is from whose label tells too little to know which wine it is, call this
+    with it as `shop` before you search the web, and go by `about_the_shop`. To find out which wine it is, search the shop's own
+    page for the words on the label. Not when the wine is known and they ask for a fact of it, such as its grape: then the shop
+    stays out of every search, and look_up_wine has the words. For wine like one of theirs, look that one up first, and pass on
+    its place, grape and colour. An answer with `question` has no shops: put that to the person and wait. Don't settle it
+    yourself.
 
     The shops come from a stored listing that knows nothing of their stock. So search the web: a shop's own page with its
     `search_its_page` first, then the `search_words`, and look at what is under `check`. In searches of your own too, name only
-    the kind of wine: no maker, year, price or note of a bottle of theirs, unless they want that very wine. Say "online, store
-    not confirmed" unless the page names the shop, and to call before going where `call_first` is true. Ask about `to_confirm`
-    only when they say that they bought there.
+    the kind of wine: no maker, year, price or note of a bottle of theirs, unless they want that very wine or ask which one it
+    is. Say "online, store not confirmed" unless the page names the shop, and to call before going where `call_first` is true.
+    Ask about `to_confirm` only when they say that they bought there.
 
     End with the `credit`, word for word, whenever you name a shop from here.
     """
@@ -2048,7 +2055,7 @@ def explain_bottle(bottle_id: BottleId) -> dict[str, Any]:
     stated: who said or read what. worked_out: what follows from it, and by what rule. recorded: what happened to the
     bottle, with the notes made then, which often name the source of a correction. `on` is a day that somebody named;
     recorded_on is only when it was written down, so don't call it the day it was bought or drunk. look_up: what nobody has said
-    yet and a web page may say. Search for its words alone, open the page, and keep it with save_web_pages.
+    yet and a web page may say. Search as it says there, open the page, and keep it with save_web_pages.
     """
     return _read(lambda reading: provenance.of_bottle(reading, bottle_id, Lake()))
 

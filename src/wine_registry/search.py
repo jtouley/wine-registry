@@ -534,13 +534,19 @@ def _said(found: Sequence[Fit], mine: Sequence[Fit], near: Sequence[Fit], genera
             " years of an outside wine are not that of the person's bottle."
         )
     if found or mine:
-        return (
+        alike = (
             "Only wines that are alike, and it may be another one. Settle what `check` names before taking their facts: from"
             " the label, else with your own web search, and only then by asking the person."
         )
+        theirs = (
+            " One wine of their cellar fits. When they speak of a bottle that they have, take it for that one and say so: then"
+            " nothing has to be searched to find out which wine it is, neither on the web nor at a shop."
+        )
+        return alike + theirs if len(mine) == 1 else alike
     nothing = (
         "No stored wine fits. The stored data has gaps, so that says nothing about the wine itself. Search the web"
-        " yourself next, by the wine's name and year only, and ask the person last."
+        " yourself next, by the wine's name and year only, and ask the person last. When they name the shop it is from, that"
+        " shop's own site goes first: find_wine_shops has the words."
     )
     warning = " What is in other_wines_like_it is not this wine: don't take its facts."
     return nothing + warning if near else nothing
