@@ -738,11 +738,13 @@ FROM wines LEFT JOIN bottles USING (wine_id) ORDER BY wine_id
 
 def _own_wines(con: duckdb.DuckDBPyConnection) -> list[Wine]:
     """The wines on record, also those that are drunk."""
+    look_up = queries.to_look_up(con)
     return [
         wine
         | {
             "vintage": wines.when(wine),
             "vintages": [wine["vintage"]],
+            "look_up": look_up.get(wine["wine_id"]),
             "grape_ids": wine["grapes"] or [],
             "usual_grapes": wine["usual_grapes"] or [],
             "producer_words": words_of(wine["producer"] or ""),
@@ -761,5 +763,5 @@ def _every(wine: Wine) -> Iterable[str]:
 
 def _described_own(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]:
     shown = ("wine_id", "producer", "name", "place", "vintage", "colour", "bottles_here", "bottles_ever")
-    waiting = {k: fit.wine[k] for k in ("bottles_on_order",) if fit.wine[k]}
-    return {k: fit.wine[k] for k in shown} | waiting | _how_well(fit, found, asked)
+    maybe = {k: fit.wine[k] for k in ("bottles_on_order", "look_up") if fit.wine[k]}
+    return {k: fit.wine[k] for k in shown} | maybe | _how_well(fit, found, asked)

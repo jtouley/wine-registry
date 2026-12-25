@@ -116,6 +116,30 @@ def nothing_found(con: duckdb.DuckDBPyConnection, **asked: str | None) -> dict[s
     return asked_for.nothing(_all_bottles(con), said, tests) if given else {}
 
 
+def to_look_up(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, Any]]:
+    """For each wine here that lacks a fact a web page may have: which, and the words to search for. These are the wine's name and
+    year alone, never what was paid, a shop, a place it is kept in or a note: a search tells its words to others."""
+    facts = settings.config("web_facts")["looked_up"]
+    here = rows(
+        con,
+        """
+        SELECT wine_id, display_name, producer IS NULL AS lacks_producer, appellation IS NOT NULL AS has_place,
+            list(DISTINCT q.kind ORDER BY q.kind) AS questions
+        FROM mart_cellar_current LEFT JOIN mart_review_queue AS q USING (wine_id)
+        WHERE coalesce(producer, cuvee, appellation) IS NOT NULL
+        GROUP BY ALL
+        """,
+    )
+    asked = {}
+    for wine in here:
+        wanted = [fact for kind, fact in facts.items() if kind in wine["questions"]]
+        # A place that is on record, and that the ontology doesn't know, is none to look up.
+        wanted = [fact for fact in wanted if fact != "place" or not wine["has_place"]]
+        if wanted := ["producer"] * wine["lacks_producer"] + wanted:
+            asked[wine["wine_id"]] = {"wanted": wanted, "search_words": wine["display_name"]}
+    return asked
+
+
 _CALLED = {"region": "place", "storage_unit": "kept in"}
 
 

@@ -388,3 +388,43 @@ def test_a_rating_has_its_scale_a_glass_its_words_and_a_last_year_its_nought(tab
     )
     assert last["years_left"] == 0 and "drink_by_is_estimate" not in last
     assert last["glass"] != glass and "_" not in last["glass"]
+
+
+# --- what an assistant is asked to look up -----------------------------------------------------------------------------
+
+
+def lacks(n: int, *kinds: str) -> list[dict[str, str]]:
+    return [{"item_id": f"{kind}:{n}", "kind": kind, "wine_id": f"wine-{n}"} for kind in kinds]
+
+
+def test_what_a_page_may_say_is_asked_for_by_the_name_of_the_wine_alone(tables):
+    private = {
+        "merchant": "Quayside Wines",
+        "purchase_price_usd": 41.5,
+        "storage_unit": "cellar_two",
+        "storage_name": "Under the stairs",
+    }
+    cellar = [
+        bottle(1, display_name="2021 Parallax", cuvee="Parallax", vintage=2021, **private),
+        bottle(2, producer="Mas Essai", appellation="Hill of Nowhere"),
+        bottle(3, producer="Mas Essai"),
+        bottle(4),  # nothing is known that could be searched for
+    ]
+    questions = [
+        *lacks(1, "grape_not_stated", "unknown_colour", "missing_price", "unknown_vintage"),
+        *lacks(2, "unmatched_appellation", "no_ageing_curve"),  # its place is on record, and nobody knows it
+        *lacks(3, "missing_merchant", "no_photo"),
+        *lacks(4, "unknown_colour"),
+    ]
+    con = tables(
+        mart_cellar_current=[*cellar, cellar[0] | {"bottle_id": "another"}], mart_review_queue=questions
+    )
+    assert queries.to_look_up(con) == {
+        "wine-1": {"wanted": ["producer", "colour", "grapes"], "search_words": "2021 Parallax"},
+        "wine-2": {"wanted": ["drinking_window"], "search_words": "Wine 2"},
+    }
+
+
+def test_every_question_a_page_may_answer_is_one_of_the_queue():
+    asked = {*settings.config("web_facts")["looked_up"]}
+    assert asked <= {*contracts.enum("mart_review_queue", "kind")}

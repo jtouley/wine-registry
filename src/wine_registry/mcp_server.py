@@ -1974,7 +1974,8 @@ def look_up_wine(
 
     The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
     a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
-    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. Not
+    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. A wine
+    of theirs that lacks a fact has it in `look_up`, with the search words: use those and add nothing to them. Not
     so when they want something like a bottle of theirs from a shop: then its name stays out of every search, so go by what is on
     record, and ask them for the rest. For bottles of a place or a grape use query_cellar.
     """
@@ -2046,7 +2047,8 @@ def explain_bottle(bottle_id: BottleId) -> dict[str, Any]:
 
     stated: who said or read what. worked_out: what follows from it, and by what rule. recorded: what happened to the
     bottle, with the notes made then, which often name the source of a correction. `on` is a day that somebody named;
-    recorded_on is only when it was written down, so don't call it the day it was bought or drunk.
+    recorded_on is only when it was written down, so don't call it the day it was bought or drunk. look_up: what nobody has said
+    yet and a web page may say. Search for its words alone, open the page, and keep it with save_web_pages.
     """
     return _read(lambda reading: provenance.of_bottle(reading, bottle_id, Lake()))
 
