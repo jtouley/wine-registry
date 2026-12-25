@@ -8,22 +8,23 @@ import json
 import threading
 import time
 import warnings
-import zipfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import httpx
+import pyarrow.parquet as pq
 import pytest
 import yaml
-from conftest import FakeHub
+from conftest import FakeHub, zipped
 
 from wine_registry import cli, settings, warehouse
 from wine_registry.enrichment import EnrichmentError, SnapshotWarning, outside
 from wine_registry.lake import Lake, LakeError
 
 CSV = b"id,name\n1,Invented\n2,Made up\n"
+WINES = [("1", "Invented"), ("2", "Made up")]
 RATINGS = b"WineID,UserID,Rating\n1,71,4.5\n1,72,4.5\n1,73,3.0\n2,71,5.0\n"
 ADDRESS = "https://example.org/wines"
 Catalog = Callable[..., None]
@@ -34,11 +35,10 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def zipped(member: str, data: bytes) -> bytes:
-    packed = io.BytesIO()
-    with zipfile.ZipFile(packed, "w") as archive:
-        archive.writestr(member, data)
-    return packed.getvalue()
+def parquet(query: str) -> bytes:
+    out = io.BytesIO()
+    pq.write_table(duckdb.sql(query).to_arrow_table(), out)
+    return out.getvalue()
 
 
 def file(data: bytes, **more: str) -> dict[str, str]:
@@ -85,7 +85,6 @@ def catalog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Catalog:
         "version": "1",
         "licence": {"id": "cc0-1.0", "name": "CC0 1.0", "stated_at": "its page"},
         "citation": "Nobody (2026)",
-        "table": "SELECT name FROM wines",
     }
 
     def write(
@@ -93,7 +92,8 @@ def catalog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Catalog:
     ) -> None:
         folder = settings.CATALOG if beside else tmp_path / f"catalog-{len(list(tmp_path.glob('catalog-*')))}"
         folder.mkdir(exist_ok=beside)
-        entry = {**base, "id": source, "source": {"landing_url": ADDRESS, "files": dict(files)}, **more}
+        entry = {**base, "id": source, "source": {"landing_url": ADDRESS, "files": dict(files)}}
+        entry |= {"contracts": {source: [*files]}, **more}
         (folder / f"{source}.yaml").write_text(yaml.safe_dump(entry, sort_keys=False))
         monkeypatch.setattr(settings, "CATALOG", folder)
 
@@ -111,9 +111,9 @@ def shared(tmp_path: Path, hub: FakeHub) -> tuple[Lake, Lake]:
 
 
 def rows(lake: Lake, source: str = "invented") -> list[tuple[Any, ...]]:
-    path = outside.table(lake, source)
-    assert path, "the source is not here"
-    return duckdb.execute("FROM read_parquet(?)", [str(path)]).fetchall()
+    made = outside.records(lake, source)
+    assert made, "the source is not here"
+    return duckdb.execute("FROM read_parquet(?)", [str(made[source].path)]).fetchall()
 
 
 def raw_files(lake: Lake) -> set[str]:
@@ -144,7 +144,7 @@ def test_a_file_is_asked_for_once_and_stored_as_sent(
         "version": "1",
     }
     assert before.isoformat() <= line["retrieved_at"] <= line["recorded_at"]
-    assert rows(lake) == [("Invented",), ("Made up",)]
+    assert rows(lake) == WINES
     assert outside.refresh(lake, "invented") == {"wines": "was stored already"}
     assert publisher.asked == [ADDRESS] and publisher.clients == {settings.USER_AGENT}
 
@@ -153,17 +153,15 @@ def test_another_way_of_reading_is_a_build_and_no_download(
     lake: Lake, publisher: Publisher, catalog: Catalog
 ) -> None:
     outside.refresh(lake, "invented")
-    first = outside.table(lake, "invented")
-    assert outside.table(lake, "invented") == first, "made once"
+    first = outside.records(lake, "invented")
+    made = first["invented"].path.stat().st_mtime_ns
+    assert outside.records(lake, "invented") == first and first["invented"].files == (sha(CSV),)
     catalog({"wines": file(CSV, url="https://example.org/moved")})
-    assert outside.table(lake, "invented") == first, "the same file at another address is the same file"
-    catalog({"wines": file(CSV)}, table="SELECT id * 10 AS tenfold FROM wines ORDER BY id")
-    assert rows(lake) == [(10,), (20,)]
-    catalog(
-        {"wines": file(CSV, read="read_csv({file}, header=false, all_varchar=true)")},
-        table="SELECT column0 FROM wines",
-    )
-    assert rows(lake) == [("id",), ("1",), ("2",)]
+    assert outside.records(lake, "invented") == first, "the same file at another address is the same file"
+    assert first["invented"].path.stat().st_mtime_ns == made, "made once"
+    catalog({"wines": file(CSV, read="read_csv({file}, header=false, all_varchar=true)")})
+    assert rows(lake) == [("id", "name"), *WINES]
+    assert outside.records(lake, "invented")["invented"].pin != first["invented"].pin
     assert publisher.asked == [ADDRESS] and len(raw_files(lake)) == 2
 
 
@@ -176,10 +174,10 @@ def test_a_new_pin_is_a_new_file_beside_the_old_one(
     longer = CSV + b"3,Newer\n"
     catalog({"wines": file(longer)})
     with pytest.warns(SnapshotWarning, match=f"left out.*{sha(CSV)}.*wine-registry refresh invented"):
-        assert outside.table(lake, "invented") is None
+        assert outside.records(lake, "invented") == {}
     publisher.sends(longer)
     outside.refresh(lake, "invented")
-    assert rows(lake)[-1] == ("Newer",)
+    assert rows(lake)[-1] == ("3", "Newer")
     assert old < raw_files(lake) and (lake.root / "raw/outside" / sha(CSV)).read_bytes() == CSV
 
 
@@ -188,14 +186,14 @@ def test_a_large_file_is_stored_as_a_cut_that_says_how_it_was_made(
 ) -> None:
     sent = zipped("ratings.csv", RATINGS)
     cut = "SELECT WineID, Rating, count(*) AS ratings FROM ratings GROUP BY ALL ORDER BY ALL"
-    catalog({"ratings": file(sent, member="ratings.csv", cut=cut)}, table="FROM ratings")
+    catalog({"ratings": file(sent, member="ratings.csv", cut=cut)})
     publisher.sends(sent)
     outside.refresh(lake, "invented")
     [line] = lake.rows("raw_outside_files")
     stored = (lake.root / "raw/outside" / line["sha256"]).read_bytes()
     assert stored == b"WineID,Rating,ratings\n1,3.0,1\n1,4.5,2\n2,5.0,1\n", "no number of a user is kept"
     assert (line["cut_from_sha256"], line["cut_from_size"]) == (sha(sent), len(sent))
-    assert rows(lake) == [(1, 3.0, 1), (1, 4.5, 2), (2, 5.0, 1)]
+    assert rows(lake) == [("1", "3.0", "1"), ("1", "4.5", "2"), ("2", "5.0", "1")]
 
     # Whoever has the publisher's file makes the same cut with the query of the line, and nothing else.
     (tmp_path / "ratings.csv").write_bytes(RATINGS)
@@ -205,10 +203,9 @@ def test_a_large_file_is_stored_as_a_cut_that_says_how_it_was_made(
 
     catalog(
         {"ratings": file(sent, member="ratings.csv", cut="SELECT DISTINCT WineID FROM ratings")},
-        table="FROM ratings",
     )
     with pytest.warns(SnapshotWarning):
-        assert outside.table(lake, "invented") is None, "another cut is another table"
+        assert outside.records(lake, "invented") == {}, "another cut is another table"
 
 
 @pytest.mark.parametrize(
@@ -237,9 +234,9 @@ def test_a_failed_download_says_why_and_stores_nothing(
 
 
 def test_a_cut_of_a_file_that_is_not_packed(lake: Lake, publisher: Publisher, catalog: Catalog) -> None:
-    catalog({"wines": file(CSV, cut="SELECT max(id) AS last FROM wines")}, table="FROM wines")
+    catalog({"wines": file(CSV, cut="SELECT max(id) AS last FROM wines")})
     outside.refresh(lake, "invented")
-    assert rows(lake) == [(2,)] and sha(CSV) not in {
+    assert rows(lake) == [("2",)] and sha(CSV) not in {
         line["sha256"] for line in lake.rows("raw_outside_files")
     }
 
@@ -251,7 +248,7 @@ def test_two_packed_files_may_have_the_same_name_inside(
     files = {
         part: file(data, url=f"{ADDRESS}/{part}", member="data/wines.csv") for part, data in sent.items()
     }
-    catalog(files, table="FROM one UNION ALL FROM two")
+    catalog(files)
     for part, data in sent.items():
         publisher.sends(data, f"{ADDRESS}/{part}")
     outside.refresh(lake, "invented")
@@ -276,11 +273,11 @@ def test_a_file_that_is_on_disk_already_is_taken_from_there(
 def test_a_refresh_that_stopped_before_the_line_does_not_ask_again(
     lake: Lake, publisher: Publisher, catalog: Catalog, monkeypatch: pytest.MonkeyPatch, cut: dict[str, str]
 ) -> None:
-    catalog({"wines": file(CSV, **cut)}, table="FROM wines")
+    catalog({"wines": file(CSV, **cut)})
     with monkeypatch.context() as patched, pytest.raises(OSError, match="disk full"):
         patched.setattr(Lake, "append", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
         outside.refresh(lake, "invented")
-    assert outside.table(lake, "invented") is None, "a file without its line is not taken for a stored one"
+    assert outside.records(lake, "invented") == {}, "a file without its line is not taken for a stored one"
     [done] = outside.refresh(lake, "invented").values()
     assert done.startswith("stored, from ") and rows(lake)
     assert publisher.asked == [ADDRESS] and not list((lake.root / ".build/arrived").iterdir())
@@ -344,6 +341,15 @@ def test_no_stated_licence_no_use(
     assert not publisher.asked and not (lake.root / "raw").exists()
 
 
+def test_each_file_is_read_for_one_contract_that_is_there(catalog: Catalog) -> None:
+    catalog({"wines": file(CSV), "more": file(CSV)}, contracts={"winemag": ["wines", "wines"], "nothing": []})
+    assert [said.partition(".yaml")[2] for said in outside.problems("invented")] == [
+        " names contracts/outside/nothing.odcs.yaml, which is not there",
+        ": contracts names none of the source's own name, which says how many rows it has",
+        ": contracts has to name each file once: ['more', 'wines'], not ['wines', 'wines']",
+    ]
+
+
 def test_an_unknown_source_is_named(lake: Lake) -> None:
     with pytest.raises(EnrichmentError, match="no source called 'vivino': eambrosia_pdo, winemag, xwines"):
         outside.refresh(lake, "vivino")
@@ -389,7 +395,7 @@ def three_files(publisher: Publisher, catalog: Catalog, monkeypatch: pytest.Monk
     monkeypatch.setattr(warehouse, "ensure_fresh", lambda lake: None)
     sent = {part: f"name\n{part}\n".encode() for part in ("one", "two")}
     files = {part: file(data, url=f"{ADDRESS}/{part}") for part, data in sent.items()}
-    catalog(files, "later", beside=True, table="FROM one UNION ALL FROM two")
+    catalog(files, "later", beside=True)
     publisher.sends(sent["one"], f"{ADDRESS}/one")
     publisher.answers[f"{ADDRESS}/two"] = httpx.Response(503)
     return {"invented": sha(CSV), **{part: sha(data) for part, data in sent.items()}}
@@ -430,7 +436,7 @@ def test_a_source_is_here_when_all_its_files_are(
         outside.refresh(lake, "later")
     assert outside.fetch(lake) == {"invented": False, "later": False}
     with pytest.warns(SnapshotWarning, match="later is left out"):
-        assert outside.table(lake, "later") is None
+        assert outside.records(lake, "later") == {}
 
 
 def test_a_public_dataset_is_told_of(
@@ -447,20 +453,13 @@ def test_a_public_dataset_is_told_of(
     assert "someone/cellar is public" in capsys.readouterr().err
 
 
-def test_fetch_brings_the_tables_from_before_the_files_were_stored(
-    shared: tuple[Lake, Lake], catalog: Catalog, hub: FakeHub
-) -> None:
-    catalog({"wines": file(CSV)}, snapshot={"name": "invented-1.parquet", "made_from": [sha(CSV)]})
-    hub.files["raw/external_snapshots/invented-1.parquet"] = b"a table"
-    assert outside.fetch(shared[0]) == {"invented": True}
-
-
-def test_fetch_brings_no_file_of_the_cellar(
+def test_fetch_brings_the_outside_files_and_nothing_else(
     shared: tuple[Lake, Lake], publisher: Publisher, catalog: Catalog, hub: FakeHub
 ) -> None:
     hub.files |= {
         "profile.yaml": b"{}",
         "raw/tasting_notes/dt=2026-01-01/010203000000-0123abcd.jsonl": b"{}\n",
+        "raw/external_snapshots/invented-1.parquet": b"a table from before the files were stored",
     }
     outside.fetch(shared[1])
     assert not (shared[1].root / "raw").exists() and not (shared[1].root / "profile.yaml").exists()
@@ -470,7 +469,7 @@ def test_nothing_is_made_from_a_damaged_file(lake: Lake, publisher: Publisher, c
     outside.refresh(lake, "invented")
     (lake.root / "raw/outside" / sha(CSV)).write_bytes(CSV.replace(b"Made up", b"Changed"))
     with pytest.raises(LakeError, match=f"damaged: raw/outside/{sha(CSV)}. Delete that"):
-        outside.table(lake, "invented")
+        outside.records(lake, "invented")
 
 
 def test_a_damaged_file_is_neither_called_stored_nor_sent_and_there_is_a_way_out(
@@ -503,31 +502,30 @@ def test_a_damaged_file_is_neither_called_stored_nor_sent_and_there_is_a_way_out
 # --- what is read ---------------------------------------------------------------------------------------------------
 
 
-def test_a_table_from_before_the_files_were_stored_is_read_until_they_are(
+def test_a_table_from_before_the_files_were_stored_is_not_read(
     lake: Lake, publisher: Publisher, catalog: Catalog
 ) -> None:
-    before = {"name": "invented-0123456789ab.parquet", "made_from": [sha(CSV)]}
-    catalog({"wines": file(CSV)}, snapshot=before)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert outside.table(lake, "invented") is None, "never stored is no reason to warn"
-    older = outside.snapshot_path(lake, "invented")
-    assert older
-    older.parent.mkdir(parents=True)
-    duckdb.execute(f"COPY (SELECT 'Older' AS name) TO '{older}' (FORMAT parquet)")
-    assert rows(lake) == [("Older",)]
-    said = outside.provenance(lake, "invented")
-    assert said and (said["pin"], said["rows"]) == ("0123456789ab", 1)
-    assert said["files"] == [{"role": "snapshot", "name": older.name, "size": older.stat().st_size}]
-
-    catalog({"wines": file(CSV + b"3,Newer\n")}, snapshot=before)
-    assert outside.fetch(lake) == {"invented": False}
+        assert outside.records(lake, "invented") == {}, "never stored is no reason to warn"
+    (older := lake.root / "raw/external_snapshots/invented-0123456789ab.parquet").parent.mkdir(parents=True)
+    older.write_bytes(b"a table")
     with pytest.warns(SnapshotWarning, match=f"left out.*{older.name}.*wine-registry refresh invented"):
-        assert outside.table(lake, "invented") is None, "it was not made from the file that is named now"
+        assert outside.records(lake, "invented") == {}
 
-    catalog({"wines": file(CSV)}, snapshot=before)
+
+def test_each_contract_gets_the_files_it_names(lake: Lake, publisher: Publisher, catalog: Catalog) -> None:
+    sent = {"old": b"name\nOld\n", "new": b"name,vintage\nNew,2020\n", "makers": b"maker\nMas Invente\n"}
+    files = {name: file(data, url=f"{ADDRESS}/{name}") for name, data in sent.items()}
+    catalog(files, contracts={"invented": ["old", "new"], "invented_makers": ["makers"]})
+    for name, data in sent.items():
+        publisher.sends(data, f"{ADDRESS}/{name}")
     outside.refresh(lake, "invented")
-    assert rows(lake) == [("Invented",), ("Made up",)] and older.exists()
+    made = outside.records(lake, "invented")
+    assert list(made) == ["invented", "invented_makers"]
+    assert rows(lake) == [("Old", None), ("New", "2020")], "a column that one file lacks is empty in its rows"
+    assert duckdb.read_parquet(str(made["invented_makers"].path)).fetchall() == [("Mas Invente",)]
+    assert made["invented"].files == (sha(sent["old"]), sha(sent["new"]))
 
 
 @pytest.mark.parametrize(
@@ -541,27 +539,29 @@ def test_a_zip_of_another_form_says_which_entry_is_wrong(
     publisher.sends(sent)
     with pytest.raises(EnrichmentError, match=f"not in the shape catalog/invented.yaml says: .*{words}"):
         outside.refresh(lake, "invented")
-        outside.table(lake, "invented")
+        outside.records(lake, "invented")
 
 
 def test_a_cut_that_was_written_wrong_does_not_need_the_file_again(
     lake: Lake, publisher: Publisher, catalog: Catalog
 ) -> None:
-    catalog({"wines": file(CSV, cut="SELECT vintage FROM wines")}, table="FROM wines")
+    catalog({"wines": file(CSV, cut="SELECT vintage FROM wines")})
     with pytest.raises(EnrichmentError, match="vintage"):
         outside.refresh(lake, "invented")
-    catalog({"wines": file(CSV, cut="SELECT id FROM wines")}, table="FROM wines")
+    catalog({"wines": file(CSV, cut="SELECT id FROM wines")})
     assert outside.refresh(lake, "invented") == {"wines": "stored, from an earlier download"}
-    assert publisher.asked == [ADDRESS] and rows(lake) == [(1,), (2,)]
+    assert publisher.asked == [ADDRESS] and rows(lake) == [("1",), ("2",)]
 
 
 def test_files_of_another_shape_say_which_entry_is_wrong(
     lake: Lake, publisher: Publisher, catalog: Catalog
 ) -> None:
-    catalog({"wines": file(CSV)}, table="SELECT vintage FROM wines")
+    catalog({"wines": file(CSV, read="read_parquet({file})")})
     outside.refresh(lake, "invented")
-    with pytest.raises(EnrichmentError, match=r"not in the shape catalog/invented.yaml says: .*vintage"):
-        outside.table(lake, "invented")
+    with pytest.raises(
+        EnrichmentError, match="not in the shape catalog/invented.yaml says: .*No magic bytes"
+    ):
+        outside.records(lake, "invented")
 
 
 def test_the_manifest_can_say_where_the_data_came_from(
@@ -571,7 +571,8 @@ def test_the_manifest_can_say_where_the_data_came_from(
     ratings = file(
         sent, url="https://example.org/ratings", member="ratings.csv", cut="SELECT count(*) AS n FROM ratings"
     )
-    catalog({"wines": file(CSV), "ratings": ratings})
+    named = {"invented": ["wines"], "invented_ratings": ["ratings"]}
+    catalog({"wines": file(CSV), "ratings": ratings}, contracts=named)
     assert outside.provenance(lake, "invented") is None
     publisher.sends(CSV)
     publisher.sends(sent, "https://example.org/ratings")
@@ -595,13 +596,11 @@ def test_the_manifest_can_say_where_the_data_came_from(
 # --- the catalog ----------------------------------------------------------------------------------------------------
 
 
-def test_every_source_is_pinned_and_states_its_licence(tmp_path: Path) -> None:
+def test_every_source_is_pinned_and_states_its_licence() -> None:
     documented = [
         line for line in (settings.ROOT / "docs/DATA_SOURCES.md").read_text().splitlines() if line[:2] == "| "
     ]
     assert {"eambrosia_pdo", "winemag", "xwines"} == set(outside.sources())
-    corpora = settings.config("corpora")["corpora"]
-    assert {name for name, spec in corpora.items() if "staged" not in spec} < set(outside.sources())
     for source in outside.sources():
         entry = outside.entry(source)
         assert (
@@ -614,7 +613,6 @@ def test_every_source_is_pinned_and_states_its_licence(tmp_path: Path) -> None:
         assert not outside.problems(source) and entry["licence"]["terms_url"].startswith("https://")
         [told] = [line for line in documented if entry["source"]["landing_url"] in line]
         assert entry["licence"]["name"] in told, "the documentation gives the same licence"
-        assert outside.snapshot_path(Lake(tmp_path), source), "made from the files that are named"
         for name, sent in entry["source"]["files"].items():
             assert name.isidentifier() and len(sent["sha256"]) == 64 and sent["url"].startswith("https://")
             assert "huggingface.co" not in sent["url"] or entry["version"] in sent["url"]
@@ -629,26 +627,47 @@ def test_every_source_is_pinned_and_states_its_licence(tmp_path: Path) -> None:
                 "register": "\ufeffCountry;PDOid;Main_var;Max_yield_hl;Max_yield_kg\n"
                 'FR;PDO-FR-A0001;"Aligoté B; Gamay N";8,1;4000\n'.encode()
             },
-            [
-                {
-                    "Country": "FR",
-                    "PDOid": "PDO-FR-A0001",
-                    "Main_var": "Aligoté B; Gamay N",
-                    "Max_yield_hl": "8,1",
-                    "Max_yield_kg": "4000",
-                }
-            ],
+            {
+                "eambrosia_pdo": [
+                    {
+                        "Country": "FR",
+                        "PDOid": "PDO-FR-A0001",
+                        "Main_var": "Aligoté B; Gamay N",
+                        "Max_yield_hl": "8,1",
+                        "Max_yield_kg": "4000",
+                    }
+                ]
+            },
         ),
         (
             "xwines",
             {
-                "wines": zipped("XWines_Full_100K_wines.csv", b"WineID,WineName\n1,Invented\n3,Unrated\n"),
+                "wines": zipped("XWines_Full_100K_wines.csv", b"WineID,WineName,ABV\n1,Invented,12.50\n"),
                 "ratings": zipped("XWines_Full_21M_ratings.csv", RATINGS),
             },
-            [
-                {"WineID": 1, "WineName": "Invented", "rating": 4.0, "ratings": 3},
-                {"WineID": 3, "WineName": "Unrated", "rating": None, "ratings": None},
-            ],
+            {
+                "xwines": [{"WineID": "1", "WineName": "Invented", "ABV": "12.50"}],
+                "xwines_ratings": [
+                    {"WineID": "1", "Rating": "3.0", "ratings": "1"},
+                    {"WineID": "1", "Rating": "4.5", "ratings": "2"},
+                    {"WineID": "2", "Rating": "5.0", "ratings": "1"},
+                ],
+            },
+        ),
+        (
+            "winemag",
+            {
+                "train": parquet("SELECT 'Mas Invente' AS winery, 90::BIGINT AS points, 18::DOUBLE AS price"),
+                "test": parquet("SELECT 'Test' AS winery, 91::BIGINT AS points, NULL::DOUBLE AS price"),
+                "validation": parquet("SELECT 'Last' AS winery, 92::BIGINT AS points, 7.5::DOUBLE AS price"),
+            },
+            {
+                "winemag": [
+                    {"winery": "Mas Invente", "points": "90", "price": "18.0"},
+                    {"winery": "Test", "points": "91", "price": None},
+                    {"winery": "Last", "points": "92", "price": "7.5"},
+                ]
+            },
         ),
     ],
 )
@@ -658,17 +677,19 @@ def test_each_way_of_reading_gives_what_the_file_says(
     catalog: Catalog,
     source: str,
     sent: dict[str, bytes],
-    expected: list[dict[str, Any]],
+    expected: dict[str, list[dict[str, str]]],
 ) -> None:
-    """The entries of the real catalog, on invented files of the publisher's form."""
+    """The entries of the real catalog, on invented files of the publisher's form: every value as it was written."""
     entry = settings.read_yaml(REAL / f"{source}.yaml")
     files = {name: {**spec, "sha256": sha(sent[name])} for name, spec in entry["source"]["files"].items()}
-    catalog(files, source, table=entry["table"])
+    catalog(files, source, contracts=entry["contracts"])
     for name, spec in files.items():
         publisher.sends(sent[name], spec["url"])
     outside.refresh(lake, source)
-    path = outside.table(lake, source)
-    assert duckdb.sql(f"FROM '{path}'").to_arrow_table().to_pylist() == expected
+    made = outside.records(lake, source)
+    assert {
+        c: duckdb.read_parquet(str(r.path)).to_arrow_table().to_pylist() for c, r in made.items()
+    } == expected
     if source == "xwines":
         cuts = [line["sha256"] for line in lake.rows("raw_outside_files") if line["cut_query"]]
         assert [lake.outside(cut).read_bytes() for cut in cuts] == [

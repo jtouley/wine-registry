@@ -50,7 +50,25 @@ def entry(source: str) -> Mapping[str, Any]:
 
 
 def problems(source: str) -> list[str]:
-    """What the entry of a source leaves out about its licence."""
+    """What is wrong with the entry of a source: its licence, or which of its files are read for which contract."""
+    where, spec = f"catalog/{source}.yaml", entry(source)
+    named = spec.get("contracts") or {}
+    read, files = sorted(file for some in named.values() for file in some), sorted(spec["source"]["files"])
+    said = [
+        f"{where} names contracts/outside/{c}.odcs.yaml, which is not there"
+        for c in named
+        if not (settings.CONTRACTS / f"outside/{c}.odcs.yaml").exists()
+    ]
+    if source not in named:
+        said.append(
+            f"{where}: contracts names none of the source's own name, which says how many rows it has"
+        )
+    if read != files:
+        said.append(f"{where}: contracts has to name each file once: {files}, not {read}")
+    return [*_licence_problems(source), *said]
+
+
+def _licence_problems(source: str) -> list[str]:
     licence = entry(source).get("licence")
     said = licence if isinstance(licence, Mapping) else {}
     return [
@@ -62,7 +80,7 @@ def problems(source: str) -> list[str]:
 
 def check(names: Iterable[str]) -> None:
     """Raises for a source that is not in the catalog, or whose licence is not stated. Nobody is asked."""
-    if found := [problem for name in names for problem in problems(name)]:
+    if found := [problem for name in names for problem in _licence_problems(name)]:
         raise EnrichmentError("; ".join(found))
 
 
@@ -94,7 +112,7 @@ def _cut_query(name: str, file: Mapping[str, Any], path: Path | None = None) -> 
 def fetch(lake: Lake) -> dict[str, bool]:
     """Bring the outside files of the owner's dataset, and ask nobody else; says of each source whether it is here."""
     _bring(lake)
-    return {source: bool(records(lake, source)) for source in sources()}
+    return {source: all(stored(lake, source).values()) for source in sources()}
 
 
 def _bring(lake: Lake) -> None:

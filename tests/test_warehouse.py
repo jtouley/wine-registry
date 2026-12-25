@@ -23,11 +23,13 @@ import duckdb
 import jinja2
 import numpy as np
 import pytest
+from conftest import publish
 from PIL import Image
 
-from wine_registry import contracts, ontology, settings, warehouse
+from wine_registry import contracts, dbt_run, ontology, settings, warehouse
+from wine_registry.dbt_run import Dbt
 from wine_registry.enrichment import corpora, embeddings, vivino
-from wine_registry.enrichment import outside as stored
+from wine_registry.enrichment import outside as outside_data
 from wine_registry.ingest import cellar, change, mistakes, units
 from wine_registry.lake import Lake
 
@@ -209,11 +211,11 @@ CORPUS += [
 EXTRA = [outside("newcomer", "Testone", "quillo marn")]
 
 
-def stage_corpus(lake: Lake, staged: Path) -> None:
-    columns = contracts.load("dim_reference_wines").columns
-    kept = {c: columns[c] for c in settings.config("corpora")["staged_columns"]}
-    late = (lake.root / "raw/external_snapshots/later.parquet").exists()
-    create(staged / "corpus.parquet", kept, CORPUS + (EXTRA if late else []))
+def stage_corpus(lake: Lake, staged: Path, dbt: Dbt) -> None:
+    late = outside_data.records(lake, "winemag")
+    columns = contracts.load(corpora.CORPUS).columns
+    create(staged / "corpus.parquet", columns, CORPUS + (EXTRA if late else []))
+    (staged / "outside_checks.json").write_text(json.dumps(["a rule of the outside wines"] if late else []))
 
 
 def stage_vivino(lake: Lake, staged: Path) -> None:
@@ -545,7 +547,7 @@ def build(lake: Lake, as_of: date) -> Built:
     with warehouse.connect(lake) as con:
         for name in contracts.names("mart"):
             tables[name] = con.sql(f"FROM {name}").to_arrow_table().to_pylist()
-    results = json.loads((lake.root / ".build/target/run_results.json").read_text())["results"]
+    results = json.loads((lake.root / ".build/tables/run_results.json").read_text())["results"]
     return Built(result, tables, {r["unique_id"].split(".")[2] for r in results})
 
 
@@ -616,9 +618,11 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
     lake.append("raw_wine_records", [crossed | later | {"peak_start": 2025, "peak_end": 2029}])
     snapshots = lake.root / "raw/external_snapshots"
     snapshots.mkdir()
-    for name in ("later", "xwines-older", Path(stored.entry("winemag")["snapshot"]["name"]).stem):
-        shutil.copyfile(lake.root / "warehouse/mart_palate.parquet", snapshots / f"{name}.parquet")
-    return BuiltCellar(lake, first, second, copy, failure.value, build(lake, LATER))
+    (snapshots / "xwines-older.parquet").write_bytes(b"from before the files were stored")
+    with pytest.MonkeyPatch.context() as patch:
+        publish(lake, patch, "winemag", train=[{"title": "Newcomer"}])
+        repaired = build(lake, LATER)
+    return BuiltCellar(lake, first, second, copy, failure.value, repaired)
 
 
 # --- a second cellar: labels that tell a colour or do not, and lines that contradict each other -----------------------
@@ -1897,20 +1901,19 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
     if change_one == "the list of what is kept":  # cut off by a full disk or a loss of power
         (lake.root / ".build/kept.json").write_text('{"dim_reference_wines": {"key"')
 
-    def run(folder: Path, database: Path, variables: Row, skip: list[str], lock: int) -> None:
-        raise DbtWouldRun(skip)
+    def run(_: Dbt, database: Path, exclude: str, *names: str) -> None:
+        raise DbtWouldRun(names[: names.index("--indirect-selection")])
 
-    def stage(*args: Any) -> None:
+    def stage(*args: Any, **more: Any) -> None:
         read.append(args)
-        stage_corpus(*args)
+        stage_corpus(*args, **more)
 
-    monkeypatch.setattr(warehouse, "_run_dbt", run)
+    monkeypatch.setattr(Dbt, "build", run)
     monkeypatch.setattr(corpora, "stage", stage)
     with pytest.raises(DbtWouldRun) as would:
         warehouse.build(lake, LATER)
-    assert would.value.args[0] == (
-        [m for models, _ in warehouse.KEPT.values() for m in models] if kept else []
-    )
+    models = [m for models, _ in warehouse.KEPT.values() for m in models] if kept else []
+    assert would.value.args[0] == (*corpora.MODELS, *models)
     assert len(read) == staged
 
 
@@ -1928,7 +1931,7 @@ def test_tables_that_were_moved_halfway_are_not_taken_for_a_finished_build(
         return place(lake, name)
 
     with monkeypatch.context() as patch:
-        patch.setattr(warehouse, "_run_dbt", lambda *_: None)
+        patch.setattr(Dbt, "build", lambda *_: [])
         patch.setattr(warehouse, "_exported", full)
         with pytest.raises(OSError, match="no space left"):
             warehouse.build(lake, LATER)
@@ -1960,13 +1963,16 @@ def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     # What was left out is said in the result, and for as long as it is true: the corpora are not staged every time.
     unfit = "3 invented values do not fit"
     assert built_cellar.first.result.warnings == built_cellar.second.result.warnings == [unfit]
-    assert len(result.warnings) == 2 and result.warnings[0] == unfit
+    assert result.warnings == [
+        unfit,
+        *warehouse._left_out(built_cellar.lake)[-1:],
+        "a rule of the outside wines",
+    ]
     assert "xwines-older.parquet" in result.warnings[1]
-    assert warehouse._left_out(built_cellar.lake) == result.warnings[1:]
     assert f"absent: eambrosia_pdo, xwines\nwarning: {unfit}\nwarning: xwines" in str(result)
     manifest = json.loads((built_cellar.lake.root / "manifest.json").read_text())
     assert (manifest["sources"], manifest["warnings"]) == (result.sources, result.warnings)
-    assert {name: said["pin"] for name, said in manifest["outside"].items()} == {"winemag": "df95e59727a2"}
+    assert {name: said["rows"] for name, said in manifest["outside"].items()} == {"winemag": 1}
 
 
 @dbt
@@ -2138,7 +2144,7 @@ def test_a_build_waits_for_the_dbt_of_one_that_was_stopped(
         raise KeyboardInterrupt
 
     monkeypatch.setattr(warehouse, "LOCK_SECONDS", 0.2)
-    monkeypatch.setattr(warehouse.subprocess, "run", stopped)
+    monkeypatch.setattr(dbt_run.subprocess, "run", stopped)
     with pytest.raises(KeyboardInterrupt):
         warehouse.build(lake, AS_OF)
     with pytest.raises(warehouse.WarehouseError, match="another build"):
@@ -2153,7 +2159,7 @@ def test_a_dbt_that_ends_without_a_word_is_reported_with_its_log(
     lake: Lake, patched: pytest.MonkeyPatch, monkeypatch: pytest.MonkeyPatch
 ):
     silent = subprocess.CompletedProcess([], 2, stdout="")
-    monkeypatch.setattr(warehouse.subprocess, "run", lambda *_, **__: silent)
+    monkeypatch.setattr(dbt_run.subprocess, "run", lambda *_, **__: silent)
     with pytest.raises(warehouse.WarehouseError, match="code 2 and gave no reason.*dbt.log"):
         warehouse.build(lake, AS_OF)
 
@@ -2165,7 +2171,7 @@ def test_a_wrong_profile_is_reported_as_a_build_that_failed(lake: Lake):
 
 
 def test_a_damaged_outside_file_is_reported_as_a_build_that_failed(lake: Lake):
-    [register] = stored.entry("eambrosia_pdo")["source"]["files"].values()
+    [register] = outside_data.entry("eambrosia_pdo")["source"]["files"].values()
     line = {"record_id": "1", "source": "eambrosia_pdo", "sha256": register["sha256"], "url": register["url"]}
     line |= {"size": 7, "licence": "cc-by-4.0", "version": "2", "recorded_at": NOW}
     lake.append("raw_outside_files", [line])

@@ -238,7 +238,8 @@ def _validate(args: argparse.Namespace) -> int:
 
     problems = contracts.file_problems() + ontology.problems()
     problems += [problem for source in outside.sources() for problem in outside.problems(source)]
-    problems += [f"{path} is out of date: wine-registry codegen --write" for path in codegen.drift()]
+    if not problems:  # the generated files are made from what was just checked
+        problems += [f"{path} is out of date: wine-registry codegen --write" for path in codegen.drift()]
     lake = Lake()
     if (lake.root / "manifest.json").exists():
         with warehouse.connect(lake) as con, tempfile.TemporaryDirectory() as folder:

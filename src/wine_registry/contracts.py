@@ -116,7 +116,7 @@ class Contract:
 
     @property
     def layer(self) -> str:
-        """raw (JSONL in the lake), mart (built by dbt) or interface (the shape of an answer)."""
+        """raw (JSONL in the lake), intermediate or mart (built by dbt), or interface (the shape of an answer)."""
         return self.custom("layer")
 
     def enum(self, column: str) -> tuple[Any, ...]:
@@ -424,16 +424,22 @@ def file_problems() -> list[str]:
     problems = []
     for name in names():
         contract = load(name)
-        for error in validator.iter_errors(contract.doc):
-            problems.append(f"{name}: {error.json_path}: {error.message[:200]}")
+        problems += _schema_problems(validator, name, contract.doc)
         if contract.doc["id"] != name or contract.object["name"] != name:
             problems.append(f"{name}: id, table and file name differ")
-        if contract.layer not in ("raw", "mart", "interface"):
+        if contract.layer not in ("raw", "intermediate", "mart", "interface"):
             problems.append(f"{name}: customProperty layer is missing")
         for p in contract.properties:
             problems += _column_problems(f"{name}.{p['name']}", p)
         checks(name)  # raises on a rule that cannot run
+    # Of the outside sources; the rest of what they say is checked by the generator that reads them.
+    for path in sorted((CONTRACTS / "outside").glob("*.odcs.yaml")):
+        problems += _schema_problems(validator, f"outside/{path.name}", read_yaml(path))
     return [*problems, *_vocabulary_problems()]
+
+
+def _schema_problems(validator: jsonschema.protocols.Validator, name: str, doc: Any) -> list[str]:
+    return [f"{name}: {error.json_path}: {error.message[:200]}" for error in validator.iter_errors(doc)]
 
 
 def _column_problems(where: str, p: Mapping[str, Any]) -> Iterable[str]:

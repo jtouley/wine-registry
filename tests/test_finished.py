@@ -19,7 +19,7 @@ from conftest import FakeHub, Tables, export
 
 from wine_registry import finished, queries, settings, warehouse
 from wine_registry import lake as lake_module
-from wine_registry.lake import SNAPSHOTS, HubError, Lake
+from wine_registry.lake import OUTSIDE, SNAPSHOTS, HubError, Lake
 from wine_registry.warehouse import WarehouseError
 
 LOST = OSError("the line went dead")
@@ -66,7 +66,7 @@ class Computer:
 def computer(hub: FakeHub, tables: Tables, tmp_path: Path) -> Callable[[str], Computer]:
     def make(name: str) -> Computer:
         made = Computer(Lake(tmp_path / name), tables)
-        (made.lake.root / SNAPSHOTS).mkdir(parents=True, exist_ok=True)
+        made.lake.root.mkdir(exist_ok=True)
         (made.lake.root / ".remote.json").write_text('{"dataset": "someone/cellar"}')
         return made
 
@@ -79,7 +79,7 @@ def home(computer: Callable[[str], Computer], monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(finished, "LOOK_AGAIN_AFTER", -1.0)
     monkeypatch.setattr(warehouse, "ensure_fresh", lambda _: pytest.fail("nothing is to be built"))
     home = computer("home")
-    (home.lake.root / SNAPSHOTS / "wines.parquet").write_bytes(b"outside data")
+    home.lake.put_outside(b"outside data")
     home.sends("first")
     return home
 
@@ -264,18 +264,16 @@ def test_a_bottle_does_not_vanish_once_it_is_sent(
     assert home.reads() == here.reads() == (["alpha", "beta", "first"], [])
 
 
-@pytest.mark.parametrize("lacks", ["the lines", "the outside data", "the outside files"])
+@pytest.mark.parametrize("lacks", ["the lines", "the outside files"])
 def test_a_line_recorded_where_the_cellar_is_not_does_not_hide_the_cellar(
     home: Computer, here: Computer, hub: FakeHub, lacks: str
 ) -> None:
-    if lacks != "the outside data":  # there is none, or it is there as it was sent
-        (home.lake.root / SNAPSHOTS / "wines.parquet").unlink()
-        if lacks == "the outside files":
-            home.lake.put_outside(b"outside data")
+    if lacks == "the lines":  # and there is no outside data that would be missed
+        shutil.rmtree(home.lake.root / OUTSIDE)
         hub.files.clear()
         home.builds()
         home.syncs()
-    if lacks != "the lines":
+    else:
         shutil.copytree(home.lake.root / "raw/tasting_notes", here.lake.root / "raw/tasting_notes")
     here.records("second")
     bottles, [note] = here.reads()
@@ -317,6 +315,13 @@ def test_other_settings_here_are_named_and_apply_after_a_build(home: Computer, h
     home.syncs()
     bottles, [note] = here.reads()
     assert note.startswith("the owner's settings (profile.yaml) are not on this computer")
+
+
+def test_a_file_that_builds_no_longer_read_is_not_missed(home: Computer, hub: FakeHub) -> None:
+    spoil(hub, lambda manifest: manifest["raw_files"].append(f"{SNAPSHOTS}/invented-1.0.parquet"))
+    (home.lake.root / "profile.yaml").write_text("liking_threshold: 2")
+    home.builds()
+    assert home.reads() == (["first"], []), "made with other settings, of all that builds read"
 
 
 def test_a_public_dataset_is_named(here: Computer, hub: FakeHub) -> None:

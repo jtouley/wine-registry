@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import yaml
+from conftest import publish
 
 from wine_registry import contracts, ontology, settings
-from wine_registry.enrichment import SnapshotWarning, outside
+from wine_registry.enrichment import SnapshotWarning
 from wine_registry.lake import Lake
 
 PELAVERGA = "it-piedmont-langhe-verduno-pelaverga"
@@ -478,21 +478,22 @@ def test_a_vintage_moves_every_place_of_its_region(lake: Lake, tmp_path: Path):
 # --- the EU register ------------------------------------------------------------------------------------------------
 
 
-def register(lake: Lake, *wines: tuple[str, ...]) -> None:
-    """A snapshot with these rows of (PDOid, PDOnam, WineNam, Color, Main_var, Second_var), every column text. The last
-    may be left out."""
-    path = outside.snapshot_path(lake, "eambrosia_pdo")
-    assert path
-    path.parent.mkdir(parents=True)
+@pytest.fixture
+def register(lake: Lake, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
+    """Give the lake a register with these rows of (PDOid, PDOnam, WineNam, Color, Main_var, Second_var). The last may be
+    left out."""
     columns = ("PDOid", "PDOnam", "WineNam", "Color", "Main_var", "Second_var")
-    rows = [dict(zip(columns, (*w, "na"), strict=False)) | {"Country": w[0][4:6]} for w in wines]
-    pq.write_table(pa.Table.from_pylist(rows), path)
+
+    def store(*wines: tuple[str, ...]) -> None:
+        rows = [dict(zip(columns, (*w, "na"), strict=False)) | {"Country": w[0][4:6]} for w in wines]
+        publish(lake, monkeypatch, "eambrosia_pdo", register=rows)
+
+    return store
 
 
-def test_the_register_adds_to_the_places_it_shares(lake: Lake, tmp_path: Path):
+def test_the_register_adds_to_the_places_it_shares(lake: Lake, tmp_path: Path, register: Callable[..., None]):
     pdo_id = "PDO-FR-A0736"  # the file of Chablis and its Premier Cru
     register(
-        lake,
         (pdo_id, "Chablis", "Chablis", "White", "Chardonnay B"),
         (pdo_id, "Chablis", "Chablis Premier Cru", "Rosé", "Pinot Noir N; Unheard Of N"),
         (pdo_id, "Chablis", "Chablis Invented", "White", "na"),
@@ -505,9 +506,8 @@ def test_the_register_adds_to_the_places_it_shares(lake: Lake, tmp_path: Path):
     assert ontology.resolve("Chablis Invented") == CHABLIS
 
 
-def test_only_the_register_prescribes_grapes(lake: Lake, tmp_path: Path):
+def test_only_the_register_prescribes_grapes(lake: Lake, tmp_path: Path, register: Callable[..., None]):
     register(
-        lake,
         ("PDO-FR-A0736", "Chablis", "Chablis", "White", "Chardonnay B", "Aligoté B; Cépage Fictif B"),
         ("PDO-FR-A0736", "Chablis", "Chablis Premier Cru", "White", "Chardonnay B----Pinot Blanc  B"),
     )
@@ -545,17 +545,20 @@ def test_a_list_says_whether_it_is_every_grape_allowed(
     grapes: list[str],
     unknown: list[str],
     complete: bool,
+    register: Callable[..., None],
 ):
-    register(lake, (*file, file[1], "Red", varieties))
+    register((*file, file[1], "Red", varieties))
     nodes = {n["appellation_id"]: n for n in staged(lake, tmp_path)("ontology_appellations")}
     node = nodes[ontology.resolve(file[1])]
     assert (node["prescribed_grapes"], node["prescribed_unknown"]) == (grapes, unknown)
     assert node["prescribed_is_complete"] is complete
 
 
-def test_a_variety_of_the_register_is_a_grape_known_by_name(lake: Lake, tmp_path: Path):
+def test_a_variety_of_the_register_is_a_grape_known_by_name(
+    lake: Lake, tmp_path: Path, register: Callable[..., None]
+):
     new = ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red")
-    register(lake, (*new, "Vitigno Fictif N; Uva Fictif G; Francavidda B; Croatina N"))
+    register((*new, "Vitigno Fictif N; Uva Fictif G; Francavidda B; Croatina N"))
     assert ontology.grape_id("Vitigno Fictif") == "vitigno_fictif"
     rows = {g["grape_id"]: g for g in staged(lake, tmp_path)("ontology_grapes")}
     assert (rows["vitigno_fictif"]["name"], rows["vitigno_fictif"]["colour"]) == ("Vitigno Fictif", "red")
@@ -576,18 +579,22 @@ def test_a_variety_of_the_register_is_a_grape_known_by_name(lake: Lake, tmp_path
     ],
 )
 def test_a_label_may_give_a_grape_a_shorter_name(
-    lake: Lake, tmp_path: Path, grape: str, may_mean: str, never: str
+    lake: Lake,
+    tmp_path: Path,
+    grape: str,
+    may_mean: str,
+    never: str,
+    register: Callable[..., None],
 ):
     new = ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red")
-    register(lake, (*new, "Lambrusco Inventato N"))
+    register((*new, "Lambrusco Inventato N"))
     meant = {(r["grape_id"], r["may_mean"]) for r in staged(lake, tmp_path)("ontology_short_names")}
     assert (grape, may_mean) in meant and (grape, never) not in meant and (may_mean, grape) not in meant
 
 
-def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):
+def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path, register: Callable[..., None]):
     new = ("PDO-IT-A9999", "Collina Inventata/Inventata")
     register(
-        lake,
         (*new, "Collina Inventata", "Red", "Nebbiolo N; Pelaverga N"),
         (*new, "Collina Inventata Riserva/Vecchia", "Red", "Barbera N"),
     )
@@ -612,7 +619,7 @@ def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):
     assert ontology.resolve("Vecchia") is None
 
 
-def test_a_register_name_that_does_not_name_its_place_is_left_out(lake: Lake):
+def test_a_register_name_that_does_not_name_its_place_is_left_out(lake: Lake, register: Callable[..., None]):
     new = ("PDO-IT-A9999", "Collina Inventata")
     names = [
         "Collina Inventata Chardonnay",
@@ -623,17 +630,17 @@ def test_a_register_name_that_does_not_name_its_place_is_left_out(lake: Lake):
         "Merlot Riserva",
         "Inventata",  # a place may be named by a part of its name only when the file says so
     ]
-    register(lake, *((*new, name, "White", "Chardonnay B") for name in names))
+    register(*((*new, name, "White", "Chardonnay B") for name in names))
     assert [ontology.resolve(name) for name in names] == [*["pdo-it-a9999"] * 2, *[None] * 5]
     assert ontology.resolve("Collina Inventata") == "pdo-it-a9999"
 
 
-def test_no_grape_colour_or_style_is_a_place(lake: Lake):
+def test_no_grape_colour_or_style_is_a_place(lake: Lake, register: Callable[..., None]):
     words = settings.ontology("name_normalisation")
     colours = {w for by_colour in words["colour_words"].values() for w in sum(by_colour.values(), [])}
     grapes = {n for g in settings.ontology("grapes")["grapes"] for n in (g["name"], *g.get("aliases", []))}
     alone = sorted(grapes | colours | {*words["added_words"], *words["cru_words"], "Superiore", "Spumante"})
-    register(lake, *(("PDO-IT-A9999", "Collina Inventata", word, "Red", "na") for word in alone))
+    register(*(("PDO-IT-A9999", "Collina Inventata", word, "Red", "na") for word in alone))
     found = {word: place for word in alone if (place := ontology.resolve(word))}
     assert "pdo-it-a9999" not in found.values()
     # Of single words, only wines called by the one place that makes them.
@@ -642,9 +649,10 @@ def test_no_grape_colour_or_style_is_a_place(lake: Lake):
     )
 
 
-def test_nothing_is_taken_from_the_grape_where_the_wine_is_of_another_kind(lake: Lake, tmp_path: Path):
+def test_nothing_is_taken_from_the_grape_where_the_wine_is_of_another_kind(
+    lake: Lake, tmp_path: Path, register: Callable[..., None]
+):
     register(
-        lake,
         ("PDO-FR-A0192", "Macvin du Jura", "Macvin du Jura", "White", "Chardonnay B"),
         ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "White", "Chardonnay B"),
     )
@@ -655,16 +663,16 @@ def test_nothing_is_taken_from_the_grape_where_the_wine_is_of_another_kind(lake:
     assert [(s["scope_id"], s["colour"]) for s in styles if s["unlike_grape"]] == [("pdo-fr-a0192", "white")]
 
 
-def test_a_name_of_ours_beats_the_same_name_in_the_register(lake: Lake):
-    register(lake, ("PDO-IT-A9999", "Barolo", "Barolo", "White", "na"))
+def test_a_name_of_ours_beats_the_same_name_in_the_register(lake: Lake, register: Callable[..., None]):
+    register(("PDO-IT-A9999", "Barolo", "Barolo", "White", "na"))
     assert ontology.resolve("Barolo") == "it-piedmont-langhe-barolo"
 
 
-def test_another_version_of_the_register_is_left_out_with_a_warning(lake: Lake, tmp_path: Path):
-    register(lake, ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", "na"))
-    stored = outside.snapshot_path(lake, "eambrosia_pdo")
-    assert stored
-    stored.rename(stored.with_name("eambrosia_pdo-0123456789ab.parquet"))
+def test_another_version_of_the_register_is_left_out_with_a_warning(
+    lake: Lake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, register: Callable[..., None]
+):
+    register(("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", "na"))
+    monkeypatch.setattr(settings, "CATALOG", settings.ROOT / "catalog")
     with pytest.warns(SnapshotWarning, match="wine-registry refresh"):
         nodes = staged(lake, tmp_path)("ontology_appellations")
     assert {n["source"] for n in nodes} == {"ontology"}

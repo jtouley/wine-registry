@@ -267,7 +267,10 @@ def test_the_fingerprint_moves_with_every_line_and_not_otherwise(lake: Lake):
     folder = lake.files("raw_bottle_events")[0].parent
     (folder / "1.jsonl.ab.partial").write_text("{")
     (lake.root / "raw" / "list.docx").write_text("mine")
-    assert lake.fingerprint() == after
     (lake.root / "raw" / "external_snapshots").mkdir()
-    (lake.root / "raw" / "external_snapshots" / "invented.parquet").write_bytes(b"1")
+    (lake.root / "raw" / "external_snapshots" / "invented.parquet").write_bytes(
+        b"an earlier version read these"
+    )
+    assert lake.fingerprint() == after
+    lake.put_outside(b"1")
     assert lake.fingerprint() != after

@@ -4,21 +4,28 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import io
 import json
+import shutil
 import socket
-from collections.abc import Callable, Iterator, Mapping
+import zipfile
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import duckdb
 import httpx2
+import pyarrow as pa
+import pyarrow.csv
+import pyarrow.parquet as pq
 import pytest
+import yaml
 from huggingface_hub.errors import RemoteEntryNotFoundError
 
 from wine_registry import contracts, settings, warehouse
 from wine_registry import lake as lake_module
-from wine_registry.enrichment import embeddings
+from wine_registry.enrichment import embeddings, outside
 from wine_registry.lake import Lake
 
 Tables = Callable[..., duckdb.DuckDBPyConnection]
@@ -116,6 +123,55 @@ def tables() -> Tables:
         return con
 
     return build
+
+
+def zipped(member: str, data: bytes) -> bytes:
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.writestr(member, data)
+    return packed.getvalue()
+
+
+def in_table(rows: Sequence[Mapping[str, Any]], contract: str) -> pa.Table:
+    """Rows with every column of the publisher's that the contract names. One that a row leaves out is empty."""
+    columns = settings.read_yaml(settings.CONTRACTS / f"outside/{contract}.odcs.yaml")["schema"][0][
+        "properties"
+    ]
+    names = [q["value"] for c in columns for q in c["customProperties"] if q["property"] == "sourceField"]
+    assert not {c for row in rows for c in row} - {*names}, "a column no contract names"
+    return pa.table({c: [row.get(c) for row in rows] for c in names})
+
+
+def publish(lake: Lake, patch: pytest.MonkeyPatch, source: str, **files: Sequence[Mapping[str, Any]]) -> None:
+    """Store invented files of a source of the real catalog: `publish(lake, patch, "winemag", train=[{"title": ...}])`.
+
+    Each goes the way of the real one, in the form its publisher sends; only the checksum in the catalog is another.
+    """
+    catalog, folder = lake.root.parent / "catalog", lake.root.parent / f"sent-by-{source}"
+    if not catalog.exists():
+        shutil.copytree(settings.CATALOG, catalog)
+    folder.mkdir()
+    entry = settings.read_yaml(catalog / f"{source}.yaml")
+    for contract, names in entry["contracts"].items():
+        for name in names:
+            spec, rows = entry["source"]["files"][name], files.pop(name, [])
+            table = pa.Table.from_pylist(list(rows)) if "cut" in spec else in_table(rows, contract)
+            (folder / name).write_bytes(_as_sent(spec, table))
+            spec["sha256"] = warehouse.file_sha256(folder / name)
+    assert not files, f"not files of {source}: {list(files)}"
+    (catalog / f"{source}.yaml").write_text(yaml.safe_dump(entry, sort_keys=False))
+    patch.setattr(settings, "CATALOG", catalog)
+    outside.refresh(lake, source, folder)
+
+
+def _as_sent(file: Mapping[str, Any], table: pa.Table) -> bytes:
+    out = io.BytesIO()
+    if "read_parquet" in file["read"]:
+        pq.write_table(table, out)
+    else:
+        form = pa.csv.WriteOptions(delimiter=";" if "delim=';'" in file["read"] else ",")
+        pa.csv.write_csv(table, out, form)
+    return zipped(file["member"], out.getvalue()) if "member" in file else out.getvalue()
 
 
 def export(lake: Lake, tables: Tables, *bottles: str, **manifest: Any) -> None:

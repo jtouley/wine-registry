@@ -182,12 +182,12 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
             for kind in (SnapshotWarning, vivino.LeftOutWarning, embeddings.NoVectorWarning):
                 warnings.simplefilter("always", kind)
             stage_all(lake, staged, dbt, download)
+            came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
         # Making the corpus is skipped when nothing changed, so what there is to say about it is asked for again.
         said = dict.fromkeys(
             [*(str(w.message) for w in caught), *_left_out(lake), *corpora.failed_checks(staged)]
         )
         sources, left_out = _sources(staged), list(said)
-        came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
     except DbtFailed as e:
         raise WarehouseError(str(e)) from e
     except (ValueError, OSError, LakeError, duckdb.Error) as e:

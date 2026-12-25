@@ -44,4 +44,4 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Colour, when the source states it."
-        enum: [{value: white}, {value: red}, {value: rose}]
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]

@@ -21,6 +21,6 @@ select 'body_limits' as rule, (SELECT COUNT(*) FROM {{ ref('int_reference_corpus
 union all
 select 'tannin_limits' as rule, (SELECT COUNT(*) FROM {{ ref('int_reference_corpus') }} WHERE tannin < 0 OR tannin > 5) as broken_rows
 union all
-select 'colour_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('int_reference_corpus') }} WHERE colour NOT IN ('white', 'red', 'rose')) as broken_rows
+select 'colour_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('int_reference_corpus') }} WHERE colour NOT IN ('white', 'red', 'rose', 'orange')) as broken_rows
 )
 where broken_rows > 0

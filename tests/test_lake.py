@@ -188,7 +188,7 @@ def test_without_a_dataset_nothing_is_sent_and_it_says_so(lake: Lake):
 
 LINE = "raw/tasting_notes/dt=2026-01-01/010203000000-0123abcd.jsonl"
 BLOB = f"blobs/images/{hashlib.sha256(b'image').hexdigest()[:2]}/{hashlib.sha256(b'image').hexdigest()}.jpg"
-SNAPSHOT = "raw/external_snapshots/invented-1.0.parquet"
+SNAPSHOT = "raw/external_snapshots/invented-1.0.parquet"  # brought and kept, and read by no build
 
 
 class Dataset(BaseHTTPRequestHandler):
@@ -307,7 +307,7 @@ def test_the_dataset_tells_what_a_build_from_it_would_read(lake: Lake, dataset):
     original = f"raw/outside/{hashlib.sha256(b'sent').hexdigest()}"
     dataset.files[original] = b"sent"
     state = lake.look()
-    assert state.sources() == {LINE: 3, SNAPSHOT: 1, original: 4}
+    assert state.sources() == {LINE: 3, original: 4}
     lake.pull()
     assert lake.sources() == state.sources()
     before = lake.fingerprint()
