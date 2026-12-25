@@ -423,7 +423,7 @@ models:
     description: What the curve and vintage chart give, kept beside an owner's override.
   - name: vintage_shift_years
     data_type: INTEGER
-    description: Years the vintage chart moves the window; 0 when it says nothing.
+    description: Years the vintage chart moves the window; 0 when it moves nothing, also where it has a note.
   - name: window_note
     data_type: VARCHAR
     description: The owner's reason for an override, or the vintage chart's note.
@@ -448,6 +448,63 @@ models:
     data_type: VARCHAR
     description: Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style
       is that of its still wine.
+- name: fct_buying_habits
+  description: 'The rules and habits that hold: neither taken back nor replaced.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: habit_id
+    data_type: VARCHAR
+    description: UUID of the row.
+  - name: statement_id
+    data_type: VARCHAR
+    description: UUID of the statement.
+  - name: said_on
+    data_type: DATE
+    description: Day it was said.
+  - name: words
+    data_type: VARCHAR
+    description: The words, as they were said.
+  - name: said_by
+    data_type: VARCHAR
+    description: Who said it, when it wasn't the owner.
+  - name: until
+    data_type: DATE
+    description: Last day it holds; null when it was not said for a time.
+  - name: part
+    data_type: INTEGER
+    description: Number of the limit within the statement.
+  - name: position
+    data_type: INTEGER
+    description: Place of this kind of wine in the statement, as it was said.
+  - name: habit
+    data_type: VARCHAR
+    description: What this kind of wine is to them, or in the rule.
+  - name: place
+    data_type: VARCHAR
+    description: 'Where it comes from: an appellation_id.'
+  - name: place_name
+    data_type: VARCHAR
+    description: The name of that place.
+  - name: grape
+    data_type: VARCHAR
+    description: 'Its grape: a grape_id.'
+  - name: colour
+    data_type: VARCHAR
+    description: Its colour.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for sparkling wine, false for still wine, null when they said neither.
+  - name: not_known
+    data_type: VARCHAR
+    description: What they called a place or a grape that the ontology lacks.
+  - name: confirmed_on
+    data_type: DATE
+    description: Day they said yes to what they were asked.
+  - name: to_confirm
+    data_type: VARCHAR
+    description: The question that the statement waits on; null when it counts.
 - name: fct_cellar_inventory
   description: 'The life of every bottle: one row per event with the bottle''s full state after it.'
   config:
