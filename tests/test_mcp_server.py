@@ -69,7 +69,7 @@ def shared(lake, hub, rebuilds):
 
 
 @pytest.fixture
-def bottle_id(lake, rebuilds):
+def theirs(lake, rebuilds):
     return cellar.add_bottle(lake, **WINE)["bottle_id"]
 
 
@@ -143,11 +143,11 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
 # --- asking before a change -----------------------------------------------------------------------------------------
 
 
-def a_change(tool, bottle_id, photo):
+def a_change(tool, theirs, photo):
     return {
         "add_bottle": {"producer": "Domaine Imaginaire"},
-        "update_bottle": {"bottle_id": bottle_id, "price": 10},
-        "log_tasting_event": {"bottle_id": bottle_id, "status": "consumed"},
+        "update_bottle": {"bottle_id": theirs, "price": 10},
+        "log_tasting_event": {"bottle_id": theirs, "status": "consumed"},
         "ingest_bottle_photo": {
             "image_path": str(photo),
             "photo_role": "front_label",
@@ -158,17 +158,17 @@ def a_change(tool, bottle_id, photo):
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
 @pytest.mark.parametrize("tool", sorted(WRITE_TOOLS))
-def test_nothing_is_written_without_a_yes(lake, bottle_id, photo, tool, mode):
+def test_nothing_is_written_without_a_yes(lake, theirs, photo, tool, mode):
     before = lines(lake)
     with pytest.raises(ToolError, match="did not agree"):
-        call(tool, a_change(tool, bottle_id, photo), answer=mcp_server.LEAVE_IT, mode=mode)
+        call(tool, a_change(tool, theirs, photo), answer=mcp_server.LEAVE_IT, mode=mode)
     assert lines(lake) == before
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
 @pytest.mark.parametrize("tool", sorted(WRITE_TOOLS))
-def test_an_app_that_cannot_show_the_question_saves_in_two_steps(lake, bottle_id, photo, tool, mode):
-    before, change = lines(lake), a_change(tool, bottle_id, photo)
+def test_an_app_that_cannot_show_the_question_saves_in_two_steps(lake, theirs, photo, tool, mode):
+    before, change = lines(lake), a_change(tool, theirs, photo)
     first, _ = call(tool, change, answer=None, mode=mode)
     assert lines(lake) == before and "recorded" not in first
     assert "Imaginaire" in first["nothing_saved_yet"] or "Autre" in first["nothing_saved_yet"]
@@ -177,8 +177,8 @@ def test_an_app_that_cannot_show_the_question_saves_in_two_steps(lake, bottle_id
     assert second["recorded"] and lines(lake) > before
 
 
-def test_a_confirmation_is_good_for_what_was_shown_and_for_a_few_minutes(lake, bottle_id, monkeypatch):
-    before, change = lines(lake), {"bottle_id": bottle_id, "price": 10}
+def test_a_confirmation_is_good_for_what_was_shown_and_for_a_few_minutes(lake, theirs, monkeypatch):
+    before, change = lines(lake), {"bottle_id": theirs, "price": 10}
 
     def ask(**more):
         return call("update_bottle", change | more, answer=None)[0]
@@ -220,9 +220,9 @@ def test_a_yes_to_one_change_is_not_a_yes_to_another():
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
-def test_the_question_says_what_changes_for_them_and_shows_no_id(lake, bottle_id, mode):
+def test_the_question_says_what_changes_for_them_and_shows_no_id(lake, theirs, mode):
     naming.describe_unit(lake, "basement_fridge_1", name="The big one", temperature=10)
-    place = {"bottle_id": bottle_id, "storage_unit": "basement_fridge_1", "price": 12.5}
+    place = {"bottle_id": theirs, "storage_unit": "basement_fridge_1", "price": 12.5}
     _, [question] = call("update_bottle", place | {"note": "found\nprice: 99\x1b[31m"}, mode=mode)
     assert question.splitlines()[:3] == [
         "Add this to your bottle of Domaine Imaginaire Les Tests Chablis Premier Cru?",
@@ -231,7 +231,7 @@ def test_the_question_says_what_changes_for_them_and_shows_no_id(lake, bottle_id
     ]
     assert "\x1b" not in question and len(question.splitlines()) == 4, "a value cannot fake a line of its own"
 
-    _, [question] = call("update_bottle", {"bottle_id": bottle_id, "price": 20}, mode=mode)
+    _, [question] = call("update_bottle", {"bottle_id": theirs, "price": 20}, mode=mode)
     assert "Change this for" in question and "- price paid, US dollars: 20.0 (until now: 12.5)" in question
 
     twin = {
@@ -249,9 +249,9 @@ def test_the_question_says_what_changes_for_them_and_shows_no_id(lake, bottle_id
     assert not AN_ID.search(question) and "domaine-" not in question
 
 
-def test_the_year_is_asked_for_by_itself_and_written_only_on_a_yes_to_that(lake, bottle_id):
+def test_the_year_is_asked_for_by_itself_and_written_only_on_a_yes_to_that(lake, theirs):
     before, asked = lines(lake), []
-    year = {"bottle_id": bottle_id, "vintage": 2023}
+    year = {"bottle_id": theirs, "vintage": 2023}
     answer, _ = call("update_bottle", year, asked=asked)
     assert answer["ask"] == "Is yours the 2023 too?" and asked == [] and lines(lake) == before
     answer, [question] = call("update_bottle", year | {"year_is_certain": True})
@@ -259,13 +259,13 @@ def test_the_year_is_asked_for_by_itself_and_written_only_on_a_yes_to_that(lake,
         "Add this to your bottle of Domaine Imaginaire Les Tests Chablis Premier Cru?",
         "- year: 2023",
     ]
-    assert "recorded" in answer and "2023" in cellar.bottle_state(lake, bottle_id)["wine_id"]
+    assert "recorded" in answer and "2023" in cellar.bottle_state(lake, theirs)["wine_id"]
 
 
-def test_a_value_too_long_to_show_is_refused(lake, bottle_id):
+def test_a_value_too_long_to_show_is_refused(lake, theirs):
     before = lines(lake)
     with pytest.raises(ToolError, match="note is over"):
-        call("update_bottle", {"bottle_id": bottle_id, "price": 1, "note": "x" * (mcp_server.MAX_SHOWN + 1)})
+        call("update_bottle", {"bottle_id": theirs, "price": 1, "note": "x" * (mcp_server.MAX_SHOWN + 1)})
     assert lines(lake) == before
 
 
@@ -279,10 +279,10 @@ def test_a_value_too_long_to_show_is_refused(lake, bottle_id):
         ({}, "what to change"),
     ],
 )
-def test_a_wrong_value_is_explained_before_anyone_is_asked(lake, bottle_id, change, said):
+def test_a_wrong_value_is_explained_before_anyone_is_asked(lake, theirs, change, said):
     before, asked = lines(lake), []
     with pytest.raises(ToolError, match=said):
-        call("update_bottle", {"bottle_id": bottle_id} | change, asked=asked)
+        call("update_bottle", {"bottle_id": theirs} | change, asked=asked)
     assert asked == [] and lines(lake) == before
 
 
@@ -313,7 +313,7 @@ def test_a_call_that_comes_twice_adds_one_bottle(lake, rebuilds, monkeypatch):
     assert len(cellar.bottles(lake)) == 4, "later it is another purchase"
 
 
-def test_a_bottle_that_may_be_one_of_theirs_is_named_in_the_question(lake, bottle_id):
+def test_a_bottle_that_may_be_one_of_theirs_is_named_in_the_question(lake, theirs):
     _, [question] = call(
         "add_bottle", {"producer": "Domaine Imaginaire", "cuvee": "Les Tests", "one_more": True}
     )
@@ -325,14 +325,12 @@ def test_a_bottle_that_may_be_one_of_theirs_is_named_in_the_question(lake, bottl
     assert "you have already" not in question
 
 
-def test_a_bottle_that_is_drunk_leaves_the_cellar_once(lake, bottle_id):
+def test_a_bottle_that_is_drunk_leaves_the_cellar_once(lake, theirs):
     yesterday = settings.today() - timedelta(days=1)
     with pytest.raises(ToolError, match="before the bottle was"):
-        call(
-            "log_tasting_event", {"bottle_id": bottle_id, "status": "consumed", "day": yesterday.isoformat()}
-        )
+        call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": yesterday.isoformat()})
     words = {"notes": "Chalk and lemon.", "paired_dish": "scallops"}
-    answer, [question] = call("log_tasting_event", {"bottle_id": bottle_id, "status": "consumed"} | words)
+    answer, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed"} | words)
     assert question.splitlines() == [
         "Record that you drank this bottle? It then leaves your cellar.",
         "- wine: Domaine Imaginaire Les Tests Chablis Premier Cru",
@@ -340,10 +338,10 @@ def test_a_bottle_that_is_drunk_leaves_the_cellar_once(lake, bottle_id):
         "- what you said: Chalk and lemon.",
         "- with: scallops",
     ]
-    assert answer["recorded"] and cellar.bottle_state(lake, bottle_id)["status"] == "consumed"
+    assert answer["recorded"] and cellar.bottle_state(lake, theirs)["status"] == "consumed"
     [note] = lake.rows("raw_tasting_notes")
     assert (note["note_text"], note["personal_score_10"]) == ("Chalk and lemon.", None)
-    again, asked = call("log_tasting_event", {"bottle_id": bottle_id, "status": "consumed"})
+    again, asked = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed"})
     assert again["already_recorded"].startswith("consumed on") and asked == []
     with pytest.raises(ToolError, match="take the id from query_cellar"):
         call("log_tasting_event", {"bottle_id": "nobody", "status": "opened"})
@@ -559,11 +557,11 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, monkeypatch):
     label = {"image_path": str(photo), "photo_role": "front_label", "reading": reading(LABEL)}
     added, _ = call("ingest_bottle_photo", label | {"storage_unit": "basement_fridge_1", "price": 30})
     call("add_bottle", {"producer": "Weingut Erfunden", "appellation_label": "Mosel", "grapes": ["Riesling"]})
-    [bottle_id] = added["bottle_ids"]
+    [theirs] = added["bottle_ids"]
 
     found, _ = call("query_cellar", {"words": "imaginaire tests"})
     [bottle] = found["bottles"]
-    assert (bottle["bottle_id"], bottle["purchase_price_usd"]) == (bottle_id, 30)
+    assert (bottle["bottle_id"], bottle["purchase_price_usd"]) == (theirs, 30)
     assert "no_year_on_record" not in bottle and "notes" not in found
     [undated] = call("query_cellar", {"words": "erfunden"})[0]["bottles"]
     assert undated["no_year_on_record"] is True
@@ -571,12 +569,12 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, monkeypatch):
     [first] = call("get_drink_now_queue", {"style_filter": "white", "by_date_only": True, "limit": 1})[0][
         "queue"
     ]
-    assert first["bottle_id"] == bottle_id and first["drink_by_is_estimate"] is True
+    assert first["bottle_id"] == theirs and first["drink_by_is_estimate"] is True
 
     known, _ = call("look_up_wine", {"words": "chablis"})
-    assert [b["bottle_id"] for b in known["in_the_cellar"]] == [bottle_id]
+    assert [b["bottle_id"] for b in known["in_the_cellar"]] == [theirs]
 
-    facts, _ = call("explain_bottle", {"bottle_id": bottle_id})
+    facts, _ = call("explain_bottle", {"bottle_id": theirs})
     assert facts["stated"]["producer"]["value"] == "Domaine Imaginaire"
     assert facts["stated"]["producer"]["photo_sha256"] == added["photo_sha256"]
     assert facts["worked_out"]["drinking_window"]["estimated_years"]
