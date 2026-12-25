@@ -39,6 +39,7 @@ schema:
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year.", logicalTypeOptions: {minimum: 1950}}
       - {name: is_nv, logicalType: boolean, physicalType: BOOLEAN, description: "True for a non-vintage wine."}
+      - {name: no_year_on_label, logicalType: boolean, physicalType: BOOLEAN, description: "True when the owner says that the label states no year. The wine may well be of one year: its vintage stays unknown, and nobody is asked for it, until a year is stated."}
       - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated."}
       - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva. It tells wines apart like a name, except for a classification of estates."}
       - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated."}

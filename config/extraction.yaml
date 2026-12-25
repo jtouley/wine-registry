@@ -36,6 +36,27 @@ prompt_versions:
 
 assistant_prompts_from: v3 # the first that an assistant was given; those before went to the API only
 
+# What the wine on a photo is to the person. Nothing is written until they said: a missing answer is asked for with these
+# words, never taken to mean a new bottle.
+purpose:
+  question: >-
+    What is this wine to you? One answer is enough for the whole photo; name the bottles it does not hold for. If a bottle
+    looks open or empty, ask about that too.
+  choices:
+    cellar: A bottle of theirs to keep. It is added to the cellar, or found there.
+    drinking: A bottle of theirs that they are drinking now. It is marked as opened, or as finished, and never added.
+    elsewhere: Drunk in a restaurant, in a bar or at friends'. The wine and the tasting are recorded, no bottle.
+    past: A bottle of theirs that they had once. It is noted as drunk, with a day only if they know it, and never added.
+    looking: Only looked at, in a shop or on a list. Nothing is recorded.
+
+# Pictures that show no wine but can show a name, an address or an order number, by the photo_role they come with. The lake
+# never deletes, so they are refused before anything is stored.
+papers:
+  roles: [order, bill, mail]
+  refused: >-
+    A picture of an order, a bill or a mail is not taken, since it can show a name, an address or an order number: nothing
+    was stored. Say in words what it says of the wines.
+
 max_text_characters: 200 # a longer string is not a name on a label, and is dropped
 
 # When is a wine one the cellar already knows? Same vintage; producer, cuvée, appellation and classification the same
