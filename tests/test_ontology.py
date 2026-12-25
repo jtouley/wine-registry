@@ -154,6 +154,12 @@ def test_no_place_is_guessed(label: str | None):
         ("Orange Muscat", "orange_muscat"),
         ("Meritage", "meritage"),
         ("White Meritage", "bordeaux_white_blend"),
+        ("Meritage Red Blend", "bordeaux_red_blend"),
+        ("Muscat d'Alexandrie", "muscat_of_alexandria"),
+        ("Morrastel", "graciano"),
+        ("Red Meritage", "bordeaux_red_blend"),
+        ("Muscadel", "muscat"),
+        ("Albarín", "albarin_blanco"),
         ("Not a grape", None),
         ("", None),
         (None, None),
@@ -169,13 +175,15 @@ def test_grapes_by_any_of_their_names(written: str | None, grape: str | None):
         ("Sauvignon Bl", "sauvignon_blanc"),  # though a blend's name begins so too
         ("Sauvignon Bl…", "sauvignon_blanc"),
         ("CHARDONN", "chardonnay"),
-        ("Tempra", "tempranillo"),
+        ("Tempr", "tempranillo"),
         ("Merl", None),  # too short
         ("Caber", None),  # Sauvignon or Franc
         ("Garnacha Tint", None),  # Tinta or Tintorera
         ("Sauvignon Blanc-Sem", None),  # a blend
         ("Albillo", None),  # a whole word: another grape than Albillo Mayor
         ("Nerello", None),
+        ("Franc", None),  # Cabernet Franc, not Blaufränkisch's other name Franconia
+        ("Weiss", None),
     ],
 )
 def test_a_name_the_photo_cut_is_a_grape_when_it_can_be_only_one(
@@ -267,16 +275,17 @@ def test_a_missing_colour_is_taken_from_the_place_or_the_grape():
     assert ontology.style(None, [], "red") is None
 
 
-def test_meritage_is_red_or_white_by_the_colour_of_the_wine(lake: Lake, tmp_path: Path):
-    for colour, blend in (("red", "bordeaux_red_blend"), ("white", "bordeaux_white_blend")):
+def test_meritage_has_the_style_of_the_colour_of_the_wine(lake: Lake, tmp_path: Path):
+    for colour, blend in (("red", "bordeaux_red_blend"), ("white", "bordeaux_white_blend"), ("rose", "rose")):
         style, other = (ontology.style(None, [grape], colour) for grape in ("meritage", blend))
         assert style is not None and other is not None
         assert style | {"scope_id": blend} == other
-    for no_colour in (None, "rose"):
-        assert ontology.style(None, ["meritage"], no_colour) is None
+    assert ontology.style(None, ["meritage"], None) is None
     assert (ontology.style(None, ["meritage", "merlot"], None) or {})["colour"] == "red"
-    colours = {g["grape_id"]: g["colour"] for g in staged(lake, tmp_path)("ontology_grapes")}
-    assert [grape for grape, colour in colours.items() if colour is None] == ["meritage"]
+    rows = [
+        g for g in staged(lake, tmp_path)("ontology_grapes") if g["colour"] is None or g["colour_in_reviews"]
+    ]
+    assert [(g["grape_id"], g["colour"], g["colour_in_reviews"]) for g in rows] == [("meritage", None, "red")]
 
 
 def test_a_caller_cannot_change_the_ontology():
@@ -498,44 +507,80 @@ def test_the_register_adds_to_the_places_it_shares(lake: Lake, tmp_path: Path):
 def test_only_the_register_prescribes_grapes(lake: Lake, tmp_path: Path):
     register(
         lake,
-        ("PDO-FR-A0736", "Chablis", "Chablis", "White", "Chardonnay B", "Aligoté B; Unheard Of B"),
-        ("PDO-FR-A0736", "Chablis", "Chablis Premier Cru", "White", "Chardonnay B; Pinot Blanc B"),
-        ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", "na", "Unheard Of N"),
+        ("PDO-FR-A0736", "Chablis", "Chablis", "White", "Chardonnay B", "Aligoté B; Cépage Fictif B"),
+        ("PDO-FR-A0736", "Chablis", "Chablis Premier Cru", "White", "Chardonnay B----Pinot Blanc  B"),
     )
     nodes = {n["appellation_id"]: n for n in staged(lake, tmp_path)("ontology_appellations")}
     # The main and secondary varieties of all wines of the file, for all its places; what is usual there stays apart.
     for place in (CHABLIS, f"{CHABLIS}-1er-cru", f"{CHABLIS}-1er-cru-montee-de-tonnerre"):
-        assert nodes[place]["prescribed_grapes"] == ["aligote", "chardonnay", "pinot_blanc"]
+        assert nodes[place]["prescribed_grapes"] == ["aligote", "cepage_fictif", "chardonnay", "pinot_blanc"]
+        assert nodes[place]["prescribed_is_complete"] and nodes[place]["prescribed_unknown"] == []
     assert nodes[CHABLIS]["grapes"] == ["chardonnay"]
-    # No rule is known where the register names no grape we know, above an appellation, or outside its two countries.
-    for label in ("Collina Inventata", "Côte de Nuits", "Napa Valley", "Barossa Valley", "Rioja"):
-        assert nodes[ontology.resolve(label)]["prescribed_grapes"] == []
+    # No rule is known where the register names no grape, above an appellation, or outside its two countries.
+    for label in ("Barolo", "Côte de Nuits", "Napa Valley", "Barossa Valley", "Rioja"):
+        node = nodes[ontology.resolve(label)]
+        assert (node["prescribed_grapes"], node["prescribed_is_complete"]) == ([], False)
     assert "cabernet_sauvignon" in nodes[ontology.resolve("Napa Valley")]["grapes"]
 
 
 @pytest.mark.parametrize(
-    ("variety", "allowed", "not_allowed"),
+    ("file", "varieties", "grapes", "unknown", "complete"),
     [
-        (
-            "Moscato Giallo B",
-            {"moscato_giallo", "muscat"},
-            "pinot_noir",
-        ),  # a label often says no more than Moscato
-        ("Croatina N", {"croatina", "bonarda"}, "barbera"),  # "Bonarda dell'Oltrepò Pavese"
-        ("Malvasia N", {"malvasia"}, "muscat"),  # the family is white here, this one is red
-        ("Bonarda N", {"bonarda"}, "croatina"),  # not Argentina's, but a label of the place says just this
-        ("Sauvignon B", {"sauvignon_blanc"}, "cabernet_sauvignon"),
-        ("Pinot Bianco B", {"pinot_blanc"}, "white_blend"),
+        # In France the rules name every grape. The register has more names than grapes.yaml: no gap comes from that.
+        (("PDO-FR-A9999", "Coteau Inventé"), "Counoise N; Syrah N", ["counoise", "syrah"], [], True),
+        # Two names whose grape isn't certain: ours are Argentina's Bonarda and a white Malvasia.
+        (("PDO-FR-A9999", "Coteau Inventé"), "Bonarda N; Syrah N", ["syrah"], ["Bonarda N"], False),
+        (("PDO-FR-A9999", "Coteau Inventé"), "Malvasia N; Syrah N", ["syrah"], ["Malvasia N"], False),
+        # Most Italian rules allow others beside those they name; Barolo's name Nebbiolo alone.
+        (("PDO-IT-A1348", "Bolgheri"), "Merlot N", ["merlot"], [], False),
+        (("PDO-IT-A1389", "Barolo"), "Nebbiolo N", ["nebbiolo"], [], True),
     ],
 )
-def test_a_rule_allows_what_a_label_may_call_the_grape(
-    lake: Lake, tmp_path: Path, variety: str, allowed: set[str], not_allowed: str
+def test_a_list_says_whether_it_is_every_grape_allowed(
+    lake: Lake,
+    tmp_path: Path,
+    file: tuple[str, str],
+    varieties: str,
+    grapes: list[str],
+    unknown: list[str],
+    complete: bool,
 ):
-    register(lake, ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red", variety))
-    node = next(
-        n for n in staged(lake, tmp_path)("ontology_appellations") if n["appellation_id"] == "pdo-it-a9999"
-    )
-    assert allowed <= set(node["prescribed_grapes"]) and not_allowed not in node["prescribed_grapes"]
+    register(lake, (*file, file[1], "Red", varieties))
+    nodes = {n["appellation_id"]: n for n in staged(lake, tmp_path)("ontology_appellations")}
+    node = nodes[ontology.resolve(file[1])]
+    assert (node["prescribed_grapes"], node["prescribed_unknown"]) == (grapes, unknown)
+    assert node["prescribed_is_complete"] is complete
+
+
+def test_a_variety_of_the_register_is_a_grape_known_by_name(lake: Lake, tmp_path: Path):
+    new = ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red")
+    register(lake, (*new, "Vitigno Fictif N; Uva Fictif G; Francavidda B; Croatina N"))
+    assert ontology.grape_id("Vitigno Fictif") == "vitigno_fictif"
+    rows = {g["grape_id"]: g for g in staged(lake, tmp_path)("ontology_grapes")}
+    assert (rows["vitigno_fictif"]["name"], rows["vitigno_fictif"]["colour"]) == ("Vitigno Fictif", "red")
+    assert rows["uva_fictif"]["colour"] is None  # a grey berry: the register doesn't say what wine it gives
+    assert ontology.style(None, ["vitigno_fictif"], "red") is None
+    assert ontology.grape_id("Croatin") == "croatina"
+    assert ontology.grape_id("Blaufrank") == "blaufrankisch"
+    assert ontology.grape_id("Vitign") == "vitigno_fictif"
+
+
+@pytest.mark.parametrize(
+    ("grape", "may_mean", "never"),
+    [
+        ("muscat", "moscato_giallo", "chardonnay"),  # a label often says no more than Moscato
+        ("bonarda", "croatina", "barbera"),  # "Bonarda dell'Oltrepò Pavese"
+        ("cabernet_sauvignon", "cabernet_franc", "merlot"),  # "Cabernet"
+        ("lambrusco", "lambrusco_inventato", "croatina"),
+    ],
+)
+def test_a_label_may_give_a_grape_a_shorter_name(
+    lake: Lake, tmp_path: Path, grape: str, may_mean: str, never: str
+):
+    new = ("PDO-IT-A9999", "Collina Inventata", "Collina Inventata", "Red")
+    register(lake, (*new, "Lambrusco Inventato N"))
+    meant = {(r["grape_id"], r["may_mean"]) for r in staged(lake, tmp_path)("ontology_short_names")}
+    assert (grape, may_mean) in meant and (grape, never) not in meant and (may_mean, grape) not in meant
 
 
 def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):
@@ -657,6 +702,7 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
             "styles": [{"nodes": ["tl-burgundy"], "colour": "red"} | style],
             "unlike_their_grape": {},
             "rose_of_black_grapes": [],
+            "rules_name_every_grape": {},
         },
         "soils_and_climate": {
             "soils": places["soils"],
@@ -668,6 +714,8 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
             "made_as": {},
             "cut_name_letters": 5,
             "not_in_register": [],
+            "never_cut_off": [],
+            "compared_by_words": [],
             "grapes": [{"id": i, "name": i, "colour": "red"} for i in ("testone", "testtwo")],
             "legal_blends": [
                 {"appellation": "tl-burgundy-hill", "colour": "red", "grape": "testone", "min_percent": 100}
@@ -735,6 +783,8 @@ def negation(**fields: Any) -> Edit:
         ("regions_hierarchy", lambda f: f["styles"].append(f["styles"][0]), "red is there twice"),
         ("regions_hierarchy", lambda f: f["unlike_their_grape"].update({"A1": "Moor"}), "A1 is not a file"),
         ("regions_hierarchy", lambda f: f["rose_of_black_grapes"].append("tl-burgundy"), "makes rosé"),
+        ("regions_hierarchy", lambda f: f["rules_name_every_grape"].update({"xx": "?"}), "names the node xx"),
+        ("grapes", lambda f: f["compared_by_words"].append("Testfour"), "Testfour is not the name"),
         ("grapes", grape(id="testone"), "grape testone is there twice"),
         ("grapes", grape(aliases=["Testóne"]), "the name 'testone' could be grape testone or testtwo"),
         ("grapes", grape(colour="green"), "unknown colour green"),
