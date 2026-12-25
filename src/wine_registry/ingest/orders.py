@@ -583,10 +583,23 @@ def _what_goes_with(change: Change, bottle_id: str, what: str) -> list[dict[str,
 # --- what is on order -----------------------------------------------------------------------------------------------
 
 
-def on_order(lake: Lake) -> list[dict[str, Any]]:
-    """What was ordered and is not here yet, order by order, the oldest first, with the bottle_ids by wine."""
+def on_order(lake: Lake) -> dict[str, Any]:
+    """What was ordered and is not here yet: a line for each wine to tell the person, in `messages`, and the `orders`,
+    the oldest first, with the bottle_ids by wine. None of these bottles is in the cellar."""
     change = Change(lake, dry_run=True)
-    return _orders(change, filter(_is_on_order, change.bottles.values()))
+    orders = _orders(change, filter(_is_on_order, change.bottles.values()))
+    by_wine: dict[str, list[tuple[dict[str, Any], str | None]]] = {}
+    for order in orders:
+        for wine in order["wines"]:
+            by_wine.setdefault(wine["wine_id"], []).append((wine, order["ordered_on"]))
+    said = []
+    for found in by_wine.values():
+        count = sum(wine["bottles"] for wine, _ in found)
+        since = " and ".join(
+            sorted({f"since {day}" if day else "since a day nobody named" for _, day in found})
+        )
+        said.append(f"{count} bottle{'' if count == 1 else 's'} of {found[0][0]['name']} on order {since}.")
+    return {"orders": orders, "messages": said or ["Nothing is on order."]}
 
 
 def _orders(change: Change, found: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

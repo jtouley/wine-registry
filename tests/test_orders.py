@@ -81,7 +81,9 @@ def test_what_was_ordered_is_on_record_bottle_by_bottle_and_not_here(lake):
     )
     assert [bottle[k] for k in ("storage_unit", "rack_slot", "storage_temp_c", "acquired_at")] == [None] * 4
 
-    [listed] = orders.on_order(lake)
+    told = orders.on_order(lake)
+    assert told["messages"] == [f"12 bottles of 2023 Domaine Imaginaire Chablis on order since {DAY}."]
+    [listed] = told["orders"]
     assert (listed["ordered_on"], listed["merchant"], listed["expected_arrival"]) == (
         DAY.isoformat(),
         SHOP,
@@ -105,7 +107,11 @@ def test_what_the_order_does_not_say_stays_unknown_and_is_said(lake):
     assert [bottle[k] for k in unknown] == [None] * len(unknown)
     said = " ".join(done["messages"])
     assert "names no vintage" in said and "Nobody said when it was ordered" in said
-    assert orders.on_order(lake)[0]["ordered_on"] is None
+    told = orders.on_order(lake)
+    assert told["orders"][0]["ordered_on"] is None
+    assert told["messages"] == [
+        "1 bottle of Cantina Inesistente Riva Falsa on order since a day nobody named."
+    ]
 
 
 @pytest.mark.parametrize(
@@ -198,7 +204,10 @@ def test_the_same_order_twice_is_asked_about_and_one_more_is_added_when_they_say
     assert count(lake) == before
     more = order(lake, another=True)
     assert more["order_id"] != done["order_id"] and not {*ids(more)} & {*ids(done)}
-    assert more["wines"][0]["on_record_before"] and len(orders.on_order(lake)) == 2
+    assert more["wines"][0]["on_record_before"] and len(orders.on_order(lake)["orders"]) == 2
+    assert orders.on_order(lake)["messages"] == [
+        f"24 bottles of 2023 Domaine Imaginaire Chablis on order since {DAY}."
+    ]
 
 
 def test_an_order_of_another_day_or_wine_is_not_the_same(lake):
@@ -247,7 +256,9 @@ def test_six_of_them_came_and_the_rest_stays_on_order(lake):
     assert "Nobody said when it arrived" in rest["messages"][0] and len(rest["messages"]) == 1
     bottle = cellar.bottles(lake)[next(iter(rest["bottles"]))]
     assert (bottle["status"], bottle["acquired_at"], bottle["storage_unit"]) == ("in_cellar", None, None)
-    assert orders.on_order(lake) == [] and not {*rest["bottles"]} & {*came["bottles"]}
+    assert orders.on_order(lake)["messages"] == ["Nothing is on order."] and not {*rest["bottles"]} & {
+        *came["bottles"]
+    }
 
 
 def test_where_they_were_put_is_asked_and_can_be_said_for_all_of_them(lake):
@@ -544,7 +555,7 @@ def test_an_order_that_never_was_leaves_the_record_and_can_be_entered_again(lake
     done = order(lake)
     assert "never ordered" in orders.take_back(lake, ids(done), "ordered")["question"]
     orders.take_back(lake, ids(done), "ordered", confirmed=True)
-    assert cellar.bottles(lake) == {} and orders.on_order(lake) == []
+    assert cellar.bottles(lake) == {} and orders.on_order(lake)["orders"] == []
     back = mistakes.bring_back_bottle(lake, ids(done)[0])
     assert back["state"]["status"] == "on_order" and len(cellar.bottles(lake)) == 1
     orders.take_back(lake, ids(done)[:1], "ordered", confirmed=True)
@@ -651,6 +662,16 @@ def test_a_later_vintage_than_the_order_can_come_and_be_corrected(lake):
     assert wines.on_record(lake)[done["wine_id"]]["vintage"] == 2022
 
 
+def test_a_correction_says_how_many_of_the_bottles_it_holds_for_are_only_on_order(lake):
+    own, _ = (cellar.add_bottle(lake, **RIDGE)["bottle_id"] for _ in range(2))
+    order(lake, RIDGE | {"bottles": 4})
+    orders.cancel_order(lake, bottles=1)
+    said = cellar.update_bottle(lake, own, colour="white")["messages"][0]
+    assert "holds for 4 more of its bottles (3 of them on order) too" in said
+    orders.cancel_order(lake, cancelled_on=TODAY)
+    assert "holds for 1 more of its bottles too" in cellar.update_bottle(lake, own, abv=12.5)["messages"][0]
+
+
 # --- what is this wine to you? ---------------------------------------------------------------------------------------
 
 
@@ -738,7 +759,7 @@ def test_a_lake_without_the_new_columns_still_works(lake):
     path.write_text(json.dumps({k: v for k, v in line.items() if k not in new}) + "\n", encoding="utf-8")
     bottle = cellar.bottles(lake)[own]
     assert bottle["status"] == "in_cellar" and [bottle[k] for k in new] == [None] * 4
-    assert orders.on_order(lake) == []
+    assert orders.on_order(lake)["orders"] == []
     assert order(lake)["recorded"] and len(cellar.bottles(lake)) == 13
     cellar.log_tasting(lake, own, "opened")
     assert statuses(lake, [own]) == ["opened"]

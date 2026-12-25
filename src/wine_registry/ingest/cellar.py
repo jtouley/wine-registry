@@ -24,6 +24,7 @@ from .change import (
     EVENTS,
     HERE,
     LEAVES,
+    NEVER_HERE,
     NOTES,
     PHOTOS,
     TASTINGS,
@@ -1644,8 +1645,8 @@ def state_no_year(lake: Lake, bottle_ids: Iterable[str]) -> dict[str, Any]:
         others = [
             b for b in change.bottles.values() if b["wine_id"] in now.values() and b["bottle_id"] not in now
         ]
-        if others:
-            change.say(f"This holds for {len(others)} more bottles of the same wines too.")
+        if more := _more(others, "bottles of the same wines"):
+            change.say(f"This holds for {more} too.")
         change.write()
     return {"bottles": now, "messages": change.messages}
 
@@ -1782,12 +1783,20 @@ def _correct_wine(
     twins = [b for b in change.bottles.values() if b["wine_id"] == bottle["wine_id"] and b is not bottle]
     if identity.wine_id != bottle["wine_id"]:
         change.say(f"The bottle is now recorded as another wine: {identity.why}.")
-    elif twins:
+    elif more := _more(twins, "of its bottles"):
         change.say(
-            f"The wine was corrected, so this holds for {len(twins)} more of its bottles too. If it is true of this"
+            f"The wine was corrected, so this holds for {more} too. If it is true of this"
             " bottle only, it is another wine: take it back, and use move_to_wine."
         )
     return identity.wine_id
+
+
+def _more(others: Iterable[Mapping[str, Any]], what: str) -> str:
+    """How many more bottles something holds for, and how many of them are on order and not here."""
+    statuses = [b["status"] for b in others if b["status"] == "on_order" or b["status"] not in NEVER_HERE]
+    ordered = statuses.count("on_order")
+    said = f" ({ordered} of them on order)" if ordered else ""
+    return f"{len(statuses)} more {what}{said}" if statuses else ""
 
 
 def _refuse_to_place_a_gone_bottle(bottle: Mapping[str, Any], details: Mapping[str, Any]) -> None:

@@ -267,7 +267,7 @@ def test_what_is_on_order_is_listed_with_its_wine_and_since_when(told):
         and round(sum(r["duties_usd"] for r in whole), 2) == 4.99
     )
     assert sorted(r["purchase_price_usd"] for r in whole)[-2:] == [20, 20]
-    [listed] = [o for o in orders.on_order(told.lake) if o["order_id"] == row["order_id"]]
+    [listed] = [o for o in orders.on_order(told.lake)["orders"] if o["order_id"] == row["order_id"]]
     assert {b for wine in listed["wines"] for b in wine["bottle_ids"]} == {
         told.named["waiting"],
         told.named["moved"],
