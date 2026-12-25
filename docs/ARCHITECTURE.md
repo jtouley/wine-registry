@@ -365,6 +365,10 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   a remark on it is no dislike. What was said of it on an earlier day, before anybody found a fault, still counts
   (`int_faulty_bottles`): the wine was good on the first evening, and only the rest turned. "I drank it", and later "it was corked":
   the entry of that bottle is changed after a yes (`log_tasting` with `instead`), with the day it has, and no other one is touched.
+- **"The Chablis on Friday was corked"**, in a new conversation, names a bottle that is in no answer about the cellar any more.
+  `log_tasting_event` takes the words for the wine too, and `ingest/meant.py` finds the bottles they can mean, gone ones included.
+  One of the day they said goes first. A closed one is meant only when none that was opened fits. When several do, or the only one
+  is of another day, it asks. `query_cellar` says in one line, `gone`, how many of those that are gone fit a question, and the last.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.
