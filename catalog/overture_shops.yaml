@@ -1,0 +1,18 @@
+# One outside source. The fields have the names of health-data-registry's catalog; docs/DATA_SOURCES.md says what they mean here.
+# The publisher deletes a release after 60 days. `made_with` in config/shops.yaml made this file from the one named here, and the
+# checksum is of the file it made: https://docs.overturemaps.org/release-calendar/
+id: overture_shops
+title: "Overture Maps places: shops in the US with beer, wine and spirits"
+publisher: "Overture Maps Foundation"
+version: 2026-12-16.0
+grain: "One row per place that is listed as such a shop, or whose name says wine shop."
+licence: {id: cdla-permissive-2.0, name: "CDLA Permissive 2.0, Apache 2.0 and CC0 1.0", terms_url: "https://docs.overturemaps.org/attribution/", redistribution: false, stated_at: "Overture's page on attribution, by who gave the data"}
+citation: "Overture Maps Foundation, overturemaps.org, release 2026-12-16.0"
+source:
+  landing_url: https://docs.overturemaps.org/guides/places/
+  files:
+    shops:
+      url: https://overturemaps-us-west-2.s3.amazonaws.com/release/2026-12-16.0/theme=places/type=place/
+      sha256: 0ea3736bdd8e1509d4497caa58208e992f3a03915aa08c0a0a7b1f217a241ff4
+      read: "read_parquet({file})"
+table: FROM shops

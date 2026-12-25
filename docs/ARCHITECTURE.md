@@ -149,7 +149,9 @@ A build exports its tables only when every rule holds. When one breaks, the prev
 and the first rows that break it.
 
 A line with a value that this version does not know, such as a kind of event that came later, was written by a newer version on
-another computer. Reading the lake then stops and says to update, before anything is misread or written on top.
+another computer. A change that reads such a line stops and says to update, before anything is misread or written on top. One
+that does not need it, such as a tasting beside an unknown photo role, goes through. An answer of the server that comes from the
+tables passes over the line. It says in one sentence that there is one, and names the bottle it is about.
 
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
@@ -511,7 +513,10 @@ is not what they like, so the cellar itself is never read as a taste.
   `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
-  before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
+  before one that only tastes like it. When they want no red, or only white, a wine that may be of another colour, since nobody knows
+  it, gets no verdict, unless something else speaks against it: it stands apart, with the advice to look at the label. A tag is only
+  compared with prices of the
+  same wine, or of its maker's other wines of the same
   place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
   wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
@@ -520,8 +525,12 @@ is not what they like, so the cellar itself is never read as a taste.
   assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of
   colours, places and grapes. A year, a price or anything else the person said stays out of them, and so does a maker, but for the place in
   a maker's name. Whether they bought there before goes by the shop's name in their records: only the same name that no other shop in the
-  country can have is a yes, one that is like it is asked about (`evals/shops`), and names that fit no shop near there are given back. While
-  no listing is stored there are no shops in the answer, but the search words are.
+  country can have is a yes, and one that is like it can be asked about (`evals/shops`). A shop they name comes first: the one of that
+  name in the town they said is taken for it, a like name, another town or several of a chain are asked about by their streets, and when
+  none fits the answer has no shops, so that no other is put in its place. Where nobody states that a shop is open
+  (`is_open_stated`), the answer says to call first. While no listing is stored there are no shops in the answer, but the search words
+  are. The tool is `find_wine_shops`. "Near me" is no place: neither the server nor the assistant takes one from the request, the
+  account or an earlier purchase. The person is asked.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Online

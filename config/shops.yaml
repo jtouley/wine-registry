@@ -32,9 +32,20 @@ columns:
   latitude: [DOUBLE, bbox.ymin]
   longitude: [DOUBLE, bbox.xmin]
   phone: [VARCHAR, "phones[1]"]
-  website: [VARCHAR, "websites[1]"]
+  # The page of a Bitcoin machine that stands in the shop is not the shop's.
+  website: [VARCHAR, "list_filter(websites, lambda w: NOT regexp_matches(w, '(?i)^https?://[^/]*(bitcoin|coinflip|bytefederal|atm[.]com)'))[1]"]
   operating_status: [VARCHAR, operating_status]
   confidence: [DOUBLE, confidence]
+  # A place that is listed as something else counts by its name only among shops, food and drink, and by "wine cellar" only among
+  # shops: those who build cellars, wineries and bars have such names too. A Bitcoin machine is named after the shop it stands in.
+  is_a_shop:
+    - BOOLEAN
+    - >-
+      NOT regexp_matches(names.primary, '(?i)\b(atm|bitcoin)\b')
+      AND (list_has_any(list_append(taxonomy.alternates, taxonomy.primary), ['beer_wine_spirits_store', 'liquor_store'])
+      OR coalesce(taxonomy.hierarchy[1], '') = 'shopping'
+      OR (coalesce(taxonomy.hierarchy[1], 'food_and_drink') = 'food_and_drink'
+      AND regexp_matches(names.primary, '(?i)\b(wine (shop|store|merchants?|market)|wine (and|&) (spirits|liquors?)|bottle shop)\b')))
 
 # --- the place ---
 
@@ -46,8 +57,10 @@ some_are_far: "Some shops listed for {place} are more than {miles} miles from it
 # Until a release is stored, the answer has the search words and no shops.
 no_listing: "No listing of shops is stored here yet, so no shop is named. The search words are for a web search, and the place in them was not checked."
 longest_town: 4 # words
-before_a_place: [near, nearby, around, in, by, outside, close to, next to]
-after_a_place: [usa, us, u s a, u s, united states, united states of america, america]
+# A big city has more shops than anybody reads, and they start in its middle.
+many: {over: 100, remark: "There are more than {over} others within {miles} miles. A ZIP code gives those near you."}
+before_a_place: [near, nearby, around, in, by, outside, close to, next to, me, here] # "near me" is no place, and not Maine
+after_a_place: [near me, near here, around me, around here, nearby, usa, us, u s a, u s, united states, united states of america, america]
 town_likeness: 80 # 0 to 100: from here a town is offered as "did you mean"
 # Written in two ways, in towns' names.
 town_words: {saint: st, sainte: ste, fort: ft, mount: mt, north: n, south: s, east: e, west: w}
@@ -64,10 +77,15 @@ states: {AL: Alabama, AK: Alaska, AZ: Arizona, AR: Arkansas, CA: California, CO:
 # A name with one of these comes before other shops at the same place in the list: it is likelier to have more than one shelf.
 wine_words: [wine, wines, vino, vin, vins, vine, bottle, cellar, cellars, cave, enoteca, sommelier, vintner, vintners]
 doubtful_below: 0.5 # Overture's confidence: from there down the answer says to call first
+not_stated: "Of {count} of these nobody states that they are still open: call before going."
+listing: "The listing is of {day} and has no opening hours. No shop was asked what it has."
+# Pages about a shop, or one of many shops, that somebody else runs: nothing is looked for there as on the shop's own.
+not_its_own_page: [facebook.com, instagram.com, twitter.com, x.com, linktr.ee, yelp.com, doordash.com, ubereats.com, groupon.com,
+  mapquest.com, google.com, chamberofcommerce.com, cortera.com, pointy.com, beermenus.com, order.online, pepsico.com]
 listed_as:
   beer_wine_spirits_store: a shop with beer, wine and spirits
   liquor_store: a liquor store
-  name: a wine shop by its name
+  name: a wine shop by its name only
 
 # --- have I bought there before ---
 
@@ -79,6 +97,19 @@ generic_words: [the, a, an, and, of, at, "on", in, wine, wines, liquor, liquors,
 kind_words: [wine, liquor, spirit, beer, ale, market, mart, beverage, package, bottle, warehouse, outlet, cellar]
 name_likeness: 80 # 0 to 100, set on one half of evals/shops and measured on the other
 
+# --- the shop they name ---
+
+named_within: 25 # miles, when radius_miles is less: people say the city for the town beside it
+named_shown: 8 # of so many the address is in the question which one they mean
+named:
+  one: "{shops} has the name and the town they said, and comes first."
+  like: "The nearest thing to {said} here is {shops}, which comes first. Ask whether that is the one they mean."
+  several: "{count} shops here can be the {said} they mean, and come first: {shops}. Ask which one, by its street."
+  none: "No open shop called {said} is listed within {miles} miles of {place}. It may have closed, or have another name here. Tell them that, and don't take another shop for it. Without `shop` the answer has the others near there."
+  its_page: "It has a page of its own: you can search that for the wine, with the words {words}."
+  no_page: "No page of its own is listed: search the web with its `search_words`, or tell them to ask there."
+  no_name: "{said} can be any shop. Ask what it is called, or for its street, when it matters which one it is."
+
 # --- what the assistant does with it ---
 
 check:
@@ -88,5 +119,4 @@ check:
   - "how old the page is"
 ask_the_shop: "Do you have {kind} in stock, which vintage is it, and what does a bottle cost?"
 said_as: {off_dry: off-dry, rose: rosé} # the words of the tables
-ask_which: "No shop near here has the names under noted_but_not_here, which are on your record. Is one of these shops meant by one of them?"
 any_wine: "a wine like the one I'm after" # in that question, when no kind was named

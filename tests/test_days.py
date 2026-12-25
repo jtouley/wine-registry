@@ -230,7 +230,7 @@ ALLOWED = {
     "ingest/drinking.py": ["stated = stated.date()"],  # a day that somebody stated, written as a time
     "ingest/orders.py": ['date.fromisoformat(f"{said}-01-01"[:10])  # the first day it can be'],
     "recs/shops.py": [  # a day as the publisher of the listing states it
-        "f\"The listing is of {shown[0]['release'][:10]}. No shop was asked what it has.\","
+        'answer["remarks"] = [*middle.remarks, *remarks, *_remarks(answer, shown, near[0]["release"][:10])]'
     ],
     "enrichment/vivino.py": [  # the month of a budget, by UTC on both sides
         'return self._spent[f"{settings.utcnow():%Y-%m}"]',

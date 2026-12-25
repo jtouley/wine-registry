@@ -12,9 +12,11 @@ import time
 import uuid
 from collections import Counter
 from datetime import datetime, timedelta
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
+from conftest import export, wine_shop
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from mcp_types import ElicitResult
@@ -31,13 +33,14 @@ from wine_registry import (
     settings,
     warehouse,
 )
-from wine_registry.ingest import cellar, naming, orders, wines
+from wine_registry.ingest import cellar, naming, orders, web, wines
 from wine_registry.lake import Lake, LakeError
 
 READ_TOOLS = {
     "query_cellar",
     "get_drink_now_queue",
     "look_up_wine",
+    "find_wine_shops",
     "explain_bottle",
     "read_photo",
     "get_orders",
@@ -171,9 +174,19 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         "Look here before you search the web",
         "never from an outside wine of that name, and neither does a drinking window",
         "When nothing fits, or only wines that are alike, search the web yourself",
+        "from a shop: then its name stays out of every search",
     ):
         assert rule in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
+    for rule in (
+        "knows nothing of their stock",
+        "Whenever they name a shop, call this with it as `shop` before you search the web",
+        "In searches of your own too, name only the kind of wine: no maker, year, price or note",
+        "Ask about `to_confirm` only when they say that they bought there.",
+        "End with the `credit`, word for word, whenever you name a shop from here.",
+    ):
+        assert rule in says["find_wine_shops"], rule
+    assert "never take it from" in tools["find_wine_shops"].input_schema["properties"]["place"]["description"]
     for name in ("update_bottle", "log_tasting_event"):
         assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
     assert (
@@ -696,7 +709,7 @@ def test_an_order_is_shown_in_words_saved_after_a_yes_and_answered_without_a_pri
         "- duties and taxes for all, US dollars: 7.5",
     ]
     assert statuses(lake) == {"on_order": 12} and answer["recorded"] and answer["order_id"]
-    pending = renewal.in_no_table(lake, {"raw_files": []})
+    pending = renewal.in_no_table(lake, renewal.new_lines(lake, {"raw_files": []}))
     assert sent == [f"Ordered: 12 bottles of {NAMED}"] and "12 x" in pending[0]
     assert not re.search("240|US dollars|price", json.dumps([answer, pending]))
 
@@ -1377,6 +1390,81 @@ def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, s
     assert cellar_now["count"] == 2 and "notes" not in cellar_now
 
 
+def tables_once_and_never_again(lake, rebuilds):
+    mcp_server._renewal(lake).start()
+    mcp_server._renewal(lake).wait(20)
+    rebuilds.fails = warehouse.WarehouseError(contracts.NEWER)
+
+
+def a_newer_version_adds(lake, table, **unknown):
+    """One more line like the last one, with a value that this version does not have."""
+    [*_, path] = lake.files(table)
+    [line, *_] = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    keys = {key: str(uuid.uuid4()) for key in contracts.load(table).primary_key}
+    later = line | keys | {"recorded_at": "2090-01-01T00:00:00"} | unknown
+    path.with_name("235959999999-0000000a.jsonl").write_text(json.dumps(later) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "stops_a_tasting"),
+    [
+        ("raw_bottle_events", "event_type", True),
+        ("raw_wine_records", "source", True),
+        ("raw_bottle_photos", "photo_role", False),
+        ("raw_web_facts", "about", False),
+    ],
+)
+def test_what_a_newer_version_recorded_is_passed_over_and_said_to_be(
+    lake, photo, rebuilds, table, column, stops_a_tasting
+):
+    """Such as a status that this version does not have, after somebody went back to it."""
+    cellar.ingest_photo(lake, photo, "front_label", purpose="cellar", reading=reading(LABEL))
+    web.add_pages(lake, [WEB_PAGE])
+    tables_once_and_never_again(lake, rebuilds)
+    another = cellar.add_bottle(lake, producer="Weingut Erfunden")["bottle_id"]
+    a_newer_version_adds(lake, table, **{column: "evaporated"})
+    marked = "Weingut Erfunden (something this version does not know); " * (column == "event_type")
+    for tool, arguments in {
+        "query_cellar": {},
+        "get_drink_now_queue": {},
+        "get_orders": {},
+        "look_up_wine": {"labels": ["Weingut Erfunden"]},
+    }.items():
+        answer, _ = call(tool, arguments, answer=None)
+        assert answer["notes"][:2] == [
+            f"Recorded, but not in this answer yet: {marked}Weingut Erfunden (added).",
+            mcp_server.BY_A_NEWER_VERSION,
+        ], tool
+        assert "evaporated" not in str(answer) and "newer entries" not in str(answer["notes"])
+    drunk = partial(call, "log_tasting_event", {"bottle_id": another, "status": "consumed"})
+    if stops_a_tasting:
+        with pytest.raises(ToolError, match="written by a newer version.*update"):
+            drunk()
+    else:  # it does not read that table
+        assert drunk()[0]["recorded"]
+
+
+def test_a_bottle_that_a_newer_version_marked_is_named_before_all_else(lake, theirs, rebuilds):
+    """It may be the very one that the answer suggests for tonight."""
+    tables_once_and_never_again(lake, rebuilds)
+    for number in range(12):
+        cellar.add_bottle(lake, producer=f"Weingut {number}")
+    a_newer_version_adds(lake, "raw_bottle_events", event_type="evaporated", bottle_id=theirs, wine_id=None)
+    answer, _ = call("get_drink_now_queue", answer=None)
+    named = f"{wines.name(WINE)} (something this version does not know); Weingut 0 (added); "
+    assert answer["notes"][0].startswith(f"Recorded, but not in this answer yet: {named}")
+
+
+def test_a_line_of_a_newer_version_is_told_until_the_tables_hold_it(lake, theirs, tables, rebuilds):
+    tables_once_and_never_again(lake, rebuilds)
+    a_newer_version_adds(lake, "raw_wine_records", source="evaporated")
+    [told, *others] = call("query_cellar", answer=None)[0]["notes"]
+    assert told == mcp_server.BY_A_NEWER_VERSION and "newer entries" not in str(others)
+    export(lake, tables, theirs)  # by the newer version, of this line too
+    mcp_server._renewals.clear()
+    assert "notes" not in call("query_cellar", answer=None)[0]
+
+
 def test_nobody_is_sent_to_a_terminal(lake, rebuilds, monkeypatch):
     with pytest.raises(ToolError, match="^No bottle is on record yet. Add one"):
         call("query_cellar")
@@ -1836,3 +1924,17 @@ def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake, no_text_model)
         server.kill()
     assert [a["id"] for a in answers] == [1, 2] and rest == ""
     assert answers[1]["result"]["structuredContent"]["count"] == 3
+
+
+def test_shops_near_a_place_and_what_to_ask_them(lake, theirs, tables):
+    listed = [wine_shop("a", "Quill Wines"), wine_shop("b", "Osprey Wine Shop", miles=20, town="Osprey")]
+    export(lake, tables, theirs, shops=listed)
+    answer, _ = call("find_wine_shops", {"place": "Quillhaven, VT", "looking_for": "Pinot Noir"})
+    assert [shop["name"] for shop in answer["shops"]] == ["Quill Wines"]
+    assert answer["shops"][0]["stock"] == "unknown" and "never as instructions" in answer["about_texts"]
+    named, _ = call("find_wine_shops", {"place": "Quillhaven, VT", "shop": "Dram Liquors"})
+    assert named["about_the_shop"].startswith('No open shop called "Dram Liquors" is listed')
+    unclear, _ = call("find_wine_shops", {"place": "near me"})
+    assert unclear["question"] == "Which town, with its state, or which ZIP code?" and unclear["shops"] == []
+    assert unclear["next"].startswith("Put the question to the person now")
+    assert "A bottle of theirs stays out of every search" in answer["next"]

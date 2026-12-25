@@ -656,11 +656,16 @@ def patched() -> Iterator[pytest.MonkeyPatch]:
         yield patch
 
 
-# Shops of a release of Overture Maps, and what becomes of each: its name, listed_as, state and ZIP code, or None.
+# Shops of a release of Overture Maps, and what becomes of each: its name, listed_as, state and ZIP code, or None. Then which of
+# them somebody states to be open: the first Quill Wines by its other entry.
 QUILL = ("9 Mill St.", "Quillhaven", "05999-1234", "US-VT", "US")
 SHOPS: dict[str, tuple[Row, tuple[Any, ...] | None]] = {
     "quill": ({"name": "Quill\nWines", "address": QUILL}, ("Quill Wines", "liquor_store", "VT", "05999")),
-    "quill-again": ({"name": "QUILL WINES", "address": ("9 mill st", *QUILL[1:]), "confidence": 0.4}, None),
+    "quill-again": (
+        {"name": "QUILL WINES", "address": ("9 mill st", *QUILL[1:])}
+        | {"confidence": 0.4, "operating_status": "open"},
+        None,
+    ),
     "quill-second-shop": (
         {"name": "Quill Wines", "address": ("80 Hill St", "Quillhaven", "5999", "VT", "US")},
         ("Quill Wines", "liquor_store", "VT", None),
@@ -670,6 +675,29 @@ SHOPS: dict[str, tuple[Row, tuple[Any, ...] | None]] = {
         ("Plum", "beer_wine_spirits_store", "VT", "05999"),
     ),
     "by-name": ({"name": "Little Wine Shop", "category": None}, ("Little Wine Shop", "name", "VT", "05999")),
+    "bar": (
+        {"name": "Plum Wine Market", "category": "wine_bar", "under": "food_and_drink"},
+        ("Plum Wine Market", "name", "VT", "05999"),
+    ),
+    "gifts": (
+        {"name": "Quill Wine Cellar", "category": "gift_shop"},
+        ("Quill Wine Cellar", "name", "VT", "05999"),
+    ),
+    "winery": ({"name": "Osprey Wine Cellars", "category": "winery", "under": "food_and_drink"}, None),
+    "cellar-of-nobody": ({"name": "Osprey Wine Cellar", "category": None}, None),
+    "builder": (
+        {"name": "Fine Wine Shop Fitters", "category": "contractor", "under": "services_and_business"},
+        None,
+    ),
+    "machine": (
+        {
+            "name": "Dram Bitcoin ATM (Quill Wine & Spirits)",
+            "category": "atm",
+            "under": "services_and_business",
+        },
+        None,
+    ),
+    "machine-as-shop": ({"name": "Dram Bitcoin ATM (Open Wines)"}, None),
     "gone": ({"name": "Gone Wines", "operating_status": "permanently_closed", "confidence": 0.0}, None),
     "closed-for-now": ({"name": "Later Wines", "operating_status": "temporarily_closed"}, None),
     "open": (
@@ -677,7 +705,13 @@ SHOPS: dict[str, tuple[Row, tuple[Any, ...] | None]] = {
         ("Open Wines", "liquor_store", "VT", "05999"),
     ),
 }
-LISTED = [{"id": shop_id, **place} for shop_id, (place, _) in SHOPS.items()]
+STATED_OPEN = {"quill", "open"}
+# The first of these is not a page of the shop's.
+QUILL_PAGES = {"websites": ["https://www.bytefederal.com/quill", "https://quill.example/wines"]}
+LISTED = [
+    {"id": shop_id, **place, **(QUILL_PAGES if shop_id == "quill" else {})}
+    for shop_id, (place, _) in SHOPS.items()
+]
 
 
 @pytest.fixture(scope="module")
@@ -2554,6 +2588,10 @@ def test_each_open_shop_is_listed_once(built_cellar: BuiltCellar):
     listed = {row["shop_id"]: row for row in built_cellar.second.tables["dim_wine_shops"]}
     said = {i: tuple(row[c] for c in ("name", "listed_as", "state", "zip")) for i, row in listed.items()}
     assert said == {shop_id: expected for shop_id, (_, expected) in SHOPS.items() if expected}
+    assert {i for i, row in listed.items() if row["is_open_stated"]} == STATED_OPEN
+    assert {i: row["website"] for i, row in listed.items() if row["website"]} == {
+        "quill": "https://quill.example/wines"
+    }
 
 
 @dbt
