@@ -47,7 +47,8 @@ class Kind:
     def holds(
         self, places: Collection[str], grapes: Collection[str], colour: str | None, is_sparkling: bool | None
     ) -> bool:
-        """Whether a wine is of this kind. `places` are its own and all that this lies in."""
+        """Whether a wine is of this kind. `places` are its own and all that this lies in. A grape or a colour that
+        nobody knows is not the one they named; a wine that nobody calls sparkling is still."""
         return (
             (self.place is None or self.place in places)
             and (self.grape is None or self.grape in grapes)
