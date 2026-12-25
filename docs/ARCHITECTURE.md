@@ -425,7 +425,8 @@ is not what they like, so the cellar itself is never read as a taste.
   colours, places and grapes. A year, a price or anything else the person said stays out of them, and so does a maker, but for the place in
   a maker's name. Whether they bought there before goes by the shop's name in their records: only the same name that no other shop in the
   country can have is a yes, one that is like it is asked about (`evals/shops`), and names that fit no shop near there are given back. While
-  no listing is stored there are no shops in the answer, but the search words are.
+  no listing is stored there are no shops in the answer, but the search words are. The tool is `find_wine_shops`. "Near me" is no place:
+  neither the server nor the assistant takes one from the request, the account or an earlier purchase. The person is asked.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Online
