@@ -39,12 +39,6 @@ SAID = {
 }
 
 
-@pytest.fixture
-def photo(tmp_path):
-    Image.new("RGB", (30, 40), "teal").save(tmp_path / "photo.png")
-    return tmp_path / "photo.png"
-
-
 def send(lake, photo, *labels, role="haul_group", purpose=None, second=None, **said):
     reading = {"labels": [{"legibility": "clear"} | label for label in labels], "unread_bottles": 0}
     said |= {"purpose_by_label": {2: second}} if second else {}

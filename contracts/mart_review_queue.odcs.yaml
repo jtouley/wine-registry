@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_review_queue
 name: "What needs a look"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
   purpose: "Everything the pipeline could not settle, for the owner to settle: nothing is dropped or guessed in silence."
   usage: "audit_cellar_health reads it. Settle an item with update_bottle, by adding the appellation to the ontology, or, for a name of two storage units, by giving one of them another."
-  limitations: "It lists what is missing or contradictory in the records, not what is wrong with a wine. What takes a look at a bottle is no longer asked once the last bottle of the wine has left the cellar."
+  limitations: "It lists what is missing or contradictory in the records, not what is wrong with a wine. What takes a look at a bottle is no longer asked once the last bottle of the wine has left the cellar, and not yet while it is on order."
 schema:
   - name: mart_review_queue
     physicalName: mart_review_queue
@@ -28,13 +28,15 @@ schema:
           - {value: unmatched_appellation, description: "The wine's appellation is not in dim_appellations. The wine is kept out of dim_wines until it is."}
           - {value: unknown_vintage, description: "Neither a vintage nor NV was stated."}
           - {value: unknown_colour, description: "Nobody stated the colour, and neither the label, the appellation nor the grape tells it. The wine has no structure and no computed window."}
+          - {value: unknown_grape, description: "A stated grape is not in the ontology: a misread label, or a gap. The usual grapes of the place do not stand in for it, so without another stated grape the wine may have no structure and no window."}
+          - {value: grape_not_stated, description: "Nobody stated the grape, and the place leaves too much open to take one for granted, so the wine has no structure, no window, or neither. One line for all of it."}
           - {value: no_ageing_curve, description: "Appellation, colour and vintage are known, but no ageing curve covers the wine, for example a sparkling wine from a place known for still ones. It has no drinking window until the owner states one."}
           - {value: missing_peak_year, description: "The owner stated only the first or only the last peak year, and no curve gives the other, so the wine has no drinking window."}
           - {value: contradictory_peak, description: "The peak years stated in several lines lie before the vintage or cross. The stronger one stands, the other was left out."}
-          - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, or never acquired. What cannot have happened was left out of its history."}
-          - {value: mistake_in_doubt, description: "A bottle that was taken back as entered by mistake, and was opened, drunk or tasted by an entry written after that, on another computer. It stays out of the cellar until it is brought back."}
+          - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, never acquired, both arrived and cancelled, or moved while it was on order. What cannot have happened was left out of its history."}
+          - {value: mistake_in_doubt, description: "A bottle that was taken back as entered by mistake, and arrived, was opened, drunk or tasted by an entry written after that, on another computer. It stays out of the cellar until it is brought back."}
           - {value: note_without_bottle, description: "A tasting note about a bottle that is not on record. It was left out of fct_tasting_notes."}
-          - {value: grape_not_authorised, description: "A stated grape is not in the ontology, or not in the EU register's list for the appellation: a misread label, or a gap in the ontology. The list is only compared where it is every grape the rules allow (dim_appellations.prescribed_is_complete)."}
+          - {value: grape_not_authorised, description: "A stated grape is not in the EU register's list for the appellation: a misread label, or a gap in the ontology. The list is only compared where it is every grape the rules allow (dim_appellations.prescribed_is_complete)."}
           - {value: unplaced_bottle, description: "No storage unit recorded."}
           - {value: storage_name_taken, description: "Two storage units were given one name, each on another computer. The one that got it last has it; the other has none until it gets another."}
           - {value: missing_price}
@@ -42,6 +44,8 @@ schema:
           - {value: no_photo, description: "No photo linked to the bottle."}
           - {value: near_duplicate_photo, description: "The photo looks like an earlier one: the same bottle twice?"}
           - {value: unread_photo, description: "The photo was refused, failed, illegible or not read."}
+          - {value: missing_producer, description: "A label of a wine the owner has, had or drank names no producer, and nobody said who made it. No wine was recorded for it."}
+          - {value: overdue_order, description: "What is still on order was to arrive by now, as it was said. An order of which nobody said when it is to arrive is not asked about."}
       - name: severity
         logicalType: string
         physicalType: VARCHAR
@@ -51,4 +55,5 @@ schema:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine concerned."}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle concerned."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo concerned."}
+      - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order concerned."}
       - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "What to look at, in words."}

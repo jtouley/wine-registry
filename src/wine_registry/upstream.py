@@ -42,9 +42,12 @@ _WORDS = {
     "busy": "Other queries are still running. Try again in a moment.",
     "too_slow": "The query took too long and was stopped. Narrow it with WHERE, group it, or ask for fewer rows.",
     "too_much_memory": "The query needed more memory than it may use and was stopped. Ask for fewer columns or rows.",
-    "too_large": "The answer is too large to give back. Narrow it down: fewer columns, fewer rows, or a count by group.",
     "engine_failed": "The query stopped before it had an answer. It may have needed too much memory: if it stops again, ask for less.",
 }
+# The guard has the same code for what it refuses, such as string_agg, and says there what to write instead.
+_TOO_LARGE = (
+    "The answer is too large to give back. Narrow it down: fewer columns, fewer rows, or a count by group."
+)
 _COULD_NOT_RUN = "The query could not run on these tables. Check what it computes; if a simple query fails too, rebuild the tables."
 _INSIDE_A_LIST = (
     "To look inside a list, write list_contains(grapes, 'Gamay') or 'Gamay' IN grapes, once for each value, "
@@ -164,6 +167,7 @@ class _Processes(Isolation):
     def context(self) -> Any:
         context = multiprocessing.get_context("forkserver")
         # A process imports the main script of this one, and for the server that takes seconds: done once, for all.
+        # No module may open a DuckDB when it is imported: that takes most of the memory each of them may reserve.
         context.set_forkserver_preload([__name__, "__main__"])
         return context
 
@@ -222,7 +226,7 @@ def _answer(job: _Typed, reply: Connection, memory_bytes: int) -> None:
     except Exception as e:
         answer = isolation.encode(("refused", *_why_not(e)))
     if len(answer) > job.most_bytes:
-        answer = isolation.encode(("refused", "too_large", ""))
+        answer = isolation.encode(("refused", "too_large", _TOO_LARGE))
     reply.send_bytes(answer)
 
 

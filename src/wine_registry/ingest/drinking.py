@@ -11,7 +11,8 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from .. import contracts, settings
-from .change import EVENTS, LEAVES, NOTES, Change, ended
+from ..lake import Lake
+from .change import EVENTS, HERE, LEAVES, NOTES, Change, ended, refuse_unless_it_arrived
 from .fields import given
 
 # What a caller says, and the column that holds it.
@@ -32,6 +33,8 @@ OF_ONE_WINE = (
     "menu_price",
     "menu_price_for",
 )  # what does not hold for each of several wines drunk together
+# Where nobody said where the owner is, their day may have begun already: somewhere it has, this long before.
+_FIRST_TO_SEE_A_DAY = timedelta(hours=14)
 ONLY_ELSEWHERE = f"{', '.join(SERVED)}: these are for a wine drunk elsewhere, not for a bottle of their own."
 
 
@@ -57,7 +60,7 @@ class Tasting:
         if day is None or isinstance(day, datetime):
             return day
         begins, ends = settings.start_of(day), settings.start_of(day + timedelta(days=1))
-        if begins <= now < ends:
+        if now < ends and (begins <= now or not settings.time_zone()):
             return now
         return since if since and begins <= since < ends else begins
 
@@ -86,8 +89,9 @@ def when(stated: datetime | date | str | None) -> datetime | date | None:
     if stated is None:
         return None
     begins = stated if isinstance(stated, datetime) else settings.start_of(stated)
-    if begins > settings.utcnow():
-        raise ValueError("occurred_at is in the future")
+    ahead = timedelta() if isinstance(stated, datetime) or settings.time_zone() else _FIRST_TO_SEE_A_DAY
+    if begins - ahead > settings.utcnow():
+        raise ValueError(f"{stated:%Y-%m-%d} is still to come: occurred_at is a day that has been, or today.")
     return stated
 
 
@@ -108,9 +112,10 @@ def of_a_bottle(
             f" To add to what was said of it, use add_to_tasting with {noted[0]['note_id']}." if noted else ""
         )
         raise ValueError(f"The bottle {bottle_id} is already gone: {ended(bottle)}.{more}")
+    refuse_unless_it_arrived(bottle)
     since = known_since(bottle)
     occurred = tasting.at(change.now, since)
-    refuse_before(since, occurred, "opened" if bottle["opened_at"] else "bought")
+    refuse_before(since, occurred, _what_happened(bottle))
     event_id = None
     if bottle["status"] != status:
         about_it = {"occurred_at": occurred} | ({"event_id": call} if call else {})
@@ -128,6 +133,14 @@ def of_a_bottle(
     ids = {"note_id": call} if call else {}
     opened = datetime.fromisoformat(bottle["opened_at"]) if bottle["opened_at"] else occurred
     return event_id, change.add(NOTES, **ids, bottle_id=bottle_id, opened_at=opened, **about)["note_id"]
+
+
+def would_add(lake: Lake, bottle: Mapping[str, Any], status: str, fields: Mapping[str, Any]) -> bool:
+    """Whether log_tasting has anything to record of this bottle: a new status, or more about the one it has."""
+    refuse_unless_it_arrived(bottle)
+    if bottle["status"] in HERE and bottle["status"] != status:
+        return True
+    return says_more(Change(lake, dry_run=True), bottle, status, said(fields))
 
 
 def says_more(change: Change, bottle: Mapping[str, Any], status: str, tasting: Tasting) -> bool:
@@ -194,15 +207,22 @@ def of_a_wine(
 
 
 def known_already(change: Change, wine_id: str, tasting: Tasting) -> str | None:
-    """Where it is on record already, for a note that would tell nothing new: what was said of it word for word, or
-    only that they had it."""
+    """Where it is on record already, for a note that would tell nothing new: what was said of it word for word, only the
+    day, as with the front and the back of one bottle, or only that they had it."""
     notes = _notes_on(change, wine_id)
     said = {**tasting.taste, **tasting.served}
     for note in notes:
         same = all(note[column] == value for column, value in said.items())
         when = str(note["opened_at"])[:10] == str(tasting.at(change.now))[:10]
-        if tasting.taste and same and when and note["own_bottle"] == tasting.own_bottle:
-            return f"in note {note['note_id']}, with the same words"
+        if (
+            (tasting.taste or tasting.occurred_at)
+            and same
+            and when
+            and note["own_bottle"] == tasting.own_bottle
+        ):
+            return (
+                f"in note {note['note_id']}, {'with the same words' if tasting.taste else 'on the same day'}"
+            )
     if not tasting.own_bottle or tasting.occurred_at or tasting.taste:
         return None
     if had := [note["note_id"] for note in notes if note["own_bottle"]]:
@@ -235,11 +255,18 @@ def completed(change: Change, note_id: str, tasting: Tasting) -> dict[str, Any]:
 
 
 def known_since(bottle: Mapping[str, Any]) -> datetime | None:
-    """The last day on record before the bottle is opened or gone: when it was opened, or else bought. The time at
-    which it was entered here is none: it may have been drunk before that."""
-    if bottle["opened_at"]:
-        return datetime.fromisoformat(bottle["opened_at"])
+    """The last day on record before the bottle is opened or gone: when it was opened, or else arrived with an order, or
+    else was bought. The time at which it was entered here is none: it may have been drunk before that."""
+    if last := bottle["opened_at"] or (bottle["order_id"] and bottle["acquired_at"]):
+        return datetime.fromisoformat(last)
     return settings.start_of(date.fromisoformat(bottle["purchase_date"])) if bottle["purchase_date"] else None
+
+
+def _what_happened(bottle: Mapping[str, Any]) -> str:
+    """What the day of known_since is the day of."""
+    if bottle["opened_at"]:
+        return "opened"
+    return "here" if bottle["order_id"] and bottle["acquired_at"] else "bought"
 
 
 def refuse_before(since: datetime | None, occurred: datetime | None, event: str) -> None:

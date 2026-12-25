@@ -72,10 +72,14 @@ select
     c.classification,
     n.name as appellation_name,
     n.hierarchy,
-    coalesce(n.country, c.country_label) as country,
+    -- Where only a region is on record, the country is that of the region.
+    coalesce(n.country, c.country_label, r.country) as country,
     coalesce(n.region, c.region_label) as region,
     t.grapes,
+    t.usual_grapes,
     t.grapes_basis,
+    t.unknown_grapes,
+    s.lacks_grape,
     t.soils,
     c.oak_regime,
     c.abv,
@@ -100,6 +104,8 @@ select
     -- A stated end of the range moves the other one only when they would cross.
     coalesce(c.serve_temp_min_c, least(s.serve_temp_min_c, c.serve_temp_max_c)) as serve_temp_min_c,
     coalesce(c.serve_temp_max_c, greatest(s.serve_temp_max_c, c.serve_temp_min_c)) as serve_temp_max_c,
+    case when coalesce(c.serve_temp_min_c, c.serve_temp_max_c) is not null then 'stated' else s.serve_temp_basis end
+        as serve_temp_basis,
     coalesce(c.decant_minutes, s.decant_minutes) as decant_minutes,
     c.decant_minutes is not null as decant_is_stated,
     s.glass,
@@ -108,4 +114,6 @@ from claims as c
 inner join {{ ref('int_wine_traits') }} as t on t.wine_id = c.wine_id
 inner join {{ ref('int_wine_styles') }} as s on s.wine_id = c.wine_id
 left join {{ ref('dim_appellations') }} as n on n.appellation_id = t.appellation_id
+left join {{ staged('ontology_names') }} as m on m.name_norm = {{ normalise("c.region_label") }}
+left join {{ ref('dim_appellations') }} as r on r.appellation_id = m.appellation_id
 left join {{ ref('int_vivino_matches') }} as v on v.wine_id = c.wine_id

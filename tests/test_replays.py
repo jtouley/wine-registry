@@ -13,12 +13,12 @@ from PIL import Image
 
 from wine_registry import contracts, settings, warehouse
 from wine_registry.enrichment import openfoodfacts
-from wine_registry.ingest import cellar, mistakes, wines
+from wine_registry.ingest import cellar, mistakes, orders, undo, wines
 from wine_registry.ingest.labels import ANOTHER, INSTEAD
 
 NOBODY = "a bottle that nobody has"
 PRODUCERS = ("Weingut Beispiel", "Weingut Beispiel und Söhne", "Bodega Ejemplo", "Domaine Fictif")
-PURPOSES = ("cellar", "cellar", "cellar", "drinking", "elsewhere", "past", "looking", None)
+PURPOSES = ("cellar", "cellar", "cellar", "drinking", "elsewhere", "past", "looking", "ordered", None)
 COLOURS = ("red", "blue", "green", "black", "white", "teal")
 
 
@@ -99,6 +99,35 @@ def something_taken_back(lake, r):
     return []
 
 
+def what_is_on_record(lake):
+    notes = wines.latest(lake, "raw_tasting_notes").items()
+    states = {b: {k: v for k, v in s.items() if "recorded" not in k} for b, s in cellar.bottles(lake).items()}
+    facts = wines.on_record(lake)
+    return (
+        states,
+        {n: note["note_text"] for n, note in notes if not note["taken_back"]},
+        {s["wine_id"]: facts.get(s["wine_id"]) for s in states.values()},
+    )
+
+
+def a_change_undone(lake, r):
+    """Mostly the last one, and then sometimes brought back by undoing that."""
+    before, starts = what_is_on_record(lake), []
+    for at in sorted(line["recorded_at"] for table in undo.TABLES for line in lake.rows(table)):
+        if not starts or datetime.fromisoformat(at) - datetime.fromisoformat(starts[-1]) > timedelta(
+            minutes=1
+        ):
+            starts.append(at)
+    if not starts:
+        return []
+    undo.take_back(lake, r.choice([None, None, r.choice(starts)]), confirmed=True)
+    if r.random() < 0.5:
+        undo.take_back(lake, confirmed=True)
+        assert what_is_on_record(lake) == before, "undone and brought back, it is not what it was"
+        return ["undone and brought back"]
+    return ["undone"]
+
+
 def something_new(lake, r):
     wine = stated(r, PRODUCERS)
     calls = {
@@ -111,18 +140,57 @@ def something_new(lake, r):
     return [name]
 
 
+def something_on_order(lake, r):
+    """An order, what became of one, or a step of it that was a mistake."""
+    many, held = r.choice([None, 1, 2]), cellar.bottles(lake)
+    ordered = [b for b in held.values() if b["order_id"]]
+    one = r.choice(ordered or [{"order_id": NOBODY, "bottle_id": NOBODY, "status": None}])
+    told = {"order_id": one["order_id"], "bottles": many}
+    came = r.choice([{}, {"instead": {"vintage": 2018}}, {"broken": 1}, {"storage_unit": "kitchen_fridge"}])
+    steps = {"on_order": "ordered", "in_cellar": "acquired"}
+    step = steps.get(one["status"], one["status"])
+    wine = stated(r, PRODUCERS) | {"bottles": r.randint(1, 4), "price": 9}
+
+    def more(call, *what, **said):
+        """Often they say that it is more than what is on record."""
+        known = call(lake, *what, **said).get("on_record")
+        if known and r.random() < 0.7:
+            call(lake, *what, **said, besides=known)
+
+    calls = {
+        "ordered": lambda: more(orders.add_order, [wine], shipping=10),
+        "arrived": lambda: more(orders.record_arrival, **told, **came),
+        "arrived too": lambda: more(orders.record_arrival, **told),
+        "cancelled": lambda: more(orders.cancel_order, **told),
+        "step taken back": lambda: orders.take_back(lake, [one["bottle_id"]], step, confirmed=True),
+    }
+    calls[name := r.choice([*calls])]()
+    return [name]
+
+
 def every_line(lake):
     return {table: [*lake.rows(table)] for table in contracts.names("raw") if table.startswith("raw_")}
 
 
-CALLS = (*[send_a_photo] * 3, something_about_a_bottle, something_taken_back, something_new)
+CALLS = (
+    *[send_a_photo] * 4,
+    *[something_about_a_bottle] * 2,
+    something_taken_back,
+    something_new,
+    *[something_on_order] * 2,
+)
+
+
+def any_call(r, so_far):
+    """Whole changes are undone once enough is on record for that."""
+    return a_change_undone if so_far >= 180 and r.random() < 0.5 else r.choice(CALLS)
 
 
 @pytest.fixture
 def a_random_cellar(lake, monkeypatch):
     """A lake that random calls have written, and how often each of them did what. The clock and the ids are of the
     test too, so that every run writes the same."""
-    r, now, did = random.Random(1), [datetime(2026, 5, 1)], Counter()
+    r, now, did = random.Random(8), [datetime(2026, 5, 1)], Counter()
 
     def ticking():
         now[0] += timedelta(minutes=7)
@@ -132,10 +200,10 @@ def a_random_cellar(lake, monkeypatch):
         patch.setattr(settings, "utcnow", ticking)
         patch.setattr(uuid, "uuid4", lambda: uuid.UUID(int=r.getrandbits(128), version=4))
         patch.setattr(openfoodfacts, "lookup", lambda code: None)
-        for _ in range(80):
+        for so_far in range(205):
             written = every_line(lake)
             try:
-                did.update(r.choice(CALLS)(lake, r))
+                did.update(any_call(r, so_far)(lake, r))
             except ValueError:
                 did["refused"] += 1
                 assert every_line(lake) == written, "a call that was refused wrote something"
@@ -146,8 +214,10 @@ def a_random_cellar(lake, monkeypatch):
 def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_text_model):
     lake, did = a_random_cellar
     kinds = {"new_bottle", "bottle_here", "drunk", "looked_at", "question", "taken_back", "refused"}
-    assert kinds | {"another wine", "bottle brought back", "tasting taken back"} <= did.keys()
-    assert {"in_cellar", "opened", "consumed"} <= {
+    undone = {"bottle brought back", "tasting taken back", "undone", "undone and brought back"}
+    assert kinds | {"another wine", *undone} <= did.keys()
+    assert {"ordered", "arrived", "cancelled", "step taken back"} <= did.keys()
+    assert {"in_cellar", "opened", "consumed", "on_order", "cancelled"} <= {
         bottle["status"] for bottle in cellar.bottles(lake).values()
     }
     warehouse.build(lake)
@@ -158,12 +228,14 @@ def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_
 
         state = ("bottle_id", "wine_id", "status", "storage_unit", "rack_slot")
         in_sql = table("(FROM fct_cellar_inventory WHERE is_current)", *state)
+        awaited = table("mart_on_order", "bottle_id")
         noted = table("fct_tasting_notes", "note_id", "wine_id")
         known = table("dim_wines", "wine_id", "producer", "cuvee", "vintage", "is_nv", "vintage_status")
     bottles, facts = cellar.bottles(lake), wines.on_record(lake)
     assert sorted(in_sql, key=str) == sorted(
         ((b, *map(s.get, state[1:])) for b, s in bottles.items()), key=str
     )
+    assert {b for (b,) in awaited} == {b for b, s in bottles.items() if s["status"] == "on_order"}
     notes = [n for n in wines.latest(lake, "raw_tasting_notes").values() if not n["taken_back"]]
     of_wine = {
         n["note_id"]: bottles[n["bottle_id"]]["wine_id"] if n["bottle_id"] else n["wine_id"] for n in notes

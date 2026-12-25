@@ -28,9 +28,15 @@ PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
     "raw_label_purposes",
 )
 HERE = ("in_cellar", "opened")
+NEVER_HERE = ("on_order", "cancelled", "arrived_broken")  # that were ordered: dbt's never_here has the same
 LEAVES = ("consumed", "gifted", "flawed_premox")  # events after which the bottle is gone
 TASTINGS = ("opened", *LEAVES)
 MISTAKE = "entered_by_mistake"  # the event of a bottle that never was
+# What comes first in the life of a bottle, whatever the dates say. Of what became of an order an arrival counts before
+# a cancellation: a bottle that somebody had in hand did come.
+_FIRST = ("ordered", "acquired", "arrived_broken", "cancelled")
+# The status after an event that is not called like it.
+_STATUS_AFTER = {"ordered": "on_order", "acquired": "in_cellar"}
 
 
 def bottles(lake: Lake) -> dict[str, dict[str, Any]]:
@@ -48,21 +54,33 @@ def replayed(
     events = sorted(events, key=_event_order)
     mistakes = {event["bottle_id"] for event in events if event["event_type"] == MISTAKE}
     for event in (event for event in events if event["bottle_id"] not in mistakes):
-        state = found.get(event["bottle_id"])
-        if (event["event_type"] == "acquired") != (state is None):
-            left_out.add(event["event_id"])  # of a bottle that was never acquired, or acquired a second time
-        elif state and state["status"] in LEAVES and event["event_type"] in TASTINGS:
-            left_out.add(event["event_id"])  # a bottle is opened before it is gone, and goes once
+        status = found.get(event["bottle_id"], {}).get("status")
+        if _can_follow(event["event_type"], status):
+            _apply(found.setdefault(event["bottle_id"], {"bottle_id": event["bottle_id"]}), event)
         else:
-            state = found.setdefault(event["bottle_id"], {"bottle_id": event["bottle_id"], "status": None})
-            _apply(state, event)
+            left_out.add(event["event_id"])
     for state in found.values():
         _fill_in_the_temperature(state, kept_in.get(state["storage_unit"], {}))
     return found, left_out
 
 
+def _can_follow(kind: str, status: str | None) -> bool:
+    """Whether this can happen to a bottle of that status, which is None before its first event."""
+    if kind == "acquired":  # once: at first, or when what was ordered arrives
+        return status in (None, "on_order")
+    if kind in TASTINGS:  # a bottle is opened before it is gone, and goes once
+        return status in HERE
+    if kind in ("arrived_broken", "cancelled"):
+        return status == "on_order"
+    return (status is None) == (kind == "ordered") and not (kind == "moved" and status in NEVER_HERE)
+
+
 def _fill_in_the_temperature(state: dict[str, Any], unit: Mapping[str, Any]) -> None:
-    """A bottle without a temperature of its own is as cold as its unit; where nobody said, the default is assumed."""
+    """A bottle without a temperature of its own is as cold as its unit; where nobody said, the default is assumed. One
+    that never arrived has none."""
+    if state["status"] in NEVER_HERE:
+        state["storage_temp_basis"] = None
+        return
     assumed = contracts.load(EVENTS).custom("default", "storage_temp_c")
     said = {"bottle": state["storage_temp_c"], "storage_unit": unit.get("storage_temp_c"), "assumed": assumed}
     state["storage_temp_basis"] = next(who for who, degrees in said.items() if degrees is not None)
@@ -85,6 +103,21 @@ def ended(bottle: Mapping[str, Any]) -> str:
     return f"{how} on {bottle['status_since'][:10]}" if bottle["status_since"] else f"{how}, nobody said when"
 
 
+def refuse_unless_it_arrived(bottle: Mapping[str, Any]) -> None:
+    """Nothing can be done with a bottle that is on order, was cancelled or came broken."""
+    if bottle["status"] not in NEVER_HERE:
+        return
+    since = bottle["status_since"]
+    day = (
+        f"{'since' if bottle['status'] == 'on_order' else 'on'} {since[:10]}" if since else "nobody said when"
+    )
+    then = "Record its arrival first, with record_arrival." if bottle["status"] == "on_order" else ""
+    raise ValueError(
+        f"The bottle {bottle['bottle_id']} is not here: {bottle['status'].replace('_', ' ')}, {day}."
+        f" {then or 'If that is wrong, take it back with take_back.'}"
+    )
+
+
 def as_kept(value: Any) -> Any:
     """A time or a day as the lake keeps it, so that a new line can be compared with those on record."""
     if isinstance(value, datetime):
@@ -93,12 +126,13 @@ def as_kept(value: Any) -> Any:
 
 
 def _event_order(event: Mapping[str, Any]) -> tuple[Any, ...]:
-    """Acquired first, whatever the dates say, then in time, and drunk last of what happened at one time. Without a
-    date an opening comes first and an end last. dbt's int_bottle_events orders alike."""
+    """Ordered and acquired first, whatever the dates say, then in time, and drunk last of what happened at one time.
+    Without a date an opening comes first and an end last. dbt's int_bottle_events orders alike."""
     kind, at = event["event_type"], event["occurred_at"]
     rank = {"moved": 1, "corrected": 1, "opened": 2}.get(kind, 3)
     ends_some_day = kind in LEAVES and at is None
-    return kind != "acquired", ends_some_day, at or "", rank, event["recorded_at"], event["event_id"]
+    first = _FIRST.index(kind) if kind in _FIRST else len(_FIRST)
+    return first, ends_some_day, at or "", rank, event["recorded_at"], event["event_id"]
 
 
 def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
@@ -106,12 +140,14 @@ def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
     if event["storage_unit"] not in (None, unit):
         # The slot and the temperature are those of the place the bottle leaves, also when nobody said which that was.
         state |= {"rack_slot": None, "storage_temp_c": None}
-    for column in ("wine_id", "photo_sha256", *PLACE, *BOUGHT):
+    for column in ("wine_id", "order_id", "expected_arrival", "photo_sha256", *PLACE, *BOUGHT):
         state[column] = event[column] if event[column] is not None else state.get(column)
-    if kind in ("acquired", *TASTINGS):
-        state["status"] = "in_cellar" if kind == "acquired" else kind
+    if kind not in ("moved", "corrected"):
+        state["status"] = _STATUS_AFTER.get(kind, kind)
         state["status_since"] = event["occurred_at"]
         state["status_recorded_at"] = event["recorded_at"]
+    if state["status"] in NEVER_HERE:
+        state |= dict.fromkeys(PLACE)
     state["acquired_at"] = event["occurred_at"] if kind == "acquired" else state.get("acquired_at")
     state["opened_at"] = event["occurred_at"] if kind == "opened" else state.get("opened_at")
 
@@ -170,13 +206,13 @@ class Change:
         wine = self.wines.get(wine_id, {})
         return [wine | names for names in ({}, *self.names_before.get(wine_id, ()))]
 
+    def about(self, wine_id: str) -> list[Mapping[str, Any]]:
+        """Every statement about a wine."""
+        return [line for line in self.said if line["wine_id"] == wine_id]
+
     def said_by(self, wine_id: str, column: str) -> str | None:
         """Whose word on one field of a wine counts: the strongest source that states it."""
-        said = {
-            line["source"]
-            for line in self.said
-            if line["wine_id"] == wine_id and line[column] not in (None, [])
-        }
+        said = {line["source"] for line in self.about(wine_id) if line[column] not in (None, [])}
         return next((source for source in contracts.enum(WINES, "source") if source in said), None)
 
     def say(self, message: str) -> None:
@@ -226,8 +262,7 @@ class Change:
     def state(self, wine_id: str, source: str, **facts: Any) -> None:
         """One statement about a wine. `wines` then holds what the tables will say of it."""
         self.said.append(_kept(WINES, self.add(WINES, wine_id=wine_id, source=source, **facts)))
-        about = [other for other in self.said if other["wine_id"] == wine_id]
-        self.wines[wine_id] = wines.merged(about)[wine_id]
+        self.wines[wine_id] = wines.merged(self.about(wine_id))[wine_id]
 
     def replay(self) -> None:
         """Bring `bottles` up to the lines of this change. Until then it holds what was on record before."""
@@ -253,6 +288,8 @@ class Change:
             self.lake.put_blob(photo.data, photo.extension)
         for table, lines in self.lines.items():
             self.lake.append(table, lines)
+        said = [line["recorded_at"] for table in (WINES, EVENTS, NOTES) for line in self.lines[table]]
+        self.lake.last_change = as_kept(min(said)) if said else None
 
 
 def _kept(table: str, line: Mapping[str, Any]) -> dict[str, Any]:

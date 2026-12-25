@@ -16,17 +16,22 @@ models:
     description: UUID of the physical bottle.
   - name: wine_id
     data_type: VARCHAR
-    description: The wine in the bottle. Required on acquired; on corrected it re-identifies the bottle.
+    description: The wine in the bottle. Required on ordered and acquired; on corrected it re-identifies the bottle.
   - name: event_type
     data_type: VARCHAR
     description: What happened.
   - name: occurred_at
     data_type: TIMESTAMP
-    description: When it happened, UTC. Null when nobody said, which only an opened bottle and one that is gone
-      can have. Of acquired it is the purchase date, or without one the time the line was written.
+    description: When it happened, UTC. Null when nobody said, which only an opened bottle, one that is gone and
+      one that was ordered can have. Of acquired it is the purchase date, or without one the time the line was written;
+      of a bottle that was ordered, the day it arrived.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
+  - name: order_id
+    data_type: VARCHAR
+    description: 'The order the bottle came with, or is to come with: an id of our own, the same for all its bottles.
+      Never the shop''s number, for which there is no field.'
   - name: photo_sha256
     data_type: VARCHAR
     description: A photo of this bottle that came with the event.
@@ -49,15 +54,25 @@ models:
   - name: purchase_price_usd
     data_type: DOUBLE
     description: Price paid for this bottle, US dollars.
+  - name: shipping_usd
+    data_type: DOUBLE
+    description: This bottle's share of the shipping, US dollars; not part of the price.
+  - name: duties_usd
+    data_type: DOUBLE
+    description: This bottle's share of duties and taxes, US dollars; not part of the price.
   - name: purchase_date
     data_type: DATE
-    description: Day it was bought.
+    description: Day it was bought, or ordered.
+  - name: expected_arrival
+    data_type: VARCHAR
+    description: 'When an order is to arrive, no more exactly than it was said: a year, a month or a day (YYYY,
+      YYYY-MM or YYYY-MM-DD). Null when nobody said.'
   - name: provenance_risk
     data_type: VARCHAR
     description: Known risk in how the bottle was kept before it was bought.
   - name: note
     data_type: VARCHAR
-    description: Free text.
+    description: Free text. Never an order number, an address or a payment detail.
 - name: raw_bottle_origins
   description: How a bottle, a wine or all of a winery's bottles came to the owner, as they said it.
   config:
@@ -140,9 +155,87 @@ models:
   - name: ingested_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
+- name: raw_buying_habits
+  description: 'What the owner said of the wine they buy, keep and drink up, in their own words: rules (only this,
+    never that) and habits (this is soon drunk, that is left lying).'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: habit_id
+    data_type: VARCHAR
+    description: UUID of the row.
+  - name: statement_id
+    data_type: VARCHAR
+    description: 'UUID of the statement: the same for every kind of wine it names.'
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: noted_at
+    data_type: TIMESTAMP
+    description: When the statement was first written, UTC. Its later lines, for a yes or for taking it back, keep
+      it.
+  - name: said_on
+    data_type: DATE
+    description: Day it was said, by the owner's calendar.
+  - name: words
+    data_type: VARCHAR
+    description: The words, as they were said.
+  - name: said_by
+    data_type: VARCHAR
+    description: 'Who said it, when it wasn''t the owner: another assistant, say, whose text they passed on. A rule
+      of that sort is a proposal until they confirm it. Null: the owner.'
+  - name: until
+    data_type: DATE
+    description: 'Last day it holds, when they said it for a time. Null: until they say otherwise.'
+  - name: part
+    data_type: INTEGER
+    description: 'Number of the limit within the statement: `of German wine only Riesling, and everything else from
+      Italy` has two.'
+  - name: position
+    data_type: INTEGER
+    description: Place of this kind of wine in the statement, as it was said.
+  - name: habit
+    data_type: VARCHAR
+    description: What this kind of wine is to them, or in the rule.
+  - name: place
+    data_type: VARCHAR
+    description: 'Where it comes from: an appellation_id, of a country or a region too.'
+  - name: grape
+    data_type: VARCHAR
+    description: 'Its grape: a grape_id.'
+  - name: colour
+    data_type: VARCHAR
+    description: Its colour.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for sparkling wine, false for still wine, null when they said neither.
+  - name: not_known
+    data_type: VARCHAR
+    description: What they called a place or a grape that the ontology lacks. Nothing can be held against it, and
+      they are told.
+  - name: to_confirm
+    data_type: VARCHAR
+    description: 'Why the statement doesn''t count yet: the question to put to them. The same in all its lines,
+      and null once they said yes.'
+  - name: confirmed_on
+    data_type: DATE
+    description: Day they said yes to what they were asked. Null while they haven't, and when nothing was asked.
+  - name: replaces
+    data_type: VARCHAR[]
+    description: statement_ids of the statements that this one takes the place of.
+  - name: taken_back
+    data_type: BOOLEAN
+    description: 'True in the lines that take the statement back: it no longer counts.'
+  - name: taken_back_on
+    data_type: DATE
+    description: Day they took it back.
+  - name: taken_back_words
+    data_type: VARCHAR
+    description: What they said when they took it back. Null when it was not kept.
 - name: raw_label_purposes
-  description: 'What the owner said that a wine on a photo is to them: to keep, being drunk, had once, drunk elsewhere
-    or only looked at. It holds when the photo comes again and nobody says it once more.'
+  description: 'What the owner said that a wine on a photo is to them: to keep, being drunk, had once, drunk elsewhere,
+    only looked at or on order. It holds when the photo comes again and nobody says it once more.'
   config:
     contract:
       enforced: true
@@ -157,6 +250,51 @@ models:
   - name: purpose
     data_type: VARCHAR
     description: What it is to them, a choice of config/extraction.yaml.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+- name: raw_outside_files
+  description: Where every stored file of an outside source came from, when, under which licence, and how to make
+    it again.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: record_id
+    data_type: VARCHAR
+    description: UUID of the line.
+  - name: source
+    data_type: VARCHAR
+    description: The source, by its id in catalog/.
+  - name: sha256
+    data_type: VARCHAR
+    description: Checksum of the stored file, and its name.
+  - name: size
+    data_type: BIGINT
+    description: Its size in bytes.
+  - name: url
+    data_type: VARCHAR
+    description: The publisher's address of the file as sent.
+  - name: retrieved_at
+    data_type: TIMESTAMP
+    description: When the publisher sent the file, UTC. Null for one that was on disk already, when nobody noted
+      it.
+  - name: licence
+    data_type: VARCHAR
+    description: The licence as verified when the file was stored, by its id in catalog/.
+  - name: version
+    data_type: VARCHAR
+    description: The publisher's version or revision.
+  - name: cut_from_sha256
+    data_type: VARCHAR
+    description: 'For a cut, a smaller table made from a file that is not stored: the checksum of that file as sent.
+      Null for a file stored as sent.'
+  - name: cut_from_size
+    data_type: BIGINT
+    description: The size of that file in bytes.
+  - name: cut_query
+    data_type: VARCHAR
+    description: The whole DuckDB query that made the cut from that file. Run again on it, it gives the same table.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
@@ -416,6 +554,10 @@ models:
     data_type: VARCHAR
     description: The photo it was read from, for source extraction. Null when only the reading was handed in and
       the photo is not stored.
+  - name: photo_label
+    data_type: INTEGER
+    description: Which label of that photo it was read from, counted from 1 as in extracted_json.labels. Null when
+      it is not known.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
@@ -459,7 +601,11 @@ models:
     description: True for a sparkling wine.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grapes as stated, main one first.
+    description: 'Grapes as stated, main one first. The names alone: a share is in grape_shares.'
+  - name: grape_shares
+    data_type: DOUBLE[]
+    description: Share of each of the grapes as stated, in percent and in the same order. A null inside says that
+      this one's share is not stated; the whole is null when none is.
   - name: abv
     data_type: DOUBLE
     description: Alcohol by volume, percent.

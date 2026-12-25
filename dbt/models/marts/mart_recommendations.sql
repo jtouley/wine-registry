@@ -1,18 +1,21 @@
 -- The outside wines closest to the palate. One producer, then one grape, fills only so much of the list.
 -- Empty while no review has a vector to compare with the palate's: structure alone is not the score this table promises.
 {% set settings = var("recommendations") %}
-{% set limits = settings["hard_filters"] %}
+-- A wine that is on order is bought already, so it is no news either. One whose order came to nothing is.
 with owned as (
     select distinct
         {{ normalise("w.producer") }} as producer_norm,
         w.colour,
-        w.grapes,
-        len(w.grapes) > 1 or w.grapes[1] in (select grape_id from {{ staged('ontology_grapes') }} where is_blend) as is_blend
+        -- To leave out what is known already, the usual grapes of its place are good enough.
+        case when w.grapes_basis = 'stated' then w.grapes else w.usual_grapes end as grapes,
+        len(grapes) > 1 or grapes[1] in (select grape_id from {{ staged('ontology_grapes') }} where is_blend) as is_blend
     from {{ ref('int_wine_enriched') }} as w
     where
         w.producer is not null
         and (
-            w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+            w.wine_id in (
+                select wine_id from {{ ref('int_bottle_states') }} where is_current and status not in ('cancelled', 'arrived_broken')
+            )
             or w.wine_id in (select wine_id from {{ ref('fct_tasting_notes') }} where own_bottle)
         )
 ),
@@ -34,12 +37,6 @@ candidates as (
     left join {{ ref('mart_wine_embeddings') }} as e on e.text_sha = r.text_sha
     where
         r.structure_vector is not null
-        {% if limits["max_abv"] is not none %}
-        and coalesce(r.abv <= {{ limits["max_abv"] }}, true)
-        {% endif %}
-        {% if limits["max_oak_level"] is not none %}
-        and r.oak_level <= {{ limits["max_oak_level"] }}
-        {% endif %}
 ),
 
 -- Stands in for the note similarity of a wine without a review. The order makes the sum the same on every run.
@@ -64,14 +61,17 @@ producers as (
 ),
 
 -- Known already: the producer with the same grape, or with a blend of the colour of a blend of theirs, bought once. A blend
--- is told by its grapes or by its name, and one blend can have several: Meritage, Bordeaux-style Red Blend.
+-- is told by its grapes or by its name, and one blend can have several: Meritage, Bordeaux-style Red Blend. Of a wine
+-- whose grape is not known, every wine of the producer in its colour.
 owned_already as (
     select s.reference_id
     from scored as s
     inner join producers as p on p.producer = s.producer
     inner join owned as o on o.producer_norm = p.producer_norm
     left join {{ staged('ontology_grapes') }} as g on g.grape_id = s.grape_id
-    where list_contains(o.grapes, s.grape_id) or (g.is_blend and o.is_blend and o.colour = s.colour)
+    where
+        list_contains(o.grapes, s.grape_id)
+        or (o.colour = s.colour and (o.grapes = [] or (g.is_blend and o.is_blend)))
 ),
 
 best_of_producer as (

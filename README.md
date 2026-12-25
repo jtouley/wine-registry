@@ -1,8 +1,11 @@
 # wine-registry
 
+[![CI](https://github.com/jtouley/wine-registry/actions/workflows/ci.yml/badge.svg)](https://github.com/jtouley/wine-registry/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jtouley/wine-registry/badge)](https://scorecard.dev/viewer/?uri=github.com/jtouley/wine-registry)
+
 A wine cellar you can ask questions: photograph a label, and it knows what the bottle is, where it sits, when to
-drink it, what to eat with it and what to buy next. It runs on your computer as an [MCP](https://modelcontextprotocol.io)
-server, so you talk to it through Claude or any other MCP client.
+drink it, what to eat with it and what to buy next. It is an [MCP](https://modelcontextprotocol.io) server, so you talk to it
+through the assistant you already use.
 
 - **Your data stays yours.** Photos, prices and notes are plain files (JSONL, Parquet, images) on your computer and,
   if you want, in a private Hugging Face dataset. This repository holds only code, contracts and wine knowledge.
@@ -20,7 +23,8 @@ Needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself when it
 git clone https://github.com/jtouley/wine-registry && cd wine-registry
 make setup
 uv run wine-registry init      # a lake in ./lake, on this computer only
-uv run wine-registry fetch     # open datasets, and the small model that compares tasting notes
+uv run wine-registry fetch model                             # the small model that compares tasting notes
+uv run wine-registry refresh winemag xwines eambrosia_pdo    # outside wines and place names, stored once in your lake
 uv run wine-registry seed --check seeds/mine.yaml    # optional: bottles you have, in a file like seeds/example.yaml
 uv run wine-registry seed seeds/mine.yaml            # the same, recorded
 uv run wine-registry build
@@ -52,7 +56,7 @@ uv run wine-registry init --remote <you>/wine-registry-data --create
 uv run wine-registry sync
 ```
 
-After `fetch` the first sync is about 240 MB, since the open datasets go along; without them it is under 1 MB.
+With the open datasets the first sync is about 290 MB, without them under 1 MB.
 
 Another computer, or a cloud session that starts empty, can ask at once: it fetches the finished tables it needs, and builds
 nothing. Get the rest too **before you add anything** there:
@@ -70,36 +74,41 @@ To update, run `git pull && make setup`, on every computer that shares the lake 
 version cannot build a lake with, say, a bottle in a kind of storage unit it does not know. Its tables then stay as they were, and
 nothing is lost.
 
-### Connect it to Claude
+### Talk to it
 
-*The server and its tools are not in the repository yet: they come with the next changes, and this is how they will be used.*
+It is meant for the assistant you already use, on your phone or in the browser, through an online version for you alone:
+[docs/ONLINE.md](docs/ONLINE.md) says what to click. It relies on nothing that only one app can do. On a computer you can also
+connect it without that:
+`claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp`.
 
-```sh
-claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp
-```
+Then send a photo of a bottle and say "add this one", or ask in your own words: "what should I open next, a white and a red,
+going by the date alone?", "where is that Chablis, and what do you know about it?", "we drank it yesterday", "no wait, that was
+the other one".
 
-For Claude Desktop, add the same command to `claude_desktop_config.json`:
+Tools that change something show you every field first and wait for your yes: in a question of their own where your app can show
+one, else in the chat. A change counts as recorded once it is in your dataset, or on this computer if you set none. The tables
+follow within a minute or so, and an answer given before that names what it lacks. Whatever was saved can be taken back in one
+sentence.
 
-```json
-{"mcpServers": {"wine-registry": {"command": "uv", "args": ["run", "--directory", "/path/to/wine-registry", "wine-registry-mcp"]}}}
-```
-
-Tools that change something ask you first, showing every field. If your client can't ask, they refuse, unless you start
-the server with `WINE_REGISTRY_MCP_WRITES=1`.
+"Today" is the day on the computer that runs the server. Where that is not your day, set `WINE_REGISTRY_TIME_ZONE`, for example to
+`Europe/Paris`.
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `ingest_bottle_photo` | Takes what the assistant read on a photo, and records what you say it is: a bottle to keep, one you are drinking, one you had once, one you drank elsewhere |
+| `query_cellar` | Finds your bottles by words, region, grape, place or drinking status; the whole cellar as a short list |
+| `get_drink_now_queue` | What to open first, and how to serve it; or by the last year to drink it alone |
+| `look_up_wine` | Finds a wine by words of its name, among yours and in the outside data |
+| `explain_bottle` | Where each fact about a bottle comes from |
+| `read_photo` | Tells the assistant how to read a label |
+| `add_bottle` | Adds one bottle or several of the same wine, from the label or from what you say |
+| `ingest_bottle_photo` | Adds the bottles of one photo; on a computer it keeps the photo too |
 | `update_bottle` | Places a bottle; corrects or fills in a detail |
-| `log_tasting_event` | Opened, drunk, given away or faulty, with your score and note |
-| `query_cellar` | Finds bottles by region, grape, fridge, drinking status or your own SQL condition |
-| `get_drink_now_queue` | What to open first, and how to serve it |
-| `pair_with_food` | Three bottles for a dish, with the reasons |
-| `recommend_similar_wines` | Wines like one you own, or like a taste in words |
-| `scan_wine_shelf` | Judges a shop shelf: BUY, PASS, OVERPRICED or UNSURE |
-| `audit_cellar_health` | What is where, what is late, what is missing |
+| `log_tasting_event` | Opened, drunk, given away or faulty |
+| `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
+
+What you think of a wine, food pairings, similar wines and a judgement of a shop shelf come with the next changes.
 
 ## How far to trust it
 
@@ -123,3 +132,5 @@ of your cellar saved elsewhere, or written into `seeds/example.yaml`, would beco
 commands, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design,
 [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) the outside data and its licences. The code is MIT; the datasets it downloads
 have their own terms, some of them non-commercial.
+
+Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately.

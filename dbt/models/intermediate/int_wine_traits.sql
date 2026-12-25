@@ -1,5 +1,6 @@
 -- Colour, sparkling or still, grapes and soils of every wine: what was stated, else what its label says, else what its
--- appellation implies. The grapes come last, when they share a colour and the appellation makes such a wine: Champagne is
+-- appellation implies: its usual grapes only where its rules prescribe grapes, and never for a stated one that the
+-- ontology does not know. For the colour the grapes come last, when they share a colour and the appellation makes such a wine: Champagne is
 -- made of black grapes too, and so is the rosé of Provence. A colour that nothing tells stays null, and
 -- mart_review_queue asks for it. ontology.style() in Python reads the appellation and the grapes alike.
 -- A wine whose appellation does not resolve is here too, with a null appellation_id.
@@ -13,8 +14,9 @@ with placed as (
         ' ' || {{ normalise("concat_ws(' ', c.cuvee, c.classification)") }} || ' ' as cuvee,
         {{ spaced_words("concat_ws(' ', c.appellation_label, c.cuvee, c.classification)") }} as title,
         coalesce(n.colours, []) as node_colours,
-        coalesce(n.grapes, []) as node_grapes,
         coalesce(g.grape_ids, []) as stated_grapes,
+        coalesce(g.unknown_names, []) as unknown_grapes,
+        case when unknown_grapes = [] and n.prescribed_grapes <> [] then n.grapes else [] end as node_grapes,
         case when c.soil is not null then [c.soil] else coalesce(n.soils, []) end as soils
     from {{ ref('int_wine_claims') }} as c
     left join {{ ref('int_wine_appellations') }} as r on r.wine_id = c.wine_id
@@ -104,6 +106,35 @@ typed as (
     from evidence
 ),
 
+-- The kind of blend the label names, such as a Meritage: at the end of a name, where it says what the wine is, not in
+-- "Claret Vineyard", nor beside the name of a grape. Of several, one that is made in the colour of the wine.
+label_blends as (
+    select t.wine_id, arg_min(b.grape_id, (s.scope_id is null, b.grape_id)) as grape_id
+    from typed as t
+    inner join {{ ref('int_wine_claims') }} as c on c.wine_id = t.wine_id
+    cross join unnest([c.cuvee, c.classification]) as own (name)
+    inner join {{ staged('ontology_label_blends') }} as b
+        on contains(' ' || {{ normalise("own.name") }} || ' ', ' ' || b.name_norm || ' ')
+    cross join (
+        select list(word) as words from {{ staged('ontology_label_words') }} where role = 'after_a_blend'
+    ) as may_follow
+    left join {{ staged('ontology_styles') }} as s
+        on s.scope = 'grape' and s.scope_id = b.grape_id and s.colour = t.colour
+    where
+        t.stated_grapes = []
+        and list_has_all(
+            list_append(may_follow.words, ''),
+            string_split(trim(split_part(' ' || {{ normalise("own.name") }} || ' ', ' ' || b.name_norm || ' ', 2)), ' ')
+        )
+        and not exists (
+            select *
+            from {{ staged('ontology_grape_names') }} as n
+            inner join {{ staged('ontology_grapes') }} as g on g.grape_id = n.grape_id
+            where not g.is_blend and contains(t.cuvee, ' ' || n.name_norm || ' ')
+        )
+    group by t.wine_id
+),
+
 -- The usual grapes cover every colour of the appellation: a still white or red keeps those of its own.
 own_colour as (
     select t.wine_id, list(a.grape_id order by a.place) as grape_ids
@@ -120,9 +151,13 @@ select
     t.colour_basis,
     t.is_sparkling,
     t.told_sparkling,
-    case when t.stated_grapes <> [] then t.stated_grapes else coalesce(o.grape_ids, t.node_grapes) end as grapes,
+    t.stated_grapes as grapes,
+    case when t.stated_grapes <> [] then [] else coalesce(o.grape_ids, t.node_grapes) end as usual_grapes,
     case when t.stated_grapes <> [] then 'stated' when t.node_grapes <> [] then 'appellation' else 'unknown' end
         as grapes_basis,
+    t.unknown_grapes,
+    b.grape_id as label_blend,
     t.soils
 from typed as t
 left join own_colour as o on o.wine_id = t.wine_id
+left join label_blends as b on b.wine_id = t.wine_id

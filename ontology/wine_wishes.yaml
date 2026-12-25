@@ -1,0 +1,106 @@
+# What a person asks of the wine, in the words of their question: "no red", "something bubbly", "not too heavy", "under $30".
+# Used by recs/wishes.py for a dish and for a taste put in words. Written in lower case without accents or signs.
+#
+# A word counts as said of the wine only where one would say it: at the end of a clause, before one of `followed_by`, before the
+# name of a grape or a place, or before another such word ("a crisp white"). "red onion" and "sweet potatoes" are food.
+
+colours:
+  red: [red, reds]
+  white: [white, whites]
+  rose: [rose, roses, rosado, rosato, pink]
+  orange: [orange wine, amber wine, skin contact]
+# "white wine" behind one of these is an ingredient: "mussels in white wine".
+cooked_with: [in, with, using, and]
+# And so it is before one of these: "red wine braised short ribs".
+cooked_as: [braised, poached, stewed, steamed, marinated, marinade, butter, glaze, glazed, gravy, vinegar, based, broth, pasta, risotto]
+
+# Any of these asks for bubbles. The names among them are looked for in the cellar first.
+sparkling: [sparkling, sparkler, bubbly, bubbles, bubble, fizz, fizzy, champagne, champers, prosecco, cava, cremant, sekt, spumante, pet nat, franciacorta, mousseux]
+sparkling_names: [champagne, prosecco, cava, cremant, sekt, franciacorta]
+not_sparkling: [still wine]
+
+# "something sweet" is a sweet wine, "a rich, creamy sauce" is none: `sweet` and the words of `tastes` need a word for wine
+# behind them, or one of `cues` or a negation before them.
+sweetness:
+  sweet: [sweet, sweeter, dessert wine]
+  off_dry: [off dry, semi sweet, semi dry, medium dry, slightly sweet, a little sweet, a bit sweet]
+  dry: [dry, bone dry, drier]
+cues: [something, anything, one, prefer, preferably, want, keep it, make it, go]
+
+# What people call a grape. Any other name of a wine is looked up among the grapes, the places and the bottles of the cellar.
+nicknames:
+  cab: cabernet sauvignon
+  cabs: cabernet sauvignon
+  cab franc: cabernet franc
+  chard: chardonnay
+  chards: chardonnay
+  zin: zinfandel
+  zins: zinfandel
+  sauv blanc: sauvignon blanc
+  savvy b: sauvignon blanc
+  pinot: pinot noir
+  pinots: pinot noir
+  gruner: gruner veltliner
+  gewurz: gewurztraminer
+  burg: burgundy
+  nebb: nebbiolo
+
+# A taste, by the axis and the end of it that is meant. Said with a "not", it is the other end.
+tastes:
+  body:
+    low: [light, lighter, light bodied, lighter bodied, easy drinking, delicate, quaffable]
+    high: [full bodied, fuller, bold, bolder, big, heavy, heavier, rich, richer, robust, hearty, powerful, strong]
+  acidity: {high: [crisp, crisper, fresh, zippy, zesty, racy, refreshing, bright, acidic, high acid, high acidity, acidity, tart], low: [soft, round, low acid, low acidity]}
+  tannin: {high: [tannic, grippy, tannin, tannins], low: [smooth, silky, low tannin, low tannins]}
+  oak_level: {high: [oaky, oaked, oak, toasty], low: [unoaked]}
+  fruit_ripeness: {high: [fruity, jammy, juicy, ripe, fruit forward]}
+  minerality: {high: [mineral, minerally, flinty, stony, chalky, saline]}
+# What such a wish asks of a wine on the 0 to 5 scale: fully met at the first number, not at all at the second. And how much
+# it weighs beside the rules of food_pairing_rules.yaml, about two of the stronger ones. Estimates.
+wanted: {high: [3.5, 1.5], low: [2, 3.5], weight: 3}
+
+followed_by: [
+  wine, wines, bottle, bottles, with, for, to, that, thats, which, but, please, from, under, below, tonight, today, tomorrow, if, when, or, instead,
+  though, one, ones, kind, style, not, "no", nothing, now, is, goes, go, works, work, suits, fits, pairs, do, does, would, will, should, can, could, might, i, we,
+]
+joining: [and, or, nor, but]
+wine_words: [wine, wines, bottle, bottles, one, ones, grape]
+
+# A negation is said of the word right behind it, past `passed_over` at most: "not sure if red" refuses nothing.
+# With a word of `degrees` in between it is said of the taste alone: "a not too sweet white" is a white, "no big reds" are none.
+degrees: [too, very, overly, super, terribly, so, that]
+negations: [
+  not, "no", nothing, without, never, dont, didnt, doesnt, isnt, arent, cant, wont, avoid, avoiding, hate, hates, dislike, dislikes, except, skip, less, anything but, other than,
+  rather than, instead of, tired of, sick of,
+]
+passed_over: [
+  a, an, any, anything, something, the, that, thats, too, very, really, so, much, many, more, super, overly, terribly, another, want, like, love, drink, drinks,
+  drinking, do, have, having, feel, feeling, fan, of, in, mood, for, into, keen, "on", be, be too, open, opening, pour, from,
+]
+
+# A price: the number behind one of `under`, or before one of `or_less`. A number of anything else ("under 30 minutes") is none.
+price:
+  under: [under, below, less than, no more than, not more than, nothing over, nothing above, nothing more than, not over, not above, max, maximum, maximum of, up to, at most, cheaper than, within, no higher than, dont want to spend more than, dont want to spend over, not spend more than, keep it under]
+  over: [over, above, more than, at least, minimum, starting at]
+  or_less: [or less, or under, or cheaper, or below, max, maximum, tops, at most]
+  dollars: [dollars, dollar, bucks, buck, usd]
+  other_currencies: [euros, euro, eur, pounds, pound, gbp, quid, francs, chf, cad]
+  not_money: [
+    minutes, minute, mins, min, hours, hour, hrs, degrees, degree, calories, calorie, kcal, grams, gram, g, kg, carbs, percent, people,
+    guests, friends, years, year, days, day, weeks, courses, ounces, oz, lbs, lb, miles, abv, points, bottles, kids,
+  ]
+  vague: [cheap, cheaper, cheapest, inexpensive, affordable, budget, not too expensive, not expensive, nothing expensive]
+
+# "an Italian red", "something Italian with lasagna": the country, where the word stands before a word for wine, or behind one of
+# `cues` and before "with" or "to". Elsewhere it is about the food.
+from_country:
+  Italy: [italian]
+  France: [french]
+  Spain: [spanish]
+  United States: [american, californian]
+  Germany: [german]
+  Austria: [austrian]
+  Portugal: [portuguese]
+  Greece: [greek]
+  Argentina: [argentinian, argentine]
+  Australia: [australian]
