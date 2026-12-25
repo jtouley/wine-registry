@@ -21,6 +21,7 @@ from typing import Any
 import anyio
 
 GOOD_FOR = 900  # seconds
+A_DAY = 86400  # for what somebody may answer when they next look at the chat
 
 
 class Confirmations:
@@ -29,10 +30,10 @@ class Confirmations:
         self._used: dict[str, tuple[str, dict[str, Any]]] = {}  # the call it was used for, and the answer
         self._locks: dict[str, anyio.Lock] = {}
 
-    def give(self, shown: str) -> str:
+    def give(self, shown: str, good_for: int | None = None) -> str:
         """A value that stands for a yes to what is shown, should the person give one. No two are alike."""
         self._forget_the_old()
-        start = f"{int(time.time()) + GOOD_FOR}-{secrets.token_hex(4)}"
+        start = f"{int(time.time()) + (good_for or GOOD_FOR)}-{secrets.token_hex(4)}"
         return f"{start}-{self._signed(start, shown)}"
 
     def holds(self, value: str, shown: str) -> bool:

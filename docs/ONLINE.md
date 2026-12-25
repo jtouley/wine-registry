@@ -58,7 +58,9 @@ anywhere: such links open whatever they name, so it takes only the kinds that be
 
 - **What is connected**, since when, and when it was last used.
 - **Let it only read**, or **Let it save too:** it counts from the next question on. A tool that may save still shows you what
-  it would save, but whether it waits for your yes is up to the app where that app can't show the server's own question.
+  it would save, but whether it waits for your yes is up to the app where that app can't show the server's own question. What
+  you say you think of a wine is noted without a question, and the assistant tells you what it noted. An app that may only
+  read sees what you said and notes nothing.
 - **Disconnect:** it is out at once.
 
 Did a page or a message bring you to "Connect a tool?", and not an app that you were just setting up? Then tap Don't connect,

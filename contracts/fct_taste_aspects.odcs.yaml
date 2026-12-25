@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_taste_aspects
 name: What was said about taste
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -23,6 +23,7 @@ schema:
       - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said. Null when nobody knows."}
       - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the remark was first written, UTC. Of two on one day it tells which came last."}
       - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The whole remark, as it was said."}
+      - {name: said_before, logicalType: array, physicalType: "STRUCT(said_on DATE, words VARCHAR)[]", required: true, description: "What these words took the place of, when the person changed their mind or put it otherwise: each with its day, the latest first. It no longer counts, and it was said."}
       - name: said_by
         logicalType: string
         physicalType: VARCHAR

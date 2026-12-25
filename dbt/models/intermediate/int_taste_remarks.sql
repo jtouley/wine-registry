@@ -10,7 +10,8 @@ with recursive remarks as (
             words, said_on::varchar, kind, about_kind, about::varchar, about_name, any_vintage::varchar, occasion, meant_for, said_by,
             corrects::varchar
         ])::varchar as content,
-        coalesce(recorded_at <= max(recorded_at) filter (where taken_back) over (partition by content), false) as is_gone
+        coalesce(recorded_at <= max(recorded_at) filter (where taken_back) over (partition by content), false) as is_gone,
+        said_by is null or confirmed_on is not null as is_own
     from {{ ref('raw_taste_remarks') }}
 ),
 
@@ -22,7 +23,8 @@ versions as (
         content as first_content,
         -- Noted on two computers, it was given when the first of them noted it.
         case when is_gone then noted_at else min(noted_at) over (partition by content, is_gone) end as since,
-        coalesce(corrects, []) as corrects
+        coalesce(corrects, []) as corrects,
+        cast([] as struct (said_on date, words varchar) []) as said_before
     from remarks
     where replaces is null
     union all
@@ -30,15 +32,22 @@ versions as (
         r.remark_id,
         v.first_content,
         case when list_has_all(v.corrects, coalesce(r.corrects, [])) then v.since else r.noted_at end,
-        coalesce(r.corrects, [])
+        coalesce(r.corrects, []),
+        -- What they had said before in other words, the latest first. It no longer counts, and it was said.
+        case
+            when before.is_own and not before.is_gone and before.words <> r.words
+                then list_prepend({'said_on': before.said_on, 'words': before.words}, v.said_before)
+            else v.said_before
+        end
     from remarks as r
     inner join versions as v on v.remark_id = r.replaces
+    inner join remarks as before on before.remark_id = r.replaces
 ),
 
 said as (
     select
         r.* exclude (content, is_gone),
-        r.said_by is null or r.confirmed_on is not null as is_own,
+        list_filter(v.said_before, lambda one: one.words <> r.words) as said_before,
         v.first_content,
         v.since
     from remarks as r

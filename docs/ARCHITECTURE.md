@@ -372,11 +372,12 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
 `taste/`. Nobody is asked for a score. The person talks about wine, and what they say is kept in two parts:
 
 - **The remark** is their own words, what they were about, and on what occasion. A wine that is on no record keeps the name they
-  gave it. Words that hold no feeling about wine are not kept.
+  gave it. Words that hold no feeling about wine are not kept, and what they own, buy or leave in the glass is no opinion.
 - **The reading** is made by the assistant they talk to, with the instructions in `config/taste_prompt.md`. It has one line per
   aspect: an axis, a tasting word, a grape, a place, a style, an occasion, a dish or the wine as a whole; the feeling about it;
   and the words it rests on. A comparison ("not as crisp as the other one") names the other wine. What the ontology has no term
-  for is kept as `other`, and counts for nothing.
+  for is kept as `other`, and counts for nothing. So does, for now, a kind of wine that takes several of these together, "whites from
+  Tuscany": it is one liking in their words, and says nothing about white wine or about Tuscany.
 
 A reading is checked before anything is written; what fails is refused with the reason, and the assistant sends it again. Its quote
 has to stand in the words, and so does what they called a dish, an occasion or another wine: of a name the reader filled in, only
@@ -385,8 +386,9 @@ they disliked is refused until the reader says that the cork was not why.
 
 A grape or a place counts when its name stands in the words, or a short form from the list in `ontology/taste_words.yaml` ("cab"). A
 transcript mishears names, and some ordinary words are as close to a name as a misheard one, so one that is only like the words
-(`taste/names.py`) is kept as `to_confirm` and counts for nothing: the answer asks "Did you mean Barolo?", and `confirm` takes what
-they say.
+(`taste/names.py`) needs settling. A plain slip, "shardonay", the assistant settles itself (`understood`). Where the word could mean
+something else, the name is kept as `to_confirm` and counts for nothing: the assistant asks "Did you mean Barolo?" and sends the same
+words again with what they answered (`confirmed`).
 
 The check can't tell whether a feeling was read rightly, and now and then one is read in that nobody had. So the person gets one
 line that says all that was noted: about which wine, whose taste, a wish or an opinion, how strong. They can take it back. How often
@@ -409,6 +411,19 @@ Every line repeats the whole remark, with the days it was said, confirmed and ta
 `fct_taste_aspects` has the aspects of all remarks that stand, one row each, with the words, the wines and wineries they are about,
 and whose words they are. A new conversation starts from it. It weighs nothing. What was said of a faulty bottle is marked
 (`is_faulty`): it is kept, and counts for nothing.
+
+Two tools of the server do this. `note_taste` is called twice: the first call has the words and brings back how to read them and
+which wines on record may be meant, the second has the reading. Whether that is written at once is the owner's to say
+(`taste.note_without_asking`). As it comes, nothing is written yet: the assistant goes on with the talk, asks at the end "Shall I
+remember that?", once for all they said, and sends each remark again after their yes. The app opens no window for it. Switched on, it
+is written at once and the assistant says in one line what it noted. `what_they_said` reads the remarks back. When they changed their mind
+or put something otherwise (`replaces`), only the later words count, and what they said first is still told with its day
+(`said_before`). Taking one back is `take_back` with its `remark_id`.
+
+A sentence is one record. `log_tasting_event` is for what happened to a bottle, so its note leaves out a sentence that a remark on that
+wine has word for word and from the same day, and a remark that is taken back takes that sentence out of the notes as well. Where an
+older note and a remark say the same, `what_they_said` shows the remark. Only whole sentences are compared, and when in doubt both stay:
+"Great." is not in "Not great, sorry".
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.

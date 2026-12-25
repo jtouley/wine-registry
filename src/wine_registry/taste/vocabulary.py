@@ -18,7 +18,10 @@ from . import names
 REMARKS, READINGS = "raw_taste_remarks", "raw_taste_readings"
 PROMPT = settings.CONFIG / "taste_prompt.md"
 _FIELDS = ("aspect_kind", "term", "heard", "amount", "than", "feeling", "strength", "sureness", "quote")
-KEPT = (*_FIELDS, "name_is")  # and what the program adds
+KEPT = (
+    *_FIELDS,
+    "name_is",
+)  # and how a name is known: the program works it out, unless the reader settled it
 _STATED = ("feeling", "strength", "sureness")
 _FREE = ("occasion", "dish", "other")  # their own words are the term
 _NAMED = ("grape", "place")
@@ -128,24 +131,26 @@ def checked(
     subject: Sequence[str] = (),
     *,
     on_record: Collection[str] = (),
+    asked: Collection[str] = (),
     fault_ruled_out: bool = False,
 ) -> list[dict[str, Any]]:
     """The aspects as they are kept. `subject` is the names of what the words are about, `on_record` the wine_ids that a
-    comparison may name. Raises ValueError with everything that is wrong with them, so that the reader can put it right in
-    one go: nothing is kept that their words don't bear out."""
+    comparison may name, `asked` those of their words that they were asked about: which name did they mean? Raises
+    ValueError with everything that is wrong with them, so that the reader can put it right in one go: nothing is kept that
+    their words don't bear out."""
     kept: list[dict[str, Any]] = []
     wrong = []
     for number, aspect in enumerate(aspects, 1):
         if not isinstance(aspect, Mapping):
             wrong.append(f"aspect {number}: it is {_short(aspect)} and not an object with its fields")
             continue
-        row = dict.fromkeys(KEPT) | {name: aspect.get(name) or _USUAL.get(name) for name in _FIELDS}
+        row = dict.fromkeys(KEPT) | {name: aspect.get(name) or _USUAL.get(name) for name in KEPT}
         found = [
-            *(f"there is no field {name!r}" for name in aspect if name not in _FIELDS),
-            *(f"{name} is text, not {_short(row[name])}" for name in _FIELDS if not _is_text(row[name])),
+            *(f"there is no field {name!r}" for name in aspect if name not in KEPT),
+            *(f"{name} is text, not {_short(row[name])}" for name in KEPT if not _is_text(row[name])),
         ]
         found = found or [
-            *_problems(row, words, subject, on_record),
+            *_problems(row, words, subject, on_record, asked),
             *_fault_problems(row, words, fault_ruled_out),
         ]
         wrong += [f"aspect {number}: {problem}" for problem in found]
@@ -164,7 +169,11 @@ def _is_text(value: Any) -> bool:
 
 
 def _problems(
-    row: dict[str, Any], words: str, subject: Sequence[str], on_record: Collection[str]
+    row: dict[str, Any],
+    words: str,
+    subject: Sequence[str],
+    on_record: Collection[str],
+    asked: Collection[str],
 ) -> Iterator[str]:
     """What is wrong with one aspect. A term is replaced by the ontology's own name for it, and a wine's name by the part of
     it that they said."""
@@ -173,28 +182,30 @@ def _problems(
     if not stands_in(row["quote"], words):
         yield f"the quote {_short(row['quote'])} is not in their words: copy whole words, letter for letter"
     if kind not in _NAMED:
-        row["heard"] = None
+        row["heard"] = row["name_is"] = None
     if row["than"] is not None and row["than"] not in on_record:
         yield from _wrong_wine(row, "than", words, subject)
     if kind == "whole":
         if term is None and not subject:
             yield "a judgement of the whole needs the wine it is about, or in `term` what they called it"
+        elif term is not None and _is_the_wine_itself(term, subject):
+            row["term"] = None
         elif term is not None:
             yield from _wrong_wine(row, "term", words, subject)
     elif not (term or "").strip():
         yield "it names no term"
     elif kind in contracts.enum(READINGS, "aspect_kind"):
-        yield from _wrong_term(row, words)
+        yield from _wrong_term(row, words, asked)
 
 
 def _wrong_values(row: Mapping[str, Any]) -> Iterator[str]:
-    for name in ("aspect_kind", *_STATED, "amount"):
+    for name in ("aspect_kind", *_STATED, "amount", "name_is"):
         allowed = [v for v in contracts.enum(READINGS, name) if v != "nothing"]
-        if row[name] not in allowed and not (name == "amount" and row[name] is None):
+        if row[name] not in allowed and not (name in ("amount", "name_is") and row[name] is None):
             yield f"{name} is one of {', '.join(allowed)}, not {_short(row[name])}"
     kind, compared = row["aspect_kind"], row["than"] is not None
     if compared and row["amount"] is None:
-        yield "a comparison says in `amount` whether this wine has more or less"
+        yield "a comparison says in `amount` whether this wine has or is more (a_lot) or less (a_little) than the other"
     if row["amount"] and not compared and kind not in _IN_AMOUNTS:
         yield f"outside a comparison a {kind} has no amount"
     if row["feeling"] == "disliked" and row["strength"] == "favourite":
@@ -206,7 +217,7 @@ def _wrong_values(row: Mapping[str, Any]) -> Iterator[str]:
         )
 
 
-def _wrong_term(row: dict[str, Any], words: str) -> Iterator[str]:
+def _wrong_term(row: dict[str, Any], words: str, asked: Collection[str]) -> Iterator[str]:
     kind, term = row["aspect_kind"], row["term"]
     if kind in _FREE:
         row["term"] = " ".join(term.split())[:80]
@@ -217,7 +228,7 @@ def _wrong_term(row: dict[str, Any], words: str) -> Iterator[str]:
     if known is None:
         yield f"the ontology has no {kind} {_short(term)}"
     elif kind in _NAMED:
-        yield from name_problems(row, words)
+        yield from name_problems(row, words, asked)
     elif kind in ("word", "style") and not is_in_quote(row):
         row["sureness"] = "likely"
 
@@ -257,9 +268,18 @@ def _wrong_wine(row: dict[str, Any], field: str, words: str, subject: Sequence[s
         yield f"they did not speak of {_short(given)}: in `{field}` give what they called the wine"
 
 
-def name_problems(row: dict[str, Any], words: str) -> Iterator[str]:
-    """A name counts when it stands in the words. When it only sounds like them they are asked."""
+def _is_the_wine_itself(term: str, subject: Sequence[str]) -> bool:
+    """Whether a reader named the wine that the remark is about once more. "The other Chablis" is another one."""
+    common = settings.config("recommendations")["matching"]["generic_words"]
+    own = {*_tokens(term)} - {*common, *settings.ontology("taste_words")["pointing"]}
+    return bool(_tokens(term)) and any(own <= {*_tokens(name)} for name in subject)
+
+
+def name_problems(row: dict[str, Any], words: str, asked: Collection[str] = ()) -> Iterator[str]:
+    """A name counts when it stands in the words. When it only sounds like them, the reader settles a plain slip, and of
+    anything else they are asked. `asked` are the words that they were asked about: whatever name they answer with holds."""
     kind, key, heard = row["aspect_kind"], row["term"], row["heard"]
+    settled, row["name_is"] = row.get("name_is"), None
     if heard is None:
         heard = names.written(kind, key, words)
         if heard is None:
@@ -268,18 +288,37 @@ def name_problems(row: dict[str, Any], words: str) -> Iterator[str]:
     elif not stands_in(heard, words):
         yield f"the words {_short(heard)} in `heard` are not in theirs"
         return
+    if settled == names.CONFIRMED and any(_plain(heard) == _plain(one) for one in asked):
+        row |= {"heard": heard, "name_is": names.CONFIRMED, "sureness": "clear"}
+        return
     row["name_is"] = names.basis(kind, key, heard)
     if row["name_is"] is None:
         # The name it is more like is left out: a reader that is told one takes it.
         yield f"{heard!r} is too far from {ontology.name(kind, key)}: ask them which {kind} they mean"
     elif row["name_is"] == names.TO_CONFIRM:
         row["heard"] = heard
+        if settled == names.UNDERSTOOD:
+            yield from _wrong_slip(row)
+
+
+def _wrong_slip(row: dict[str, Any]) -> Iterator[str]:
+    """The reader took it for a plain slip: is it one?"""
+    kind, key, heard = row["aspect_kind"], row["term"], row["heard"]
+    if names.may_be_a_slip(kind, key, heard):
+        row["name_is"] = names.UNDERSTOOD
+    else:
+        yield f"{heard!r} can mean something else than {ontology.name(kind, key)}: leave name_is out, and ask them"
 
 
 def stands_in(part: str | None, words: str) -> bool:
     """Whether it stands in the words, whole words for whole words."""
     wanted = _plain(part or "")
     return bool(wanted) and re.search(rf"(?<!\w){re.escape(wanted)}(?!\w)", _plain(words)) is not None
+
+
+def are_the_same(one: str, other: str) -> bool:
+    """Whether two texts are word for word the same, but for what a keyboard or a transcript changes."""
+    return _plain(one) == _plain(other)
 
 
 def _tokens(text: str) -> list[str]:
