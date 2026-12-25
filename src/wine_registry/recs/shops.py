@@ -236,10 +236,11 @@ def _middle(con: duckdb.DuckDBPyConnection, place: str) -> _Middle | str:
 
 
 def _without_a_listing(said: _Place) -> _Middle | str:
-    """The place for a search on the web. Of a long text it is not known which part is the town, so none of it is used."""
+    """The place for a search on the web. What is long or has numbers may be more than a town, and none of it is used."""
+    words = said.town.split()
     if said.zip:
         name = said.zip
-    elif said.state and 0 < len(said.town.split()) <= config()["longest_town"]:
+    elif said.state and 0 < len(words) <= config()["longest_town"] and all(map(str.isalpha, words)):
         name = f"{said.town.title()}, {said.state}"
     else:
         return _WHICH
