@@ -8,6 +8,7 @@ select
     cast(photo_role as VARCHAR) as photo_role,
     cast(extraction_status as VARCHAR) as extraction_status,
     cast(extracted_json as JSON) as extracted_json,
+    cast(bottle_details as JSON) as bottle_details,
     cast(extraction_model as VARCHAR) as extraction_model,
     cast(near_duplicate_of as VARCHAR) as near_duplicate_of,
     cast(captured_at as TIMESTAMP) as captured_at,

@@ -138,20 +138,22 @@ class Change:
         self.bottles = _replayed([*wines.latest(self.lake, EVENTS).values(), *new])
 
     def check(self) -> None:
-        for table in (WINES, EVENTS, NOTES):
+        for table in self.lines:
             for line in self.lines[table]:
                 contracts.complete_row(table, line)
         for wine_id in {line["wine_id"] for line in self.lines[WINES]}:
             refuse_what_cannot_be(self.wines[wine_id])
 
     def write(self, photo: Photo | None = None) -> None:
+        if photo:
+            uri = self.lake.blob_uri(self.lake.blob_path(photo.sha256, photo.extension))
+            for line in self.lines[PHOTOS]:
+                line["hf_blob_uri"] = uri
         self.check()
         if self.dry_run:
             return
         if photo and self.lines[PHOTOS]:
-            _, path = self.lake.put_blob(photo.data, photo.extension)
-            for line in self.lines[PHOTOS]:
-                line["hf_blob_uri"] = self.lake.blob_uri(path)
+            self.lake.put_blob(photo.data, photo.extension)
         for table, lines in self.lines.items():
             self.lake.append(table, lines)
 
