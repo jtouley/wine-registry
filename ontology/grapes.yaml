@@ -26,7 +26,7 @@
 # says which and the wines are alike.
 
 # A grape made into another colour than its own takes the style of this entry: any red grape as a rosé, any white
-# grape with skin contact.
+# grape with skin contact. So does a wine of that colour of which nothing else tells it, wherever it is from.
 made_as:
   rose: {from: red, style: rose}
   orange: {from: white, style: skin_contact_white}
@@ -47,6 +47,27 @@ never_cut_off: [Franc, Weiss, Schwarz, Monte, Terra, Dolce]
 compared_by_words:
   [Meritage Red Blend, Meritage White Blend, Red Meritage, White Meritage, Muscat d'Alexandrie, Muscadel, Albarín,
    Albarín Blanco, Caladoc, Caldoc Noir, Morrastel, Cagnulari, Courbu, Gros Courbu, Ottavianello]
+
+# Names on a label that say which kind of blend a wine is when nobody stated its grapes; of several, one that is
+# made in the colour of the wine. "Blend" alone is not here: it does not say of what (evals/windows).
+blends_on_labels:
+  bordeaux_red_blend: [Meritage, Claret, Bordeaux Blend, Bordeaux Red Blend, Bordeaux-style Blend,
+                       Bordeaux-style Red Blend, Taglio Bordolese, Assemblage Bordelais]
+  bordeaux_white_blend: [Meritage, Bordeaux Blend, Bordeaux White Blend, Bordeaux-style Blend, Bordeaux-style White Blend]
+  rhone_red_blend: [GSM, G-S-M, Rhône Blend, Rhône Red Blend, Rhône-style Blend, Rhône-style Red Blend]
+  rhone_white_blend: [Rhône Blend, Rhône White Blend, Rhône-style Blend, Rhône-style White Blend]
+# Such a name counts at the end of the cuvée or of the classification, where it says what the wine is: "Old Barn Claret",
+# but not "Claret Vineyard". Only these words may follow it, and those of name_normalisation.yaml for a colour, for ageing
+# and for sweetness.
+after_a_blend: [Red, White, Wine, Table, Estate, Blend]
+
+# How many years the curves of a place's usual grapes of one colour may lie apart, at any point, for the first of them
+# to tell how a wine ages whose grape nobody stated. Only where the rules of the place name grapes. How often it is
+# right, and how often without these two conditions: evals/windows.
+implied_within_years: 2
+
+# Serving temperatures by colour, for a still wine of which no more is known: the span of most grapes of the colour below.
+serve_c_by_colour: {white: [8, 12], red: [14, 18], rose: [8, 10], orange: [11, 13]}
 
 grapes:
   # Red grapes: pale, fresh and aromatic
