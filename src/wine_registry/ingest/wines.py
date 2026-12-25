@@ -194,7 +194,7 @@ def _set_apart(wine: Mapping[str, Any], other: Mapping[str, Any]) -> Iterator[st
         if stated is None or (others is not None and not unlike(trait, wine, other)):
             continue
         if trait == "grapes":
-            stated = [g for g in stated if not _among([g], others or [])][:1]
+            stated = [g for g in stated if not _among([g], others or [], loosely=True)][:1]
         yield _slug(worded(trait, stated))
 
 
@@ -219,12 +219,18 @@ def identify(
     """The wine of `known` that this is, also by the names it had `before`, else a new id, and why. Never a wine of
     another vintage."""
     own = _own_id(wine)
-    called = (
+    called = [
         (wine_id, {**other, **names})
         for wine_id, other in known.items()
         for names in ({}, *(before or {}).get(wine_id, ()))
-    )
-    alike = [(_closeness(wine, other), wine_id) for wine_id, other in called if same_wine(wine, other)]
+    ]
+    # What was learnt of the grapes' names since counts only when no wine is alike without it, so that the wines on
+    # record keep their ids.
+    for loosely in (False, True):
+        if alike := [
+            (_closeness(wine, other), wine_id) for wine_id, other in called if same_wine(wine, other, loosely)
+        ]:
+            break
     if alike:
         closeness, wine_id = max(alike, key=lambda a: (a[1] == own, a[0], a[1]))
         spelling = "the same names" if closeness == 100 else "the same names but for spelling"
@@ -234,9 +240,9 @@ def identify(
     )
 
 
-def same_wine(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+def same_wine(a: Mapping[str, Any], b: Mapping[str, Any], loosely: bool = True) -> bool:
     """The same names and vintage, and no trait that both state and that differs."""
-    if when(a) != when(b) or any(unlike(trait, a, b) for trait in TRAITS):
+    if when(a) != when(b) or any(unlike(trait, a, b, loosely) for trait in TRAITS):
         return False
     # "Lirac Blanc" and a white "Lirac" say the same; without a known colour the word is a difference.
     said_twice = set() if None in (_colour(a), _colour(b)) else _colour_words()
@@ -244,13 +250,14 @@ def same_wine(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
     return _same_words(first, second)
 
 
-def unlike(field: str, a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
-    """Both state it, and not the same but for spelling. Of the grapes one may name only a part."""
+def unlike(field: str, a: Mapping[str, Any], b: Mapping[str, Any], loosely: bool = True) -> bool:
+    """Both state it, and not the same but for spelling. Of the grapes one may name only a part. `loosely`: a grape's
+    name may be cut off, "Sauvignon Bl", or newer in the ontology than the wines on record."""
     one, other = _value(a, field), _value(b, field)
     if one is None or other is None:
         return False
     if field == "grapes":
-        return not (_among(one, other) or _among(other, one))
+        return not (_among(one, other, loosely) or _among(other, one, loosely))
     if field in TRAITS or not isinstance(one, str):
         return one != other
     return not _same_words(_words(a, (field,)), _words(b, (field,)))
@@ -338,16 +345,18 @@ def worded(field: str, value: Any) -> str:
     return ", ".join(value) if isinstance(value, list) else str(value).replace("_", " ")
 
 
-def _among(grapes: Iterable[str], others: Iterable[str]) -> bool:
-    return all(any(_same_grape(grape, other) for other in others) for grape in grapes)
+def _among(grapes: Iterable[str], others: Iterable[str], loosely: bool) -> bool:
+    return all(any(_same_grape(grape, other, loosely) for other in others) for grape in grapes)
 
 
-def _same_grape(a: str, b: str) -> bool:
-    ids = ontology.grape_id(a), ontology.grape_id(b)
-    if None not in ids:
-        return ids[0] == ids[1]
+def _same_grape(a: str, b: str, loosely: bool) -> bool:
+    ids = ontology.settled_grape(a), ontology.settled_grape(b)
+    if None not in ids and ids[0] == ids[1]:
+        return True
     one, other = (_words({"grape": g}, ("grape",)) for g in (a, b))
-    return _covered(one, other) or _covered(other, one)
+    if None in ids and (_covered(one, other) or _covered(other, one)):
+        return True
+    return loosely and ontology.may_be_one_grape(a, b)
 
 
 def _rules() -> dict[str, Any]:
