@@ -33,6 +33,7 @@ FILES = (
     "grapes",
     "tasting_taxonomy",
     "vintage_charts",
+    "serving",
 )
 
 # The ends of an ageing curve, in the order of a `window`.
@@ -657,6 +658,24 @@ def _stands_for(grape: Mapping[str, Any]) -> set[str]:
     return {grape["id"], *grape.get("styles", {}).values()}
 
 
+def name(kind: str, key: str) -> str:
+    """What a grape or a place is called, by its id."""
+    graph = _current()
+    return str((graph.grapes if kind == "grape" else graph.nodes)[key]["name"])
+
+
+def all_names(kind: str) -> dict[str, str]:
+    """Every normalised name of the grapes or the places, to the id it stands for."""
+    graph = _current()
+    names = graph.grape_names if kind == "grape" else graph.names
+    return {name: key for name, key in names.items() if key}
+
+
+def path(place: str) -> tuple[str, ...]:
+    """The ids from the country of a place down to itself."""
+    return _current().paths[place]
+
+
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
     """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
@@ -901,6 +920,7 @@ def _problems(folder: Path) -> tuple[str, ...]:
         *_style_problems(regions, graph),
         *_reference_problems(files, graph),
         *_taxonomy_problems(files["tasting_taxonomy"]),
+        *_serving_problems(files["serving"]["after_peak"]),
     )
 
 
@@ -1068,6 +1088,16 @@ def _reference_problems(files: Mapping[str, Any], graph: _Graph) -> Iterator[str
     yield from (
         f"vintage chart of {node}: {c} {vintage} is there twice" for node, c, vintage in _repeated(entries)
     )
+
+
+def _serving_problems(rule: Mapping[str, Any]) -> Iterator[str]:
+    where, minutes = "serving.yaml: after_peak", rule["decant_minutes"]
+    known = contracts.enum("dim_wines", "colour")
+    yield from (f"{where}: unknown colour {c}" for c in rule["colours"] if c not in known)
+    if minutes is not None and (type(minutes) is not int or minutes < 0):
+        yield f"{where}: decant_minutes {minutes!r} is not a whole number from 0"
+    if not rule["advice"]:
+        yield f"{where}: no advice"
 
 
 def _taxonomy_problems(file: Mapping[str, Any]) -> Iterator[str]:

@@ -22,6 +22,18 @@ typical_words: 0.3
 # calling each of them indifferent, and such a bottle is among the first three of ten about as often as others (35% to 31%).
 likely: {min_wines: 30}
 
+# What the person says about wine (contracts/raw_taste_remarks.odcs.yaml).
+taste:
+  # True: an opinion on wine is noted without asking for a yes each time. The person is told what was noted and can take
+  # it back. Adding, moving or removing a bottle always asks. Only the person sets this, in profile.yaml.
+  note_without_asking: false
+  longest_remark: 2000 # characters
+  # When a name that a reading understood is enough like what they said to ask whether they meant it: 0 to 100, rapidfuzz
+  # ratio of the letters or, from so many letters of the sound on, of the sounds. It never counts without their yes. Set on
+  # one half of the mishearings and everyday words in evals/taste, and measured on the other.
+  name_likeness: 80
+  sound_letters: 5
+
 # At most this many wines of one grape and of one producer in one list, so that one style does not fill it.
 diversity: {per_grape: 2, per_producer: 1}
 

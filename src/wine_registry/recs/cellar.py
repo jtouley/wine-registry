@@ -49,7 +49,7 @@ def names_of(bottle: Mapping[str, Any]) -> str:
 
 
 def is_open_too_long(bottle: Mapping[str, Any]) -> bool:
-    """Whether an opened bottle has probably lost its taste, by the estimate in config `open_bottle`."""
+    """Whether an opened bottle may have lost its taste, by the estimate in config `open_bottle` or for want of a date."""
     if bottle["status"] != "opened":
         return False
     days = config()["open_bottle"]["days_sweet" if bottle["sweetness"] == "sweet" else "days"]
@@ -64,7 +64,9 @@ def is_over(bottle: Mapping[str, Any]) -> bool:
 
 def said_open(bottle: Mapping[str, Any]) -> str:
     days = bottle["days_open"]
-    since = "Already open" if days is None else "Opened today" if days < 1 else f"Opened {_days(days)} ago"
+    if days is None:
+        return "Already open, nobody said since when: taste it before you count on it."
+    since = "Opened today" if days < 1 else f"Opened {_days(days)} ago"
     if is_open_too_long(bottle):
         return f"{since}, which most wines don't outlast: it is probably past drinking, so taste it before you count on it."
     return f"{since}: taste it first."

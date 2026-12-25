@@ -75,33 +75,32 @@ def _correct(args: argparse.Namespace) -> int:
 
 
 def _ingest(args: argparse.Namespace) -> int:
-    """Each photo is stored, and read when asked for, by itself: one bad file does not stop the others."""
+    """Each photo by itself: one bad file does not stop the others. Without a purpose they are only stored, since nobody
+    said what the wine is to them."""
     from .ingest import api_reader, cellar
 
-    answers = dict(args.answer)
-    if (answers or args.reading) and len(args.photos) > 1:
-        raise ValueError("--answer and --reading are about the labels of one photo: give that photo alone.")
-    if len(answers) < len(args.answer):
-        raise ValueError("--answer names one label twice: give one answer for each.")
-    reading = _reading(args)
-    lake, extractor = Lake(), api_reader.ApiReader() if args.read_with_api else None
+    said = {
+        "storage_unit": args.storage_unit,
+        "price": args.price,
+        "merchant": args.merchant,
+        "purchase_date": args.purchase_date,
+        "bottle_id": args.bottle_id,
+        "producer": args.producer,
+        "answers": _answers(args),
+        "reading": _reading(args),
+        "prompt_version": args.prompt_version,
+        "extractor": api_reader.ApiReader() if args.read_with_api else None,
+    }
+    if args.purpose is None and any(value is not None for value in said.values()):
+        raise ValueError("Say with --purpose what the wine is to you. Without it a photo is only stored.")
+    lake = Lake()
     refused = unread = 0
     for path in args.photos:
         try:
-            result = cellar.ingest_photo(
-                lake,
-                path,
-                args.role,
-                storage_unit=args.storage_unit,
-                price=args.price,
-                merchant=args.merchant,
-                purchase_date=args.purchase_date,
-                bottle_id=args.bottle_id,
-                answers=answers,
-                reading=reading,
-                prompt_version=args.prompt_version,
-                extractor=extractor,
-            )
+            if args.purpose:
+                result = cellar.ingest_photo(lake, path, args.role, purpose=args.purpose, **said)
+            else:
+                result = cellar.store_photo(lake, path, args.role)
         except (ValueError, OSError) as e:
             refused += 1
             print(f"{path}: {e}", file=sys.stderr)
@@ -113,6 +112,15 @@ def _ingest(args: argparse.Namespace) -> int:
     if refused < len(args.photos):
         _build(args)
     return 1 if refused or unread else 0
+
+
+def _answers(args: argparse.Namespace) -> dict[int, str] | None:
+    answers = dict(args.answer)
+    if (answers or args.reading) and len(args.photos) > 1:
+        raise ValueError("--answer and --reading are about the labels of one photo: give that photo alone.")
+    if len(answers) < len(args.answer):
+        raise ValueError("--answer names one label twice: give one answer for each.")
+    return answers or None
 
 
 def _reading(args: argparse.Namespace) -> dict[str, Any] | None:
@@ -305,9 +313,16 @@ def _parser() -> argparse.ArgumentParser:
         "fields", nargs="+", type=_field, metavar="FIELD=VALUE", help="as in a cellar file: vintage=2022"
     )
     p.add_argument("--yes", action="store_true", help="record it without asking")
-    p = command("ingest", _ingest, "Store photos and, with --read-with-api, read their labels.")
+    p = command("ingest", _ingest, "Store photos and, with --purpose, record the bottles or wines they show.")
     p.add_argument("photos", nargs="+", type=Path)
     p.add_argument("--role", required=True, choices=contracts.enum("raw_bottle_photos", "photo_role"))
+    purposes = [p for p in settings.config("extraction")["purpose"]["choices"] if p != "looking"]
+    p.add_argument(
+        "--purpose",
+        choices=purposes,
+        help="what the wine is to you; without it a photo is only stored, for good: the lake never deletes",
+    )
+    p.add_argument("--producer", help="who made the wine, for labels that do not say it")
     p.add_argument("--storage-unit", choices=contracts.enum("raw_bottle_events", "storage_unit"))
     p.add_argument("--price", type=float, help="price paid per bottle, US dollars")
     p.add_argument("--merchant")
@@ -324,7 +339,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--read-with-api",
         action="store_true",
-        help="send the photos to the Anthropic API to be read, on your own key; without it they are only stored",
+        help="send the photos to the Anthropic API to be read, on your own key",
     )
     p.add_argument(
         "--reading",

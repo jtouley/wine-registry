@@ -10,6 +10,8 @@ from wine_registry.enrichment import corpora, embeddings, pdo, vivino
 from wine_registry.ingest import api_reader, cellar, extract, wines
 from wine_registry.lake import Lake, Pull, Sync
 
+KEPT = ("--role", "front_label", "--purpose", "cellar")
+
 
 @pytest.fixture
 def builds(monkeypatch, tables):
@@ -34,7 +36,7 @@ def test_one_bad_photo_does_not_stop_the_others_and_the_rest_is_built(lake, buil
         return {"role": role, "price": details["price"]}
 
     monkeypatch.setattr(cellar, "ingest_photo", ingest)
-    code = cli.main(["ingest", "bad.jpg", "good.jpg", "--role", "front_label", "--price", "20"])
+    code = cli.main(["ingest", "bad.jpg", "good.jpg", *KEPT, "--price", "20"])
     out, err = capsys.readouterr()
     assert code == 1 and "bad.jpg: not a photo" in err and len(builds) == 1
     assert json.loads(out[: out.index("built:")]) == {
@@ -53,7 +55,7 @@ def test_a_photo_is_sent_off_only_when_that_is_asked_for(lake, builds, monkeypat
         cellar, "ingest_photo", lambda *args, extractor, **details: answer | {"reader": extractor}
     )
     option = ["--read-with-api"] if asked else []
-    assert cli.main(["ingest", "a.jpg", "--role", "front_label", *option]) == 0
+    assert cli.main(["ingest", "a.jpg", *KEPT, *option]) == 0
     out = capsys.readouterr().out
     assert json.loads(out[: out.index("built:")])["reader"] == ("reader" if asked else None)
 
@@ -63,14 +65,43 @@ def test_a_photo_that_was_to_be_read_and_was_not_is_a_failure(lake, builds, monk
     answer = {"extraction_status": status, "messages": ["The photo is stored but was not read (no answer)."]}
     monkeypatch.setattr(api_reader, "ApiReader", lambda: "reader")
     monkeypatch.setattr(cellar, "ingest_photo", lambda *args, **details: answer)
-    assert cli.main(["ingest", "a.jpg", "--role", "front_label", "--read-with-api"]) == 1
+    assert cli.main(["ingest", "a.jpg", *KEPT, "--read-with-api"]) == 1
     assert "a.jpg: The photo is stored but was not read" in capsys.readouterr().err and builds
-    assert cli.main(["ingest", "a.jpg", "--role", "front_label"]) == 0, "nobody asked for a reading"
+    assert cli.main(["ingest", "a.jpg", *KEPT]) == 0, "nobody asked for a reading"
+
+
+def test_a_photo_without_a_purpose_is_only_stored(lake, builds, capsys, tmp_path):
+    photo = tmp_path / "a.png"
+    Image.new("RGB", (30, 40), "teal").save(photo)
+    command = ["ingest", str(photo), "--role", "front_label"]
+    assert cli.main(command) == 0
+    out = capsys.readouterr().out
+    stored = json.loads(out[: out.index("built:")])
+    assert lake.stored_blob(stored["photo_sha256"]) and stored["extraction_status"] == "skipped"
+    assert not list(lake.rows("raw_bottle_events"))
+    for said in (["--price", "20"], ["--producer", "Mas Essai"], ["--read-with-api"], ["--answer", "1=new"]):
+        assert cli.main([*command, *said]) == 1
+        assert "--purpose" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        cli.main([*command, "--purpose", "looking"])
+
+
+def test_the_purpose_and_the_producer_go_with_the_photo(lake, builds, capsys, tmp_path):
+    photo, read = tmp_path / "a.png", tmp_path / "read.json"
+    Image.new("RGB", (30, 40), "teal").save(photo)
+    read.write_text(
+        json.dumps({"labels": [{"cuvee": "Les Tests", "legibility": "clear"}], "unread_bottles": 0})
+    )
+    command = ["ingest", str(photo), "--role", "front_label", "--reading", str(read)]
+    assert cli.main([*command, "--purpose", "past", "--producer", "Mas Essai"]) == 0
+    [note] = lake.rows("raw_tasting_notes")
+    assert note["own_bottle"] and note["opened_at"] is None and not list(lake.rows("raw_bottle_events"))
+    assert wines.on_record(lake)[note["wine_id"]]["producer"] == "Mas Essai"
 
 
 def test_the_labels_of_one_photo_are_answered_by_number(lake, builds, monkeypatch, capsys):
     monkeypatch.setattr(cellar, "ingest_photo", lambda *args, answers, **details: {"answers": answers})
-    answers = ["--answer", "1=new", "--answer", "3=some-bottle"]
+    answers = ["--purpose", "cellar", "--answer", "1=new", "--answer", "3=some-bottle"]
     assert cli.main(["ingest", "a.jpg", "--role", "haul_group", *answers]) == 0
     out = capsys.readouterr().out
     assert json.loads(out[: out.index("built:")])["answers"] == {"1": "new", "3": "some-bottle"}
@@ -91,7 +122,7 @@ def test_a_reading_from_a_file_goes_with_its_photo_and_nobody_else_is_asked(
     Image.new("RGB", (30, 40), "teal").save(photo)
     label = {"producer": "Domaine Imaginaire", "vintage": 2020, "legibility": "clear"}
     read.write_text(json.dumps({"labels": [label], "unread_bottles": 0}))
-    command = ["ingest", str(photo), "--role", "front_label", "--reading", str(read)]
+    command = ["ingest", str(photo), *KEPT, "--reading", str(read)]
     version = extract.prompt_version()
     assert cli.main([*command, "--prompt-version", version]) == 0
     out = capsys.readouterr().out
@@ -119,7 +150,7 @@ def test_a_reading_that_cannot_be_taken_is_refused(
     Image.new("RGB", (30, 40), "teal").save(photo)
     read.write_text(content or "")
     given = ["--reading", str(read)] if content else []
-    assert cli.main(["ingest", str(photo), *more, "--role", "front_label", *given]) == 1
+    assert cli.main(["ingest", str(photo), *more, *KEPT, *given]) == 1
     assert problem in capsys.readouterr().err and not list(lake.rows("raw_bottle_photos")) and builds == []
 
 
@@ -258,7 +289,7 @@ def test_a_cellar_file_is_named(lake, capsys):
     assert cli.main(["seed", "seeds/example.yaml", "--check"]) == 0
     seen = json.loads(capsys.readouterr().out)
     assert [b["name"] for b in seen["bottles"]][1:] == [
-        "Bodega Inventada Rioja Reserva 2016",
+        "2016 Bodega Inventada Rioja Reserva",
         "Casa Fittizia Prosecco",
     ]
     assert not lake.files("raw_bottle_events") and not lake.files("raw_wine_records")
@@ -305,19 +336,6 @@ def test_a_bottle_is_corrected_with_the_words_of_a_cellar_file(lake, capsys):
     for wrong in ("vintage", "=2022", "grapes=[Merlot"):
         with pytest.raises(SystemExit):
             cli.main(["correct", bottle_id, wrong])
-
-
-@pytest.fixture
-def no_text_model(monkeypatch):
-    """A computer without the text model, whatever is in the cache of this one: a build would go and get it."""
-
-    def missing(offline):
-        raise FileNotFoundError("no model")
-
-    monkeypatch.setattr(embeddings, "_snapshot", missing)
-    embeddings._model.cache_clear()
-    yield
-    embeddings._model.cache_clear()
 
 
 @pytest.mark.dbt

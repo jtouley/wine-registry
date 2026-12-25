@@ -289,6 +289,14 @@ def test_a_bottle_opened_long_ago_is_nothing_to_count_on(cellar, days, is_over):
     assert [b["display_name"] for b in answer["past_their_window"]] == ([name] if is_over else [])
 
 
+def test_a_bottle_opened_nobody_knows_when_says_so_and_is_nothing_to_count_on(cellar):
+    name = "Verduno Pelaverga"
+    answer = pair(cellar(change={name: {"status": "opened"}}), "gochujang turkey")
+    assert name not in names(answer)
+    [found] = answer["past_their_window"]
+    assert "Already open, nobody said since when: taste it before you count on it." in found["warnings"]
+
+
 MYSTERY = {"Mystery": ("white", None, (None, None), None, None)}
 
 

@@ -322,6 +322,23 @@ def test_owned_producers_are_left_out_only_for_their_grape(similar_cellar):
     assert len(everything["recommendations"]) == 2  # one per producer
 
 
+def test_a_wine_drunk_elsewhere_may_come_up_and_one_that_was_theirs_does_not(similar_cellar):
+    def con(**where):
+        had = {"wine_id": "had", "producer": "Alpha", "colour": "red", "grapes": ["gamay"]}
+        seed = {"wine_id": "seed", "producer": "Cantina Rossi", "colour": "red", "structure_basis": "grape"}
+        seed |= dict(zip(AXES, SEED, strict=True))
+        return similar_cellar([reference("a", "Alpha")], dim_wines=[seed, had], **where)
+
+    drunk = {"note_id": "n", "wine_id": "had"}
+    elsewhere = con(fct_tasting_notes=[drunk | {"own_bottle": False}])
+    assert [r["producer"] for r in recommend(elsewhere, seed_wine_id="seed")["recommendations"]] == ["Alpha"]
+    for theirs in (
+        {"fct_tasting_notes": [drunk | {"own_bottle": True}]},
+        {"fct_cellar_inventory": [{"bottle_id": "b", "wine_id": "had"}]},
+    ):
+        assert recommend(con(**theirs), seed_wine_id="seed")["recommendations"] == []
+
+
 @pytest.mark.parametrize("colour", ["red", None])
 def test_an_owned_blend_leaves_out_the_blends_of_its_producer(similar_cellar, colour):
     blend = {"wine_id": "b", "producer": "Château Dupont", "colour": colour, "grapes": ["merlot", "malbec"]}
