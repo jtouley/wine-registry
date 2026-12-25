@@ -116,6 +116,13 @@ def test_a_query_gives_its_columns_and_rows_as_they_are_typed(files):
         # A value that is fine for the database and too large for a date in Python.
         ("SELECT to_years(5000000) FROM wines", "query_failed", "Check what it computes"),
         ("SELECT " + "1 + " * 1000 + "1", "too_long", "4,000 characters"),
+        # Refused for what they could grow to, not for the size of an answer.
+        (
+            "WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n) SELECT i FROM n",
+            "too_large",
+            "Recursive",
+        ),
+        ("SELECT string_agg(name, ', ') FROM wines", "too_large", "Return the values as rows instead"),
     ],
 )
 def test_a_query_that_is_not_allowed_or_not_right_says_why(files, sql, code, said):
@@ -294,6 +301,29 @@ def test_a_query_waits_for_its_place_and_not_for_ever(files, limits):
         with places, pytest.raises(upstream.QueryRefused, match="Other queries are still running") as refused:
             upstream.select("SELECT 1", files)
     assert refused.value.code == "busy"
+
+
+START = """
+import importlib, pkgutil
+import wine_registry
+
+for module in pkgutil.walk_packages(wine_registry.__path__, "wine_registry."):
+    importlib.import_module(module.name)
+
+if __name__ == "__main__":
+    from wine_registry import settings, upstream
+
+    limits = {**settings.config("sql"), "seconds": 60}
+    settings.config = lambda name: limits
+    print(upstream.select("SELECT 1", {})[1])
+"""
+
+
+def test_whatever_program_of_ours_asks_nothing_it_imports_takes_the_memory_of_a_query(tmp_path):
+    """Each process that runs a query starts with what the main script imported. A DuckDB opened there leaves too little."""
+    (tmp_path / "start.py").write_text(START)
+    ran = subprocess.run([sys.executable, "start.py"], cwd=tmp_path, capture_output=True, text=True)
+    assert ran.stdout == "[[1]]\n", ran.stderr
 
 
 SERVER = """
