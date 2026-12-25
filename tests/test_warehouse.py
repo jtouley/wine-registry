@@ -268,6 +268,10 @@ def stage_vivino(lake: Lake, staged: Path) -> None:
         base
         | {"vivino_key": "2:all", "vivino_wine_id": 2, "wine_id": "grape-window"}
         | {"window_start": 2022, "window_end": 2039},
+        # A window and no taste profile.
+        base
+        | {"vivino_key": "3:2021", "vivino_wine_id": 3, "wine_id": "only-a-window", "vintage": 2021}
+        | {"window_start": 2023, "window_end": 2027},
     ]
     create(staged / "vivino_wines.parquet", columns, rows)
     warnings.warn("3 invented values do not fit", vivino.LeftOutWarning, stacklevel=2)
@@ -388,6 +392,10 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
     "no-grape": (
         vale("no-grape", vintage=2021) | {"appellation_label": "Moor of Test"},
         (None, None, None, None, "none"),
+    ),
+    "only-a-window": (
+        vale("only-a-window", vintage=2021) | {"appellation_label": "Moor of Test"},
+        (2023, 2023, 2027, 2027, "vivino"),
     ),
     # Nothing stands in for a stated grape that is not known. Another stated one does, and so does the place's own curve.
     "unread-grape": (
@@ -1835,6 +1843,7 @@ GRAPES_KNOWN: dict[str, tuple[Any, ...]] = {
     "grape-window": (["testtwo"], "stated", "grape", "grape", None),
     "implied": ([], "appellation", "appellation", "appellation", None),
     "no-grape": ([], "unknown", "unknown", "colour", ("grape_not_stated", "blocks_enrichment")),
+    "only-a-window": ([], "unknown", "unknown", "colour", ("grape_not_stated", "blocks_enrichment")),
     "unread-grape": ([], "unknown", "unknown", "colour", ("unknown_grape", "blocks_enrichment")),
     "half-read": (["testtwo"], "stated", "grape", "grape", ("unknown_grape", "check")),
     "riddle": ([], "unknown", "appellation", "appellation", ("unknown_grape", "check")),
@@ -2174,7 +2183,7 @@ def test_the_manifest_says_what_was_built(built_cellar: BuiltCellar):
 def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     result = built_cellar.repaired.result
     used = {name: count for name, count in result.sources.items() if count is not None}
-    assert used == {"winemag": len(CORPUS + EXTRA), "vivino": 4}
+    assert used == {"winemag": len(CORPUS + EXTRA), "vivino": 5}
     assert {"xwines", "eambrosia_pdo"} <= set(result.sources) - set(used)
     # What was left out is said in the result, and for as long as it is true: the corpora are not staged every time.
     unfit = "3 invented values do not fit"
