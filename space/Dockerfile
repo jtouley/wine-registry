@@ -36,7 +36,8 @@ RUN UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 uv sync --
 # and a file that is not the one written down here stops the build.
 ENV HF_HUB_CACHE=/app/text-model
 COPY text-model.sha256 ./
-RUN .venv/bin/wine-registry fetch model && cd "$HF_HUB_CACHE"/models--*/snapshots/* && sha256sum --check --strict /app/text-model.sha256
+RUN .venv/bin/wine-registry fetch model && chmod -R a+rX "$HF_HUB_CACHE" \
+    && cd "$HF_HUB_CACHE"/models--*/snapshots/* && sha256sum --check --strict /app/text-model.sha256
 
 # Spaces run a container as user 1000. This disk is emptied at every restart; /data is the bucket, which is not.
 RUN useradd --create-home --uid 1000 user
