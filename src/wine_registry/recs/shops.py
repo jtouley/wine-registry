@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from functools import cache, lru_cache
 from typing import Any, Literal, NamedTuple, TypedDict
 
 import duckdb
@@ -19,8 +20,8 @@ from .liking import Places
 from .liking import read as read_liking
 
 _ZIP = re.compile(r"\b(\d{5})(?:-\d{4})?\s*$")
-_BRANCH = re.compile(r"#\s*\d+")  # Python and SQL, see _NAME
-_NAME = "trim(regexp_replace(lower({}), '#\\s*[0-9]+', '', 'g'))"
+_BRANCH = re.compile(r"#\s*\d+")
+_NAME = r"trim(regexp_replace(lower(name), '#\s*[0-9]+', '', 'g'))"  # without the number of a branch
 Bought = Literal["yes", "maybe", "not on record"]
 _FIRST: dict[Bought, int] = {"yes": 0, "maybe": 1, "not on record": 2}
 
@@ -62,6 +63,7 @@ class NearbyShops(TypedDict):
     credit: str
 
 
+@cache  # asked for every pair of a noted name and a listed one
 def config() -> dict[str, Any]:
     return settings.config("shops")
 
@@ -101,7 +103,7 @@ def find_wine_shops(
     answer["place"] = middle.name
     near = rows(
         con,
-        f"SELECT * FROM (SELECT *, {_miles('$lat', '$lon')} AS miles FROM dim_wine_shops)"
+        f"SELECT * FROM (SELECT *, {_miles('$lat', '$lon')} AS miles, {_NAME} AS plain_name FROM dim_wine_shops)"
         " WHERE miles <= $radius ORDER BY miles, shop_id",
         {"lat": middle.latitude, "lon": middle.longitude, "radius": radius_miles},
     )
@@ -296,27 +298,23 @@ def _bought(
             " WHERE is_current AND merchant IS NOT NULL AND status <> 'cancelled' ORDER BY merchant",
         )
     ]
+    shared = _shared_names(con)
     found: dict[str, tuple[Bought, str | None]] = {}
     for shop in near:
         said: list[tuple[Bought, str | None]] = [
             (same_shop(name, shop["name"], shop["town"]), name) for name in on_record
         ]
         bought, name = min(said, key=lambda s: _FIRST[s[0]], default=("not on record", None))
-        if bought == "yes" and name and not _names_town(name, shop["town"]) and _elsewhere(con, shop):
+        if bought == "yes" and name and shop["plain_name"] in shared and not _names_town(name, shop["town"]):
             bought = "maybe"
         found[shop["shop_id"]] = (bought, name)
     return found
 
 
-def _elsewhere(con: duckdb.DuckDBPyConnection, shop: Mapping[str, Any]) -> bool:
-    """Whether another shop has the name: a branch, or somebody else's."""
-    return bool(
-        rows(
-            con,
-            f"SELECT 1 FROM dim_wine_shops WHERE {_NAME.format('name')} = {_NAME.format('?')} AND shop_id <> ? LIMIT 1",
-            [shop["name"], shop["shop_id"]],
-        )
-    )
+def _shared_names(con: duckdb.DuckDBPyConnection) -> set[str]:
+    """The names that more than one shop has: branches, or shops that have nothing to do with each other."""
+    found = rows(con, f"SELECT {_NAME} AS name FROM dim_wine_shops GROUP BY 1 HAVING count(*) > 1")
+    return {row["name"] for row in found}
 
 
 def same_shop(on_record: str, listed: str, town: str | None = None) -> Bought:
@@ -343,9 +341,10 @@ def _by_common_words(on_record: str, listed: str, town: str | None) -> Bought:
     return "maybe" if in_town and _names_town(listed, town) else "not on record"
 
 
-def _telling(name: str, town: str | None) -> list[str]:
+@lru_cache(maxsize=2**16)  # each noted name is compared with thousands of shops around a city
+def _telling(name: str, town: str | None) -> tuple[str, ...]:
     common = {*config()["generic_words"], *plain_words(town or "")}
-    return [w for w in plain_words(_BRANCH.sub(" ", name)) if w not in common]
+    return tuple(w for w in plain_words(_BRANCH.sub(" ", name)) if w not in common)
 
 
 def _all_words(name: str) -> set[str]:

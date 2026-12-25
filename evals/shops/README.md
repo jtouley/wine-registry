@@ -26,8 +26,8 @@ prints the tables below, and a test compares them with this page. Behind each sh
 - **The price is a needless question** for about 3 of 10 such pairs. Real records and real towns will have fewer names this close.
 - **Five of 60 held-out notes went unnoticed:** "Hill St" for Hill Street, numbers written as words or the other way round (two), words in
   another order, and a shop called The Wine Cellar noted with its town. The person can still say it themselves.
-- **All names are invented, by one writer, who also wrote the rule.** The names were written first, and the rule was changed only for what
-  went wrong in the first half. How people really note their shops may be harder.
+- **All names are invented, by one writer, who also wrote the rule.** The rule had a first form when the names
+  were written. After that it was changed only for what went wrong in the first half. How people really note their shops may be harder.
 
 `names.json` has 40 shops with a town, each with three or four ways to note it and two other shops. A hash of the name puts a shop with all of
 its notes in one half.

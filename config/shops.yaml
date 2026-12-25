@@ -1,4 +1,4 @@
-# Wine shops near a place (src/wine_registry/shops.py): where the listing comes from, how a town and a shop's name are read,
+# Wine shops near a place (src/wine_registry/recs/shops.py): where the listing comes from, how a town and a shop's name are read,
 # and the words of the answer. The numbers are estimates, but for the likeness: see evals/shops.
 
 source: overture_shops # its file in catalog/, once a release is stored
@@ -7,12 +7,13 @@ source: overture_shops # its file in catalog/, once a release is stored
 credit: "Shops: Overture Maps Foundation, overturemaps.org. Data from Meta, Microsoft and others (CDLA Permissive 2.0), AllThePlaces (CC0 1.0) and Foursquare (Apache 2.0; Copyright 2024 Foursquare Labs, Inc. All rights reserved.). Shortened here."
 
 # How the file to store is made from a release, whose files are too large to keep and are deleted after 60 days: US shops with
-# beer, wine and spirits, and places whose name says wine shop. Overture's own layout, without e-mail addresses.
+# beer, wine and spirits, and places whose name says wine shop. Overture's own layout, without e-mail addresses. The box around
+# the US spares most of the download, because a release is sorted by place.
 made_from: "s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*"
 made_with: >-
   SELECT id, version, names, taxonomy, addresses, phones, websites, operating_status, confidence, sources, bbox
   FROM read_parquet({files})
-  WHERE addresses[1].country = 'US'
+  WHERE bbox.xmin BETWEEN -180 AND -66 AND bbox.ymin BETWEEN 18 AND 72 AND addresses[1].country = 'US'
   AND (list_has_any(list_append(taxonomy.alternates, taxonomy.primary), ['beer_wine_spirits_store', 'liquor_store'])
   OR regexp_matches(names.primary, '(?i)\b(wine (shop|store|merchants?|market|cellars?)|wine (and|&) (spirits|liquors?)|bottle shop)\b'))
   ORDER BY id

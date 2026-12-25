@@ -74,6 +74,19 @@ places are tens of millions of rows, so what is stored is a file with the few th
 - **Which places:** those in the US listed as `beer_wine_spirits_store` or `liquor_store`, and those whose name says wine shop. These
   names are of the `taxonomy` field, which Overture has had since the release of December 2025. The older `categories` field, with other
   names, is gone since 2026-09-23.0, so the query needs a release that has `taxonomy`.
+- **How the file is made:** the lines below, in an empty folder. Its `sha256sum` then goes into the catalog, and
+  `wine-registry refresh overture_shops --from .` stores it.
+
+  ```python
+  import duckdb
+  from wine_registry import contracts, settings
+
+  release, shops = "2026-12-16.0", settings.config("shops")
+  duckdb.execute("INSTALL httpfs; LOAD httpfs; SET s3_region = 'us-west-2'")
+  files = contracts.literal(shops["made_from"].format(release=release))
+  duckdb.sql(shops["made_with"].format(files=files)).write_parquet(f"overture_shops-{release}.parquet")
+  ```
+
 - **What is left out:** e-mail addresses. Shops marked as closed are stored, and left out of the table.
 - **No OpenStreetMap data** is in the places, as Overture says there, so its licence (ODbL) doesn't apply.
 - **Nobody is asked where the person is.** A town or a ZIP code is looked up among the shops' own addresses, on this computer.
