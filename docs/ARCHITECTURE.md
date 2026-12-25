@@ -76,6 +76,17 @@ like any other: a newer one changes the name or the temperature it states (`inge
   is kept in (`config/storage.yaml`); else the owner is asked.
 - **A bottle without a place** stays without one, and the queue lists it.
 
+## What comes from health-data-registry
+
+`upstream.py` is the only module that imports the [health-data-registry](https://github.com/jtouley/health-data-registry)
+package (Apache-2.0). The package is pinned to one version, since some of what is used is not its public interface:
+`tests/test_upstream.py` names each such part. Moving up is a change of its own.
+
+- **A SELECT that someone typed** (`upstream.select`): its guard reads the query and writes it anew, so nothing runs but one
+  SELECT over the tables it was given, with functions from a list. The query runs in a process of its own, without keys, and is
+  ended at the limits of `config/sql.yaml`. On macOS the system does not hold the memory limit of the process; the database's
+  own limit still counts there.
+
 ## Who reads a label
 
 The assistant the person is talking to. `ingest/assistant.py` gives it a copy of the photo that fits a tool result, the prompt
