@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_vivino_lookups
 name: "Vivino lookups, as answered"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: wine
 description:

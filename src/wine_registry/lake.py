@@ -61,11 +61,25 @@ class HubError(LakeError):
 
 @dataclass(frozen=True)
 class Sync:
-    """How a push ended: the commit's URL, if there was one, and whether all that belongs in the dataset is there."""
+    """How a push ended: the commit's URL, if there was one, and whether all that belongs in the dataset is there.
+
+    `tables_stay` says why the tables stay on this computer when neither another push nor a pull and a build would change
+    that, such as when those in the dataset were made with more. It is None when another computer was faster.
+    """
 
     commit_url: str | None
     detail: str
     complete: bool = False
+    tables_stay: str | None = None
+
+
+@dataclass(frozen=True)
+class _Kept:
+    """The tables and settings that a push leaves here, why, and whether that is so until somebody does something."""
+
+    names: Sequence[str] = ()
+    why: str | None = None
+    lasts: bool = False
 
 
 @dataclass(frozen=True)
@@ -142,40 +156,39 @@ class Lake:
         with _aside({paths[table]: text for table, text in data.items()}) as written:
             new = {table: written[path] for table, path in paths.items()}
             for table in new:
-                self._keeps_its_contract(table, new)
+                self._keeps_its_contract(table, {name: [path] for name, path in new.items()})
         return paths
 
-    def _keeps_its_contract(self, table: str, new: Mapping[str, Path]) -> None:
-        """Read new lines back as a build does, and run on them the rules a build runs on their table.
+    def _keeps_its_contract(
+        self,
+        table: str,
+        new: Mapping[str, Sequence[Path]],
+        *,
+        without: Collection[Path] = (),
+        skip: str = "",
+    ) -> None:
+        """Read new lines back as a build does, and run on them the rules a build runs on their table, but for `skip`.
 
-        A line that breaks one would stop every later build: it cannot be taken out again.
+        A line that breaks one would stop every later build: it cannot be taken out again. The lines on record are there
+        to be pointed to, except those of the files `without`, and are not judged.
         """
         columns = contracts.load(table).columns
         try:
             with duckdb.connect() as con:
-                _load(con, table, columns, [new[table]])
-                for other, needed in contracts.read_by_rules(table).items():
+                _load(con, table, columns, new[table])
+                read = contracts.read_by_rules(table)
+                for other, needed in read.items():
+                    on_record = [path for path in self.files(other) if path not in without]
                     if other == table:
-                        self._load_earlier(con, table)
+                        _load_earlier(con, table, on_record)
                     else:
-                        _load(
-                            con, other, needed, [*self.files(other), *([new[other]] if other in new else [])]
-                        )
-                broken = contracts.broken_rules(con, [table])
+                        _load(con, other, needed, [*on_record, *new.get(other, [])])
+                known = "on_record" if table in read else ""
+                broken = contracts.broken_rules(con, [table], apart_from=known, skip=skip)
         except duckdb.Error as e:
             raise contracts.ContractError(f"{table}: a line could not be read back: {str(e)[:200]}") from e
         if broken:
             raise contracts.ContractError("; ".join(broken))
-
-    def _load_earlier(self, con: duckdb.DuckDBPyConnection, table: str) -> None:
-        """Add to the new rows those on record that they don't take the place of: a new one may point to them."""
-        contract = contracts.load(table)
-        key, latest = ", ".join(contract.primary_key), contract.custom("latestBy")
-        _load(con, "earlier", contract.columns, self.files(table))
-        con.execute(
-            f"INSERT INTO {table} SELECT * FROM earlier WHERE ({key}) NOT IN (SELECT ({key}) FROM {table})"
-            f" QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY {latest} DESC) = 1"
-        )
 
     def put_blob(self, data: bytes, extension: str) -> tuple[str, Path]:
         """Store image bytes under their SHA-256; storing the same bytes again changes nothing."""
@@ -301,17 +314,24 @@ class Lake:
             everything = _tree(api, dataset, state)
             there = _known(everything)
             new = [name for name in added if name not in there]
-            if refused := self._refused(new, there):
-                return Sync(None, f"not synced: {refused}")
+            wrong, why_wrong = self._wrong(new, there)
+            new = [name for name in new if name not in wrong]
             compared = MANIFEST in everything and not replace_tables
             theirs = self._manifest_of(Held(dataset, str(state), True, there)) if compared else {}
-            kept, why = self._unknown_here(everything, replaced) or self._kept_here(
-                there, replaced, replace_settings, theirs
+            kept = (
+                _Kept(replaced, why_wrong, lasts=True)
+                if why_wrong
+                else self._unknown_here(everything, replaced)
+                or self._kept_here(there, replaced, replace_settings, theirs)
             )
-            sent = [*new, *(name for name in replaced if name not in kept)]
-            said = [*why, *([f"left out, not files of the lake: {_few(strays)}"] if strays else [])]
+            stay = kept.why if kept.lasts else None
+            sent = [*new, *(name for name in replaced if name not in kept.names)]
+            said = [kept.why] if kept.why else []
+            said += [f"left out, not files of the lake: {_few(strays)}"] if strays else []
             if not sent:
-                return Sync(None, "; ".join([*([] if why else ["nothing to sync"]), *said]), complete=not why)
+                nothing = "not synced" if why_wrong else "nothing to sync"
+                detail = "; ".join([*([] if kept.why and not why_wrong else [nothing]), *said])
+                return Sync(None, detail, complete=not kept.why, tables_stay=stay)
             # On the state just looked at: if another computer syncs in between, this one is refused.
             commit = api.create_commit(
                 dataset,
@@ -320,20 +340,21 @@ class Lake:
                 repo_type="dataset",
                 parent_commit=state,
             )
-        return Sync(commit.commit_url, "; ".join([f"{len(new)} new files", *said]), complete=not why)
+        detail = "; ".join([f"{len(new)} new files", *said])
+        return Sync(commit.commit_url, detail, complete=not kept.why, tables_stay=stay)
 
-    def _unknown_here(
-        self, everything: Iterable[str], replaceable: Sequence[str]
-    ) -> tuple[Sequence[str], list[str]] | None:
+    def _unknown_here(self, everything: Iterable[str], replaceable: Sequence[str]) -> _Kept | None:
         """Like _kept_here, for a dataset with raw files that this version could not put into its tables whole."""
         unknown = [name for name in everything if name.startswith("raw/") and not _kinds().fullmatch(name)]
         unknown += self._with_unknown_columns()
         if not unknown:
             return None
-        return replaceable, [
+        why = (
             f"the dataset holds what this version does not know ({_few(unknown)}), so its tables and settings were left"
-            f" as they are: this is {_UPDATE}, then sync again. If it is up to date, those are no files of the lake"
-        ]
+            f" as they are: this is {_UPDATE}, then sync again. If this is the newest version, a file it does not know is"
+            " none of the lake: delete it in the dataset"
+        )
+        return _Kept(replaceable, why, lasts=True)
 
     def _with_unknown_columns(self) -> Iterator[str]:
         """The files with a column that a build here would leave out without a word."""
@@ -348,50 +369,47 @@ class Lake:
         there: Mapping[str, Any],
         replaceable: Sequence[str],
         replace_settings: bool,
-        theirs: Mapping[str, Any],
-    ) -> tuple[Sequence[str], list[str]]:
+        theirs: Mapping[str, Any] | None,
+    ) -> _Kept:
         """Which tables and settings must not replace those in the dataset, and what the owner can do about it.
 
         So the tables there are always made from every file there: one computer never replaces them with fewer.
         """
         if missing := self._missing(there):
-            return replaceable, [
+            why = (
                 f"{len(missing)} files of the dataset are not on this computer, so its tables and settings were left"
                 " as they are: run `wine-registry sync --pull` first, then sync again"
-            ]
+            )
+            return _Kept(replaceable, why)
         if not replace_settings and self._other_settings(there):
-            return replaceable, [
-                f"{PROFILE} here is not the one in the dataset, so neither it nor the tables were replaced: {_WHICH}"
-            ]
+            why = f"{PROFILE} here is not the one in the dataset, so neither it nor the tables were replaced: {_WHICH}"
+            return _Kept(replaceable, why, lasts=True)
         tables = [name for name in replaceable if name != PROFILE]
-        if tables and (why := self._why_tables_stay(theirs)):
-            return tables, [why]
-        return [], []
+        if not tables:
+            return _Kept()
+        mine = _manifest(self.root / MANIFEST)
+        if mine.get("raw_sha256") != self.fingerprint():
+            why = (
+                "the tables here are older than the files they are made from and were not sent: run"
+                " `wine-registry build`, then sync again"
+            )
+            return _Kept(tables, why)
+        if theirs is None:
+            why = f"{MANIFEST} of the dataset could not be read, so its tables were left as they are: sync again"
+            return _Kept(tables, why)
+        if stay := _why_tables_stay(mine, theirs):
+            return _Kept(tables, stay, lasts=True)
+        return _Kept()
 
     def _other_settings(self, there: Mapping[str, Any]) -> bool:
         mine = self.root / PROFILE
         return PROFILE in there and _is_there(mine) and not _is_copy(mine, there[PROFILE])
 
-    def _why_tables_stay(self, theirs: Mapping[str, Any]) -> str | None:
-        """Why the tables here must not replace those in the dataset, which `theirs` describes."""
-        mine = _manifest(self.root / MANIFEST)
-        if mine.get("raw_sha256") != self.fingerprint():
-            return (
-                "the tables here are older than the files they are made from and were not sent: run"
-                " `wine-registry build`, then sync again"
-            )
-        if lacking := sorted(_made_with(theirs) - _made_with(mine)):
-            return (
-                f"the tables here were made with less than those in the dataset and were not sent. They lack {_few(lacking)}."
-                " For data or the text model, run `wine-registry fetch` and `wine-registry build`; for an older version of"
-                " wine-registry, `git pull && make setup`; then sync again. If they are to do without it, run"
-                " `wine-registry sync --replace-tables`"
-            )
-        return None
-
-    def _manifest_of(self, held: Held) -> Mapping[str, Any]:
-        with TemporaryDirectory() as folder:
+    def _manifest_of(self, held: Held) -> Mapping[str, Any] | None:
+        """What the dataset says of its tables, or None when it does not arrive: the lines can go all the same."""
+        with TemporaryDirectory() as folder, suppress(HubError):
             return _manifest(self.fetch(MANIFEST, held, Path(folder)))
+        return None
 
     def _to_send(self) -> tuple[list[str], list[str], list[str]]:
         """What belongs in the dataset, by path: files it only ever gains, files a sync replaces; and what does not."""
@@ -405,44 +423,56 @@ class Lake:
         ]
         held = [name for name in rebuilt if _is_there(self.root / name)]
         replaced = [name for name in held if _is_regular(self.root / name)]
-        return added, replaced, [name for name in (*found, *held) if name not in {*added, *replaced}]
+        ours = {*added, *replaced}
+        return added, replaced, [name for name in (*found, *held) if name not in ours]
 
     # What a sync refuses, and what a pull names: two computers may have written what does not go together.
 
-    def _refused(self, new: Sequence[str], there: Mapping[str, Any]) -> str | None:
-        """Why nothing may be sent, if there is a reason: the dataset would keep a wrong line for good."""
+    def _wrong(self, new: Sequence[str], there: Mapping[str, Any]) -> tuple[Collection[str], str | None]:
+        """The new files that must not be sent, since the dataset would keep a wrong line for good, and what to say of
+        them and of older ones that changed here. The other files go."""
         lines = [name for name in there if name.endswith(".jsonl") and _is_there(self.root / name)]
-        if other := [name for name in lines if not _is_copy(self.root / name, there[name])]:
-            return (
-                f"{_few(other)} here and in the dataset differ, though no file of the lake is ever changed. Nothing was"
-                " sent. Find out which one is right, put it in the other's place, and sync again"
+        changed = [name for name in lines if not _is_copy(self.root / name, there[name])]
+        broken = self._broken(new, changed)
+        said = []
+        if changed:
+            said.append(
+                f"{_few(changed)} here and in the dataset differ, though no file of the lake is ever changed. If the"
+                " dataset's is right, move the one here out of the lake and run `wine-registry sync --pull`; else put"
+                " the one here in its place there"
             )
-        if bad := self._broken(new):
-            return (
-                f"{'; '.join(bad[:3])}{f'; and {len(bad) - 3} more files' if len(bad) > 3 else ''}. Nothing was sent, and"
-                " the files here are as they were. Put the line back as it was written, and sync again"
+        if broken:
+            said.append(
+                f"not sent, and still here as before: {_few([f'{name} {why}' for name, why in broken.items()])}. Put the"
+                " line back as it was written; if you no longer have it, move the file out of the lake, and record again"
+                " what it said"
             )
-        return None
+        return broken.keys(), f"{'; '.join(said)}. The tables stay here until then" if said else None
 
-    def _broken(self, new: Iterable[str]) -> list[str]:
-        """The first line of each of these files that a build could not read, or that breaks a rule of its table."""
-        tables = {self.folder(table): table for table in contracts.names("raw")}
-        lines = [(tables[name.split("/dt=")[0]], self.root / name) for name in new if name.endswith(".jsonl")]
+    def _broken(self, new: Iterable[str], changed: Iterable[str]) -> dict[str, str]:
+        """The new files with a line that a build could not read or that breaks a rule of its table, also for want of a
+        file that is `changed` or broken itself: each with its first such line."""
+        folders = {self.folder(table): table for table in contracts.names("raw")}
+        files: dict[str, list[Path]] = {}
+        for name in new:
+            if name.endswith(".jsonl"):
+                files.setdefault(folders[name.split("/dt=")[0]], []).append(self.root / name)
         # The rules of one table read others, so first every new file has to be one that can be read.
-        for check in (_unreadable, self._breaks_a_rule):
-            if bad := [
-                f"{path.relative_to(self.root).as_posix()} {_first_line(table, path, check) or why}"
-                for table, path in lines
-                if (why := check(table, path))
-            ]:
-                return bad
-        return []
+        broken = _failing(_unreadable, files)
+        while True:
+            without = {*broken, *(self.root / name for name in changed)}
+            left = {table: [path for path in paths if path not in broken] for table, paths in files.items()}
+            more = _failing(lambda table, paths: self._breaks_a_rule(table, paths, without), left)  # noqa: B023
+            if not more:
+                return {path.relative_to(self.root).as_posix(): why for path, why in broken.items()}
+            broken |= more
 
-    def _breaks_a_rule(self, table: str, path: Path) -> str | None:
+    def _breaks_a_rule(self, table: str, paths: Sequence[Path], without: Collection[Path]) -> str | None:
         try:
-            self._keeps_its_contract(table, {table: path})
+            # Two files may have a line under one id. _unreadable has seen to it that one file has not.
+            self._keeps_its_contract(table, {table: paths}, without=without, skip="primary_key_unique")
         except contracts.ContractError as e:
-            # This file could be read. One that came from the dataset could not, which is no fault of this one.
+            # These files could be read. One that came from the dataset could not, which is no fault of theirs.
             return None if isinstance(e.__cause__, duckdb.Error) else str(e)
         return None
 
@@ -470,7 +500,7 @@ class Lake:
             if again and not contracts.load(table).custom("sameIdAgain"):
                 yield (
                     f"{table} has several lines under one id, and the last counts, as when something was corrected."
-                    f" If you did not correct it, state the right one again: {'; '.join(again)}"
+                    f" If you did not correct it, state the right one again: {_few(again)}"
                 )
 
     def _by_key(self, table: str) -> dict[str, list[_Line]]:
@@ -629,14 +659,54 @@ def _manifest(path: Path) -> Mapping[str, Any]:
     return manifest if isinstance(manifest, dict) else {}
 
 
-def _made_with(manifest: Mapping[str, Any]) -> set[str]:
-    """What tables were made with and hold, in words. A manifest of an earlier version names less of it."""
+def _why_tables_stay(mine: Mapping[str, Any], theirs: Mapping[str, Any]) -> str | None:
+    """Why tables must not replace those in the dataset: by their manifests, they were made by an older version or with
+    less."""
+    dates = str(mine.get("code_date") or ""), str(theirs.get("code_date") or "")
+    # The same definitions make the same tables, whatever else a later commit changed.
+    known = all(dates) and mine.get("definitions_sha256") != theirs.get("definitions_sha256")
+    if known and dates[0] < dates[1]:
+        return (
+            f"the tables in the dataset were made by a newer version of wine-registry, of {dates[1][:10]}, and those here"
+            " were not sent: run `git pull && make setup`, then sync again"
+        )
+    lacking = _data_of(theirs) - _data_of(mine)
+    if not known or dates[0] == dates[1]:  # else what a newer version leaves out, it leaves out on purpose
+        lacking |= _shape_of(theirs) - _shape_of(mine)
+    if not lacking:
+        return None
+    return (
+        f"the tables here were made with less than those in the dataset and were not sent. They lack"
+        f" {_few(sorted(lacking))}. For data or the text model, run `wine-registry fetch` and `wine-registry build`; for an"
+        " older version of wine-registry, `git pull && make setup`; then sync again. If they are to do without it, run"
+        " `wine-registry sync --replace-tables`"
+    )
+
+
+def _data_of(manifest: Mapping[str, Any]) -> set[str]:
+    """What tables were made with, in words. A manifest of an earlier version names less of it."""
     if not manifest.get("tables"):
         return set()
-    found = {f"the table {name}" for name in manifest["tables"]}
-    found |= {f"{name}.{c}" for name, columns in manifest.get("columns", {}).items() for c in columns}
-    found |= {f"the data of {name}" for name, rows in manifest.get("sources", {}).items() if rows}
+    found = {f"the data of {name}" for name, rows in manifest.get("sources", {}).items() if rows}
     return found | ({"the vectors of some texts"} if manifest.get("all_vectors", True) else set())
+
+
+def _shape_of(manifest: Mapping[str, Any]) -> set[str]:
+    columns = {f"{name}.{c}" for name, held in manifest.get("columns", {}).items() for c in held}
+    return columns | {f"the table {name}" for name in manifest.get("tables", {})}
+
+
+def _load_earlier(con: duckdb.DuckDBPyConnection, table: str, files: Sequence[Path]) -> None:
+    """Add to the new rows those on record that they don't take the place of: a new one may point to them. Their keys are
+    in the table on_record."""
+    contract = contracts.load(table)
+    key, latest = ", ".join(contract.primary_key), contract.custom("latestBy")
+    _load(con, "earlier", contract.columns, files)
+    con.execute(
+        f"CREATE TABLE on_record AS SELECT * FROM earlier WHERE ({key}) NOT IN (SELECT ({key}) FROM {table})"
+        f" QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY {latest} DESC) = 1"
+    )
+    con.execute(f"INSERT INTO {table} SELECT * FROM on_record")
 
 
 def _rows(path: Path) -> Iterator[dict[str, Any]]:
@@ -676,9 +746,20 @@ def _at_once(one: Any, other: Any) -> bool:
         return False
 
 
-def _unreadable(table: str, path: Path) -> str | None:
-    """Why a build could not read these lines, or would leave out a part of them."""
-    columns = contracts.load(table).columns
+def _unreadable(table: str, paths: Sequence[Path]) -> str | None:
+    """Why a build could not read these files, or would leave out a part of them."""
+    if why := next(filter(None, (_misread(table, path) for path in paths)), None):
+        return why
+    try:
+        with duckdb.connect() as con:
+            _load(con, table, contracts.load(table).columns, paths)
+    except duckdb.Error as e:
+        return re.sub(r' in file ".*?"(, in line \d+)?', "", str(e).splitlines()[0])[:200]
+    return None
+
+
+def _misread(table: str, path: Path) -> str | None:
+    contract, seen = contracts.load(table), set()
     for line in path.read_bytes().splitlines():
         try:
             row = json.loads(line.decode())
@@ -686,23 +767,37 @@ def _unreadable(table: str, path: Path) -> str | None:
             return f"is not JSON: {e}"
         if not isinstance(row, dict):
             return "is not JSON of one line of a table"
-        if other := [column for column in row if column not in columns]:
-            return f"has no column {', '.join(other)} in {table}: a slip, or this is {_UPDATE}"
-    try:
-        with duckdb.connect() as con:
-            _load(con, table, columns, [path])
-    except duckdb.Error as e:
-        return re.sub(r' in file ".*?"(, in line \d+)?', "", str(e).splitlines()[0])[:200]
-    return None
+        if other := [column[:40] for column in row if column not in contract.columns]:
+            return f"has no column {_few(other)} in {table}: a slip, or this is {_UPDATE}"
+        key = " ".join(f"{column} {row.get(column)!r}" for column in contract.primary_key)
+        if key in seen:
+            return f"has {key} twice"
+        seen.add(key)
+    return None if seen else "is empty"
 
 
-def _first_line(table: str, path: Path, check: Callable[[str, Path], str | None]) -> str | None:
+_Check = Callable[[str, Sequence[Path]], str | None]
+
+
+def _failing(check: _Check, files: Mapping[str, Sequence[Path]]) -> dict[Path, str]:
+    """The files of each table that fail a check, with where and why. They are looked at one by one only when it fails for
+    all of a table together."""
+    return {
+        path: _first_line(table, path, check) or why
+        for table, paths in files.items()
+        if paths and check(table, paths)
+        for path in paths
+        if (why := check(table, [path]))
+    }
+
+
+def _first_line(table: str, path: Path, check: _Check) -> str | None:
     """The first line of a file that fails a check by itself, with its number. None when only several together do."""
     with TemporaryDirectory() as folder:
         alone = Path(folder) / "line.jsonl"
         for number, line in enumerate(path.read_bytes().splitlines(), 1):
             alone.write_bytes(line + b"\n")
-            if why := check(table, alone):
+            if why := check(table, [alone]):
                 return f"line {number}: {why}"
     return None
 

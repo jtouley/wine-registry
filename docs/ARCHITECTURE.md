@@ -50,17 +50,20 @@ changed, when a raw file here and the one of that name in the dataset differ.
 
 What two computers, or two versions, wrote may not go together. Whatever is refused stays here as it was:
 
-- **A line that no build can read,** or that breaks a rule of its table, stops the sync before anything is sent. The answer names
-  the file and the line. So does a line that is not the one the dataset has under that file name.
+- **A line that no build can read,** or that breaks a rule of its table, is not sent, nor is a line that needs it. The answer names
+  the file and the line, and what to do. The other lines go, and the tables stay until it is put right. The same holds while a file
+  here is not the one the dataset has under that name.
 - **Two lines that say something different under one id** are named by the pull that brings one of them, with the columns and the
   files. Both stay, and the later counts until the owner states it again. A correction made on another computer looks the same, so
   it is named too, but as what it may be. Where a line under the same id is what the table expects, as when a remark is taken back
-  or a photo is read again, its contract says so (`sameIdAgain`), and it is named only when neither computer knew of the other's.
+  or a photo is read again, its contract says so (`sameIdAgain`), and it is named only when neither computer knew of the other's. Not covered: two computers
+  that correct one bottle or wine by lines of their own ids. Then the later line counts, and nobody is told.
 - **An older version** sends its lines, but neither tables nor settings, while the dataset holds a raw file of a kind, or a column,
   that it does not know. It says to update.
-- **Tables made with less** than those in the dataset stay here: without the text model, without some outside data, or by a version
-  that lacks a table or a column. `manifest.json` names all of these, and the answer says what is lacking. When something was
-  dropped on purpose, `sync --replace-tables` sends them.
+- **Tables of an older version, or made with less** than those in the dataset stay here: without the text model or some outside data, or
+  without a table or column. `manifest.json` names what they were made with and the date of the code (`code_date`), which tells the
+  older version, and what a newer one left out on purpose. A copy of the code without git brings the date in a file, `CODE_DATE`;
+  where there is none, `sync --replace-tables` sends tables that lack something on purpose.
 
 ### Who only asks builds nothing
 

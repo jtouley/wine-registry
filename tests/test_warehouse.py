@@ -1966,6 +1966,21 @@ def test_the_manifest_says_what_was_built(built_cellar: BuiltCellar):
         }
 
 
+def test_the_date_of_the_code_comes_from_git_or_from_a_file_beside_it(tmp_path: Path, monkeypatch):
+    assert warehouse._code_date()  # this folder is a clone
+    copy = tmp_path / "project" / "copy"
+    copy.mkdir(parents=True)
+    git = ["git", "-C", str(copy.parent), "-c", "user.name=x", "-c", "user.email=x@example.com"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "--no-verify", "-m", "x"], check=True)
+    monkeypatch.setattr(settings, "ROOT", copy)
+    assert warehouse._code_date() is None, "the commits of another project say nothing"
+    (copy / "CODE_DATE").write_text("2026-01-02T03:04:05+02:00\n")
+    assert warehouse._code_date() == "2026-01-02T01:04:05+00:00"
+    (copy / "CODE_DATE").write_text("yesterday")
+    assert warehouse._code_date() is None
+
+
 @dbt
 def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     result = built_cellar.repaired.result
@@ -1981,6 +1996,7 @@ def test_a_build_says_which_outside_sources_it_used(built_cellar: BuiltCellar):
     assert f"absent: eambrosia_pdo, xwines\nwarning: {unfit}\nwarning: xwines" in str(result)
     manifest = json.loads((built_cellar.lake.root / "manifest.json").read_text())
     assert (manifest["sources"], manifest["warnings"]) == (result.sources, result.warnings)
+    assert manifest["code_date"] == warehouse._code_date()
     assert manifest["all_vectors"] is True and manifest["columns"].keys() == manifest["tables"].keys()
     assert manifest["columns"]["dim_wines"] == [*contracts.load("dim_wines").columns]
 
