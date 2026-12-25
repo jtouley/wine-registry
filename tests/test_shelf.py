@@ -922,7 +922,22 @@ def test_the_order_of_the_photos_makes_no_difference(shop, shelf, wines):
     assert len(found) == wines
 
 
+UNOAKED = ("Unoaked", "Essai Un-Wooded", "Oak Knoll")
+
+
 # --- what the label says --------------------------------------------------------------------------------------------
+
+
+def test_a_wine_without_oak_by_its_name_is_not_taken_for_its_grape_in_that(shop):
+    con = shop()
+    named = [label(appellation_label=None, colour="white", grapes=["Chardonnay"], cuvee=c) for c in UNOAKED]
+    oak = {b.label["cuvee"]: b.axes["oak_level"] for b in labels.bottles(con, named, Places(con))}
+    assert oak == {
+        "Unoaked": 0,
+        "Essai Un-Wooded": 0,
+        "Oak Knoll": ontology.style(None, ["chardonnay"], None)["oak_level"],
+    }
+    assert oak["Oak Knoll"] > 0
 
 
 def test_the_year_of_a_label_that_is_hard_to_read_carries_the_doubt_with_it(shop):

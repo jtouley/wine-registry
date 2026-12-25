@@ -295,7 +295,7 @@ def test_without_a_profile_or_a_corpus_it_abstains(similar_cellar, tables):
 
 def test_an_unknown_wine_and_two_seeds_are_refused(similar_cellar):
     con = similar_cellar([])
-    with pytest.raises(ValueError, match="take a wine_id from query_cellar"):
+    with pytest.raises(ValueError, match="nothing is on record that describes the wine 'nope'"):
         recommend(con, seed_wine_id="nope")
     with pytest.raises(ValueError, match="not both"):
         recommend(con, seed_wine_id="seed", tasting_notes="fresh")

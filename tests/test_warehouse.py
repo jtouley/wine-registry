@@ -987,6 +987,7 @@ NO_GRAPE: dict[str, tuple[Row, str]] = {
 NO_OAK: dict[str, tuple[Row, tuple[Any, ...]]] = {
     "unoaked": ({"cuvee": "Unoaked"}, ("unoaked", 0, ["oak_level"])),
     "unwooded-in-a-name": ({"cuvee": "Essai UNWOODED Reserve"}, ("unoaked", 0, ["oak_level"])),
+    "with-a-hyphen": ({"cuvee": "Essai Un-Oaked"}, ("unoaked", 0, ["oak_level"])),
     "said-to-be-in-oak": ({"cuvee": "Unoaked", "oak_regime": "neutral_oak"}, ("neutral_oak", 2.5, [])),
     "oak-in-the-name": ({"cuvee": "Oak Knoll"}, (None, 2.5, [])),
 }

@@ -89,7 +89,9 @@ The manifest also names the lines its tables were made of, and that decides whos
 the dataset's tables lack reads its own, worked out again when they are older than its lines, also after a sync has sent that
 line. Where the newer lines are not, the answer says of what day the tables are and that newer entries exist. Tables made with
 other settings, another ontology or another version than those here are read and named; `wine-registry build` applies the ones
-here. What counts as another version is what a build is made with, not the code that only asks (`warehouse.definitions`). Tables
+here. When they were made for an earlier version of a contract than this program's (`contracts` in the manifest), rows may be missing
+from them: the answer says so, and the computer that holds their lines makes them anew by itself. A program that is the older one
+leaves them alone. What counts as another version is what a build is made with, not the code that only asks (`warehouse.definitions`). Tables
 that lack a column of this version's contracts are refused, not half read. Which bottles to drink now is worked out
 for a year, when the tables are built; read in a later year, the answer says that too.
 
@@ -372,11 +374,12 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
 `taste/`. Nobody is asked for a score. The person talks about wine, and what they say is kept in two parts:
 
 - **The remark** is their own words, what they were about, and on what occasion. A wine that is on no record keeps the name they
-  gave it. Words that hold no feeling about wine are not kept.
+  gave it. Words that hold no feeling about wine are not kept, and what they own, buy or leave in the glass is no opinion.
 - **The reading** is made by the assistant they talk to, with the instructions in `config/taste_prompt.md`. It has one line per
   aspect: an axis, a tasting word, a grape, a place, a style, an occasion, a dish or the wine as a whole; the feeling about it;
   and the words it rests on. A comparison ("not as crisp as the other one") names the other wine. What the ontology has no term
-  for is kept as `other`, and counts for nothing.
+  for is kept as `other`, and counts for nothing. So does, for now, a kind of wine that takes several of these together, "whites from
+  Tuscany": it is one liking in their words, and says nothing about white wine or about Tuscany.
 
 A reading is checked before anything is written; what fails is refused with the reason, and the assistant sends it again. Its quote
 has to stand in the words, and so does what they called a dish, an occasion or another wine: of a name the reader filled in, only
@@ -385,8 +388,9 @@ they disliked is refused until the reader says that the cork was not why.
 
 A grape or a place counts when its name stands in the words, or a short form from the list in `ontology/taste_words.yaml` ("cab"). A
 transcript mishears names, and some ordinary words are as close to a name as a misheard one, so one that is only like the words
-(`taste/names.py`) is kept as `to_confirm` and counts for nothing: the answer asks "Did you mean Barolo?", and `confirm` takes what
-they say.
+(`taste/names.py`) needs settling. A plain slip, "shardonay", the assistant settles itself (`understood`). Where the word could mean
+something else, the name is kept as `to_confirm` and counts for nothing: the assistant asks "Did you mean Barolo?" and sends the same
+words again with what they answered (`confirmed`).
 
 The check can't tell whether a feeling was read rightly, and now and then one is read in that nobody had. So the person gets one
 line that says all that was noted: about which wine, whose taste, a wish or an opinion, how strong. They can take it back. How often
@@ -409,6 +413,19 @@ Every line repeats the whole remark, with the days it was said, confirmed and ta
 `fct_taste_aspects` has the aspects of all remarks that stand, one row each, with the words, the wines and wineries they are about,
 and whose words they are. A new conversation starts from it. It weighs nothing. What was said of a faulty bottle is marked
 (`is_faulty`): it is kept, and counts for nothing.
+
+Two tools of the server do this. `note_taste` is called twice: the first call has the words and brings back how to read them and
+which wines on record may be meant, the second has the reading. Whether that is written at once is the owner's to say
+(`taste.note_without_asking`). As it comes, nothing is written yet: the assistant goes on with the talk, asks at the end "Shall I
+remember that?", once for all they said, and sends each remark again after their yes. The app opens no window for it. Switched on, it
+is written at once and the assistant says in one line what it noted. `what_they_said` reads the remarks back. When they changed their mind
+or put something otherwise (`replaces`), only the later words count, and what they said first is still told with its day
+(`said_before`). Taking one back is `take_back` with its `remark_id`.
+
+A sentence is one record. `log_tasting_event` is for what happened to a bottle, so its note leaves out a sentence that a remark on that
+wine has word for word and from the same day, and a remark that is taken back takes that sentence out of the notes as well. Where an
+older note and a remark say the same, `what_they_said` shows the remark. Only whole sentences are compared, and when in doubt both stay:
+"Great." is not in "Not great, sorry".
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
@@ -460,6 +477,8 @@ for all of them.
   another page only when it names the same ones, and to those on record only when the largest is among them. They add no grape.
 - **`facts_from_the_web`** names the page of each such fact in the list of bottles, the drink-now queue, the choice for a dish and the
   explanation of a bottle.
+- **What is still missing** is asked of the assistant: `look_up_wine` and `explain_bottle` name the facts a page may have
+  (`looked_up` in `config/web_facts.yaml`), with the words to search for. These are the wine's name and year alone.
 - **The other facts** (region, sweetness, serving temperature) are kept in the same lines. No table uses them yet.
 
 ## From a label to a drinking window
@@ -544,6 +563,13 @@ is not what they like, so the cellar itself is never read as a taste.
   place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
   wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
+- **One wine or two** (`recs/one_wine.py`) is decided by one function, for a label and a wine at home, two labels of a shelf and two
+  wines at home: over maker, place with all it lies in, name, classification, colour, grapes, bubbles, sweetness, and a year or none.
+  What both state and state differently makes two wines. What only one states is not known, so it is told as a doubt: a grape name
+  that the ontology lacks is one too. "You have 3 bottles of it" (`recs/at_home.py`) needs that nothing is in doubt and that all that
+  fits is one wine. If it is one wine and only something is missing, it is probably that one, with the reason why this isn't sure; if
+  there are several, or one states more than the other, they are the maker's wines, each with what tells it from the others. The grape
+  that a place leaves no choice of need not be stated: one that its rules name alone for the colour, or the only one it is known for.
 - **Shops near a place** (`recs/shops.py`) finds a town with its state, or a ZIP code, among the addresses of the shops in
   `dim_wine_shops`; one that is unknown or could be two is asked about. It knows shops, not their stock, which is always `unknown`. The
   assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of

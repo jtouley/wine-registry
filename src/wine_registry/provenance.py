@@ -13,8 +13,9 @@ from .finished import Reading
 from .ingest import wines
 from .ingest.change import HERE, NEVER_HERE, TASTINGS, bottles
 from .lake import Lake
-from .queries import WINDOW, rows
+from .queries import WINDOW, rows, to_look_up
 from .recs import quoted
+from .recs.reference import says_unoaked
 
 _AXES = ("acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness", "aromatic_spice")
 _WINES, _EVENTS = "raw_wine_records", "raw_bottle_events"
@@ -42,9 +43,9 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
     lines = reading.lines([_WINES, _EVENTS])
     if found := rows(reading.con, "SELECT * FROM mart_cellar_current WHERE bottle_id = ?", [bottle_id]):
         [bottle] = found
-        name, worked_out = bottle["display_name"], _worked_out(reading.con, bottle)
-        if from_pages := bottle.get("facts_from_the_web"):
-            worked_out = {"nobody_stated_but_a_web_page_says": from_pages, **worked_out}
+        name = bottle["display_name"]
+        stated = _stated(lines, bottle["wine_id"])
+        worked_out = _from_the_web(reading.con, bottle) | _worked_out(reading.con, bottle, stated)
     else:
         if bottle_id not in bottles(lines):
             lines = here
@@ -53,6 +54,7 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
                 f"There is no bottle {bottle_id[:60]!r} on record: take the id from query_cellar."
             )
         bottle = bottles(lines)[bottle_id]
+        stated = _stated(lines, bottle["wine_id"])
         name = wines.name(wines.on_record(lines).get(bottle["wine_id"], {}))
         why = "it is not in the tables yet: ask again in a minute"
         if bottle["status"] not in HERE:
@@ -63,7 +65,7 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
         "bottle": name,
         "status": bottle["status"],
         "wine_id": bottle["wine_id"],
-        "stated": _stated(lines, bottle["wine_id"]),
+        "stated": stated,
         "worked_out": worked_out,
         "recorded": list(_recorded(lines, bottle_id)),
         "tables": {
@@ -118,8 +120,20 @@ def _voice(line: Mapping[str, Any]) -> dict[str, Any]:
     return {"by": contracts.meaning(_WINES, "source", line["source"]), "recorded_on": recorded, **photo}
 
 
-def _worked_out(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> dict[str, Any]:
-    """What nobody stated: the colour when it follows from something else, usual grapes, the structure and the window."""
+def _from_the_web(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> dict[str, Any]:
+    """What only a web page says, and what no page has said yet, with the words to search for."""
+    web = {
+        "nobody_stated_but_a_web_page_says": bottle.get("facts_from_the_web"),
+        "look_up": to_look_up(con).get(bottle["wine_id"]),
+    }
+    return {name: value for name, value in web.items() if value}
+
+
+def _worked_out(
+    con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any], stated: Mapping[str, Any]
+) -> dict[str, Any]:
+    """What nobody stated: the colour when it follows from something else, usual grapes, that it saw no oak when its name says
+    so, the structure and the window."""
     [wine] = rows(con, "SELECT * FROM dim_wines WHERE wine_id = ?", [bottle["wine_id"]]) or [{}]
     if not wine:
         return {"nothing_else": "nobody has described the wine", **_window(bottle, {})}
@@ -134,6 +148,8 @@ def _worked_out(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> di
         for name, basis in (("colour", "colour_basis"), ("usual_grapes", "grapes_basis"))
         if wine[name] and wine[basis] != "stated"
     }
+    if "oak_regime" not in stated and says_unoaked(wine["cuvee"] or ""):
+        follows["oak"] = {"value": "none", "from": "the wine's own name"}
     structure = {
         axis: wine[axis] for axis in _AXES if wine[axis] is not None and axis not in wine["stated_axes"]
     }
@@ -147,7 +163,7 @@ def _no_place(wine: Mapping[str, Any]) -> str:
     if stated := wine["appellation_label"]:
         return f"the ontology does not know the stated appellation, {quoted(stated)}"
     if stated := wine["region"]:
-        return f"no appellation is on record, only the region {quoted(stated)}, and nothing is worked out from a region"
+        return f"no appellation is on record, only the region {quoted(stated)}, which tells no more than the country"
     return "no appellation is on record"
 
 

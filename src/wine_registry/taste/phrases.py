@@ -124,7 +124,7 @@ def noted(
 
 
 def _is_known(row: Mapping[str, Any]) -> bool:
-    return row["name_is"] in (None, names.SAID, names.CONFIRMED)
+    return row["name_is"] != names.TO_CONFIRM
 
 
 def phrase(row: Mapping[str, Any], kind: str = "opinion", meant_for: str = "themselves") -> str:

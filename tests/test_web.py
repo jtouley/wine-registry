@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from wine_registry import finished, mcp_server, ontology, provenance, queries, settings, warehouse
+from wine_registry import finished, mcp_server, ontology, provenance, queries, search, settings, warehouse
 from wine_registry.ingest import undo, web
 from wine_registry.lake import Lake
 from wine_registry.recs import pairing
@@ -608,6 +608,7 @@ FACTS: dict[str, tuple[Row, list[Row]]] = {
         NAPA | {"cuvee": "Strano", "vintage": 2022, "colour": "red"},
         [{"grapes": ["Vellaro of the hill"]}],
     ),
+    "nobody-knows": ({"producer": None, "appellation_label": None, "cuvee": "Anonimo", "vintage": 2021}, []),
     "by-barcode": (
         NAPA
         | {"source": "openfoodfacts", "cuvee": "Codice", "vintage": 2022, "colour": "white", "abv": 11.0},
@@ -749,10 +750,12 @@ def marts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[Row]]:
     )
     with finished.tables(lake, build=False) as reading:
         found = {mart: reading.con.sql(f"FROM {mart}").to_arrow_table().to_pylist() for mart in shown}
-        [bare] = [row["bottle_id"] for row in found["mart_cellar_current"] if row["wine_id"] == "bare"]
+        ids = {row["wine_id"]: row["bottle_id"] for row in found["mart_cellar_current"]}
+        explained = [provenance.of_bottle(reading, ids[wine], lake) for wine in ("bare", "nobody-knows")]
         paired = pairing.pair(reading.con, "grilled lamb", limit=len(found["dim_wines"]))
         return found | {
-            "explained": [provenance.of_bottle(reading, bare, lake)],
+            "explained": explained,
+            "found": search.find(reading.con, "Anonimo 2021")["in_the_cellar"],
             "queue": queries.drink_now(reading.con, limit=queries.MOST),
             "paired": [*paired["pairings"], *paired["past_their_window"]],
         }
@@ -1228,3 +1231,11 @@ def test_answers_on_what_to_open_say_what_is_from_a_page(
     assert queued["facts_from_the_web"] == said == of_wine("bare", "paired")["facts_from_the_web"]
     assert "facts_from_the_web" not in of_wine("of-one-more", "paired")
     assert "facts_from_the_web" not in queries.queue_for_people([of_wine("of-one-more", "queue")])[0]
+
+
+@pytest.mark.dbt
+def test_what_nobody_has_said_is_asked_for_until_a_page_says_it(of_wine: Callable[..., Row]):
+    asked = of_wine("nobody-knows", "explained")["worked_out"]["look_up"]
+    assert (asked["wanted"], asked["search_words"]) == (["producer", "place", "colour"], "2021 Anonimo")
+    assert of_wine("nobody-knows", "found")["look_up"] == asked
+    assert "look_up" not in of_wine("bare", "explained")["worked_out"]

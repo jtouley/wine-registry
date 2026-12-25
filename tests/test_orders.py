@@ -1151,6 +1151,18 @@ def test_a_bottle_is_in_the_cellar_or_on_order_and_never_in_both_tables(status, 
     assert rules == set((broken or "").split())
 
 
+@pytest.mark.parametrize(
+    ("place", "queued", "is_kept"),
+    [("somewhere", False, True), (None, True, True), (None, False, False)],
+)
+def test_a_wine_in_the_cellar_has_a_place_or_is_asked_for_one(place, queued, is_kept):
+    """That the wine is known isn't enough: dim_wines has those without a place too."""
+    asked = [{"wine_id": "w", "kind": "unmatched_appellation"}] if queued else []
+    with tables(fct_cellar_inventory=life(HERE), mart_review_queue=asked) as con:
+        con.execute("UPDATE dim_wines SET appellation_id = ?", [place])
+        assert found(con, "fct_cellar_inventory") == (set() if is_kept else {"wine_has_a_place_or_is_queued"})
+
+
 def tables(**rows):
     """A database with these rows, and empty tables for what the rules look at beside them."""
     con = duckdb.connect()

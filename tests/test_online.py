@@ -86,7 +86,7 @@ PUBLISHED = {
 }
 ALL = set(online.settings.config("online")["tools"])
 WRITING = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
-WRITING |= {"add_order", "update_order", "save_web_pages"}
+WRITING |= {"add_order", "update_order", "note_taste", "save_web_pages"}
 BOTTLE = {"producer": "Domaine Imaginaire", "vintage": 2021}
 YES = mcp_server.WRITE_IT
 
@@ -1212,6 +1212,7 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
         "ingest_bottle_photo": {"photo_role": "front_label", "reading": {}},
         "update_bottle": {"bottle_id": "b", "price": 1},
         "log_tasting_event": {"bottle_id": "b", "status": "consumed"},
+        "note_taste": {"words": "Cava is dull"},
         "take_back": {},
         "add_order": {"ordered": [BOTTLE | {"bottles": 2}]},
         "update_order": {"what": "arrived"},
@@ -1306,6 +1307,39 @@ def test_what_is_not_saved_is_called_that_in_the_next_answers_too(online_server,
     first, second, *_ = ask_it("query_cellar")["notes"]
     assert first.startswith("NOT SAVED YET") and "2019" in first and "2020" not in first
     assert second == "Recorded, but not in this answer yet: 2020 Domaine Imaginaire (added)."
+    rebuilds.wait.set()
+    mcp_server._renewal(mcp_server.Lake()).wait(20)
+
+
+def test_what_they_said_is_noted_by_an_app_that_may_save_and_read_by_one_that_may_not(
+    online_server, hub, rebuilds, tmp_path
+):
+    a_cellar(tmp_path / "before").push("The start")
+    online.start(online_server)
+    until_ready()
+    saves, reads = (
+        App(online_server).connect(button)["access_token"] for button in ("Read and save", "Only read")
+    )
+    said = {"words": "Cava is dull"}
+    first = ask(online_server, saves, "note_taste", said)
+    assert "Nothing is noted yet" in first["nothing_saved_yet"]
+    dull = {"aspect_kind": "other", "term": "dull", "feeling": "disliked", "quote": "dull"}
+    said |= {"aspects": [dull], "prompt_version": first["prompt_version"]}
+    with pytest.raises(ToolError, match="insufficient permissions"):
+        ask(online_server, reads, "note_taste", said)
+    assert not [name for name in hub.files if "raw/taste" in name]
+    rebuilds.wait.clear()
+    would = ask(online_server, saves, "note_taste", said)
+    assert not [name for name in hub.files if "raw/taste" in name], "they were not asked yet"
+    noted = ask(online_server, saves, "note_taste", said | {"confirmation": would["confirmation"]})
+    assert "in the dataset" in noted["recorded"] and noted["noted"] == "Noted: “dull” is not for you."
+    assert {name.split("/")[1] for name in hub.files if "raw/taste" in name} == {
+        "taste_remarks",
+        "taste_readings",
+    }
+    for app in (saves, reads):
+        [note] = ask(online_server, app, "what_they_said")["notes"]
+        assert note == "Recorded, but not in this answer yet: “Cava is dull” (what they said)."
     rebuilds.wait.set()
     mcp_server._renewal(mcp_server.Lake()).wait(20)
 

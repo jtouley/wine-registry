@@ -1,8 +1,8 @@
 """Whether a grape or a place was named: people dictate, and a transcript hears "barrel oh" for Barolo.
 
 A reader who knows wine is quick to add a name nobody said. So the name it understood is held against the words it says
-stand for it. What stands there as written, or cut short as people do, was said. What only sounds alike may be right and
-may be an ordinary word ("summer" is near Merlot): that is for the person to say.
+stand for it. What stands there as written, or cut short as people do, was said. What only sounds alike may be a plain slip,
+which the rest of the sentence settles, or an ordinary word ("summer" is near Merlot): that is for the person to say.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from rapidfuzz import fuzz
 
 from .. import ontology, settings
 
-SAID, TO_CONFIRM, CONFIRMED, NOT_MEANT = "said", "to_confirm", "confirmed", "not_meant"
+SAID, TO_CONFIRM, UNDERSTOOD, CONFIRMED = "said", "to_confirm", "understood", "confirmed"
 
 
 def known(kind: str) -> dict[str, str]:
@@ -37,6 +37,14 @@ def basis(kind: str, key: str, heard: str) -> str | None:
         return SAID if len(meant) == 1 else TO_CONFIRM
     is_another = any(one in known(k) and one not in everyday for one in either for k in ("grape", "place"))
     return TO_CONFIRM if not is_another and _sounds_like(kind, key, said) else None
+
+
+def may_be_a_slip(kind: str, key: str, heard: str) -> bool:
+    """Whether the words are no more than close to the name. An ordinary word that is a name as well, and a short form of
+    several names, leave a choice, and that is the person's."""
+    said = ontology.normalise(heard)
+    is_short = any(one in _short(kind) for one in (said, said.removesuffix("s")))
+    return basis(kind, key, heard) == TO_CONFIRM and not is_short and not written(kind, key, heard)
 
 
 def written(kind: str, key: str, words: str) -> str | None:

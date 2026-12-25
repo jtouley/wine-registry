@@ -24,10 +24,12 @@ likely: {min_wines: 30}
 
 # What the person says about wine (contracts/raw_taste_remarks.odcs.yaml).
 taste:
-  # True: an opinion on wine is noted without asking for a yes each time. The person is told what was noted and can take
-  # it back. Adding, moving or removing a bottle always asks. Only the person sets this, in profile.yaml.
+  # False: the assistant asks "Shall I remember that?", in the chat and once for all they said. True: an opinion on wine is
+  # noted without asking for a yes each time. The person is told what was noted and can take it back. Adding, moving or
+  # removing a bottle always asks. Only the person sets this, in profile.yaml.
   note_without_asking: false
   longest_remark: 2000 # characters
+  longest_name: 200 # characters of what they call a wine or a winery
   # When a name that a reading understood is enough like what they said to ask whether they meant it: 0 to 100, rapidfuzz
   # ratio of the letters or, from so many letters of the sound on, of the sounds. It never counts without their yes. Set on
   # one half of the mishearings and everyday words in evals/taste, and measured on the other.

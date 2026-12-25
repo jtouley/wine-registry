@@ -20,6 +20,8 @@ from . import contracts, finished, settings, warehouse
 from .enrichment import outside
 from .ingest import wines
 from .lake import HubError, Lake, Sync
+from .taste import remarks
+from .taste.vocabulary import READINGS, REMARKS
 
 SETTLES_AFTER = 2.0  # seconds without another change until a build begins, so that several lead to one
 TRY_AGAIN_AFTER = 300.0  # seconds after one that did not work
@@ -191,6 +193,7 @@ class Renewal:
 type Lines = Mapping[str, Sequence[dict[str, Any]]]  # by table
 
 _MOST_NAMED = 10
+_WORDS_SHOWN = 80  # characters of a remark
 _DID = {
     "ordered": "ordered",
     "acquired": "added",
@@ -231,11 +234,28 @@ def in_no_table(lake: Lake, lines: Lines) -> list[str]:
         return wines.name(known.get(wine_id or "", {})) or line.get("wine_name") or "a wine without a name"
 
     said = Counter(f"{called(line)} ({did})" for line, did in _what_they_did(lines, bottled))
+    said.update(_new_remarks(lake, lines))
     named = [f"{count} x {what}" if count > 1 else what for what, count in said.items()]
     return [
         *named[:_MOST_NAMED],
         *([f"and {len(named) - _MOST_NAMED} more"] if len(named) > _MOST_NAMED else []),
     ]
+
+
+def _new_remarks(lake: Lake, lines: Lines) -> Iterator[str]:
+    """What was said, taken back or read anew, each remark once. What was put otherwise since no longer stands."""
+    new = {line["remark_id"] for table in (REMARKS, READINGS) for line in lines.get(table, ())}
+    stands = remarks.standing(lake) if new else {}
+    for remark_id, line in wines.latest(lake, REMARKS).items() if new else ():
+        if remark_id in new:
+            became = "taken back" if line["taken_back"] else "replaced since"
+            yield f"“{_in_short(line['words'])}” ({'what they said' if remark_id in stands else became})"
+
+
+def _in_short(words: str) -> str:
+    """The start of what they said, on one line: it stands among the server's own notes."""
+    line = " ".join(words.split())
+    return line if len(line) <= _WORDS_SHOWN else f"{line[:_WORDS_SHOWN].rstrip()} …"
 
 
 def by_a_newer_version(lines: Lines) -> bool:
