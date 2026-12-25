@@ -591,6 +591,33 @@ def test_a_colour_they_limit_and_nobody_knows_is_no_buy_and_stands_apart(shop, p
     assert first["verdict"] == "BUY" and "Chablis" in first["label"] and not others
 
 
+def makes(place, *colours):
+    """The places, one of which makes other colours."""
+    return [n | ({"colours": [*colours]} if n["name"] == place else {}) for n in nodes()]
+
+
+@pytest.mark.parametrize(
+    ("colours", "likes", "read", "is_apart"),
+    [
+        (["red", "white"], "no rosé", {}, False),
+        (["red", "white"], "no reds", {}, True),
+        (["white", "rose"], "no reds", {}, False),
+        (["white", "rose"], "only white", {}, True),
+        # The place makes no red, so that or the grape was misread.
+        (["white", "rose"], "no reds", {"grapes": ["Merlot"], "is_sparkling": True}, True),
+        ([], "no rosé", {}, True),
+    ],
+)
+def test_a_colour_nobody_knows_matters_only_where_one_of_the_place_breaks_the_limit(
+    tables, colours, likes, read, is_apart
+):
+    con = tables(dim_appellations=makes("Sancerre", *colours))
+    unknown = label(appellation_label="Sancerre", **read)
+    answer = judge(con, [unknown], likes=f"I love Domaine Durand, {likes}")
+    assert [v["verdict"] for v in answer["verdicts"]] == ([] if is_apart else ["BUY"])
+    assert len(answer["look_at_the_label"]) == is_apart and (answer["best_buy"] is None) is is_apart
+
+
 def test_a_wine_of_unknown_colour_is_not_named_beside_the_best_buy_either(shop):
     shelf = [label(shelf_price_usd=20.0), label(appellation_label="Sancerre")]
     best = judge(shop(), shelf, likes="Domaine Durand, no reds")["best_buy"]

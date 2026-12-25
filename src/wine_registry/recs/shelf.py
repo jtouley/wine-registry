@@ -57,7 +57,7 @@ def judge(
     ranked = in_order(
         _judge_one(b, liking, limits, known, places) for b, known in zip(found, at_home, strict=True)
     )
-    judged, to_look_at = ([j for j in ranked if j.is_open is is_open] for is_open in (False, True))
+    judged, to_look_at = ([j for j in ranked if j.is_undecided is so] for so in (False, True))
     first = to_ask_first(liking.unclear, asked or Limits())
     if (likes or liked_less) and not first and limits == Limits() and all(j.points is None for j in judged):
         remarks.append(
@@ -162,7 +162,7 @@ def _against_the_limits(bottle: Bottle, limits: Limits, places: Places) -> str |
     most, colour = limits.max_price_usd, bottle.colour
     if most is not None and bottle.tag is not None and bottle.tag > most:
         return f"Over your budget: ${bottle.tag:.2f} against ${most:.2f}."
-    if colour and (colour in limits.not_colours or limits.colour not in (None, colour)):
+    if colour and _breaks_the_limit(colour, limits):
         return f"It is {colours_named([colour])}, not the colour you asked for."
     is_sparkling = bottle.is_sparkling
     if limits.sparkling not in (None, is_sparkling):
@@ -182,9 +182,17 @@ def _against_the_limits(bottle: Bottle, limits: Limits, places: Places) -> str |
 
 
 def _may_be_of_another_colour(bottle: Bottle, limits: Limits, verdict: Mapping[str, Any]) -> bool:
-    """Than they want, since nobody knows its colour. What speaks against the wine anyway goes before that."""
-    is_limited = bool(limits.colour or limits.not_colours)
-    return is_limited and bottle.colour is None and verdict["verdict"] in ("BUY", "UNSURE")
+    """Than they want, since nobody knows its colour. What speaks against the wine anyway goes before that. A grape of a colour
+    that the place doesn't make tells that one of the two was misread."""
+    if bottle.colour or verdict["verdict"] not in ("BUY", "UNSURE"):
+        return False
+    made, grapes = made_in(bottle.path), [ontology.style(None, [g], None) for g in bottle.grapes]
+    possible = {*made, *(s["colour"] for s in grapes if s)} if made else contracts.enum("dim_wines", "colour")
+    return any(_breaks_the_limit(colour, limits) for colour in possible)
+
+
+def _breaks_the_limit(colour: str, limits: Limits) -> bool:
+    return colour in limits.not_colours or limits.colour not in (None, colour)
 
 
 def _is_a(bottle: Bottle, name: str, places: Places) -> bool:

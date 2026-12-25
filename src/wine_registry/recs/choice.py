@@ -13,13 +13,13 @@ from . import config, quoted
 class Judged:
     """A row of contracts/shelf_verdicts without its rank, and what gives the order: how near the wine comes to what they
     like, and the tag as a multiple of the usual price; None when it is not known. Without one, whether the tag is far above
-    what wines of its place cost. `is_open` when it may break a limit of theirs, and nobody can tell from what is known."""
+    what wines of its place cost. `is_undecided` when it may break a limit of theirs, and nobody can tell from what is known."""
 
     verdict: dict[str, Any]
     points: float | None = None
     times: float | None = None
     is_far_above: bool = False
-    is_open: bool = False
+    is_undecided: bool = False
 
 
 def in_order(judged: Iterable[Judged]) -> list[Judged]:
