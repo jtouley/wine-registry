@@ -586,6 +586,10 @@ models:
     data_type: VARCHAR
     description: The photo it was read from, for source extraction. Null when only the reading was handed in and
       the photo is not stored.
+  - name: photo_label
+    data_type: INTEGER
+    description: Which label of that photo it was read from, counted from 1 as in extracted_json.labels. Null when
+      it is not known.
   - name: recorded_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.

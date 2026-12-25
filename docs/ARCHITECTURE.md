@@ -225,6 +225,9 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   answer lists it in `open_labels` with those bottles, and the person says which it is, or that it is another one (`answers`, by
   the number of the label). To ask costs an answer; not to ask, a bottle that does not exist. So a missing vintage or appellation,
   or a name spelled a little otherwise, is asked about too.
+- **A label of a wine they drank** is asked about in the same way when it says less or more than what is on record, as the back of a
+  bottle does that states no year. The answer can be the tasting (its `note_id`): then no second one is noted, and the wine
+  gets what the label adds.
 - **The bottles in a question** come with what tells them apart: the name, the grapes, the colour, the unit and the slot. The
   likeliest is first, by vineyard, then grape, then the rest.
 - **A label without a producer**, or with only his picture, adds nothing until the person names him (`producer`, for all labels
