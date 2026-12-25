@@ -108,8 +108,11 @@ def rendered() -> Callable[[str], str]:
 
     def render(sql: str) -> str:
         macros = (settings.DBT / "macros" / "text.sql").read_text()
-        sql_only = jinja2.Environment()  # noqa: S701 - renders SQL, not HTML
-        return sql_only.from_string(macros + sql).render(names)
+        # An HTML file would be escaped. This is SQL from a string, in which a < has to stay one.
+        of_sql = jinja2.Environment(
+            autoescape=jinja2.select_autoescape(default_for_string=False, default=False)
+        )
+        return of_sql.from_string(macros + sql).render(names)
 
     return render
 
