@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import socket
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -15,10 +16,13 @@ import duckdb
 import httpx2
 import pytest
 from huggingface_hub.errors import RemoteEntryNotFoundError
+from PIL import Image
 
-from wine_registry import contracts, settings, warehouse
+from wine_registry import contracts, finished, renewal, settings, warehouse
 from wine_registry import lake as lake_module
 from wine_registry.enrichment import embeddings
+from wine_registry.ingest import cellar
+from wine_registry.ingest.change import NEVER_HERE
 from wine_registry.lake import Lake
 
 Tables = Callable[..., duckdb.DuckDBPyConnection]
@@ -143,10 +147,14 @@ def export(lake: Lake, tables: Tables, *bottles: str, **manifest: Any) -> None:
 class FakeHub:
     """Stands in for HfApi: holds the files of a dataset, and remembers what each commit sent."""
 
+    answers = threading.Event()  # cleared, it takes a call and says nothing
+    answers.set()  # here, since another program gets a copy of the hub without it
+
     def __init__(self):
         self.private, self.files, self.fails = True, {}, None
         self.commits, self.created, self.down = [], [], None
         self.asked, self._as_of = [], {}
+        self.answers.set()
 
     @property
     def sha(self):
@@ -154,6 +162,7 @@ class FakeHub:
 
     def repo_info(self, dataset, repo_type):
         self.asked.append("the commit")
+        self.answers.wait(20)
         if self.down:
             raise self.down
         return SimpleNamespace(private=self.private, sha=self.sha)
@@ -191,6 +200,7 @@ class FakeHub:
             (local_dir / name).write_bytes(self.files[name])
 
     def create_commit(self, dataset, operations, commit_message, repo_type, parent_commit):
+        self.answers.wait(20)
         if self.fails:
             raise self.fails
         if parent_commit != self.sha:
@@ -211,3 +221,37 @@ def hub(monkeypatch: pytest.MonkeyPatch) -> FakeHub:
     hub = FakeHub()
     monkeypatch.setattr(lake_module, "_api", lambda: hub)
     return hub
+
+
+@pytest.fixture
+def photo(tmp_path: Path) -> Path:
+    path = tmp_path / "label.jpg"
+    Image.effect_noise((320, 480), 60).convert("RGB").save(path)
+    return path
+
+
+@pytest.fixture
+def rebuilds(tables, monkeypatch):
+    """The bottles in each build, in order. `rebuilds.wait` holds one back until it is set."""
+
+    class Builds(list):
+        wait = threading.Event()
+        fails = None
+
+    rebuilds = Builds()
+    rebuilds.wait.set()
+
+    def ensure_fresh(lake):
+        made_of = {"raw_sha256": lake.fingerprint(), "raw_files": [*lake.sources()]}
+        bottles = sorted(b for b, of in cellar.bottles(lake).items() if of["status"] not in NEVER_HERE)
+        assert rebuilds.wait.wait(20)
+        if rebuilds.fails:
+            raise rebuilds.fails
+        rebuilds.append(bottles)
+        export(lake, tables, *bottles, **made_of)
+
+    monkeypatch.setattr(warehouse, "ensure_fresh", ensure_fresh)
+    monkeypatch.setattr(renewal, "SETTLES_AFTER", 0.2)
+    monkeypatch.setattr(renewal.Renewal, "_try_again", lambda self: None)
+    monkeypatch.setattr(finished, "LOOK_AGAIN_AFTER", -1.0)
+    return rebuilds

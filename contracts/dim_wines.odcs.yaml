@@ -133,7 +133,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style is that of its still wine."
-        enum: [{value: burgundy_bowl}, {value: ap_white, description: "All-purpose white wine glass."}, {value: bordeaux}, {value: universal}, {value: tulip, description: "Sparkling wine."}, {value: dessert}]
+        enum: [{value: burgundy_bowl, description: "Wide, round red wine glass, as for Burgundy."}, {value: ap_white, description: "All-purpose white wine glass."}, {value: bordeaux, description: "Tall red wine glass, as for Bordeaux."}, {value: universal, description: "Any wine glass."}, {value: tulip, description: "Tall, narrow glass, as for Champagne."}, {value: dessert, description: "Small glass, as for sweet wine."}]
     quality:
       - id: a_grape_is_stated_or_only_usual
         dimension: consistency

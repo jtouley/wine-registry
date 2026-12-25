@@ -6,6 +6,7 @@ costs only the tables that changed:
 
     <lake>/.build/finished/state.json                    the commit last looked at, and its manifest
     <lake>/.build/finished/<table>-<sha256>.parquet      a table of it, or of the last build here
+    <lake>/.build/finished/lines/raw/...                 its lines, for a question about their source
 
 Two sets of tables can be read: the dataset's, and the one built on this computer. A manifest names the lines its tables
 were made of, and that decides. This computer's own are read when they hold a line that the others lack; whichever is
@@ -19,6 +20,7 @@ import os
 import shutil
 import threading
 import time
+import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import AbstractContextManager, contextmanager, suppress
@@ -30,7 +32,9 @@ from typing import Any, cast
 import duckdb
 
 from . import contracts, settings, warehouse
+from .enrichment import outside
 from .lake import OUTSIDE, PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
+from .waiting import in_the_background
 from .warehouse import WarehouseError
 
 LOOK_AGAIN_AFTER = 300.0  # seconds until what another computer sent is looked for again
@@ -39,11 +43,19 @@ WAITS_THE_FIRST_TIME = 30.0
 UNUSED_FOR = 3600.0  # seconds until a table of an older commit goes; no question takes that long
 LOCK_SECONDS = 60.0
 MANIFEST = "manifest.json"
-_ANOTHER_VERSION = (
-    "the tables in the dataset were made by another version of wine-registry. Update the older one; if it is the"
-    " tables that are older, run `wine-registry sync --pull` and `wine-registry sync` here"
-)
+BEHIND = "newer entries exist"  # in the note of tables that are older than the lines
+OTHER_DEFINITIONS = "made with other settings, or with another version of wine-registry"
 _WORK_OUT = "`wine-registry sync --pull`, `wine-registry build` and `wine-registry sync`"
+
+
+class AnotherVersion(WarehouseError):
+    """The tables of the dataset have other columns than this program asks for."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "the tables in the dataset were made by another version of wine-registry. Update the older one; if it is the"
+            " tables that are older, run `wine-registry sync --pull` and `wine-registry sync` here"
+        )
 
 
 @dataclass(frozen=True)
@@ -54,6 +66,7 @@ class Reading:
     commit: str | None  # None for this computer's own tables
     manifest: Mapping[str, Any]
     notes: Sequence[str]  # what whoever asked should know
+    lines: Callable[[Sequence[str]], Lake]  # a lake with the lines of these raw tables
 
 
 @dataclass(frozen=True)
@@ -77,16 +90,14 @@ class _State:
 
 
 @contextmanager
-def tables(lake: Lake) -> Iterator[Reading]:
-    """The finished tables of the dataset, or this computer's own when they hold lines that the others lack."""
+def tables(lake: Lake, *, build: bool = True) -> Iterator[Reading]:
+    """The finished tables of the dataset, or this computer's own when they hold lines that the others lack.
+
+    Without `build` none are worked out: the last ones are read, and a note says so when lines are newer (BEHIND).
+    """
     state, notes = _seen(lake)
-    if state is None or _would_be_better(lake, {*lake.sources()}, state):
-        try:
-            warehouse.ensure_fresh(lake)
-        except WarehouseError as e:
-            if state is None:
-                raise
-            notes = [*notes, f"the tables could not be worked out here: {e}"]
+    if build:
+        notes = [*notes, *_built(lake, state)]
     mine = _mine(lake)
     if state is None and mine is None:
         raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
@@ -100,7 +111,84 @@ def tables(lake: Lake) -> Iterator[Reading]:
     with _Connection(waiting) as con:
         # The rest of the program knows it as a connection; it asks for nothing but `execute` and `sql`.
         asked = cast(duckdb.DuckDBPyConnection, con)
-        yield Reading(asked, held.commit if held else None, manifest, [*notes, *more])
+        lines = partial(_lines, lake, held)
+        yield Reading(asked, held.commit if held else None, manifest, [*notes, *more], lines)
+
+
+def _built(lake: Lake, state: _State | None) -> list[str]:
+    """Work this computer's own tables out when they would be the better ones. Trouble is a note if there are others."""
+    if state is None or _would_be_better(lake, {*lake.sources()}, state):
+        try:
+            warehouse.ensure_fresh(lake)
+        except WarehouseError as e:
+            if state is None:
+                raise
+            return [f"the tables could not be worked out here: {e}"]
+    return []
+
+
+def exist(lake: Lake) -> bool:
+    """Whether there are any tables to read, here or in the dataset."""
+    return _seen(lake)[0] is not None or _mine(lake) is not None
+
+
+def made_of(lake: Lake) -> set[str]:
+    """The files that the tables worked out here are made of."""
+    return {*(_mine(lake) or {}).get("raw_files", [])}
+
+
+def is_behind(lake: Lake) -> bool:
+    """Whether there are lines that no table of the dataset holds, and this computer can work the tables out.
+
+    Lines of this computer alone have to be sent, whatever that takes. For those that another one sent it needs the
+    outside data: a pull brings the lines, which are few and small.
+    """
+    state, _ = _seen(lake)
+    here = {*lake.sources()}
+    if state is None:
+        mine = _mine(lake)
+        current = mine and {*mine.get("raw_files", [])} == here and not _of_another_year(mine)
+        return bool(here) and not current
+    if here - {*state.held.files}:
+        return True
+    lost = {*state.held.sources()} - here
+    if not here & state.made_of or any(name.startswith((f"{SNAPSHOTS}/", f"{OUTSIDE}/")) for name in lost):
+        return False
+    return state.outdated or _of_another_year(state.manifest)
+
+
+def would_lose(lake: Lake) -> list[str]:
+    """The outside sources in the tables there are, here or in the dataset, that this computer has no files of: tables
+    worked out here would be without them."""
+    state, _ = _seen(lake)
+    there = [manifest for manifest in (state and state.manifest, _mine(lake)) if manifest]
+    used = {name for manifest in there for name, rows in manifest.get("sources", {}).items() if rows}
+    with warnings.catch_warnings():
+        warnings.simplefilter(
+            "ignore"
+        )  # that only another version is here says the build, to whoever starts it
+        return [name for name in outside.sources() if name in used and not outside.table(lake, name)]
+
+
+def in_the_dataset(lake: Lake) -> list[str]:
+    """Its files, as last seen. A line in any other file is on this computer alone."""
+    state, _ = _seen(lake)
+    return [*state.held.files] if state else []
+
+
+def was_seen(lake: Lake) -> bool:
+    """Whether the dataset answered here at any time. Asks nobody."""
+    return _last(lake) is not None
+
+
+def follow_other_rules(lake: Lake) -> bool:
+    """Whether the dataset's tables were worked out by another version of the program, or with other settings."""
+    state, _ = _seen(lake)
+    return state is not None and state.manifest["definitions_sha256"] != warehouse.definitions(lake)
+
+
+def _lines(lake: Lake, held: Held | None, tables: Sequence[str]) -> Lake:
+    return lake if held is None else lake.lines_of(held, tables, _folder(lake) / "lines")
 
 
 # --- whose tables ---------------------------------------------------------------------------------------------------
@@ -141,14 +229,14 @@ def _notes_on_this_computer(lake: Lake, mine: Mapping[str, Any], state: _State |
         if missing := {*state.held.sources()} - in_it:
             yield f"{len(missing)} files of the dataset are not in this answer: `wine-registry sync --pull` first"
     if here - in_it:
-        yield f"this is the state of {_day(mine)}, and newer entries exist here: `wine-registry build` adds them"
+        yield f"this is the state of {_day(mine)}, and {BEHIND} here: `wine-registry build` adds them"
 
 
 def _notes_on_the_dataset(lake: Lake, state: _State) -> Iterator[str]:
     if not state.held.private:
         yield f"{state.held.dataset} is public, and it holds what the owner drinks and paid: make it private"
     if state.outdated:
-        yield f"this is the state of {_day(state.manifest)}, and newer entries exist: {_WORK_OUT} add them"
+        yield f"this is the state of {_day(state.manifest)}, and {BEHIND}: {_WORK_OUT} add them"
     if unsent := {*lake.sources()} - {*state.held.files}:
         yield (
             f"{len(unsent)} files recorded here are neither in the dataset nor in this answer: `wine-registry sync"
@@ -158,8 +246,7 @@ def _notes_on_the_dataset(lake: Lake, state: _State) -> Iterator[str]:
         yield f"the owner's settings ({PROFILE}) are not on this computer: `wine-registry sync --pull` fetches them"
     elif state.manifest["definitions_sha256"] != warehouse.definitions(lake):
         yield (
-            "these tables were made with other settings, or with another version of wine-registry, than there are on"
-            f" this computer: {_WORK_OUT} apply those here"
+            f"these tables were {OTHER_DEFINITIONS}, than there are on this computer: {_WORK_OUT} apply those here"
         )
     if _of_another_year(state.manifest):
         yield f"what to drink now was worked out on {state.manifest['as_of']}: {_WORK_OUT} do so for this year"
@@ -192,7 +279,7 @@ class _Connection:
     def _fetch(self, query: str) -> None:
         for name in [name for name in self._waiting if name in query.lower()]:
             if not warehouse.add_view(self._con, name, self._waiting[name]()):
-                raise WarehouseError(_ANOTHER_VERSION)
+                raise AnotherVersion
             del self._waiting[name]
 
     def __enter__(self) -> _Connection:
@@ -227,7 +314,8 @@ class _Watch:
                 return self._state
             waits = WAITS_FOR_AN_ANSWER if last else WAITS_THE_FIRST_TIME
             if self._answer is None or time.monotonic() - self._asked > LOOK_AGAIN_AFTER:
-                self._answer, self._asked = _ask(lake, last), time.monotonic()
+                look = partial(_look, lake, last)
+                self._answer, self._asked = in_the_background(look, "dataset"), time.monotonic()
             answer = self._answer
             patience = self._asked + waits - time.monotonic()
         try:
@@ -254,19 +342,6 @@ def _older(last: _State, why: str) -> _State:
     return replace(
         last, note=f"the dataset as it was on {when} UTC, since it could not be looked at now: {why}"
     )
-
-
-def _ask(lake: Lake, last: _State | None) -> Future[_State]:
-    answer: Future[_State] = Future()
-
-    def look() -> None:
-        try:
-            answer.set_result(_look(lake, last))
-        except BaseException as e:
-            answer.set_exception(e)
-
-    threading.Thread(target=look, name="dataset", daemon=True).start()
-    return answer
 
 
 _watches: dict[tuple[Path, str | None], _Watch] = {}
@@ -387,7 +462,7 @@ def _mine(lake: Lake) -> Mapping[str, Any] | None:
 def _table(lake: Lake, manifest: Mapping[str, Any], name: str, held: Held | None) -> Path:
     """The file of a table under its checksum: here already, or fetched from the dataset, and checked either way."""
     if name not in manifest["tables"]:
-        raise WarehouseError(_ANOTHER_VERSION)
+        raise AnotherVersion
     if here := _file_here(lake, manifest, name):
         return here
     if held is None:
