@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import contextlib
 import io
 import json
 import os
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import time
 import uuid
+from collections import Counter
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -23,8 +25,16 @@ from wine_registry import confirmations, contracts, finished, mcp_server, renewa
 from wine_registry.ingest import cellar, naming, orders, wines
 from wine_registry.lake import Lake, LakeError
 
-READ_TOOLS = {"query_cellar", "get_drink_now_queue", "look_up_wine", "explain_bottle", "read_photo"}
+READ_TOOLS = {
+    "query_cellar",
+    "get_drink_now_queue",
+    "look_up_wine",
+    "explain_bottle",
+    "read_photo",
+    "get_orders",
+}
 WRITE_TOOLS = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
+WRITE_TOOLS |= {"add_order", "update_order"}
 EXAMPLE = settings.ROOT / "seeds" / "example.yaml"  # three invented bottles
 AN_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-")
 WINE = {"producer": "Domaine Imaginaire", "cuvee": "Les Tests", "appellation_label": "Chablis Premier Cru"}
@@ -64,6 +74,14 @@ def shared(lake, hub, rebuilds):
 @pytest.fixture
 def theirs(lake, rebuilds):
     return cellar.add_bottle(lake, **WINE)["bottle_id"]
+
+
+@pytest.fixture
+def waiting(lake):
+    """One more, that is on order."""
+    return orders.add_order(lake, [WINE | {"bottles": 1, "vintage": 2019}], ordered_on="2026-01-02")[
+        "order_id"
+    ]
 
 
 def call(tool, arguments=None, answer=mcp_server.WRITE_IT, mode="auto", asked=None):
@@ -138,8 +156,14 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         and "order, a bill or a mail" in says["ingest_bottle_photo"]
     )
     for name in ("add_bottle", "ingest_bottle_photo"):
-        assert "can't be noted here yet" in says[name]
-    for name, day in {"add_bottle": "purchase_date", "log_tasting_event": "day"}.items():
+        assert "for add_order" in says[name]
+    days = {
+        "add_bottle": "purchase_date",
+        "log_tasting_event": "day",
+        "add_order": "ordered_on",
+        "update_order": "day",
+    }
+    for name, day in days.items():
         assert "date where" in tools[name].input_schema["properties"][day]["description"]
 
 
@@ -152,6 +176,8 @@ def a_change(tool, theirs, photo):
         "update_bottle": {"bottle_id": theirs, "price": 10},
         "log_tasting_event": {"bottle_id": theirs, "status": "consumed"},
         "take_back": {},
+        "add_order": {"ordered": [{"producer": "Château Autre", "bottles": 2}]},
+        "update_order": {"what": "arrived"},
         "ingest_bottle_photo": {
             "image_path": str(photo),
             "photo_role": "front_label",
@@ -163,7 +189,7 @@ def a_change(tool, theirs, photo):
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
 @pytest.mark.parametrize("tool", sorted(WRITE_TOOLS))
-def test_nothing_is_written_without_a_yes(lake, theirs, photo, tool, mode):
+def test_nothing_is_written_without_a_yes(lake, theirs, waiting, photo, tool, mode):
     before = lines(lake)
     with pytest.raises(ToolError, match="did not agree"):
         call(tool, a_change(tool, theirs, photo), answer=mcp_server.LEAVE_IT, mode=mode)
@@ -172,7 +198,7 @@ def test_nothing_is_written_without_a_yes(lake, theirs, photo, tool, mode):
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
 @pytest.mark.parametrize("tool", sorted(WRITE_TOOLS))
-def test_an_app_that_cannot_show_the_question_saves_in_two_steps(lake, theirs, photo, tool, mode):
+def test_an_app_that_cannot_show_the_question_saves_in_two_steps(lake, theirs, waiting, photo, tool, mode):
     before, change = lines(lake), a_change(tool, theirs, photo)
     first, _ = call(tool, change, answer=None, mode=mode)
     assert lines(lake) == before and "recorded" not in first
@@ -527,7 +553,6 @@ def test_today_is_the_day_where_the_person_is(lake, theirs, monkeypatch):
 
 
 def test_a_bottle_on_order_is_told_as_one(lake, rebuilds):
-    """These tools can't record an order yet, but another program can."""
     order = orders.add_order(lake, [{**WINE, "bottles": 2}], ordered_on=settings.today())
     ordered = order["wines"][0]["bottle_ids"][0]
     mcp_server._renewal(lake).wait(20)
@@ -536,7 +561,7 @@ def test_a_bottle_on_order_is_told_as_one(lake, rebuilds):
     assert about["recorded"][0]["on"] == settings.today().isoformat()
     with pytest.raises(ToolError, match="is not here: on order") as refused:
         call("log_tasting_event", {"bottle_id": ordered, "status": "consumed"})
-    assert "record_arrival" not in str(refused.value)
+    assert "with update_order" in str(refused.value)
     _, [question] = call("add_bottle", WINE)
     assert "2 that may be of the same wine are on order." in question and "record_arrival" not in question
     back, _ = call("take_back", {"change_id": min(e["recorded_at"] for e in lake.rows("raw_bottle_events"))})
@@ -572,6 +597,300 @@ def test_every_event_and_every_status_has_words(lake):
     assert {*mcp_server.STATUS} == {*contracts.enum("fct_cellar_inventory", "status")}
 
 
+# --- wine that is on order ------------------------------------------------------------------------------------------
+
+CASE = {"producer": "Domaine Imaginaire", "appellation_label": "Chablis", "vintage": 2023}
+ORDER = {
+    "ordered": [CASE | {"bottles": 12, "price_for_all": 240, "colour": "white"}],
+    "merchant": "Example Wine Shop",
+    "ordered_on": "2026-12-01",
+    "shipping": 25,
+}
+NAMED = "2023 Domaine Imaginaire Chablis"
+
+
+def statuses(lake):
+    return dict(Counter(bottle["status"] for bottle in cellar.bottles(lake).values()))
+
+
+@pytest.fixture
+def on_order(lake, rebuilds):
+    return call("add_order", ORDER)[0]["order_id"]
+
+
+def test_an_order_is_shown_in_words_saved_after_a_yes_and_answered_without_a_price(
+    lake, rebuilds, monkeypatch
+):
+    sent = []
+    monkeypatch.setattr(mcp_server, "_send", lambda _, what: sent.append(what) or {"recorded": "yes"})
+    said = ORDER | {"expected_arrival": "2099-03", "duties": 7.5}
+    answer, [question] = call("add_order", said)
+    assert question.splitlines() == [
+        "Save this order of 12 bottles? They count as on order, not as in your cellar.",
+        f"- wine 1: 12 bottles of {NAMED}, 240.00 US dollars for all, colour white",
+        "- bought at: Example Wine Shop",
+        "- ordered on: 2026-12-01",
+        "- to arrive: 2099-03",
+        "- shipping for all, US dollars: 25.0",
+        "- duties and taxes for all, US dollars: 7.5",
+    ]
+    assert statuses(lake) == {"on_order": 12} and answer["recorded"] and answer["order_id"]
+    pending = renewal.in_no_table(lake, {"raw_files": []})
+    assert sent == [f"Ordered: 12 bottles of {NAMED}"] and "12 x" in pending[0]
+    assert not re.search("240|US dollars|price", json.dumps([answer, pending]))
+
+
+def test_a_blend_is_ordered_with_its_shares(lake, rebuilds, tools):
+    blend = CASE | {"bottles": 1, "grapes": ["60 % Merlot", "40 % Cabernet Franc"]}
+    _, [question] = call("add_order", {"ordered": [blend]})
+    assert "grapes 60 % Merlot, 40 % Cabernet Franc" in question
+    [wine] = wines.on_record(lake).values()
+    assert (wine["grapes"], wine["grape_shares"]) == (["Merlot", "Cabernet Franc"], [60, 40])
+    assert "grape_shares" not in json.dumps(tools["add_order"].input_schema)
+
+
+def test_an_order_number_an_address_and_a_card_are_refused_and_not_repeated(lake, rebuilds, tools):
+    for name in ("order_number", "address", "card"):
+        with pytest.raises(ToolError, match=f"unknown: {name}") as refused:
+            call("add_order", {"ordered": [CASE | {"bottles": 1, name: "A-4711"}]})
+        assert "A-4711" not in str(refused.value)
+    fields = json.dumps([tools[name].input_schema["properties"] for name in ("add_order", "update_order")])
+    assert not re.search("number of the order|address|card|payment|tracking", fields)
+    assert "don't pass them on and don't repeat them" in " ".join(tools["add_order"].description.split())
+    assert lines(lake) == 0
+
+
+def test_a_call_about_an_order_that_comes_twice_is_asked_about_and_adds_nothing(lake, on_order):
+    before = lines(lake)
+    again, asked = call("add_order", ORDER)
+    assert asked == [] and again["on_record"] == 1 and "Is this the same one" in again["ask"]
+    assert again["orders"][0]["wines"][0]["name"] == NAMED and "besides=1" in again["next"]
+    assert lines(lake) == before
+    call("add_order", ORDER | {"besides": again["on_record"]})
+    assert statuses(lake) == {"on_order": 24}
+    assert call("add_order", ORDER | {"besides": 1})[0]["on_record"] == 2 and statuses(lake) == {
+        "on_order": 24
+    }
+
+    came = {"what": "arrived", "order_id": on_order, "bottles": 5}
+    call("update_order", came)
+    again, asked = call("update_order", came)
+    assert asked == [] and again["on_record"] == 5 and "about more?" in again["ask"]
+    call("update_order", came | {"besides": 5})
+    assert call("update_order", came | {"besides": 5})[0]["on_record"] == 10
+    assert statuses(lake) == {"on_order": 14, "in_cellar": 10}
+
+
+def test_a_case_comes_in_parts_with_one_broken_and_is_put_away(lake, on_order):
+    naming.describe_unit(lake, "basement_fridge_1", name="The big one", temperature=10)
+    came = {"what": "arrived", "bottles": 6, "broken": 1, "day": "2026-12-20"}
+    answer, [question] = call("update_order", came)
+    assert question.splitlines() == [
+        "Record that 6 bottles arrived?",
+        f"- wine: 6 bottles of {NAMED}",
+        "- order: Example Wine Shop, of 2026-12-01",
+        "- came broken: 1, not added to your cellar",
+        "- day: 2026-12-20",
+        "- place: you did not say",
+        "- to know 1: 6 more of the order are still on order.",
+    ]
+    assert statuses(lake) == {"on_order": 6, "in_cellar": 5, "arrived_broken": 1}
+
+    [first, *others] = answer["bottle_ids"]
+    put = {"bottle_id": first, "more_bottle_ids": others, "storage_unit": "basement_fridge_1"}
+    placed, [question] = call("update_bottle", put)
+    assert question.splitlines()[1:] == [f"- wine: 5 bottles of {NAMED}", "- place: The big one"]
+    assert placed["recorded"] and not AN_ID.search(question)
+    units = [bottle["storage_unit"] for bottle in cellar.bottles(lake).values()]
+    assert units.count("basement_fridge_1") == 5
+    again, asked = call("update_bottle", put)
+    assert "on record there already" in again["already_recorded"] and asked == []
+    with pytest.raises(ToolError, match="only the storage_unit"):
+        call("update_bottle", put | {"price": 20})
+
+
+@pytest.mark.parametrize("day", ["today", None])
+def test_it_came_makes_them_bottles_they_have_and_said_again_adds_nothing(lake, on_order, day):
+    """Also when only ten of the twelve came, and the other two later."""
+    ordered = {*cellar.bottles(lake)}
+    came = {"what": "arrived"} | ({"day": day} if day else {})
+    call("update_order", came | {"bottles": 10})
+    assert statuses(lake) == {"in_cellar": 10, "on_order": 2}
+    for again in (came, came | {"bottles": 10}, came | {"bottles": 2}):
+        asked, questions = call("update_order", again)
+        assert asked["on_record"] == 10 and "or about more?" in asked["ask"] and questions == []
+    call("update_order", came | {"besides": 10})
+    assert statuses(lake) == {"in_cellar": 12} and {*cellar.bottles(lake)} == ordered, "the very same bottles"
+    before = lines(lake)
+    for again in (came, came | {"bottles": 12}, came | {"besides": 10}):
+        told, questions = call("update_order", again)
+        assert "12 bottles are already on record" in told["already_recorded"] and questions == []
+    for other in ({"what": "arrived"}, {"what": "arrived", "day": "2026-12-20"}):
+        with contextlib.suppress(ToolError):  # of another day: none is on order any more
+            assert "already_recorded" in call("update_order", other)[0]
+    assert lines(lake) == before and statuses(lake) == {"in_cellar": 12}
+
+
+def test_the_place_is_asked_for_with_the_yes_and_none_for_what_came_broken(lake, on_order):
+    came = {"what": "arrived", "bottles": 2, "day": "today"}
+    first, _ = call("update_order", came, answer=None)
+    assert "ask where it goes" in first["next"] and "- place: you did not say" in first["nothing_saved_yet"]
+    yes = {"confirmation": first["confirmation"], "storage_unit": "walk_in_cellar"}
+    assert call("update_order", came | yes, answer=None)[0]["recorded"]
+    here = [b for b in cellar.bottles(lake).values() if b["status"] == "in_cellar"]
+    assert [b["storage_unit"] for b in here] == ["walk_in_cellar"] * 2
+    assert {b["status_since"][:10] for b in here} == {settings.today().isoformat()}
+    first, _ = call("update_order", {"what": "arrived", "bottles": 1, "broken": 1}, answer=None)
+    assert "place" not in first["nothing_saved_yet"] and "where it goes" not in first["next"]
+
+
+def test_a_yes_to_some_bottles_is_none_to_others_that_look_alike(lake, on_order):
+    came, _ = call("update_order", {"what": "arrived", "bottles": 4, "day": "today"})
+    one, two, three, four = came["bottle_ids"]
+    these = {"bottle_id": one, "more_bottle_ids": [two], "storage_unit": "walk_in_cellar"}
+    first, _ = call("update_bottle", these, answer=None)
+    others = these | {"bottle_id": three, "more_bottle_ids": [four], "confirmation": first["confirmation"]}
+    second, _ = call("update_bottle", others, answer=None)
+    assert second["nothing_saved_yet"] == first["nothing_saved_yet"] and "nothing_was_saved" in second
+    assert not any(bottle["storage_unit"] for bottle in cellar.bottles(lake).values())
+    changed, _ = call("update_order", {"what": "changed", "duties": 3})
+    assert changed["recorded"] and "bottle_ids" not in changed, "nothing of it is to be put away"
+
+
+def test_the_rest_came_as_another_year_and_was_put_away_at_once(lake, on_order):
+    came = {"what": "arrived", "came_instead": {"vintage": 2022}, "storage_unit": "walk_in_cellar"}
+    answer, [question] = call("update_order", came)
+    assert "- wine: 12 bottles of 2022 Domaine Imaginaire Chablis" in question
+    assert f"in place of {NAMED}, which was ordered" in question and "domaine-" not in question
+    assert "- day: you did not say" in question and "Nobody said when" not in question
+    assert "domaine-" not in json.dumps(answer) and statuses(lake) == {"in_cellar": 12}
+
+
+def test_every_step_of_an_order_is_undone_as_a_whole(lake, on_order):
+    came = {"what": "arrived", "bottles": 5, "broken": 1, "day": "today", "came_instead": {"vintage": 2022}}
+    steps = [
+        {"what": "changed", "ordered_on": "2026-11-30", "duties": 12, "merchant": "Another Example Shop"},
+        came | {"storage_unit": "walk_in_cellar"},
+        {"what": "cancelled", "bottles": 3},
+    ]
+    for step in steps:
+        before = cellar.bottles(lake)
+        done, _ = call("update_order", step)
+        assert cellar.bottles(lake) != before
+        back, [question] = call("take_back", {"change_id": done["change_id"]})
+        now = cellar.bottles(lake)
+        assert back["recorded"] and _without_when(now) == _without_when(before), step
+        assert len(question.splitlines()) < 5, "a case is one line, not twelve"
+        call("update_order", step)
+    call("take_back")
+    assert statuses(lake) == {"on_order": 7, "in_cellar": 4, "arrived_broken": 1}
+
+
+def _without_when(bottles):
+    """The bottles but for when their last event was written down."""
+    return {i: {k: v for k, v in b.items() if k != "status_recorded_at"} for i, b in bottles.items()}
+
+
+def test_what_was_cancelled_does_not_come_and_what_changed_shows_what_was_before(lake, on_order):
+    call("update_order", {"what": "changed", "expected_arrival": "2099-01"})
+    _, [question] = call("update_order", {"what": "changed", "expected_arrival": "2099-04", "duties": 12})
+    assert "- to arrive: 2099-04 (until now: 2099-01)" in question
+    assert "- duties and taxes for all, US dollars: 12.0" in question and f"of {NAMED}" in question
+    answer, [question] = call("update_order", {"what": "cancelled", "bottles": 1})
+    assert question.startswith("Record that 1 bottle was cancelled?") and "bottle_ids" not in answer
+    assert "place" not in question
+    call("update_order", {"what": "cancelled", "besides": 1})
+    assert statuses(lake) == {"cancelled": 12}
+    with pytest.raises(ToolError, match="None of it is on order any more .cancelled."):
+        call("update_order", {"what": "arrived"})
+
+
+def test_which_order_is_asked_and_its_answer_is_enough(lake, on_order):
+    other = call("add_order", {"ordered": [CASE | {"bottles": 6}], "ordered_on": "2026-12-10"})[0]["order_id"]
+    asked, questions = call("update_order", {"what": "arrived"})
+    assert questions == [] and "Which one is it?" in asked["ask"] and "order_id" in asked["next"]
+    assert {order["order_id"] for order in asked["orders"]} == {on_order, other}
+    assert "price" not in json.dumps(asked)
+    with pytest.raises(ToolError, match="which order is it"):
+        call("update_order", {"what": "changed", "duties": 3})
+    call("update_order", {"what": "arrived", "order_id": other})
+    assert statuses(lake) == {"on_order": 12, "in_cellar": 6}
+
+
+@pytest.mark.parametrize(
+    ("said", "problem"),
+    [
+        ({"what": "cancelled", "broken": 1}, "broken is not for an order that was cancelled"),
+        ({"what": "changed", "bottles": 3}, "bottles is not for an order that was changed"),
+        ({"what": "changed"}, "Say what to correct"),
+        ({"what": "arrived", "bottles": 13}, "no order has more than 12"),
+        ({"what": "arrived", "order_id": "nothing"}, "Nothing is on record as ordered"),
+        ({"what": "arrived", "day": "2026-11-01"}, "before the order"),
+        ({"what": "arrived", "day": "last week"}, "is not a day"),
+    ],
+)
+def test_what_cannot_be_is_explained_before_anyone_is_asked(lake, on_order, said, problem):
+    before, asked = lines(lake), []
+    with pytest.raises(ToolError, match=problem):
+        call("update_order", said, asked=asked)
+    assert asked == [] and lines(lake) == before
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "problem", "left"),
+    [
+        (orders.cancel_order, "None of it is on order any more", {"cancelled": 12}),
+        (
+            lambda lake: orders.record_arrival(lake, bottles=5),
+            "recorded meanwhile",
+            {"on_order": 7, "in_cellar": 5},
+        ),
+    ],
+)
+def test_what_was_recorded_between_the_question_and_the_yes_is_not_taken_for_this(
+    lake, on_order, monkeypatch, meanwhile, problem, left
+):
+    async def agreed(*_, **__):
+        meanwhile(lake)
+
+    monkeypatch.setattr(mcp_server, "_confirm", agreed)
+    with pytest.raises(ToolError, match=problem):
+        call("update_order", {"what": "arrived", "bottles": 5})
+    assert statuses(lake) == left
+
+
+def test_what_is_on_order_is_told_with_when_it_comes_and_its_costs_only_when_asked(lake, monkeypatch, tables):
+    bottle = {"order_id": "o", "wine_id": "w", "display_name": NAMED, "merchant": "Example Wine Shop"}
+    late = bottle | {"ordered_on": "2026-01-02", "expected_arrival": "2026-03", "purchase_price_usd": 20.5}
+    silent = {"order_id": "p", "wine_id": "v", "display_name": "Cantina Inesistente"}
+    con = tables(
+        mart_on_order=[late | {"bottle_id": str(n), "shipping_usd": 1.25} for n in range(2)]
+        + [silent | {"bottle_id": "9"}],
+        mart_review_queue=[{"item_id": "i", "kind": "overdue_order", "order_id": "o"}],
+    )
+    monkeypatch.setattr(mcp_server, "_read", lambda question: question(SimpleNamespace(con=con)))
+    told, _ = call("get_orders")
+    assert told == {
+        "bottles_on_order": 3,
+        "orders": [
+            {
+                "order_id": "o",
+                "merchant": "Example Wine Shop",
+                "ordered_on": "2026-01-02",
+                "expected_arrival": "2026-03",
+                "is_late": True,
+                "wines": [{"wine_id": "w", "name": NAMED, "bottles": 2}],
+            },
+            {
+                "order_id": "p",
+                "wines": [{"wine_id": "v", "name": "Cantina Inesistente", "bottles": 1}],
+            },
+        ],
+    }
+    [first, _] = call("get_orders", {"with_costs": True})[0]["orders"]
+    assert first["wines"][0] | {"price_for_all_usd": 41.0, "shipping_usd": 2.5} == first["wines"][0]
+
+
 # --- taking back ------------------------------------------------------------------------------------------------------
 
 
@@ -594,7 +913,7 @@ def test_no_wait_that_was_the_other_one(lake, theirs, rebuilds):
         call("take_back", {"change_id": wrong["change_id"]})
 
 
-def test_every_change_can_be_taken_back_in_the_same_chat(lake, theirs, photo, rebuilds):
+def test_every_change_can_be_taken_back_in_the_same_chat(lake, theirs, waiting, photo, rebuilds):
     """With the id of the answer, or without one: then it is the last change."""
     for tool in sorted(WRITE_TOOLS - {"take_back"}):
         before = {b: (s["status"], s["purchase_price_usd"]) for b, s in cellar.bottles(lake).items()}

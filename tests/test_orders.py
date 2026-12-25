@@ -599,7 +599,7 @@ def test_every_step_can_be_told_first_with_nothing_written(lake):
     assert [*told(orders.cancel_order, **ridge, bottles=1)["bottles"].values()] == ["cancelled"]
     changed = told(orders.correct_order, done["order_id"], shipping=12, merchant="Invented Cellars")
     assert changed["orders"][0]["merchant"] == "Invented Cellars"
-    assert "shipping of 12 US dollars is shared by 6 bottles." in changed["messages"]
+    assert "12 US dollars of shipping are shared by 6 bottles." in changed["messages"]
     here = [i for i, status in arrived["bottles"].items() if status == "in_cellar"]
     cellar.update_bottle(lake, here[0], storage_unit="walk_in_cellar")
     placed = told(orders.place_bottles, here, storage_unit="walk_in_cellar")

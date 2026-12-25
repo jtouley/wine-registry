@@ -48,6 +48,7 @@ _OUTSIDE = (
     *("title", "producer", "vintage", "variety", "colour", "country", "region", "appellation_label"),
     *("price_usd", "rating", "abv", "note_text", "corpus"),
 )
+_SHARED = ("shipping_usd", "duties_usd")  # costs of a whole order, which each bottle has a share of
 # What asked.folded does to a name, near enough: all of its steps on every outside wine would take seconds.
 _SPELLED = {
     "-": " ",
@@ -344,6 +345,29 @@ def on_order(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
         " list_sort(list(DISTINCT expected_arrival) FILTER (expected_arrival IS NOT NULL)) AS expected"
         " FROM mart_on_order GROUP BY wine_id ORDER BY since, display_name",
     )
+
+
+def orders(con: duckdb.DuckDBPyConnection, *, with_costs: bool = False) -> list[dict[str, Any]]:
+    """The orders with bottles that are still to come, the oldest first. What nobody said is left out; `is_late` is there
+    when the time by which one was to come has passed. The costs are those of the bottles still to come."""
+    found = rows(
+        con,
+        "SELECT order_id, wine_id, any_value(merchant) AS merchant, min(ordered_on) AS ordered_on,"
+        " any_value(expected_arrival) AS expected_arrival, any_value(display_name) AS name, count(*) AS bottles,"
+        " round(sum(purchase_price_usd), 2) AS price_for_all_usd, round(sum(shipping_usd), 2) AS shipping_usd,"
+        " round(sum(duties_usd), 2) AS duties_usd,"
+        " order_id IN (SELECT order_id FROM mart_review_queue WHERE kind = 'overdue_order') AS is_late"
+        " FROM mart_on_order GROUP BY order_id, wine_id ORDER BY ordered_on NULLS LAST, order_id, name",
+    )
+    of_the_order = ("order_id", "merchant", "ordered_on", "expected_arrival", "is_late")
+    of_a_wine = ("wine_id", "name", "bottles", *(("price_for_all_usd", *_SHARED) if with_costs else ()))
+    listed: dict[str, dict[str, Any]] = {}
+    for line in found:
+        about = {k: line[k] for k in of_the_order if line[k]}
+        listed.setdefault(line["order_id"], about | {"wines": []})["wines"].append(
+            {k: line[k] for k in of_a_wine if line[k] is not None}
+        )
+    return [*listed.values()]
 
 
 def audit(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:

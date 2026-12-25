@@ -250,6 +250,8 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   named, the answer asks whether it is about those, however many deliveries they came in. That it is about more is said with the
   number on record (`besides`), so a call that is sent again counts too few and is asked about, not added. An order works alike.
 - **Told first:** each step has a `dry_run`, which returns the same answer with nothing written. `take_back` has `confirmed`.
+- **In a chat** `add_order` and `update_order` try a step that way, say in words what would be saved (`order_words.py`), and write
+  after a yes. `get_orders` tells what is on order, and costs only when asked. `update_bottle` puts a whole case away at once.
 - **An order that is late** is in the review queue, one line for the order, once the day, month or year by which it was said to come
   has passed. Of an order without such a day nobody is reminded.
 - **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked

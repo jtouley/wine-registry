@@ -97,6 +97,7 @@ def add_order(
     return {
         "question": None,
         "recorded": not dry_run,
+        "is_new": True,
         "order_id": order_id,
         "wines": added,
         "messages": change.messages,
@@ -203,6 +204,7 @@ def _ask_whether_it_is_another(same: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "question": f"An order of this wine is on record already ({which}). Is this the same one, or another?",
         "recorded": False,
+        "is_new": False,
         "order_id": None,
         "orders": same,
         "on_record": len(same),
@@ -522,7 +524,7 @@ def correct_order(lake: Lake, order_id: str, *, dry_run: bool = False, **about: 
             raise ValueError("Say what to correct.")
         for column, total in costs.items():
             change.say(
-                f"{column.removesuffix('_usd')} of {total} US dollars is shared by {len(paid)} bottles."
+                f"{total} US dollars of {column.removesuffix('_usd')} are shared by {len(paid)} bottles."
             )
         for bottle in order:
             own = {column: shares.get(bottle["bottle_id"], 0.0) for column, shares in shared.items()}
@@ -731,12 +733,14 @@ def _begin(day: date | None) -> datetime | None:
 
 
 def _now(change: Change, bottle_ids: Sequence[str]) -> dict[str, Any]:
-    """What to answer: how the bottles are on record now, or would be, and of which orders they are."""
+    """What to answer: how the bottles are on record now, or would be, of which orders they are, and whether any of it is
+    new."""
     change.replay()
     found = {i: change.bottles.get(i) for i in bottle_ids}
     return {
         "question": None,
         "recorded": not change.dry_run and any(change.lines.values()),
+        "is_new": any(change.lines.values()),
         "bottles": {i: bottle and bottle["status"] for i, bottle in found.items()},
         "orders": _orders(change, filter(None, found.values())),
         "messages": change.messages,

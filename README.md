@@ -83,7 +83,7 @@ connect it without that:
 
 Then send a photo of a bottle and say "add this one", or ask in your own words: "what should I open next, a white and a red,
 going by the date alone?", "where is that Chablis, and what do you know about it?", "we drank it yesterday", "no wait, that was
-the other one".
+the other one", "I ordered twelve of these", "they came, one was broken".
 
 Tools that change something show you every field first and wait for your yes: in a question of their own where your app can show
 one, else in the chat. A change counts as recorded once it is in your dataset, or on this computer if you set none. The tables
@@ -101,11 +101,14 @@ sentence.
 | `get_drink_now_queue` | What to open first, and how to serve it; or by the last year to drink it alone |
 | `look_up_wine` | Finds a wine by words of its name, among yours and in the outside data |
 | `explain_bottle` | Where each fact about a bottle comes from |
+| `get_orders` | What you bought that is not here yet, and when it is to come |
 | `read_photo` | Tells the assistant how to read a label |
 | `add_bottle` | Adds one bottle or several of the same wine, from the label or from what you say |
 | `ingest_bottle_photo` | Adds the bottles of one photo; on a computer it keeps the photo too |
-| `update_bottle` | Places a bottle; corrects or fills in a detail |
+| `update_bottle` | Places a bottle, or a whole case at once; corrects or fills in a detail |
 | `log_tasting_event` | Opened, drunk, given away or faulty |
+| `add_order` | Notes an order, from what you say or from a picture of it; no order number, address or payment |
+| `update_order` | All or some of it came, or came broken; it was cancelled; it comes later than they said |
 | `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
 
 What you think of a wine, food pairings, similar wines and a judgement of a shop shelf come with the next changes.

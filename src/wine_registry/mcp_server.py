@@ -18,9 +18,11 @@ import logging
 import re
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from contextvars import ContextVar
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -48,11 +50,11 @@ from mcp_types import (
     ToolAnnotations,
 )
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
-from pydantic import Field
+from pydantic import Field, WithJsonSchema
 from pydantic import ValidationError as WrongValues
 
-from . import confirmations, contracts, finished, provenance, queries, settings
-from .ingest import assistant, cellar, drinking, photos, undo, units, wines
+from . import confirmations, contracts, finished, order_words, provenance, queries, settings
+from .ingest import assistant, cellar, drinking, orders, photos, undo, units, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
@@ -93,10 +95,6 @@ TASTE_LATER = (
     "What they like in general, such as crisp whites, can't be saved here yet: say so openly, and don't put it into a"
     " note on a bottle."
 )
-ORDERS_LATER = (
-    "Wine they ordered can't be noted here yet, neither that it is on order nor that the order came: say so openly, and"
-    " add no bottle for it."
-)
 _log = logging.getLogger(__name__)
 
 mcp: FastMCP = FastMCP(
@@ -104,16 +102,18 @@ mcp: FastMCP = FastMCP(
     instructions=(
         "One person's wine cellar.\n"
         "What they have: query_cellar. What to open: get_drink_now_queue. A wine by the words of its name: look_up_wine."
-        " Where a fact comes from: explain_bottle. How to read a photo: read_photo.\n"
+        " Where a fact comes from: explain_bottle. How to read a photo: read_photo."
+        " What they ordered, and when it comes: get_orders.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
         " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away),"
+        " add_order (bought and not here yet), update_order (it came, was cancelled or changed),"
         " take_back (undo any of these)."
         " Something is saved only when an answer has `recorded`.\n"
         "Ask, don't conclude: whether a bottle is theirs, one they are drinking or one in a shop; which year it is, when"
         " it cannot be seen; where a new bottle goes; what they paid, since a price tag does not say so. Put what you need"
         " to know into one message, once; that they don't know is an answer. Days are theirs: pass on the date where"
         " they are.\n"
-        f"{TASTE_LATER} {ORDERS_LATER}\n"
+        f"{TASTE_LATER}\n"
         "Look here before you search the web, and say which facts come from the web. When they name a shop, search that"
         " shop's own site. Show at most three wines with name, size, price and page, and ask which one it is, also when"
         " only one fits. Take the year from the bottle or the person, never from the shop, and call a price 'online, store"
@@ -350,15 +350,15 @@ def _nothing_to_read(lake: Lake, renewal: Renewal) -> str:
 
 _COMMAND = re.compile(
     r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login|the next sync\b"
-    r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+"
-    r"|add_order|record_arrival|cancel_order)\b"
+    r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+)\b"
 )
+_STEP = re.compile(r"\b(record_arrival|cancel_order|correct_order)\b")  # one tool has all of these
 _FILE_OR_LINK = re.compile(r"\s*\([^()]*\b[\w./-]+\.(ya?ml|py|md|json)\b[^()]*\)|\s*https?://\S+")
 
 
 def _for_the_chat(text: str) -> str:
     """Without what a message says of commands, functions, files and links: whoever reads it here has only the tools."""
-    parts = re.split(r"(?<=[:;.]) ", _FILE_OR_LINK.sub("", text))
+    parts = re.split(r"(?<=[:;.]) ", _STEP.sub("update_order", _FILE_OR_LINK.sub("", text)))
     return " ".join(part for part in parts if not _COMMAND.search(part)).rstrip(":;")
 
 
@@ -425,6 +425,10 @@ SAID_AS = {
     "photo_role": "it shows",
     "notes": "what you said",
     "paired_dish": "with",
+    "ordered_on": "ordered on",
+    "expected_arrival": "to arrive",
+    "shipping": "shipping for all, US dollars",
+    "duties": "duties and taxes for all, US dollars",
 }
 
 
@@ -779,8 +783,8 @@ async def add_bottle(
     they say.
 
     First be sure that it is theirs and at home. When it could be one in a shop, or one they are drinking somewhere, ask.
-    Wine they ordered can't be noted here yet, neither that it is on order nor that the order came: say so, and add no
-    bottle for it. Give only what is printed or what they said: never guess. What is missing, the year or where it goes, ask for once, in one
+    What they bought and is not here yet is for add_order, and what of it came for update_order: when some are on order that
+    may be the same, ask whether it is one of these. Give only what is printed or what they said: never guess. What is missing, the year or where it goes, ask for once, in one
     message, and leave it out if they don't know. Leave out the price unless they say what they paid. "I bought it"
     without a day is today, by the date where they are. It shows them what would be saved and waits for a yes. It is
     saved only when the answer has `recorded`. A photo from the chat is not kept, so don't say that it is. When
@@ -880,7 +884,7 @@ async def ingest_bottle_photo(
 
     Say in `purpose` what the wine is to them, and ask when they have not said whether it is theirs; ask in the same
     message where new bottles go. read_photo gives the schema of `reading`; never guess what cannot be read. A picture
-    without wine is not for here, and neither is an order, a bill or a mail: orders can't be noted here yet, so say so. It
+    without wine is not for here, and neither is an order, a bill or a mail: read that yourself, for add_order. It
     shows them what would be saved and waits for a yes. It is saved only when the answer has `recorded`. A photo from
     the chat is not kept, so don't say that it is. A label that may be of a bottle they have adds nothing: it comes back
     in open_labels, and the person says which it is. changes_to_confirm lists what the photo says otherwise about a
@@ -1013,9 +1017,17 @@ async def update_bottle(
             description="True when the person said the year of this very bottle, or said yes when asked for it."
         ),
     ] = False,
+    more_bottle_ids: Annotated[
+        list[str] | None,
+        Field(
+            description="The others that were put in the same place, such as the rest of a case: with storage_unit, and"
+            " nothing else."
+        ),
+    ] = None,
     confirmation: Confirmation = None,
 ) -> dict[str, Any] | InputRequiredResult:
-    """Record where a bottle is, what it cost, or a detail that was wrong or missing. Only what is given changes.
+    """Record where a bottle is, or several at once, what it cost, or a detail that was wrong or missing. Only what is
+    given changes.
 
     Give only what they said or what is printed on the bottle. What they like in general is no note on a bottle, and
     can't be saved here yet: say so. That it is the same wine as another does not say that it
@@ -1049,6 +1061,8 @@ async def update_bottle(
     )
     if not given:
         raise ToolError("Say what to change.")
+    if more_bottle_ids:
+        return await _put_together(ctx, [bottle_id, *more_bottle_ids], given, confirmation)
     question, lines = await anyio.to_thread.run_sync(partial(_what_changes, bottle_id, given))
     if vintage is not None and not year_is_certain:
         return {
@@ -1062,6 +1076,23 @@ async def update_bottle(
     return await _write(
         lambda lake: cellar.update_bottle(lake, bottle_id, **given), f"Bottle changed: {said or 'a note'}"
     )
+
+
+async def _put_together(
+    ctx: Context, bottle_ids: list[str], given: Mapping[str, Any], confirmation: str | None
+) -> dict[str, Any] | InputRequiredResult:
+    if given.keys() != {"storage_unit"}:
+        raise ToolError("Nothing was written: of several bottles at once only the storage_unit can be given.")
+
+    def record(lake: Lake, dry_run: bool = False) -> dict[str, Any]:
+        return orders.place_bottles(lake, bottle_ids, storage_unit=given["storage_unit"], dry_run=dry_run)
+
+    def in_words(lake: Lake, plan: dict[str, Any]) -> order_words.Asked:
+        here, known = cellar.bottles(lake), wines.on_record(lake)
+        names = [_named(known.get(here[bottle_id]["wine_id"], {})) for bottle_id in plan["bottles"]]
+        return order_words.of_a_place(names, _in_their_words(lake, given)["storage_unit"])
+
+    return await _step(ctx, record, in_words, confirmation)
 
 
 IN_SHORT = {"opened": "Opened", "consumed": "Drunk", "gifted": "Given away", "flawed_premox": "Faulty"}
@@ -1203,14 +1234,7 @@ def _as_it_is(lake: Lake, bottle_id: str) -> str:
 
 def _what_goes_back(lake: Lake, plan: undo.TakenBack) -> tuple[dict[str, Any], list[str]]:
     """The lines of the question, and the same in short: what each bottle and wine then is, next to what it is now."""
-    known = wines.on_record(lake)
-    lines: dict[str, Any] = {}
-    for n, (now, then) in enumerate(plan.bottles.values(), 1):
-        of = (now or then or {})["wine_id"]
-        about = _named((plan.wines.get(of, (None, None))[0]) or known.get(of, {}))
-        lines[f"bottle {n}" if len(plan.bottles) > 1 else "bottle"] = (
-            f"{about}: {_goes_back(lake, now, then)}"
-        )
+    lines = _bottles_go_back(lake, plan)
     for now, then in plan.wines.values():
         changed = _differences(lake, now or {}, then or {}, wines.FIELDS)
         if changed and then and any(then.get(k) for k in wines.NAMES):
@@ -1218,6 +1242,18 @@ def _what_goes_back(lake: Lake, plan: undo.TakenBack) -> tuple[dict[str, Any], l
     if plan.notes:
         lines["what you said of the taste"] = "no longer kept"
     return lines, [str(line) for line in lines.values()]
+
+
+def _bottles_go_back(lake: Lake, plan: undo.TakenBack) -> dict[str, Any]:
+    """A line for each bottle, and one for all of which the same holds: a case that came by mistake is one line."""
+    known = wines.on_record(lake)
+    alike: Counter[str] = Counter()
+    for now, then in plan.bottles.values():
+        of = (now or then or {})["wine_id"]
+        about = _named((plan.wines.get(of, (None, None))[0]) or known.get(of, {}))
+        alike[f"{about}: {_goes_back(lake, now, then)}"] += 1
+    texts = [f"{count} x {text}" if count > 1 else text for text, count in alike.items()]
+    return {f"bottle {n}" if len(texts) > 1 else "bottle": text for n, text in enumerate(texts, 1)}
 
 
 def _goes_back(lake: Lake, now: Mapping[str, Any] | None, then: Mapping[str, Any] | None) -> str:
@@ -1248,6 +1284,240 @@ def _differences(
         for k in fields
         if then[k] != now[k]
     )
+
+
+# --- wine that is on order ------------------------------------------------------------------------------------------
+
+OrderId = Annotated[
+    str | None, Field(description="From get_orders. Needed only when more than one order fits.")
+]
+Besides = Annotated[
+    int | None,
+    Field(
+        description="When an answer had on_record, and the person says that this is one more: that number."
+    ),
+]
+ExpectedArrival = Annotated[
+    str | None,
+    Field(description="When it is to come, as exactly as they or the shop say: YYYY, YYYY-MM or YYYY-MM-DD."),
+]
+Shipping = Annotated[float | None, Field(ge=0, description="Shipping for the whole order, US dollars.")]
+Duties = Annotated[float | None, Field(ge=0, description="Duties and taxes for the whole order, US dollars.")]
+OrderedOn = Annotated[
+    date | None, Field(description="Day of the order, YYYY-MM-DD: the date where the person is.")
+]
+
+
+async def _step(
+    ctx: Context,
+    record: Callable[..., dict[str, Any]],
+    in_words: Callable[[Lake, dict[str, Any]], order_words.Asked],
+    confirmation: str | None,
+) -> dict[str, Any] | InputRequiredResult:
+    """A step that ingest/orders.py records: tried without writing, shown to the person, and recorded after their yes."""
+
+    def look() -> tuple[dict[str, Any], order_words.Asked | None]:
+        lake = _lake_to_change()
+        plan = record(lake, dry_run=True)
+        if open_ := order_words.to_ask(plan):
+            return open_, None
+        asked = in_words(lake, plan)
+        said = filter(None, (_for_a_person(lake, message) for message in order_words.by_name(plan)))
+        more = {f"to know {i}": message for i, message in enumerate(said, 1)}
+        return plan, replace(asked, lines={**asked.lines, **more})
+
+    plan, asked = await anyio.to_thread.run_sync(partial(_guarded, look))
+    if asked is None:
+        return plan
+    which = [*plan.get("bottles", ())]  # they look alike, so the question names none
+    adds = "storage_unit" in asked.lines and "in_cellar" in plan.get("bottles", {}).values()
+    if ask := await _confirm(ctx, asked.question, asked.lines, confirmation, also=which, new_bottles=adds):
+        return ask
+
+    def change(lake: Lake) -> dict[str, Any]:
+        done = record(lake)
+        if not done["recorded"]:
+            raise ValueError(
+                "Nothing was written: something else was recorded meanwhile. Look at get_orders again."
+            )
+        # To put them away later: the tables name them only in a minute.
+        here = [bottle_id for bottle_id, status in done.get("bottles", {}).items() if adds and status in HERE]
+        messages = [_for_a_person(lake, message) for message in done["messages"]]
+        return _given(order_id=done.get("order_id"), bottle_ids=here or None, messages=messages)
+
+    return await _write(change, asked.done)
+
+
+@mcp.tool(title="Add an order", annotations=WRITE)
+async def add_order(
+    ctx: Context,
+    ordered: Annotated[
+        list[dict[str, Any]],
+        WithJsonSchema(
+            {
+                "type": "array",
+                "minItems": 1,
+                "items": order_words.wine_schema(ordered=True),
+                "description": "The wines of this one order, each with how many bottles.",
+            }
+        ),
+    ],
+    merchant: Merchant = None,
+    ordered_on: OrderedOn = None,
+    expected_arrival: ExpectedArrival = None,
+    shipping: Shipping = None,
+    duties: Duties = None,
+    besides: Besides = None,
+    confirmation: Confirmation = None,
+) -> dict[str, Any] | InputRequiredResult:
+    """Save wine that they bought and that is not here yet: one order, from what they say or from their picture of it.
+
+    A picture of the order you read yourself. Pass on its wines, the shop, the day and the prices, and never guess what
+    is not there, such as a year. The order number, the address and anything about the payment have no place here: don't
+    pass them on and don't repeat them. A case is as many bottles as it holds: ask when nobody says.
+    It shows them what would be saved and waits for a yes. It is saved only when the answer has `recorded`. When on_record
+    comes back nothing was added: ask whether it is that order or one more. Wine that is here already is for add_bottle.
+    """
+    about = _of_the_order(merchant, ordered_on, expected_arrival, shipping, duties)
+
+    def record(lake: Lake, dry_run: bool = False) -> dict[str, Any]:
+        return orders.add_order(lake, ordered, besides=besides, dry_run=dry_run, **about)
+
+    return await _step(
+        ctx, record, lambda _, plan: order_words.of_an_order(plan, ordered, about), confirmation
+    )
+
+
+def _of_the_order(
+    merchant: str | None,
+    ordered_on: date | None,
+    expected_arrival: str | None,
+    shipping: float | None,
+    duties: float | None,
+) -> dict[str, Any]:
+    """What holds for a whole order, as far as it was said."""
+    return _given(
+        merchant=merchant,
+        ordered_on=ordered_on,
+        expected_arrival=expected_arrival,
+        shipping=shipping,
+        duties=duties,
+    )
+
+
+# What each step of an order takes, besides the order it is about.
+_STEPS = {
+    "arrived": ("wine_id", "bottles", "broken", "day", "came_instead", "storage_unit", "besides"),
+    "cancelled": ("wine_id", "bottles", "day", "besides"),
+    "changed": ("merchant", "ordered_on", "expected_arrival", "shipping", "duties"),
+}
+
+
+@mcp.tool(title="An order came, was cancelled or changed", annotations=WRITE)
+async def update_order(
+    ctx: Context,
+    what: Annotated[
+        Literal["arrived", "cancelled", "changed"],
+        Field(
+            description="arrived: all or some of it came. cancelled: all or some of it will not come. changed: a detail of"
+            " the whole order was wrong, missing or is new, such as the day it is to come or duties billed later."
+        ),
+    ],
+    order_id: OrderId = None,
+    wine_id: Annotated[
+        str | None, Field(description="From get_orders, when it is about one wine of several.")
+    ] = None,
+    bottles: Annotated[
+        int | None,
+        Field(
+            ge=1, description="How many came or were cancelled, broken ones included. Leave it out for all."
+        ),
+    ] = None,
+    broken: Annotated[int | None, Field(ge=1, description="How many of these came broken.")] = None,
+    day: Annotated[
+        str | None,
+        Field(
+            description="The day it came or was cancelled, as they said it: YYYY-MM-DD by the date where they are, or"
+            " `today`. Leave it out when they did not say when."
+        ),
+    ] = None,
+    came_instead: Annotated[
+        dict[str, Any] | None,
+        WithJsonSchema(
+            order_words.wine_schema(
+                "Only when another wine came than was ordered: what is different, such as the vintage.",
+                ordered=False,
+            )
+        ),
+    ] = None,
+    storage_unit: StorageUnit = None,
+    expected_arrival: ExpectedArrival = None,
+    duties: Duties = None,
+    shipping: Shipping = None,
+    ordered_on: OrderedOn = None,
+    merchant: Merchant = None,
+    besides: Besides = None,
+    confirmation: Confirmation = None,
+) -> dict[str, Any] | InputRequiredResult:
+    """Record what became of wine on order: it came, some of it came, one was broken, it was cancelled, or a detail of the
+    order changed.
+
+    "They came" is enough when there is one order: leave the ids out, and it asks when more than one fits. What did not
+    come stays on order. Give only what they said, and ask in one message where the bottles go. It shows them what would
+    be saved and waits for a yes. It is saved only when the answer has `recorded`. When on_record comes back nothing was
+    added: ask whether they mean those, or more. Bottles that are put away later: update_bottle, with the bottle_ids of
+    the answer.
+    """
+    said = _given(
+        wine_id=wine_id,
+        bottles=bottles,
+        broken=broken,
+        day=_guarded(lambda: _the_day(day)),
+        came_instead=came_instead or None,
+        storage_unit=storage_unit,
+        besides=besides,
+    ) | _of_the_order(merchant, ordered_on, expected_arrival, shipping, duties)
+    if other := [name for name in said if name not in _STEPS[what]]:
+        raise ToolError(f"Nothing was written: {', '.join(other)} is not for an order that was {what}.")
+
+    def in_words(lake: Lake, plan: dict[str, Any]) -> order_words.Asked:
+        if what == "changed":
+            return order_words.of_a_change(plan, order_words.before(lake, _the_order(lake, order_id)), said)
+        asked = order_words.of_what_became(plan, what, said)
+        if "in_cellar" not in plan["bottles"].values():
+            return asked
+        return replace(asked, lines={**asked.lines, **_where(lake, {"storage_unit": storage_unit})})
+
+    return await _step(ctx, partial(_became, what, order_id, said), in_words, confirmation)
+
+
+def _became(
+    what: str, order_id: str | None, said: Mapping[str, Any], lake: Lake, dry_run: bool = False
+) -> dict[str, Any]:
+    if what == "changed":
+        return orders.correct_order(lake, _the_order(lake, order_id), dry_run=dry_run, **said)
+    about = {k: said.get(k) for k in ("wine_id", "bottles", "besides")} | {"order_id": order_id}
+    if what == "cancelled":
+        return orders.cancel_order(lake, **about, cancelled_on=said.get("day"), dry_run=dry_run)
+    return orders.record_arrival(
+        lake,
+        **about,
+        broken=said.get("broken", 0),
+        arrived_on=said.get("day"),
+        instead=said.get("came_instead"),
+        storage_unit=said.get("storage_unit"),
+        dry_run=dry_run,
+    )
+
+
+def _the_order(lake: Lake, order_id: str | None) -> str:
+    """The order that is named, or the only one with something still to come."""
+    if order_id:
+        return order_id
+    ids = [order["order_id"] for order in orders.on_order(lake)["orders"]]
+    if len(ids) != 1:
+        raise ValueError("Nothing was written: which order is it? Take its order_id from get_orders.")
+    return str(ids[0])
 
 
 def _given(**fields: Any) -> dict[str, Any]:
@@ -1342,6 +1612,26 @@ def get_drink_now_queue(
         return {"queue": queries.queue_for_people(found), **none}
 
     return _read(queue)
+
+
+@mcp.tool(title="What is on order", annotations=READ)
+def get_orders(
+    with_costs: Annotated[
+        bool, Field(description="Prices, shipping and duties too: only when they ask what it cost.")
+    ] = False,
+) -> dict[str, Any]:
+    """Wine that they bought and that is not here yet: the orders, their wines and how many bottles, since when, and when
+    each is to come.
+
+    None of it is in the cellar, and no other tool counts it. An order without expected_arrival: nobody said when it
+    comes, so say that. is_late: the time by which it was to come has passed, so ask whether it came.
+    """
+
+    def on_order(reading: finished.Reading) -> dict[str, Any]:
+        found = queries.orders(reading.con, with_costs=with_costs)
+        return {"bottles_on_order": sum(w["bottles"] for o in found for w in o["wines"]), "orders": found}
+
+    return _read(on_order)
 
 
 @mcp.tool(title="Look a wine up", annotations=READ)
