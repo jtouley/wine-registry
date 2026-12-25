@@ -12,7 +12,7 @@ import duckdb
 from rapidfuzz import fuzz
 
 from .. import asked, ontology, queries, settings
-from ..ingest import change, wines
+from ..ingest import change, pages, wines
 from ..lake import Lake
 from . import phrases, vocabulary
 
@@ -59,7 +59,7 @@ def may_be(lake: Lake, called: str) -> list[dict[str, Any]]:
     wanted = [
         {word, word.removesuffix("s")} for word in asked.words_of(called) if len(word) > 2
     ]  # "the Riojas"
-    known = wines.on_record(lake)
+    known = pages.on_record(lake)
     names = {wine_id: _names_of(wine) for wine_id, wine in known.items()}
     for stands_in in (_is_in, _is_nearly_in):
         shared = {wine_id: sum(stands_in(word, names[wine_id]) for word in wanted) for wine_id in known}

@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from .. import contracts, ontology, settings
-from ..ingest import change, wines
+from ..ingest import change, pages, wines
 from ..lake import Lake
 from . import names, phrases, telling, vocabulary
 from .vocabulary import READINGS, REMARKS
@@ -533,7 +533,7 @@ def subject(
     kind, ids = named[0]
     if kind == "winery":
         return kind, [_producer(lake, ids[0])]
-    known = change.bottles(lake) if kind == "bottle" else wines.on_record(lake)
+    known = change.bottles(lake) if kind == "bottle" else pages.on_record(lake)
     if missing := [i for i in ids if i not in known]:
         raise ValueError(f"Nothing was written: there is no {kind} {str(missing[0])[:80]!r} on record.")
     return kind, ids
@@ -548,7 +548,7 @@ def _checked(
     asked_in: str | None,
 ) -> list[dict[str, Any]]:
     """The aspects as they are kept. `asked_in` is the remark whose answer may have asked which name they meant."""
-    known = wines.on_record(lake)
+    known = pages.on_record(lake)
     called = [remark["about_name"]] if remark["about_name"] else []
     if remark["about_kind"] == "winery":
         called += remark["about"]
@@ -576,13 +576,13 @@ def _wine_ids(lake: Lake, remark: Mapping[str, Any]) -> list[str]:
 def _producer(lake: Lake, name: str) -> str:
     """The winery as the records spell it; one that is not on record keeps the name it was given."""
     wanted = ontology.normalise(name)
-    known = (wine.get("producer") for wine in wines.on_record(lake).values())
+    known = (wine.get("producer") for wine in pages.on_record(lake).values())
     return next((p for p in known if p and ontology.normalise(p) == wanted), name)
 
 
 def _noted(lake: Lake, remark: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> str:
     """The line to say back. A wine that a comparison names by its id is called what the record calls it."""
-    known = wines.on_record(lake)
+    known = pages.on_record(lake)
     shown = [
         {**r, "than": wines.name(known[r["than"]], r["than"])} if r["than"] in known else r for r in rows
     ]

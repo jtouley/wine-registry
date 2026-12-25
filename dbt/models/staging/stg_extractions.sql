@@ -15,5 +15,6 @@ select
     {{ clean("label ->> '$.cuvee'") }} as cuvee,
     try_cast(label ->> '$.vintage' as integer) as vintage,
     {{ clean("label ->> '$.appellation_label'") }} as appellation_label,
-    {{ clean("label ->> '$.not_wine'") }} as not_wine
+    {{ clean("label ->> '$.not_wine'") }} as not_wine,
+    label ->> '$.legibility' as legibility
 from labels

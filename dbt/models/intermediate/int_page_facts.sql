@@ -1,9 +1,13 @@
 -- What the pages that count say about each wine, one row per fact and page. Only those of the strongest kind that speaks of the
 -- fact: the producer's own pages, else all others. Grapes change with the year, so of them a page of the wine's own year goes
 -- before one that names none, whoever wrote it. Where pages of one kind contradict each other, none of them gives the fact
--- (is_disputed), and mart_review_queue names them.
+-- (is_disputed), and mart_review_queue names them. The cuvée is only that of a label which was not read clearly, and only from a
+-- page whose name goes on where the letters end.
 {% set percent = "regexp_replace(share::varchar, '\\.0$', '') || ' %'" %}
+{% set page_cuvee = normalise("r.cuvee") %}
+{% set goes_on = "starts_with(" ~ page_cuvee ~ ", u.letters) and " ~ page_cuvee ~ " <> u.letters" %}
 {% set facts = {
+    "cuvee": ("case when " ~ goes_on ~ " then " ~ clean("r.cuvee") ~ " end", page_cuvee),
     "producer": (
         clean("r.producer"),
         "coalesce(nullif(array_to_string(list_sort(" ~ maker_words("r.producer") ~ "), ' '), ''), " ~ name_key("r.producer") ~ ")"
@@ -55,6 +59,15 @@ blends as (
     group by reading_id
 ),
 
+cut_off as (
+    select c.wine_id, {{ normalise("c.cuvee") }} as letters
+    from {{ ref('int_wine_claims') }} as c
+    inner join {{ ref('stg_extractions') }} as l
+        on l.photo_sha256 = c.cuvee_photo and {{ normalise("l.cuvee") }} = {{ normalise("c.cuvee") }}
+    group by all
+    having letters <> '' and bool_and(l.legibility <> 'clear')
+),
+
 statements as (
     {% for fact, (said, alike) in facts.items() %}
     select
@@ -64,6 +77,7 @@ statements as (
         b.names, b.shares, b.knows_all_grapes
     from readings as r
     left join blends as b on b.reading_id = r.reading_id
+    left join cut_off as u on u.wine_id = r.wine_id
     left join {{ staged('ontology_names') }} as n on n.name_norm = {{ normalise("r.appellation_label") }}
     {{ "union all" if not loop.last }}
     {% endfor %}

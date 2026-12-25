@@ -18,7 +18,7 @@ from typing import Any
 
 from . import contracts, finished, settings, warehouse
 from .enrichment import outside
-from .ingest import wines
+from .ingest import pages, wines
 from .lake import HubError, Lake, Sync
 from .taste import remarks
 from .taste.vocabulary import READINGS, REMARKS
@@ -226,7 +226,7 @@ def in_no_table(lake: Lake, lines: Lines) -> list[str]:
     """The same, for the person. An answer without it reads as if they did not have the wine."""
     if not lines:
         return []
-    known = wines.named(lake)
+    known = pages.named(lake)
     bottled = {e["bottle_id"]: e["wine_id"] for e in lake.rows("raw_bottle_events") if e["wine_id"]}
 
     def called(line: Mapping[str, Any]) -> str:

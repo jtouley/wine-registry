@@ -54,7 +54,7 @@ from pydantic import Field, WithJsonSchema
 from pydantic import ValidationError as WrongValues
 
 from . import confirmations, contracts, finished, order_words, provenance, queries, search, settings
-from .ingest import assistant, cellar, drinking, orders, photos, undo, units, web, wines
+from .ingest import assistant, cellar, drinking, orders, pages, photos, undo, units, web, wines
 from .ingest.change import FAULTY, HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
@@ -679,7 +679,7 @@ def _what_changes(bottle_id: str, given: Mapping[str, Any]) -> tuple[str, dict[s
         cellar.update_bottle(lake, bottle_id, check=True, **given)
         here = cellar.bottles(lake)
         of = here[bottle_id]["wine_id"]
-        wine = wines.on_record(lake).get(of, {})
+        wine = pages.on_record(lake).get(of, {})
         on_record = wine | here[bottle_id]
         before = _in_their_words(lake, {k: on_record.get(ALSO_CALLED.get(k, k)) for k in given})
         lines: dict[str, Any] = _put_there(lake, given)
@@ -720,7 +720,7 @@ def _put_there(lake: Lake, fields: Mapping[str, Any]) -> dict[str, Any]:
 
 def _without_ids(lake: Lake, text: str) -> str:
     """A message for the person: a bottle is called by its wine's name."""
-    known = wines.on_record(lake)
+    known = pages.on_record(lake)
     called = {wine_id: wines.name(wine) for wine_id, wine in known.items()}
     called |= {b: wines.name(known.get(bottle["wine_id"], {})) for b, bottle in cellar.bottles(lake).items()}
     for id_ in sorted((i for i in called if i in text), key=len, reverse=True):
@@ -754,7 +754,7 @@ def _what_is_added(given: Mapping[str, Any], how: Mapping[str, Any]) -> dict[str
     if "already_recorded" in plan:
         return plan
     facts, _ = split(given)
-    known = wines.on_record(lake)
+    known = pages.on_record(lake)
     alike, just_came = [], 0
     for bottle in cellar.bottles(lake).values():
         wine = known.get(bottle["wine_id"], {})
@@ -1148,7 +1148,7 @@ async def _put_together(
         return orders.place_bottles(lake, bottle_ids, storage_unit=given["storage_unit"], dry_run=dry_run)
 
     def in_words(lake: Lake, plan: dict[str, Any]) -> order_words.Asked:
-        here, known = cellar.bottles(lake), wines.on_record(lake)
+        here, known = cellar.bottles(lake), pages.on_record(lake)
         names = [
             wines.name(known.get(here[i]["wine_id"], {}), "a wine without a name") for i in plan["bottles"]
         ]
@@ -1239,7 +1239,7 @@ async def log_tasting_event(
             cellar.log_tasting(
                 lake, bottle_id, status, occurred_at=when, instead=otherwise, check=True, **said
             )
-        name = wines.name(wines.on_record(lake).get(bottle["wine_id"], {}))
+        name = wines.name(pages.on_record(lake).get(bottle["wine_id"], {}))
         return bottle, name, adds, _the_one_before(lake, bottle) if status in FAULTY else None
 
     bottle, name, adds, before = await anyio.to_thread.run_sync(partial(_guarded, look))
@@ -1523,7 +1523,7 @@ def _window_in_words(window: Mapping[str, Any]) -> str:
 def _as_it_is(lake: Lake, bottle_id: str) -> str:
     if (bottle := cellar.bottles(lake).get(bottle_id)) is None:
         return "The bottle is not on record now."
-    name = wines.name(wines.on_record(lake).get(bottle["wine_id"], {})) or "The bottle"
+    name = wines.name(pages.on_record(lake).get(bottle["wine_id"], {})) or "The bottle"
     place = _in_their_words(lake, bottle)["storage_unit"]
     where = f", place: {place}" if place and bottle["status"] in HERE else ""
     return f"Now it is on record like this: {name}, {STATUS[bottle['status']]}{where}."
@@ -1577,7 +1577,7 @@ def _said_of_it(note: Mapping[str, Any]) -> dict[str, str]:
 
 def _bottles_go_back(lake: Lake, plan: undo.TakenBack) -> dict[str, Any]:
     """A line for each bottle, and one for all of which the same holds: a case that came by mistake is one line."""
-    known = wines.on_record(lake)
+    known = pages.on_record(lake)
     alike: Counter[str] = Counter()
     for now, then in plan.bottles.values():
         of = (now or then or {})["wine_id"]
@@ -1612,7 +1612,7 @@ def _goes_back(lake: Lake, now: Mapping[str, Any] | None, then: Mapping[str, Any
     if now["status"] != then["status"]:
         said.append(f"{STATUS[then['status']]} again, no longer {STATUS[now['status']]}")
     if now["wine_id"] != then["wine_id"]:
-        said.append(f"again {wines.name(wines.on_record(lake).get(then['wine_id'], {}))}")
+        said.append(f"again {wines.name(pages.on_record(lake).get(then['wine_id'], {}))}")
     return ", ".join(filter(None, [*said, _differences(lake, now, then)])) or "as it was"
 
 

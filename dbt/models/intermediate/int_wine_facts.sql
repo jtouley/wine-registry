@@ -1,12 +1,12 @@
 -- What is on record about each wine before anything is worked out: what the owner, a label or an order states (int_wine_claims),
 -- and from the pages the assistant read what none of them states. A page never replaces a statement of theirs, only one of
 -- reference data, and gives no shares that contradict one: contradicted_by_page has them, for mart_review_queue.
--- facts_from_the_web says what is from which page.
+-- One completes a cuvée that the label showed in part. facts_from_the_web says what is from which page.
 {% set plain = ["producer", "appellation_label", "colour", "abv"] %}
 with agreed as (
     select
         wine_id,
-        {% for fact in plain + ["grapes", "grape_shares"] %}
+        {% for fact in plain + ["cuvee", "grapes", "grape_shares"] %}
         arg_max({'said': said, 'page': page}, recorded_at) filter (where fact = '{{ fact }}') as {{ fact }},
         {% endfor %}
         arg_max(names, recorded_at) filter (where fact = 'grapes') as names,
@@ -22,6 +22,7 @@ wanted as (
         {% for fact in plain %}
         case when c.{{ fact }} is null or list_contains(c.only_in_reference_data, '{{ fact }}') then p.{{ fact }} end as {{ fact }},
         {% endfor %}
+        p.cuvee,
         case when c.grapes is null then p.grapes end as grapes,
         coalesce(c.grapes, p.names) as names,
         case when c.grape_shares is null then p.grape_shares end as grape_shares,
@@ -73,7 +74,8 @@ taken as (
 )
 
 select
-    c.* exclude (only_in_reference_data) replace (
+    c.* exclude (only_in_reference_data, cuvee_photo) replace (
+        coalesce(t.cuvee.said, c.cuvee) as cuvee,
         coalesce(t.producer.said, c.producer) as producer,
         coalesce(t.appellation_label.said, c.appellation_label) as appellation_label,
         coalesce(try_cast(t.abv.said as double), c.abv) as abv,
@@ -86,7 +88,7 @@ select
     t.grapes is not null as has_grapes_of_a_page,
     t.contradicted_by_page,
     list_filter([
-        {% for fact in plain + ["grapes", "grape_shares"] %}
+        {% for fact in plain + ["cuvee", "grapes", "grape_shares"] %}
         '{{ fact }}: ' || t.{{ fact }}.said || ' (' || t.{{ fact }}.page || ')'{{ "," if not loop.last }}
         {% endfor %}
     ], lambda fact: fact is not null) as facts_from_the_web

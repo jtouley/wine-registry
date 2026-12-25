@@ -587,7 +587,7 @@ def _answer(change: Change, row: Mapping[str, Any], was_here: bool, outcome: _Ou
         "read": row["extracted_json"],
         "labels": [
             entry
-            | {"wine": wines.name(change.wines.get(entry["wine_id"], {})) or None}
+            | {"wine": change.name(entry["wine_id"]) or None}
             | {"fills_in": new.get(entry["wine_id"], {})}
             for entry in sorted(outcome.labels, key=lambda entry: entry["label"])
         ],
@@ -1636,15 +1636,13 @@ def _ask(
 
 def _as_tastings(change: Change, times: Iterable[Occasion]) -> dict[str, Any]:
     """For open_labels, the likeliest first."""
-    shown = [
-        {"name": wines.name(change.wines.get(time.wine_id, {})) or None} | time.listed() for time in times
-    ]
+    shown = [{"name": change.name(time.wine_id) or None} | time.listed() for time in times]
     return {"tastings": shown} if shown else {}
 
 
 def _drunk_in_words(change: Change, drunk: Iterable[Mapping[str, Any]]) -> str:
     return " and ".join(
-        f"{wines.name(change.wines.get(of['wine_id'], {}))}"
+        f"{change.name(of['wine_id'])}"
         + (f" (note {of['note_id']})" if "note_id" in of else f" (bottle {of['bottle_id']}, {ended(of)})")
         for of in drunk
     )
@@ -2344,7 +2342,7 @@ def _candidates(change: Change, label: Facts, maybe: Iterable[Mapping[str, Any]]
 
     return [
         {k: bottle[k] for k in ("bottle_id", "wine_id", "status", "storage_unit", "rack_slot")}
-        | {"name": wines.name(change.wines.get(bottle["wine_id"], {})) or None}
+        | {"name": change.name(bottle["wine_id"]) or None}
         | {f: change.wines.get(bottle["wine_id"], {}).get(f) for f in _TELLS_APART}
         for bottle in sorted(maybe, key=order)
     ]

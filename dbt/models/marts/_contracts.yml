@@ -309,7 +309,7 @@ models:
     description: Producer.
   - name: cuvee
     data_type: VARCHAR
-    description: Cuvée, vineyard or climat.
+    description: Cuvée, vineyard or climat. One that the label showed in part is completed from a page (facts_from_the_web).
   - name: vintage
     data_type: INTEGER
     description: Vintage year; null for a non-vintage wine and when it is not known.
@@ -381,8 +381,8 @@ models:
   - name: facts_from_the_web
     data_type: VARCHAR[]
     description: 'What is taken from pages the owner''s assistant read, because neither the owner nor the label
-      states it, each with the page: "abv: 14.1 (who publishes it, address)". Empty when nothing is. The drinking
-      window has its pages in window_note.'
+      states it, or the label showed only a part of the cuvée, each with the page: "abv: 14.1 (who publishes it,
+      address)". Empty when nothing is. The drinking window has its pages in window_note.'
   - name: acidity
     data_type: DOUBLE
     description: 0 to 5.

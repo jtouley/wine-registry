@@ -81,6 +81,7 @@ page_disputes as (
     where
         f.is_disputed
         and case f.fact
+            when 'cuvee' then true
             when 'producer' then w.producer is null
             when 'appellation_label' then w.appellation_label is null
             when 'colour' then w.colour_basis in ('grape', 'unknown')
@@ -448,7 +449,7 @@ items as (
         'Pages say different things about ' || w.display_name || ', so none of it is used. '
         || string_agg(
             case p.fact
-                when 'appellation_label' then 'Place' when 'abv' then 'Alcohol, percent' when 'grape_shares' then 'Shares of the grapes'
+                when 'appellation_label' then 'Place' when 'cuvee' then 'Name' when 'abv' then 'Alcohol, percent' when 'grape_shares' then 'Shares of the grapes'
                 else upper(p.fact[1]) || p.fact[2:]
             end || ': ' || p.said, '; ' order by p.fact
         ) || '. Look at the label.' as detail

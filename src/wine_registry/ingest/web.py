@@ -229,7 +229,7 @@ def _keep(
     contracts.complete_row(
         TABLE, change.add(TABLE, finding_id=finding, wine_id=wine_id, outcome=outcome, **line)
     )
-    return {"finding_id": finding, "wine_id": wine_id, "wine": name or wines.name(wine)}
+    return {"finding_id": finding, "wine_id": wine_id, "wine": name or change.name(wine_id)}
 
 
 def _finding_id(wine_id: str, what: str) -> str:

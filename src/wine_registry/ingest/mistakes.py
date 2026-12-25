@@ -122,10 +122,7 @@ def _tasting(change: Change, note_id: str, taken_back: bool) -> dict[str, Any]:
 def _told(change: Change, note: Mapping[str, Any]) -> str:
     """A tasting in words, with what would go with it."""
     bottle = change.bottles.get(note["bottle_id"] or "", {})
-    wine = (
-        wines.name(change.wines.get(note["wine_id"] or bottle.get("wine_id") or "", {}))
-        or "a wine without a name"
-    )
+    wine = change.name(note["wine_id"] or bottle.get("wine_id")) or "a wine without a name"
     how = "drunk elsewhere" if note["own_bottle"] is False else "drunk"
     day = f"on {settings.day_of(note['opened_at'])}" if note["opened_at"] else "nobody said when"
     kept = [words for column, words in _OF_THE_TASTING.items() if note[column] is not None]

@@ -168,13 +168,9 @@ def names_before(records: Iterable[Mapping[str, Any]]) -> dict[str, list[Facts]]
     return found
 
 
-def on_record(lake: Lake) -> dict[str, Facts]:
-    return merged(latest(lake, RECORDS).values())
-
-
-def named(lake: Lake) -> dict[str, Facts]:
-    """The same for an answer that only names them: a line of a newer version is passed over, and stops nothing."""
-    return merged(_latest(RECORDS, contracts.understood(RECORDS, lake.rows(RECORDS))).values())
+def understood(lake: Lake) -> list[dict[str, Any]]:
+    """The statements about wines without those that only a newer version knows."""
+    return [*_latest(RECORDS, contracts.understood(RECORDS, lake.rows(RECORDS))).values()]
 
 
 def latest(lake: Lake, table: str) -> dict[Any, dict[str, Any]]:

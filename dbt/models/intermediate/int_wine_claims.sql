@@ -93,6 +93,11 @@ merged as (
             end{{ "," if not loop.last }}
             {% endfor %}
         ], lambda fact: fact is not null) as only_in_reference_data,
+        -- The photo that the cuvée was read on, when no one stronger states it. It may show only a part of the name.
+        case
+            when arg_min(source, strength) filter (where {{ clean("cuvee") }} is not null) = 'extraction'
+                then arg_min(coalesce(photo_sha256, ''), strength) filter (where {{ clean("cuvee") }} is not null)
+        end as cuvee_photo,
         arg_min(vintage, strength) as stated_vintage,
         min(strength) filter (where vintage is not null) as vintage_strength,
         case when arg_min(is_nv, strength) then min(strength) filter (where is_nv is not null) end as nv_strength,

@@ -10,7 +10,7 @@ import duckdb
 from . import contracts, settings
 from .enrichment import outside as catalog
 from .finished import Reading
-from .ingest import wines
+from .ingest import pages, wines
 from .ingest.change import HERE, NEVER_HERE, TASTINGS, bottles
 from .lake import Lake
 from .queries import WINDOW, rows, to_look_up
@@ -51,7 +51,7 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
                 f"There is no bottle {bottle_id[:60]!r} on record: take the id from query_cellar."
             )
         bottle = bottles(lines)[bottle_id]
-        name = wines.name(wines.on_record(lines).get(bottle["wine_id"], {}))
+        name = wines.name(pages.on_record(lines).get(bottle["wine_id"], {}))
         why = "it is not in the tables yet: ask again in a minute"
         if bottle["status"] not in HERE:
             why = "it is not here" if bottle["status"] in NEVER_HERE else "it is gone"

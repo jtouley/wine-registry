@@ -11,12 +11,13 @@ import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from functools import cached_property
 from operator import itemgetter
 from typing import Any
 
 from .. import contracts, settings
 from ..lake import Lake
-from . import units, wines
+from . import pages, units, wines
 from .fields import BOUGHT, PLACE, refuse_what_cannot_be
 from .photos import Photo
 
@@ -191,7 +192,7 @@ class Change:
         self.said = list(wines.latest(lake, WINES).values())
         self.events, self.noted = wines.latest(lake, EVENTS), wines.latest(lake, NOTES)
         self.units, self.purposes = units.on_record(lake), wines.latest(lake, PURPOSES)
-        self.wines, self.names_before = wines.merged(self.said), wines.names_before(self.said)
+        self.wines, self.corrected = wines.merged(self.said), wines.names_before(self.said)
         self.bottles, self.left_out = replayed(self.events.values(), self.units)
         self.lines: dict[str, list[dict[str, Any]]] = {
             t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS, WEB)
@@ -220,6 +221,27 @@ class Change:
         """A wine as it is on record, and once more under each name that was corrected from a later photo."""
         wine = self.wines.get(wine_id, {})
         return [wine | names for names in ({}, *self.names_before.get(wine_id, ()))]
+
+    @cached_property
+    def on_pages(self) -> dict[str, wines.Facts]:
+        return pages.in_names(self.lake)
+
+    @cached_property
+    def names_before(self) -> dict[str, list[wines.Facts]]:
+        """The names a wine had, and the whole cuvée of one that the label showed in part: a clearer photo has that."""
+        whole = {
+            wine_id: [{"cuvee": parts["cuvee"]}]
+            for wine_id, parts in self.on_pages.items()
+            if "cuvee" in parts
+        }
+        return self.corrected | {
+            wine_id: [*self.corrected.get(wine_id, []), *names] for wine_id, names in whole.items()
+        }
+
+    def name(self, wine_id: str | None, default: str = "") -> str:
+        """What the tables call a wine on record: also by what only a page says of it."""
+        wine, parts = self.wines.get(wine_id or "", {}), self.on_pages.get(wine_id or "", {})
+        return wines.name(pages.whole(wine, parts, self.about(wine_id or "")), default)
 
     def about(self, wine_id: str) -> list[Mapping[str, Any]]:
         """Every statement about a wine."""

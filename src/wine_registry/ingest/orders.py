@@ -768,7 +768,7 @@ def _orders(change: Change, found: Iterable[Mapping[str, Any]]) -> list[dict[str
 
 
 def _listed(change: Change, wine_id: str, bottle_ids: list[str]) -> dict[str, Any]:
-    name = wines.name(change.wines.get(wine_id, {}), wine_id)
+    name = change.name(wine_id, wine_id)
     return {"wine_id": wine_id, "name": name, "bottles": len(bottle_ids), "bottle_ids": bottle_ids}
 
 

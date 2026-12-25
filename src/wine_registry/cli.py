@@ -56,13 +56,13 @@ def _seed(args: argparse.Namespace) -> int:
 
 def _correct(args: argparse.Namespace) -> int:
     """Nothing on record is changed: a line is added that counts from now on. What it changes is shown first."""
-    from .ingest import cellar, fields, wines
+    from .ingest import cellar, fields, pages
 
     lake = Lake()
     stated: dict[str, Any] = dict(args.fields)
     seen = cellar.update_bottle(lake, args.bottle_id, check=True, **stated)
     bottle = cellar.bottles(lake)[args.bottle_id]
-    before = wines.on_record(lake).get(bottle["wine_id"], {}) | bottle
+    before = pages.on_record(lake).get(bottle["wine_id"], {}) | bottle
     for name, value in stated.items():
         print(f"{name}: {before.get(fields.ALSO_CALLED.get(name, name))} -> {value}")
     for message in seen["messages"]:
