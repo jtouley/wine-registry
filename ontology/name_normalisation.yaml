@@ -60,3 +60,6 @@ added_words: [brut, extra, dry, nature, sec, secco, seco, trocken, crianza, rese
 # sparkling wines. "Sec", "extra dry" and "blanc de blancs" are not here: still and fortified wines carry them too.
 sparkling_words: [Brut, Bruto, Crémant, Mousseux, Pétillant, Pét-Nat, Spumante, Frizzante, Espumante, Espumoso, Sekt, Sparkling,
   Méthode Traditionnelle, Méthode Champenoise, Metodo Classico, Método Tradicional, Traditional Method, Cap Classique]
+
+# Words in a wine's own name that state that it saw no oak, "Unoaked Chardonnay". A stated oak_regime goes before them.
+unoaked_words: [Unoaked, Unwooded]

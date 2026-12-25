@@ -848,7 +848,8 @@ def _staged_columns() -> dict[str, dict[str, str]]:
     return {
         "ontology_appellations": contracts.load("dim_appellations").columns,
         "ontology_names": columns("VARCHAR", "name_norm", "appellation_id") | columns("INTEGER", "depth"),
-        # The role is tier, added, colour (with the colour), sparkling, grape_filler or after_a_blend.
+        # The role is tier, added, colour (with the colour), sparkling, unoaked, grape_filler or
+        # after_a_blend.
         "ontology_label_words": columns("VARCHAR", "word", "role", "colour"),
         "ontology_rose_places": columns("VARCHAR", "appellation_id"),
         "ontology_styles": columns("VARCHAR", "scope", "scope_id", "colour")
@@ -943,7 +944,7 @@ def stage(lake: Lake, staged: Path) -> None:
 
 
 def _telling_words() -> list[dict[str, Any]]:
-    """The words of a label that tell the colour of the wine or that it is sparkling, whatever its country, those in a
+    """The words of a label that tell the colour of the wine, that it is sparkling or that it saw no oak, whatever its country, those in a
     grape's name that do not tell the grape, and those that may follow the name of a blend."""
     words = settings.ontology("name_normalisation")
     colours = {
@@ -955,6 +956,7 @@ def _telling_words() -> list[dict[str, Any]]:
     return [
         *({"word": w, "role": "colour", "colour": colour} for w, colour in sorted(colours)),
         *({"word": normalise(w), "role": "sparkling"} for w in words["sparkling_words"]),
+        *({"word": normalise(w), "role": "unoaked"} for w in words["unoaked_words"]),
         *(
             {"word": w, "role": "grape_filler"}
             for w in sorted({w for w, _ in colours} | {*words["grape_name_fillers"]})

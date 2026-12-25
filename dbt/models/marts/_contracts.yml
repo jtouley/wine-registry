@@ -366,7 +366,7 @@ models:
     description: 'Soil ids: stated for the wine, else those of its appellation. May be empty.'
   - name: oak_regime
     data_type: VARCHAR
-    description: How it was raised, when stated.
+    description: 'How it was raised, when stated, also by the wine''s own name: Unoaked.'
   - name: abv
     data_type: DOUBLE
     description: Alcohol by volume, percent.

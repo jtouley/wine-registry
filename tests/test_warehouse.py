@@ -922,6 +922,13 @@ NO_GRAPE: dict[str, tuple[Row, str]] = {
         "appellation",
     ),
 }
+# What is stated of a Chardonnay's oak, by its name or beside it, and what is then on record.
+NO_OAK: dict[str, tuple[Row, tuple[Any, ...]]] = {
+    "unoaked": ({"cuvee": "Unoaked"}, ("unoaked", 0, ["oak_level"])),
+    "unwooded-in-a-name": ({"cuvee": "Essai UNWOODED Reserve"}, ("unoaked", 0, ["oak_level"])),
+    "said-to-be-in-oak": ({"cuvee": "Unoaked", "oak_regime": "neutral_oak"}, ("neutral_oak", 2.5, [])),
+    "oak-in-the-name": ({"cuvee": "Oak Knoll"}, (None, 2.5, [])),
+}
 MIXED: Row = {"appellation_label": "Vin de France", "vintage": 2020, "colour": "red"}
 # The grapes and shares that were stated of a red wine, those on record, and whose years they are said to be.
 SHARES: dict[str, tuple[Row, Row, str | None]] = {
@@ -1243,7 +1250,7 @@ LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still 
 
 def odd_events() -> list[Row]:
     wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, *NO_GRAPE, *SHARES, "greek", "short", "meritage-of-merlot"]
-    wines += ["half-theirs", "half-with-a-reason"]
+    wines += ["half-theirs", "half-with-a-reason", *NO_OAK]
     found = [event(wine, "acquired", -9, wine, **FULL) for wine in dict.fromkeys(wines)]
     for name, (history, _) in HISTORIES.items():
         bought = {"purchase_date": NOW.date()} if name == "opened-too-early" else {}
@@ -1301,6 +1308,8 @@ def odd_events() -> list[Row]:
 def odd_claims() -> list[Row]:
     told = {wine: said for wine, (said, _) in [*TOLD.items(), *SHOWN_AS.items(), *NO_GRAPE.items()]}
     told["meritage-of-merlot"] = MERITAGE | {"colour": "red", "grapes": ["Merlot"]}
+    chardonnay = {"appellation_label": "Napa Valley", "vintage": 2022, "grapes": ["Chardonnay"]}
+    told |= {wine: chardonnay | said for wine, (said, _) in NO_OAK.items()}
     found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, said in told.items()]
     for wine, (made_of, _, _) in SHARES.items():
         found.append(says(wine, producer="Mas Essai", **MIXED | made_of))
@@ -1453,6 +1462,14 @@ def test_a_meritage_ages_and_is_served_as_the_blend_it_is_not_as_the_usual_grape
     # A stated grape says more than the name of the blend.
     merlot = odd_cellar.built.one("dim_wines", wine_id="meritage-of-merlot")
     assert (merlot["grapes"], merlot["window_source"]) == (["merlot"], "grape")
+
+
+@dbt
+@pytest.mark.parametrize("wine", NO_OAK)
+def test_a_wine_that_is_called_unoaked_has_not_the_oak_of_its_grape(odd_cellar: OddCellar, wine: str):
+    row = odd_cellar.built.one("dim_wines", wine_id=wine)
+    assert (row["oak_regime"], row["oak_level"], row["stated_axes"]) == NO_OAK[wine][1]
+    assert row["acidity"] == ontology.style(None, ["chardonnay"], "white")["acidity"]
 
 
 @dbt

@@ -70,7 +70,7 @@ schema:
       - name: oak_regime
         logicalType: string
         physicalType: VARCHAR
-        description: "How it was raised, when stated."
+        description: "How it was raised, when stated, also by the wine's own name: Unoaked."
         enum: [{value: stainless_steel_only}, {value: unoaked}, {value: neutral_oak}, {value: partial_new_oak}, {value: new_oak}, {value: concrete_or_amphora}]
       - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
       - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}

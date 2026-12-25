@@ -2,25 +2,33 @@
 -- A wine whose appellation does not resolve is here too, without a place.
 {% set no_oak = "c.oak_regime in ('stainless_steel_only', 'unoaked')" %}
 
-with fillers as (
-    select list(word) as words from {{ staged('ontology_label_words') }} where role = 'grape_filler'
+with label_words as (
+    select
+        list(word) filter (role = 'grape_filler') as fillers,
+        list(word) filter (role = 'unoaked') as unoaked
+    from {{ staged('ontology_label_words') }}
 ),
 
 claims as (
     select
-        c.*,
+        c.* replace (
+            coalesce(
+                c.oak_regime,
+                case when list_has_any(string_split({{ normalise("c.cuvee") }}, ' '), l.unoaked) then 'unoaked' end
+            ) as oak_regime
+        ),
         g.only_name as grape,
         g.shares,
         concat_ws(' ', c.producer, c.appellation_label, c.classification, c.cuvee, '') as said,
         string_split({{ normalise("g.only_name") }}, ' ') as grape_words,
         -- What tells the grape in a name: its first and its last word ("Barbera d'Asti", "Verduno Pelaverga"), but no
         -- colour or other word that many grapes share. One in the middle is mostly a "d" or a "de".
-        list_filter([grape_words[1], grape_words[-1]], lambda w: w <> '' and not list_contains(f.words, w)) as telling_words,
+        list_filter([grape_words[1], grape_words[-1]], lambda w: w <> '' and not list_contains(l.fillers, w)) as telling_words,
         -- The whole name is compared in any alphabet; normalise leaves only the Latin one.
         list_has_any(string_split({{ normalise("said") }}, ' '), telling_words)
         or contains({{ name_key("said") }}, {{ name_key("g.only_name") }}) as says_the_grape
     from {{ ref('int_wine_claims') }} as c
-    cross join fillers as f
+    cross join label_words as l
     left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
 )
 
