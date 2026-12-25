@@ -33,7 +33,7 @@ flowchart TD
 | `raw/tasting_notes/` | Scores and notes |
 | `raw/label_purposes/` | What the person said the wine on each label of a photo is to them |
 | `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
-| `raw/taste_remarks/` | What the person said about wine, word for word |
+| `raw/taste_remarks/` | What the person said about wine, word for word, and what others wrote of their taste, when they passed it on |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
 | `raw/buying_habits/` | What the person said of how they buy: rules and habits |
@@ -330,11 +330,21 @@ line that says all that was noted: about which wine, whose taste, a wish or an o
 readings and names come out right is measured in `evals/taste`.
 
 A remark and its reading are checked together and then written, and a call that is sent again adds what is missing. A correction is a
-new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. When two computers noted
-the same remark, or replaced the same one, the later line counts, once.
+new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. What
+they said last counts, whichever computer noted it: of all that goes back to the same first words one remark counts, the latest, and
+taken back is also what another computer had noted in the same words before. Somebody else's words never count instead of the
+person's own.
 
 A tasting word keeps its own term. What it says about the seven axes is this project's estimate (`ontology/taste_words.yaml` and
 the taxonomy), so "crisp" is not kept as "high acidity".
+
+A later remark can give another reason for the same wine without taking the earlier one back (`corrects`): both stand, and for that
+wine the later reason counts, also when one of the two is put in other words afterwards. When the person passes on what somebody else wrote of their taste, another assistant say, each
+statement is a remark with `said_by`. It is theirs only after their yes (`vouch`), and it never replaces or corrects their own words.
+Every line repeats the whole remark, with the days it was said, confirmed and taken back, so that a history can be told from it.
+
+`fct_taste_aspects` has the aspects of all remarks that stand, one row each, with the words, the wines and wineries they are about,
+and whose words they are. A new conversation starts from it. It weighs nothing.
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
