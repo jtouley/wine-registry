@@ -649,6 +649,11 @@ def _key() -> str:
     return os.environ.get("HF_TOKEN", "").strip()
 
 
+def lacks_key() -> str | None:
+    """What a server that has no saved login lacks to open the dataset, in words. The key itself is for this file alone."""
+    return None if _key().startswith("hf_") else "HF_TOKEN (the key of the one private dataset)"
+
+
 def _api() -> Any:
     from huggingface_hub import HfApi, get_session
 

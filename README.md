@@ -76,8 +76,9 @@ nothing is lost.
 
 ### Talk to it
 
-It is meant for the assistant you already use, on your phone or in the browser, through an online version for you alone, which
-comes with a later change. It relies on nothing that only one app can do. Developers can already connect it on a computer:
+It is meant for the assistant you already use, on your phone or in the browser, through an online version for you alone:
+[docs/ONLINE.md](docs/ONLINE.md) says what to click. It relies on nothing that only one app can do. On a computer you can also
+connect it without that:
 `claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp`.
 
 Then send a photo of a bottle and say "add this one", or ask in your own words: "what should I open next, a white and a red,

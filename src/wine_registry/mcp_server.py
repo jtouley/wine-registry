@@ -29,6 +29,7 @@ from typing import Annotated, Any, Literal
 import anyio
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError, ValidationError
+from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.elicitation import handle_elicit_accept, parse_elicit_response_type
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.server.transforms import Transform
@@ -64,6 +65,17 @@ WAITS_FOR_THE_FIRST = (
     45.0  # seconds, when there are no tables at all; chat apps give up on a call after a minute
 )
 WAITS_FOR_THE_DATASET = 8.0  # seconds a change waits for what other computers added
+ONLY_HERE = (  # what the online server says of a change that the dataset does not have
+    "NOT SAVED YET. Only this server has it. It is sent again in a few minutes, and is lost if the server restarts before"
+    " that. Tell the person, and enter it again only when you have looked later and it is not there"
+)
+OUT_OF_REACH = (  # what it says of a change while it has not reached the dataset once since its start
+    "NOT SAVED. The wine server has just started and has not reached the cellar yet, so it does not know what is in it. Tell"
+    " the person, and try again in a few minutes"
+)
+UPDATED = (  # what the online server says until it has made the tables of the version before anew
+    "The wine server was updated and is working its tables out again. Nothing is lost. Ask again in a minute or two."
+)
 WAITS_TO_SEND = 15.0  # seconds until a change that is still on its way to the dataset is answered
 PULL_AFTER = 300.0  # seconds until what other computers added is fetched again before a change
 REPEAT_WITHIN = timedelta(minutes=15)  # the same bottle added twice within this is one call that came twice
@@ -303,15 +315,22 @@ def _read(question: Callable[[finished.Reading], dict[str, Any]]) -> dict[str, A
                 raise ToolError(" ".join([*notes, _for_the_chat(str(e))])) from e
         return {**({"notes": notes} if notes else {}), **answer, "about_texts": UNTRUSTED}
 
-    return _guarded(work)
+    try:
+        return _guarded(work)
+    except ToolError as e:
+        if _is_online() and isinstance(e.__cause__, finished.AnotherVersion):
+            raise ToolError(UPDATED) from e
+        raise
 
 
 def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]:
     """What an answer from these tables has to say first."""
-    lacks = in_no_table(lake, reading.manifest)
-    notes = [f"Recorded, but not in this answer yet: {'; '.join(lacks)}."] if lacks else []
+    unsent = in_no_table(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else []
+    notes = [f"{ONLY_HERE}: {'; '.join(unsent)}."] if unsent else []
+    if lacks := [line for line in in_no_table(lake, reading.manifest) if line not in unsent]:
+        notes.append(f"Recorded, but not in this answer yet: {'; '.join(lacks)}.")
     # That they are being worked out needs no advice to do it by hand.
-    notes += [note for note in reading.notes if not (lacks and finished.BEHIND in note)]
+    notes += [note for note in reading.notes if not ((lacks or unsent) and finished.BEHIND in note)]
     if by_others := [note for note in notes if finished.OTHER_DEFINITIONS in note]:
         _log.info(by_others[0])  # changes no answer here, and the person can do nothing about it
     # None of these tools compares tastes, so texts without a vector change no answer.
@@ -330,7 +349,7 @@ def _nothing_to_read(lake: Lake, renewal: Renewal) -> str:
 
 
 _COMMAND = re.compile(
-    r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login"
+    r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login|the next sync\b"
     r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+"
     r"|add_order|record_arrival|cancel_order)\b"
 )
@@ -366,6 +385,9 @@ def _lake_to_change() -> Lake:
             _fetches[lake.root] = began, fetch
     with contextlib.suppress(TimeoutError, LakeError):
         fetch.result(max(0, began + WAITS_FOR_THE_DATASET - time.monotonic()))
+        return lake
+    if _is_online() and not finished.was_seen(lake):  # its tables would be made of this one change
+        raise ToolError(OUT_OF_REACH)
     return lake
 
 
@@ -379,7 +401,7 @@ def _about_the_fetch(lake: Lake) -> list[str]:
         if not (failed := fetch.exception()):
             return [note for said in fetch.result().notes if (note := _for_the_chat(said))]
         why = _for_the_chat(str(failed))
-    return [f"What other computers added could not be fetched, so this was recorded without it: {why}"]
+    return [f"What other computers added could not be fetched, so this change was made without it: {why}"]
 
 
 SAID_AS = {
@@ -579,10 +601,13 @@ def _send(lake: Lake, what: str) -> dict[str, str]:
         if sync.arrived:  # without a commit when the renewal had just taken them along
             return {"recorded": ": ".join(filter(None, ["in the dataset", sync.commit_url]))}
         why = sync.detail
-    return {
-        "not_in_the_dataset_yet": "It is saved on this computer and is sent again in a few minutes, so don't enter it a"
-        f" second time: {_for_the_chat(why)}"
-    }
+    kept = "It is saved on this computer and is sent again in a few minutes, so don't enter it a second time"
+    return {"not_in_the_dataset_yet": f"{ONLY_HERE if _is_online() else kept}: {_for_the_chat(why)}"}
+
+
+def _is_online() -> bool:
+    """Whether this is the online server (online.py), whose disk is emptied when it restarts: only there an app signs in."""
+    return get_access_token() is not None
 
 
 def _pushed(lake: Lake, what: str) -> Sync:
@@ -1382,11 +1407,11 @@ def read_photo(
     return ToolResult(content=[image, text])
 
 
-def get_ready() -> None:
+def get_ready(*, by_the_rules_here: bool = False) -> None:
     """Fetch what a first question or change needs, before anyone asks. What goes wrong is said to whoever asks."""
     with contextlib.suppress(LakeError, WarehouseError, OSError, ValueError):
         lake = _lake_to_change()
-        _renewal(lake).start()
+        _renewal(lake).start(by_the_rules_here=by_the_rules_here)
         with finished.tables(lake, build=False) as reading:
             queries.query_cellar(reading.con)
             queries.drink_now(reading.con)

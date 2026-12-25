@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import UTC, date, datetime, time
 from functools import cache
 from pathlib import Path
@@ -25,6 +26,14 @@ USER_AGENT = "wine-registry/0.1"
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 # Read then too. Otherwise it sends the owner's key with every call that does not say, also for other libraries.
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+
+
+_A_KEY = re.compile("KEY|TOKEN|SECRET|PASSWORD")
+
+
+def without_keys() -> dict[str, str]:
+    """The environment for a program that this one starts: what it was started with is there for others to read."""
+    return {name: value for name, value in os.environ.items() if not _A_KEY.search(name)}
 
 
 def lake_dir() -> Path:
