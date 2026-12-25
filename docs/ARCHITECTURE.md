@@ -33,9 +33,13 @@ flowchart TD
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
 
 Two processes can write at once, because each write is a new file. Changes to the cellar and paid Vivino calls take turns all the
-same, since what they write follows from what they found: on one computer, with a lock file in `.build/`. A sync only ever adds
-raw files to the dataset, and sends nothing but the files above and the owner's `profile.yaml`; it names what else it found. A
-pull stops, with nothing changed, when a file here and the one of that name in the dataset differ.
+same, since what they write follows from what they found: on one computer, with a lock file in `.build/`.
+
+A sync only ever adds raw files to the dataset, and sends nothing but the files above and the owner's `profile.yaml`; it names
+what else it found. Tables and settings can replace better ones, so they go along only from a computer that has every raw file
+and photo of the dataset, with tables as new as those files. Of two different `profile.yaml` neither is replaced until the owner
+says which one holds. When two computers sync at once, the second is refused and has to try again. A pull stops, with nothing
+changed, when a raw file here and the one of that name in the dataset differ.
 
 ## Contracts
 
@@ -100,7 +104,8 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 
 - Write tools ask the person first, in the client, with every field that will be written.
 - `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
-  and extensions switched off, and a time limit.
+  and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
+  that a single value takes is not limited.
 - A photo is kept byte for byte, and so with the place where it was taken, if the camera wrote that into it. A sync sends it like
   that to the owner's private dataset, and nowhere else.
 - The copy sent to the model to be read is made anew from the pixels: smaller, and without location or any other metadata. The
