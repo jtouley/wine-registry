@@ -49,7 +49,7 @@ from .fields import (
     refuse_what_cannot_be,
     split,
 )
-from .labels import ANOTHER, INSTEAD, OnRecord, on_record, take_back
+from .labels import ANOTHER, INSTEAD, OnRecord, led_to, lines_by_label, on_record, take_back
 from .photos import Photo
 from .wines import Facts, Identity, wine_id_for
 
@@ -123,7 +123,7 @@ def _acquire(
     `producer` is the one the owner stated for it."""
     record_id, bottle_id, event_id = ids or (str(uuid.uuid4()) for _ in range(3))
     of = of or {}
-    identity = _state(change, facts, source, record_id, of.get("photo_sha256"), producer)
+    identity = _state(change, facts, source, record_id, of, producer)
     _arrive(change, bottle_id, event_id, identity.wine_id, details, of)
     return bottle_id, identity
 
@@ -133,11 +133,11 @@ def _state(
     facts: Facts,
     source: str,
     record_id: str,
-    photo_sha256: str | None,
+    of: Mapping[str, Any],
     producer: str | None = None,
 ) -> Identity:
-    """What is described of a wine, which is a wine on record or becomes one. A `producer` that the owner stated for a
-    label without one is a statement of its own: the rest stays the word of the photo."""
+    """What is described of a wine, which is a wine on record or becomes one. `of` names photo and label. A `producer` that
+    the owner stated for a label without one is a statement of its own: the rest stays the word of the photo."""
     identity = wines.identify(
         facts | ({"producer": producer} if producer else {}), change.wines, change.names_before
     )
@@ -148,7 +148,8 @@ def _state(
         facts = {k: v for k, v in facts.items() if k not in wines.NAMES or before.get(k) is None}
     if producer and not _producer_is_stated(change, identity.wine_id, producer):
         change.state(identity.wine_id, "owner", producer=producer)
-    change.state(identity.wine_id, source, record_id=record_id, photo_sha256=photo_sha256, **facts)
+    if facts:
+        change.state(identity.wine_id, source, record_id=record_id, **of, **facts)
     after = change.wines[identity.wine_id]
     if changed := [f for f in wines.FIELDS if wines.unlike(f, before, after)]:
         said = "; ".join(_was(f, before, after) for f in changed)
@@ -156,6 +157,18 @@ def _state(
             f"The wine {identity.wine_id} is on record already, and this changes it for all its bottles: {said}."
         )
     return identity
+
+
+def _is_on_record_as(change: Change, wine_id: str, row: Mapping[str, Any], number: int) -> bool:
+    """Does a statement say that this label of the reading on record is of the wine?"""
+    lines = lines_by_label(change.said, row, row["photo_role"] in _ONE_BOTTLE)
+    return any(label == number and line["wine_id"] == wine_id for label, line in lines)
+
+
+def _keep_which_wine(change: Change, wine_id: str, row: Mapping[str, Any], number: int) -> None:
+    """Of a label that added nothing: that it is of this wine. Without that they would be asked who made it for ever."""
+    if row["photo_sha256"] and not _is_on_record_as(change, wine_id, row, number):
+        change.state(wine_id, "extraction", **_photo_of(row, number))
 
 
 def _producer_is_stated(change: Change, wine_id: str, producer: str) -> bool:
@@ -386,9 +399,10 @@ def ingest_photo(
 
     A reading on record that names a wine stays, unless the new one is handed in with `replace_reading`.
 
-    A label that may be of a bottle already here adds nothing: it is listed in `open_labels` with those bottles.
-    `answers` says which it is, by the label's number: a bottle_id, or ANOTHER for one more bottle. A reading on record
-    is used for that; the photo is not read again.
+    A label that may be of a bottle already here adds nothing: it is listed in `open_labels` with those bottles, and one
+    that may be of a wine they drank with its `tastings`, as when the back of a bottle says less than its front.
+    `answers` says which it is, by the label's number: a bottle_id, a note_id, or ANOTHER for one more. A reading on
+    record is used for that; the photo is not read again.
 
     A photo that comes again changes nothing on record by itself. When something else is said of a label than what it
     led to, `open_labels` says what is `on_record`, and INSTEAD answers that this was a mistake (labels.py).
@@ -1288,17 +1302,19 @@ def _label_by_label(
         said = _for_each(change, said, labels, seen, bool(was_here and answers))
     taken = {*settled.values(), *answers.values()}
     maybe = {n: _may_be_of(change, row, label, linked, taken, said.of(n)) for n, label in labels.items()}
+    drunk = {n: _may_have_been(change, label, said.of(n)) for n, label in labels.items()}
     disputed = _ask_who_made_it(change, outcome, row, labels, said)
-    sure = _the_only_ones(change, said, labels, maybe)
+    sure = _the_only_ones(change, said, labels, maybe) | _known_by_its_photo(change, row, labels, said)
     asked = {
         n: label
         for n, label in labels.items()
-        if n not in {*answers, *disputed, *sure} and (maybe[n] or _was_passed_over(n, said, was_here))
+        if n not in {*answers, *disputed, *sure}
+        and (maybe[n] or drunk[n] or _was_passed_over(n, said, was_here))
     }
     adds = {n: label for n, label in labels.items() if n not in {*asked, *disputed}}
     _ask_about_a_repeated_call(change, outcome, row, adds, said)
     if asked:
-        _ask(change, outcome, row, asked, maybe, said.details)
+        _ask(change, outcome, row, asked, maybe, drunk, said.details)
     said = replace(said, details=_kept_with(row) | said.details)
     if was_here:
         _ask_again_unless_spoken_of(outcome, adds, said)
@@ -1349,6 +1365,42 @@ def _was_passed_over(number: int, said: _Said, was_here: bool) -> bool:
     return was_here and bool(said.answered) and number not in said.answered and said.of(number) != "elsewhere"
 
 
+def _drunk_before(change: Change, purpose: str | None) -> list[dict[str, Any]]:
+    """What is on record of wines that they drank in such a way: tastings, and bottles that are gone. Of one that they
+    are drinking now, what is of today."""
+    notes = [n for n in change.notes() if n["wine_id"] and purpose in _DRUNK and led_to(str(purpose), n)]
+    if purpose == "drinking":
+        return [n for n in notes if n["opened_at"][:10] == change.now.isoformat()[:10]]
+    gone = [b for b in change.bottles.values() if b["status"] in LEAVES] if purpose == "past" else []
+    return notes + gone
+
+
+def _may_have_been(change: Change, label: Facts, purpose: str | None) -> list[dict[str, Any]]:
+    """Those that a label may be of, as the back of a bottle is that gives the firm in full, or no year. None when it
+    names a wine that they drank."""
+    drunk = _drunk_before(change, purpose)
+    if label.get("producer"):
+        wine_id = wines.identify(label, change.wines, change.names_before).wine_id
+        if any(of["wine_id"] == wine_id for of in drunk):
+            return []
+    return [of for of in drunk if may_hold(change, label, of)]
+
+
+def _known_by_its_photo(
+    change: Change, row: Mapping[str, Any], labels: Iterable[int], said: _Said
+) -> dict[int, str]:
+    """The tasting a label is of, when this very photo was said to be one of that wine. Of a photo of several bottles
+    it is not known which of them it was said of."""
+    if not row["photo_sha256"] or len(row["extracted_json"]["labels"]) > 1:
+        return {}
+    return {
+        number: of["note_id"]
+        for number in labels
+        for of in _drunk_before(change, said.of(number))
+        if "note_id" in of and _is_on_record_as(change, of["wine_id"], row, number)
+    }
+
+
 def _the_only_ones(
     change: Change, said: _Said, labels: Mapping[int, Facts], maybe: Mapping[int, list[dict[str, Any]]]
 ) -> dict[int, str]:
@@ -1391,11 +1443,21 @@ def _ask(
     row: Mapping[str, Any],
     asked: Mapping[int, Facts],
     maybe: Mapping[int, list[dict[str, Any]]],
+    drunk: Mapping[int, list[dict[str, Any]]],
     details: Mapping[str, Any],
 ) -> None:
     """Which bottle is it? For the labels that may be of a bottle here."""
     for number, label in asked.items():
-        outcome.ask(number, label, _candidates(change, label, maybe[number]))
+        here = {b["bottle_id"] for b in maybe[number]}
+        gone = [of for of in drunk[number] if "note_id" not in of and of["bottle_id"] not in here]
+        tastings = [_tasting_shown(change, of) for of in drunk[number] if "note_id" in of]
+        about = {"tastings": tastings} if tastings else {}
+        outcome.ask(number, label, _candidates(change, label, [*maybe[number], *gone]), **about)
+        if drunk[number]:
+            change.say(
+                f"Label {_numbered(number, label)} may be of a wine that is on record as drunk:"
+                f" {_drunk_in_words(change, drunk[number])}. It can be the other side of the same bottle: ask."
+            )
         if _year_in_doubt(change, label):
             change.say(
                 f"Label {number} reads {label['vintage']}, and the owner said that the label of this wine states no year."
@@ -1408,16 +1470,30 @@ def _ask(
         said, again = f"No label is recorded until label {which} is settled", "Hand the same reading in again"
     elif change.dry_run:
         again = "Send the photo and its reading again"
+    note_id = ", with the note_id" if any("note_id" in of for n in asked for of in drunk[n]) else ""
     change.say(
-        f"{said}, because the bottle may be here already (open_labels). Is it one of the candidates or another bottle?"
+        f"{said}, because it may be on record already (open_labels). Is it one of those named there, or another bottle?"
         f" {again} with the same purpose{' and producer' if outcome.producers else ''}, and with answers: the label's"
-        f" number with the bottle_id, or with {ANOTHER!r}." + _until_answered(change, row, details)
+        f" number with the bottle_id{note_id}, or with {ANOTHER!r}." + _until_answered(change, row, details)
     )
     if ordered := {b["bottle_id"] for n in asked for b in maybe[n] if b["status"] == "on_order"}:
         change.say(
             f"{len(ordered)} of the candidates are on order. If it is one of those, it has arrived: record that with"
             " record_arrival first, for all that came, then send the photo again and answer with one of them."
         )
+
+
+def _tasting_shown(change: Change, note: Mapping[str, Any]) -> dict[str, Any]:
+    about = {k: note[k] for k in ("note_id", "wine_id", "own_bottle", "opened_at", "venue")}
+    return about | {"name": wines.name(change.wines.get(note["wine_id"], {})) or None}
+
+
+def _drunk_in_words(change: Change, drunk: Iterable[Mapping[str, Any]]) -> str:
+    return " and ".join(
+        f"{wines.name(change.wines.get(of['wine_id'], {}))}"
+        + (f" (note {of['note_id']})" if "note_id" in of else f" (bottle {of['bottle_id']}, {ended(of)})")
+        for of in drunk
+    )
 
 
 def _until_answered(change: Change, row: Mapping[str, Any], details: Mapping[str, Any]) -> str:
@@ -1504,6 +1580,9 @@ def _settle(
         outcome.note(number, label, "waits")
         return
     tasting = said.drunk(number)
+    if note := _tasting_named(change, answer):
+        _of_a_tasting(change, outcome, row, number, label, note)
+        return
     if answer not in (None, ANOTHER):
         if producer := outcome.producers.get(number):
             _record_who_made_it(change, str(answer), producer)
@@ -1524,6 +1603,13 @@ def _settle(
     if tasting:
         _drunk(change, outcome, row, number, label, tasting)
         return
+    _add_what_it_shows(change, outcome, row, number, label, said)
+
+
+def _add_what_it_shows(
+    change: Change, outcome: _Outcome, row: Mapping[str, Any], number: int, label: Facts, said: _Said
+) -> None:
+    """A bottle that is not here yet."""
     details = _without_a_date_too_early(change, said.details, label.get("vintage"))
     bottle_id = _id_of_this_call(row, number)
     ids = None
@@ -1542,6 +1628,42 @@ def _settle(
             " photograph its neck label or its back label and send that with its bottle_id, or say that the wine is"
             " non-vintage, or that its label states no year."
         )
+
+
+def _tasting_named(change: Change, answer: str | None) -> dict[str, Any] | None:
+    return next((note for note in change.notes() if note["wine_id"] and note["note_id"] == answer), None)
+
+
+def _of_a_tasting(
+    change: Change,
+    outcome: _Outcome,
+    row: Mapping[str, Any],
+    number: int,
+    label: Facts,
+    note: Mapping[str, Any],
+) -> None:
+    """The label is of a wine that was noted as drunk: what it says goes to that wine, and no second tasting is noted."""
+    wine_id = note["wine_id"]
+    wine = change.wines.get(wine_id, {})
+    problem = wines.contradiction(label, wine)
+    if problem and not may_hold(change, label, note):
+        raise ValueError(
+            f"Label {_numbered(number, label)} is not of the wine of note {note['note_id']}: {problem}."
+        )
+    if problem:
+        change.say(f"Nothing about the wine was taken from the photo: {problem}.")
+    new = {} if problem else _new_in(change, outcome.read_on(number, label), wine)
+    identity = _reidentify(change, note, new, "extraction", _photo_of(row, number))
+    if identity.wine_id != wine_id:
+        change.again(NOTES, note, wine_id=identity.wine_id)
+    _keep_which_wine(change, identity.wine_id, row, number)
+    _from_barcode(change, identity.wine_id, label)
+    change.say(
+        f"Label {_numbered(number, label)} is of the wine of note {note['note_id']}: no second tasting was noted."
+    )
+    outcome.tastings.append(note)
+    outcome.wines.append(identity)
+    outcome.note(number, label, "drunk", wine_id=identity.wine_id, on_record_before=True)
 
 
 def _record_who_made_it(change: Change, bottle_id: str, producer: str) -> None:
@@ -1618,19 +1740,22 @@ def _drunk(
     tasting: drinking.Tasting,
 ) -> None:
     """A wine that was drunk and is no bottle of the cellar: its record and the tasting."""
-    sha, note_id = row["photo_sha256"], _id_of_this_call(row, number)
+    of, note_id = _photo_of(row, number), _id_of_this_call(row, number)
+    read, producer = outcome.read_on(number, label), outcome.producers.get(number)
     identity = wines.identify(label, change.wines, change.names_before)
-    if known := drinking.known_already(change, identity.wine_id, tasting):
+    known = drinking.known_already(change, identity.wine_id, tasting)
+    # Also of a wine that is known: the back of a bottle says more than its front.
+    identity = _state(change, read, "extraction", str(uuid.uuid4()), of, producer)
+    _keep_which_wine(change, identity.wine_id, row, number)
+    _from_barcode(change, identity.wine_id, label)
+    if known:
         change.say(
-            f"Label {_numbered(number, label)} is on record as drunk already, {known}: nothing was added."
+            f"Label {_numbered(number, label)} is on record as drunk already, {known}: no second tasting was noted."
         )
     else:
-        read, producer = outcome.read_on(number, label), outcome.producers.get(number)
-        identity = _state(change, read, "extraction", str(uuid.uuid4()), sha, producer)
-        note_id = drinking.of_a_wine(change, identity.wine_id, tasting, _photo_of(row, number), note_id)
+        note_id = drinking.of_a_wine(change, identity.wine_id, tasting, of, note_id)
         outcome.note_ids.append(note_id)
         _say_when_nobody_said(change, row, tasting, note_id)
-        _from_barcode(change, identity.wine_id, label)
     outcome.wines.append(identity)
     outcome.note(number, label, "drunk", wine_id=identity.wine_id, on_record_before=identity.known)
 
@@ -1667,11 +1792,17 @@ def _refuse_wrong_answers(
         if number not in labels:
             known = ", ".join(map(str, sorted(labels))) or "none"
             raise ValueError(f"There is no wine on label {number}. Labels to answer for: {known}.")
+        if _tasting_named(change, answer):
+            if said.of(number) not in _DRUNK:
+                raise ValueError(
+                    f"Label {number} is said to be no wine that was drunk, so it is not of note {answer}."
+                )
+            continue
         if answer != ANOTHER and said.of(number) == "elsewhere":
             raise ValueError(_NO_BOTTLE_OF_THEIRS.format(number=number))
         if answer != ANOTHER:
             refuse_unless_it_arrived(change.bottle(answer))
-    named = [*settled.values(), *(a for a in answers.values() if a != ANOTHER)]
+    named = [*settled.values(), *(a for a in answers.values() if a in change.bottles)]
     if twice := {b for b in named if named.count(b) > 1}:
         raise ValueError(f"Two labels of this photo cannot both be bottle {', '.join(twice)}.")
 
@@ -1738,9 +1869,8 @@ def _attach(
             " it with update_bottle."
         )
     elif label:
-        identity = _reidentify(
-            change, bottle, _new_in(change, label, wine), "extraction", row["photo_sha256"]
-        )
+        new = _new_in(change, label, wine)
+        identity = _reidentify(change, bottle, new, "extraction", _photo_of(row, number))
         wine_id, wine, known = identity.wine_id, change.wines[identity.wine_id], identity.known
         outcome.wines += [identity] if wine_id not in {w.wine_id for w in outcome.wines} else []
         _from_barcode(change, wine_id, label)
@@ -2064,7 +2194,9 @@ def correct_from_photo(
                 f"{', '.join(owners)}: the owner stated this, which counts more than a photo. If the photo is right,"
                 " they correct it with update_bottle."
             )
-        wine_id = _correct_wine(change, bottle, {f: label[f] for f in fields}, "extraction", photo_sha256)
+        wine_id = _correct_wine(
+            change, bottle, {f: label[f] for f in fields}, "extraction", {"photo_sha256": photo_sha256}
+        )
         if wine_id != bottle["wine_id"]:
             change.event(bottle_id, "corrected", wine_id=wine_id)
         change.write()
@@ -2170,10 +2302,10 @@ def _correct_wine(
     bottle: Mapping[str, Any],
     facts: Facts,
     source: str = "owner",
-    photo_sha256: str | None = None,
+    of: Mapping[str, Any] | None = None,
 ) -> str:
     """Record what is right about the wine in a bottle, and say which bottles that touches."""
-    identity = _reidentify(change, bottle, facts, source, photo_sha256)
+    identity = _reidentify(change, bottle, facts, source, of)
     twins = [b for b in change.bottles.values() if b["wine_id"] == bottle["wine_id"] and b is not bottle]
     if identity.wine_id != bottle["wine_id"]:
         change.say(f"The bottle is now recorded as another wine: {identity.why}.")
@@ -2206,9 +2338,9 @@ def _reidentify(
     bottle: Mapping[str, Any],
     stated: Facts,
     source: str,
-    photo_sha256: str | None = None,
+    of: Mapping[str, Any] | None = None,
 ) -> Identity:
-    """Record what is newly stated about the wine in a bottle, on the wine it then is."""
+    """Record what is newly stated about the wine in a bottle, on the wine it then is. `of` names photo and label."""
     old_id = bottle["wine_id"]
     old = change.wines.get(old_id, {})
     new = dict(old)
@@ -2224,7 +2356,7 @@ def _reidentify(
         found = wines.identify(new, {i: w for i, w in change.wines.items() if i != old_id})
         identity = found if found.known else identity
     if stated:
-        change.state(identity.wine_id, source, photo_sha256=photo_sha256, **stated)
+        change.state(identity.wine_id, source, **(of or {}), **stated)
     return identity
 
 
@@ -2235,8 +2367,9 @@ def _carry_over(change: Change, old_id: str, new_id: str, without: Iterable[str]
         own = [line for line in said if line["source"] == source]
         facts = {k: v for k, v in wines.merged(own).get(old_id, {}).items() if k not in without}
         if facts:
-            photo = next((line["photo_sha256"] for line in reversed(own) if line["photo_sha256"]), None)
-            change.state(new_id, source, photo_sha256=photo, **facts)
+            photo = next((line for line in reversed(own) if line["photo_sha256"]), {})
+            of = {k: photo.get(k) for k in ("photo_sha256", "photo_label")}
+            change.state(new_id, source, **of, **facts)
 
 
 # --- opened and drunk -----------------------------------------------------------------------------------------------
@@ -2362,7 +2495,12 @@ def _one_drunk(change: Change, fields: Mapping[str, Any], own_bottle: bool) -> d
     if known := drinking.known_already(change, identity.wine_id, tasting):
         change.say(f"{wines.name(facts)} is on record as drunk already, {known}: nothing was added.")
     else:
-        identity = _state(change, facts, "owner", str(uuid.uuid4()), None)
+        if alike := _may_have_been(change, facts, "past" if own_bottle else "elsewhere"):
+            change.say(
+                f"{wines.name(facts)} was noted beside what may be the same wine: {_drunk_in_words(change, alike)}. If it"
+                " is, take_back_tasting takes the new one back."
+            )
+        identity = _state(change, facts, "owner", str(uuid.uuid4()), {})
         note_id = drinking.of_a_wine(change, identity.wine_id, tasting)
     return {"note_id": note_id, "wine": _shown(identity)}
 
