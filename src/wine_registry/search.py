@@ -377,7 +377,7 @@ def _names(word: Word) -> bool:
 
 
 def _is_used(word: str, used: Iterable[str]) -> bool:
-    """Whether the question has the word, or its other spelling: "frog" and "frogs" both stand for "Frog's"."""
+    """Whether the question has the word, or its other spelling: "baker" and "bakers" both stand for "Baker's"."""
     if len(word) == 1 or word.isdigit():
         return word in used
     return any(word == u or word + "s" == u or u.endswith(word) and len(u) == len(word) + 1 for u in used)
