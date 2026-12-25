@@ -890,7 +890,7 @@ NO_GRAPE: dict[str, tuple[Row, str]] = {
         "appellation",
     ),
 }
-MIXED: Row = {"appellation_label": "Napa Valley", "vintage": 2020, "colour": "red"}
+MIXED: Row = {"appellation_label": "Vin de France", "vintage": 2020, "colour": "red"}
 # The grapes and shares that were stated of a red wine, those on record, and whose years they are said to be.
 SHARES: dict[str, tuple[Row, Row, str | None]] = {
     "of-three": (
@@ -1272,7 +1272,8 @@ def odd_claims() -> list[Row]:
     found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, said in told.items()]
     for wine, (made_of, _, _) in SHARES.items():
         found.append(says(wine, producer="Mas Essai", **MIXED | made_of))
-    found.append(says("half-theirs", producer="Mas Essai", **MIXED | HALF_THEIRS))
+    in_napa = MIXED | {"appellation_label": "Napa Valley"}  # where the vintage chart has a note too
+    found.append(says("half-theirs", producer="Mas Essai", **in_napa | HALF_THEIRS))
     found.append(says("half-with-a-reason", **MIXED | HALF_THEIRS | {"window_override_reason": "Tasted it"}))
     found += [says(wine, source, 5, **said) for wine, (source, said) in SAID_TOO.items()]
     for wine, (said, corrected, _) in PEAKS.items():
@@ -1447,11 +1448,8 @@ def test_the_largest_grape_gives_the_years_and_is_named_when_it_is_not_the_main_
 def test_the_years_beside_a_peak_year_of_the_owners_are_told_too(odd_cellar: OddCellar):
     others = "The other years are those of Charbono, 38 % of the wine."
     half = odd_cellar.built.one("dim_wines", wine_id="half-theirs")
-    assert (half["window_source"], half["peak_start"], half["window_note"]) == (
-        "owner_override",
-        2022,
-        others,
-    )
+    assert (half["window_source"], half["peak_start"]) == ("owner_override", 2022)
+    assert half["window_note"].startswith("Fires from") and half["window_note"].endswith(f". {others}")
     assert odd_cellar.built.one("mart_drink_now", wine_id="half-theirs")["reason"].endswith(f" {others}")
     reasoned = odd_cellar.built.one("dim_wines", wine_id="half-with-a-reason")
     assert reasoned["window_note"] == f"Tasted it. {others}"
