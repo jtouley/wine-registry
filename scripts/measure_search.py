@@ -26,6 +26,7 @@ from wine_registry import search, warehouse
 from wine_registry.lake import Lake
 
 FIRST = 5
+TOGETHER = 50  # questions in one call, to be done sooner; the answers are the same as one by one
 
 
 def wilson(hits: int, of: int, z: float = 1.96) -> tuple[float, float]:
@@ -67,27 +68,35 @@ def measured(
     con: duckdb.DuckDBPyConnection, questions: dict[str, list[dict[str, Any]]]
 ) -> list[dict[str, Any]]:
     known, rows = search.known_words(con), []
-    for kind, asked in questions.items():
-        for question in asked:
-            start = time.perf_counter()
-            [near] = search.outside(con, [search.understood(question["query"], known)], known)
-            found = search.hits(near)
-            right = [bool(set(f.wine["reference_ids"]) & set(question["ids"])) for f in found]
-            sure = bool(found) and not search.doubts(found[0], found)
-            rows.append(
-                {
-                    "kind": kind,
-                    "seconds": time.perf_counter() - start,
-                    "found": bool(found),
-                    "first": right[:1] == [True],
-                    "among the first five": any(right[:FIRST]),
-                    "as the same wine": sure,
-                    "wrongly as the same wine": sure and not right[0],
-                    "best": f"{found[0].wine['producer']} | {found[0].wine['name']}" if found else None,
-                }
-                | question
-            )
+    every = [question | {"kind": kind} for kind, asked in questions.items() for question in asked]
+    for start in range(0, len(every), TOGETHER):
+        some = every[start : start + TOGETHER]
+        answers = search.outside(con, [search.understood(q["query"], known) for q in some], known)
+        rows += [_judged(question, search.hits(near)) for question, near in zip(some, answers, strict=True)]
     return rows
+
+
+def _judged(question: dict[str, Any], found: Sequence[search.Fit]) -> dict[str, Any]:
+    right = [bool(set(f.wine["reference_ids"]) & set(question["ids"])) for f in found]
+    sure = bool(found) and not search.doubts(found[0], found)
+    return question | {
+        "found": bool(found),
+        "first": right[:1] == [True],
+        "among the first five": any(right[:FIRST]),
+        "as the same wine": sure,
+        "wrongly as the same wine": sure and not right[0],
+        "best": f"{found[0].wine['producer']} | {found[0].wine['name']}" if found else None,
+    }
+
+
+def seconds(con: duckdb.DuckDBPyConnection, labels: Sequence[dict[str, Any]], times: int = 20) -> float:
+    """What a whole answer for these labels takes, the median of some calls."""
+    taken = []
+    for _ in range(times):
+        start = time.perf_counter()
+        search.find_each(con, labels)
+        taken.append(time.perf_counter() - start)
+    return sorted(taken)[times // 2]
 
 
 def share(rows: Sequence[dict[str, Any]], what: str) -> str:
@@ -108,10 +117,6 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
             print(f"{kind + ', ' + what:42}", share(by_kind[kind], what))
     for (kind, form), some in sorted(by_form.items()):
         print(f"  {kind}, {form}: {share(some, 'first' if kind == 'present' else 'found')}")
-    seconds = sorted(row["seconds"] for row in rows)
-    print(
-        f"seconds: half under {seconds[len(rows) // 2]:.2f}, 95% under {seconds[int(len(rows) * 0.95)]:.2f}"
-    )
 
 
 def main() -> None:
@@ -125,8 +130,13 @@ def main() -> None:
     args = parser.parse_args()
     questions = json.loads(args.questions.read_text(encoding="utf-8"))[args.side]
     gone = [i for kind in ("absent_producer", "absent_wine") for q in questions[kind] for i in q["ids"]]
-    rows = measured(without(Lake(args.lake), gone), questions)
+    con = without(Lake(args.lake), gone)
+    rows = measured(con, questions)
     report(rows)
+    labels = [{"text": q["query"]} for q in questions["present"][:10]]
+    print(
+        f"seconds: {seconds(con, labels[:1]):.2f} for one label, {seconds(con, labels):.2f} for ten in one call"
+    )
     for kind in questions:
         wrong = [
             r for r in rows if r["kind"] == kind and not r["first"] and (kind == "present" or r["found"])
