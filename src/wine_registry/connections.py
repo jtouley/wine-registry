@@ -12,8 +12,9 @@ import logging
 import secrets
 import time
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
+
+from . import settings
 
 DAY = 86400
 AGAIN_WITHIN = 60  # seconds in which a renewal that is asked for twice gets the same answer twice
@@ -48,7 +49,7 @@ def _new_token(id: str) -> str:
 
 
 def _today() -> str:
-    return datetime.now(UTC).date().isoformat()
+    return settings.day_of(settings.utcnow()).isoformat()
 
 
 class Connections:

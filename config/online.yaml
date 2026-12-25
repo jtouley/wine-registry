@@ -34,10 +34,13 @@ tools:
   - get_drink_now_queue
   - look_up_wine
   - explain_bottle
+  - get_orders
   - read_photo
   - add_bottle
   - ingest_bottle_photo
   - update_bottle
   - log_tasting_event
+  - add_order
+  - update_order
   - save_web_pages
   - take_back

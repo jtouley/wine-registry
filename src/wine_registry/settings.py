@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -86,12 +86,35 @@ def time_zone() -> ZoneInfo | None:
 
 def start_of(day: date) -> datetime:
     """When a day of the owner's begins, as the lake keeps it."""
-    return datetime.combine(day, time(), time_zone()).astimezone(UTC).replace(tzinfo=None)
+    return from_the_clock(datetime.combine(day, time()))
 
 
-def day_of(moment: datetime) -> date:
-    """The owner's day in which a moment of the lake falls."""
-    return moment.replace(tzinfo=UTC).astimezone(time_zone()).date()
+def from_the_clock(moment: datetime) -> datetime:
+    """A time on the owner's clock, as the lake keeps it."""
+    return moment.replace(tzinfo=time_zone()).astimezone(UTC).replace(tzinfo=None)
+
+
+def on_the_clock(moment: datetime | str) -> datetime:
+    """A time of the lake, or its text, on the owner's clock."""
+    kept = datetime.fromisoformat(moment) if isinstance(moment, str) else moment
+    return kept.replace(tzinfo=UTC).astimezone(time_zone()).replace(tzinfo=None)
+
+
+def day_of(moment: datetime | str) -> date:
+    """The owner's day in which a time of the lake falls. No date comes from such a time in another way: what its text
+    begins with is the day of UTC, which on an evening in America is the next one."""
+    return on_the_clock(moment).date()
+
+
+def minute_of(moment: datetime | str) -> str:
+    """A time of the lake as somebody reads it, on the owner's clock. The models have the macro `minute` for it."""
+    return f"{on_the_clock(moment):%Y-%m-%d %H:%M}"
+
+
+def latest_day() -> date:
+    """The last day that has begun: the owner's, and when nobody said where they are the last one that has begun
+    anywhere, which is this long before it does in UTC."""
+    return day_of(utcnow() + (timedelta() if time_zone() else timedelta(hours=14)))
 
 
 def today() -> date:

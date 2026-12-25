@@ -41,14 +41,12 @@ def cellar(tables):
             bottle = {"bottle_id": f"b-{name}", "wine_id": name, "display_name": name, "colour": colour}
             bottle |= {"status": "in_cellar", "storage_unit": "basement_fridge_1", "rack_slot": "A1"}
             bottle |= {"storage_temp_c": 11.0, "provenance_risk": "none", "needs_review": False}
-            bottle |= {"grapes": ["chardonnay"]}
+            bottle |= {"grapes": ["chardonnay"], "structure_basis": "appellation"}
             bottles.append(
                 bottle | {"drink_status": status, "drink_from": 2030} | values | (change or {}).get(name, {})
             )
             known.append(
-                {"wine_id": name, "colour": colour, "appellation_id": "somewhere", "abv": 13.0}
-                | {"structure_basis": "appellation"}
-                | values
+                {"wine_id": name, "colour": colour, "appellation_id": "somewhere", "abv": 13.0} | values
             )
             serving = {"serve_temp_min_c": serve[0], "serve_temp_max_c": serve[1], "decant_minutes": decant}
             queue.append(
@@ -452,10 +450,10 @@ def test_serving_and_place_come_with_the_answer(cellar):
 
 def test_a_bottle_without_an_appellation_is_served_as_the_queue_says(cellar):
     name = "Verduno Pelaverga"
-    con = cellar()
+    con = cellar(change={name: {"structure_basis": "grape"}})
     con.execute("DELETE FROM dim_wines WHERE wine_id = ?", [name])
     first = pair(con, "gochujang turkey")["pairings"][0]
-    assert first["display_name"] == name and first["structure_basis"] is None
+    assert (first["display_name"], first["structure_basis"]) == (name, "grape")
     assert (first["serve_temp_c"], first["glass"], first["decant_minutes"]) == ([13, 14], "universal", 0)
 
 

@@ -10,6 +10,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .. import settings
 from .change import EVENTS, HERE, LEAVES, MISTAKE, NOTES, Change, as_kept, ended
 
 ANOTHER = "new"  # the answer that a label is of a bottle or a tasting that is not on record yet
@@ -120,9 +121,14 @@ class OnRecord:
     def listed(self) -> list[dict[str, Any]]:
         """The same for a caller that goes on with it."""
         return [{"bottle_id": b["bottle_id"], "status": b["status"]} for b in self.bottles] + [
-            {k: t[k] for k in ("note_id", "wine_id", "own_bottle", "opened_at")}
+            {k: t[k] for k in ("note_id", "wine_id", "own_bottle")} | {"opened_on": opened_on(t)}
             for t in (*self.tastings, *self.maybe)
         ]
+
+
+def opened_on(tasting: Mapping[str, Any]) -> str | None:
+    """The day of a tasting, for an answer. Its time is UTC, and whoever reads that would take it for theirs."""
+    return str(settings.day_of(tasting["opened_at"])) if tasting["opened_at"] else None
 
 
 def _says(purpose: str, bottle: Mapping[str, Any]) -> bool:

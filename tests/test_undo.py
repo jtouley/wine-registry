@@ -158,6 +158,19 @@ def test_nothing_on_record_is_nothing_to_take_back(lake):
         undo.take_back(lake)
 
 
+def test_a_corrected_order_is_again_what_it_was(lake):
+    """Its day stands in two lines for each bottle, and one of them is the first of that bottle."""
+    ordered = [{"producer": "Domaine Imaginaire", "bottles": 2}]
+    order = orders.add_order(lake, ordered, ordered_on="2026-12-01", merchant="Example Wine Shop", duties=3)
+    said = ("order_id", "purchase_date", "status_since", "merchant", "duties_usd", "expected_arrival")
+    before = {b: [bottle[k] for k in said] for b, bottle in cellar.bottles(lake).items()}
+    about = {"ordered_on": "2026-11-30", "merchant": "Another Shop", "duties": 9, "expected_arrival": "2027"}
+    for name in about:
+        orders.correct_order(lake, order["order_id"], **{name: about[name]})
+        undo.take_back(lake, confirmed=True)
+        assert {b: [bottle[k] for k in said] for b, bottle in cellar.bottles(lake).items()} == before, name
+
+
 def test_a_step_of_an_order_taken_back_leaves_the_order(lake):
     """What arrived by mistake is on order again; what was never ordered was never there."""
     states, changes = [on_record(lake)], []
@@ -187,7 +200,7 @@ def test_a_bottle_recorded_today_may_have_been_drunk_before(lake, days):
     day = settings.today() - timedelta(days=days)
     cellar.log_tasting(lake, bottle, "consumed", occurred_at=day)
     state = cellar.bottles(lake)[bottle]
-    assert state["status"] == "consumed" and state["status_since"][:10] == day.isoformat()
+    assert state["status"] == "consumed" and settings.day_of(state["status_since"]) == day
 
 
 def test_a_bottle_is_not_drunk_before_the_day_it_was_bought(lake):
