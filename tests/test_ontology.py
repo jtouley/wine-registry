@@ -353,6 +353,63 @@ def test_asking_for_less_is_the_opposite_of_asking_for_more(less: str, more: str
     assert low < 2.5 < high
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Far from crisp",
+        "too soft to be crisp",
+        "more round than crisp",
+        "The acidity is rather low",
+        "acidity on the soft side is what it has: the acidity is soft",
+        "Its acidity isn't high",
+        "acidity fades quickly",
+        "lacks any real freshness",
+        "a lack of acidity",
+        "lacks desirable freshness",
+        "missing the fruit and acidity of the coast",
+        "short on acidity",
+        "hardly any acidity",
+        "no longer fresh",
+        "It has lost its freshness",
+        "misses the acidity of the coast",
+        "It could do with a bit more freshness",
+    ],
+)
+def test_little_freshness_is_told_in_many_ways(text: str):
+    assert ontology.text_axes(text)["acidity"] < 2.5
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The acidity is bright and crisp",
+        "short, crisp finish",
+        "light on the palate, and crisp",
+        "low in alcohol, crisp",
+        "lacks fruit but acidity is high",
+        "little more than crisp lemon",
+        "The tannins are soft and the acidity high",
+    ],
+)
+def test_a_word_of_denial_near_by_does_not_take_freshness_away(text: str):
+    assert ontology.text_axes(text)["acidity"] > 2.5
+
+
+@pytest.mark.parametrize(
+    "text", ["with acidity", "Acidity: 2 out of 10", "a wine of freshness, waited for in vain"]
+)
+def test_on_a_page_naming_the_acidity_does_not_say_how_much_there_is(text: str):
+    assert ontology.text_axes(text)["acidity"] > 2.5
+    assert ontology.text_axes(text, mentions=False) == {}
+
+
+@pytest.mark.parametrize(
+    "text", ["crisp", "bright acidity", "low acidity", "without freshness", "flabby", "firm tannins"]
+)
+def test_on_a_page_every_word_of_degree_counts_as_ever(text: str):
+    assert ontology.text_axes(text, mentions=False) == ontology.text_axes(text) != {}
+
+
 def moved(text: str, axis: str) -> float:
     return round(ontology.text_axes(text)[axis] - 2.5, 3)
 
@@ -785,7 +842,8 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
         "tasting_taxonomy": {
             "axes": {"acidity": {}, "body": {}},
             "terms": {"acidity": {"crisp": 1}, "body": {}},
-            "negation": {"factor": -0.5, "negating": ["not"], "passed_over": ["very"]},
+            "mentions": ["crisp"],
+            "negation": {"factor": -0.5, "negating": ["not"], "passed_over": ["very"], "steps": []},
         },
         "name_normalisation": names | {"steps": list(names["steps"])},
         "names_in_questions": {"also_called": {"tl": ["Testania"], "tl-burgundy": ["Bourgogne"]}},
@@ -885,6 +943,10 @@ def negation(**fields: Any) -> Edit:
         ("tasting_taxonomy", negation(negating=["not", False]), "False is not one plain lower-case word"),
         ("tasting_taxonomy", negation(passed_over=["not"]), "'not' is there twice"),
         ("tasting_taxonomy", negation(passed_over=["crisp"]), "'crisp' is never found"),
+        ("tasting_taxonomy", lambda f: f["mentions"].append("grip"), "mentions: 'grip' is not a term"),
+        ("tasting_taxonomy", negation(steps=[["(far from", "not"]]), "is not a pattern"),
+        ("tasting_taxonomy", negation(steps=[["far from", "\\1"]]), "is not a pattern"),
+        ("tasting_taxonomy", negation(steps=[["far from"]]), "is not a pattern"),
         ("name_normalisation", lambda f: f["steps"].append(["(", ""]), "is not a pattern"),
         ("name_normalisation", lambda f: f.update(added_words=["Vin Jaune"]), "'Vin Jaune' is not one word"),
     ],

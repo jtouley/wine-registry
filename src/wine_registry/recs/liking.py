@@ -15,8 +15,9 @@ from ..queries import rows
 from . import AXES, clean, config, explain, fit_of, plain_words, typical_style
 from .colour import colours_named
 from .dish import nothing
+from .refusals import REFUSED, Item, stances
 from .rules import how_met, score_of
-from .wishes import BREAK, VINTAGE, Limits, Taste, Wishes, called, names_in, refused_in, split_price, words_of
+from .wishes import BREAK, VINTAGE, Limits, Taste, Unclear, Wishes, called, split_price, words_of
 from .wishes import read as read_wishes
 
 _OTHER_END = {"high": "low", "low": "high"}
@@ -108,6 +109,7 @@ class _Said:
     years: frozenset[int] = frozenset()
     words: frozenset[str] = frozenset()
     max_price: float | None = None
+    not_by: frozenset[str] = frozenset()  # words behind a "not", in which a maker may be as well
 
 
 @dataclass(frozen=True)
@@ -143,6 +145,7 @@ class Liking:
             if said.sparkling is None and unwanted.sparkling
             else said.sparkling,
             sweetness=said.sweetness or ("dry" if unwanted.sweetness not in (None, "dry") else None),
+            not_sweetness=said.not_sweetness,
             leave_out=self.likes.refused,
             max_price_usd=self.likes.max_price,
             not_colours=(
@@ -150,6 +153,11 @@ class Liking:
                 *([unwanted.colour] if unwanted.colour and not self.less.named else []),
             ),
         )
+
+    @property
+    def unclear(self) -> tuple[Unclear, ...]:
+        """What may be a wish or a refusal."""
+        return self.likes.wishes.unclear + self.less.wishes.unclear
 
     @property
     def tastes(self) -> tuple[Taste, ...]:
@@ -266,43 +274,61 @@ def read(
     besides them."""
     said, price, remarks = _read(likes or "", places)
     named, asks = _of_one_colour(said.named, said.wishes.limits.colour or colour)
-    less, *_ = _read(liked_less or "", places)
-    less = replace(less, named=(*less.named, *(_named(n, places) for n in less.refused)))
-    return Liking(replace(said, named=named, max_price=price), less), [*remarks, *asks]
+    if len([look for look in said.wishes.looks if look[0] == "colour"]) > 1:
+        asks = []  # "red or white Burgundy" is both
+    less, *_ = _read(liked_less or "", places, is_complaint=True)
+    less = replace(
+        less,
+        named=(*less.named, *(_named(n, places) for n in less.refused)),
+        words=less.words | less.not_by | said.not_by,
+    )
+    liking = Liking(replace(said, named=named, max_price=price), less)
+    return liking, [*remarks, *(u.question for u in liking.unclear), *asks]
 
 
-def _read(text: str, places: Places) -> tuple[_Said, float | None, list[str]]:
+def _read(text: str, places: Places, *, is_complaint: bool = False) -> tuple[_Said, float | None, list[str]]:
     rest, price, remarks = split_price(text)
     words = words_of(rest)
-    wishes = read_wishes(words, is_about_wine=True)
-    left = [BREAK if i in wishes.used else w for i, w in enumerate(words)]
     matching = config()["matching"]
     plain = {*matching["generic_words"], *matching["wine_words"]}  # "white" is no name of a blend
 
     def is_a_wine(name: str) -> bool:
         return not plain.issuperset(name.split()) and bool(places.called(name) or ontology.grape_id(name))
 
-    refused, left = refused_in(left, is_a_wine)
-    names, unknown = names_in(left, is_a_wine)
+    wishes = read_wishes(words, is_about_wine=True, is_a_wine=is_a_wine, is_complaint=is_complaint)
+    unknown = {
+        i: w for i, w in enumerate(words) if i not in wishes.used and i not in wishes.places and w != BREAK
+    }
     generic = {*matching["generic_words"], *_small_words()}
-    named = dict.fromkeys((*wishes.limits.only, *names, *wishes.names))
+    makers = {i for i, w in unknown.items() if len(w) > 2 and w not in generic and not w.isdigit()}
+    not_by = {i for i in makers if _is_refused(words, i, wishes.items)}
+    named = dict.fromkeys((*wishes.limits.only, *wishes.wines, *wishes.names))
     said = _Said(
         tuple(_named(name, places) for name in named),
-        tuple(_named(n, places).name for n in (*wishes.limits.leave_out, *wishes.refused_names, *refused)),
+        tuple(
+            _named(n, places).name
+            for n in (*wishes.limits.leave_out, *wishes.refused_names, *wishes.refused_wines)
+        ),
         wishes,
-        frozenset(int(w) for w in unknown if VINTAGE.fullmatch(w)),
-        frozenset(w for w in unknown if len(w) > 2 and w not in generic and not w.isdigit()),
+        frozenset(int(w) for w in unknown.values() if VINTAGE.fullmatch(w)),
+        frozenset(words[i] for i in makers - not_by),
+        not_by=frozenset(words[i] for i in not_by),
     )
     return said, price, remarks
 
 
+def _is_refused(words: Sequence[str], at: int, items: Sequence[Item]) -> bool:
+    """ "Anything but Gaja": a word that is no wish may be the name of a maker."""
+    maker = Item(at, at + 1, "name")
+    listed = sorted((*items, maker), key=lambda i: i.start)
+    return stances(words, listed)[listed.index(maker)].meaning == REFUSED
+
+
 def _small_words() -> Iterable[str]:
     file = settings.ontology("wine_wishes")
-    return [
-        w
-        for p in (*settings.ontology("food_pairing_rules")["ignored"], *file["passed_over"])
-        for w in p.split()
-    ]
+    of_refusals = (file["refusals"][k] for k in ("contractions", "passed_over", "copulas"))
+    listed = (settings.ontology("food_pairing_rules")["ignored"], file["passed_over"], *of_refusals)
+    return [w for phrases in listed for p in phrases for w in p.split()]
 
 
 def _named(name: str, places: Places) -> Named:

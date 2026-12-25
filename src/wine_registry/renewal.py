@@ -215,7 +215,7 @@ def in_no_table(lake: Lake, manifest: Mapping[str, Any]) -> list[str]:
 
     def called(line: Mapping[str, Any]) -> str:
         wine_id = line["wine_id"] or bottled.get(line.get("bottle_id"))
-        return wines.name(known.get(wine_id or "", {})) or "a wine without a name"
+        return wines.name(known.get(wine_id or "", {})) or line.get("wine_name") or "a wine without a name"
 
     said = Counter(f"{called(line)} ({did})" for line, did in _what_they_did(lines, bottled))
     named = [f"{count} x {what}" if count > 1 else what for what, count in said.items()]
@@ -244,14 +244,17 @@ def _what_they_did(
     lines: Mapping[str, Sequence[dict[str, Any]]], bottled: Mapping[str, str]
 ) -> Iterator[tuple[dict[str, Any], str]]:
     """Each line with what it did. A wine is named by itself only when nothing happened to a bottle of it."""
-    events, tastings, records = (
-        [*contracts.understood(table, lines.get(table, ()))]
-        for table in ("raw_bottle_events", "raw_tasting_notes", "raw_wine_records")
-    )
+    known = {table: [*contracts.understood(table, of)] for table, of in lines.items()}
+    events = known.get("raw_bottle_events", [])
     yield from ((event, _DID[event["event_type"]]) for event in events)
     named = {event["wine_id"] or bottled.get(event["bottle_id"]) for event in events}
-    for of, did in ((tastings, "tasted"), (records, "described")):
-        for line in of:
-            if line["wine_id"] not in named:
-                named.add(line["wine_id"])
+    for table, did in (
+        ("raw_tasting_notes", "tasted"),
+        ("raw_wine_records", "described"),
+        ("raw_web_facts", "read about"),
+    ):
+        for line in known.get(table, []):
+            wine = line["wine_id"] or line.get("wine_name")
+            if wine not in named:
+                named.add(wine)
                 yield line, did

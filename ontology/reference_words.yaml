@@ -6,7 +6,7 @@
 # none of these words is unknown, and passes for what most wines are: still and dry.
 
 sweetness: # the first group with a match decides
-  - {is: off_dry, words: [off dry, semi dry, semidry, medium dry, demi sec, semi seco, semisecco, halbtrocken, feinherb, amabile, abboccato]}
+  - {is: off_dry, words: [off dry, semi dry, semidry, medium dry, demi sec, semi seco, semisecco, halbtrocken, feinherb, amabile, abboccato, adamado, meio seco]}
   - {is: sweet, words: [semi sweet, medium sweet, semi dulce]}
   - {is: dry, words: [dry, sec, secco, seco, trocken, grosses gewachs, gg, brut]}
   - is: sweet
@@ -14,7 +14,7 @@ sweetness: # the first group with a match decides
       sweet, dessert, late harvest, late picked, noble rot, botrytis, ice wine, icewine, eiswein, auslese, beerenauslese,
       trockenbeerenauslese, lieblich, suss, vendange tardive, vendanges tardives, vendemmia tardiva, vendimia tardia,
       colheita tardia, grains nobles, moelleux, doux, liquoreux, vin de paille, dolce, dulce, doce, passito, recioto,
-      vin santo, vinsanto, picolit, aszu, szamorodni, sauternes, barsac, monbazillac, loupiac, sainte croix du mont,
+      vin santo, vinsanto, picolit, aszu, szamorodni, eszencia, essencia, sauternes, barsac, monbazillac, loupiac, sainte croix du mont,
       coteaux du layon, quarts de chaume, bonnezeaux, banyuls, maury, rivesaltes, muscat de beaumes de venise, port, porto,
       tawny, moscato, moscatel, pedro ximenez, px, brachetto d acqui,
     ]
@@ -25,7 +25,8 @@ dry_or_sweet: [
   mosel, rheingau, muscat, lambrusco, scheurebe,
 ]
 off_dry_in_a_review: [off dry]
-not_these: [port phillip, porto vecchio, porto pino] # places by the sea
+# Places by the sea, a creek and vineyards without water: they say nothing of the wine.
+not_these: [port phillip, porto vecchio, porto pino, dry creek, arroyo seco, dry farmed, dry grown, dry land, dry stack, dry dam, dry bore]
 
 # Beside sparkling_words of name_normalisation.yaml, and the places and grapes whose every style is sparkling.
 sparkling_in_a_review: [sparkler, this sparkling wine]

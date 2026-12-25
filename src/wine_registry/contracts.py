@@ -283,6 +283,23 @@ def _annotation(p: Mapping[str, Any], name: str) -> Any:
     return _PYDANTIC_TYPES[p["logicalType"]]
 
 
+def json_schema(prop: Mapping[str, Any]) -> dict[str, Any]:
+    """A column as an assistant is told of it. Without "this or null": some apps refuse that, and what may be null can be
+    left out."""
+    kind = prop["logicalType"]
+    said = [prop.get("description", "")]
+    schema: dict[str, Any] = {"type": "string", "format": "date"} if kind == "date" else {"type": kind}
+    if allowed := enum_of(prop):
+        schema["enum"] = list(allowed)
+        said += [f"{e['value']}: {e['description']}" for e in prop["enum"] if e.get("description")]
+    if items := prop.get("items"):
+        schema["items"] = json_schema(items)
+    if fields := prop.get("properties"):
+        schema["properties"] = {p["name"]: json_schema(p) for p in fields}
+        schema["required"] = [p["name"] for p in fields if p.get("required")]
+    return schema | ({"description": text} if (text := " ".join(filter(None, said))) else {})
+
+
 def null_out_of_range(prop: Mapping[str, Any], value: Any) -> Any:
     """`value` with every number outside its contract's limits set to null, at any depth.
 
