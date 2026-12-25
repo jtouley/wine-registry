@@ -907,6 +907,8 @@ def test_who_says_that_it_was_not_corked_did_not_like_the_wine(lake: Lake):
         remarks.read_again(lake, answer["remark_id"], [corked], fault_ruled_out=True)
 
 
+@pytest.mark.dbt
+@pytest.mark.usefixtures("no_text_model")
 def test_what_is_said_of_a_faulty_bottle_is_kept_and_counts_for_nothing(lake: Lake, clock):
     """But a wine that was good on the first evening stays good when the rest of the bottle turned."""
     loved, awful = aspect("whole", "Loved"), aspect("whole", "Awful", feeling="disliked")
