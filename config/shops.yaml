@@ -4,7 +4,7 @@
 source: overture_shops # its file in catalog/, once a release is stored
 
 # Goes with every answer. Overture asks for its name, Foursquare for its line.
-credit: "Shops: Overture Maps Foundation, overturemaps.org. Data from Meta, Microsoft and others (CDLA Permissive 2.0), AllThePlaces (CC0 1.0) and Foursquare (Apache 2.0; Copyright 2024 Foursquare Labs, Inc. All rights reserved.). Shortened here."
+credit: "Shops: Overture Maps Foundation, overturemaps.org. Data from Meta, Microsoft and others (CDLA Permissive 2.0), AllThePlaces (CC0 1.0) and Foursquare (Apache 2.0; Copyright 2024 Foursquare Labs, Inc. All rights reserved. Foursquare data was transformed to the Overture schema.). Shortened here."
 
 # How the file to store is made from a release, whose files are too large to keep and are deleted after 60 days: US shops with
 # beer, wine and spirits, and places whose name says wine shop. Overture's own layout, without e-mail addresses. The box around
@@ -39,9 +39,15 @@ columns:
 # --- the place ---
 
 most_miles: 100
-# The shops of a town should lie together. When fewer than this share are within so many miles of its middle, the name is of
-# two towns, or the addresses are wrong, and the person is asked for a ZIP code.
+# The shops of a town should lie together. When fewer than this share are within so many miles of the one in the middle, the
+# name is of two towns, or the addresses are wrong, and the person is asked for a ZIP code. When only a few are not, it is said.
 one_town: {miles: 15, share: 0.8}
+some_are_far: "Some shops listed for {place} are more than {miles} miles from its middle. If you mean another part of it, or another town of that name, give a ZIP code."
+# Until a release is stored, the answer has the search words and no shops.
+no_listing: "No listing of shops is stored here yet, so no shop is named. The search words are for a web search, and the place in them was not checked."
+longest_town: 4 # words
+before_a_place: [near, nearby, around, in, by, outside, close to, next to]
+after_a_place: [usa, us, u s a, u s, united states, united states of america, america]
 town_likeness: 80 # 0 to 100: from here a town is offered as "did you mean"
 # Written in two ways, in towns' names.
 town_words: {saint: st, sainte: ste, fort: ft, mount: mt, north: n, south: s, east: e, west: w}
@@ -69,6 +75,8 @@ listed_as:
 generic_words: [the, a, an, and, of, at, "on", in, wine, wines, liquor, liquors, spirit, spirits, beer, beers, ale, shop, shoppe,
   shops, store, stores, market, mart, merchant, merchants, company, co, inc, llc, ltd, corp, fine, beverage, beverages,
   package, discount, bottle, bottles, warehouse, outlet, cellar, cellars, com, www, s] # the s of "Dunmore's"
+# Of those, the ones that say what kind of shop it is, without a plural s. When both names have some, and they differ, it is asked.
+kind_words: [wine, liquor, spirit, beer, ale, market, mart, beverage, package, bottle, warehouse, outlet, cellar]
 name_likeness: 80 # 0 to 100, set on one half of evals/shops and measured on the other
 
 # --- what the assistant does with it ---
@@ -80,4 +88,5 @@ check:
   - "how old the page is"
 ask_the_shop: "Do you have {kind} in stock, which vintage is it, and what does a bottle cost?"
 said_as: {off_dry: off-dry, rose: rosé} # the words of the tables
+ask_which: "No shop near here has the names under noted_but_not_here, which are on your record. Is one of these shops meant by one of them?"
 any_wine: "a wine like the one I'm after" # in that question, when no kind was named

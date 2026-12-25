@@ -16,6 +16,7 @@ from wine_registry.recs import shops
 from wine_registry.recs.shops import find_wine_shops
 
 RELEASE = "2031-05-21.0"
+NOT = "no name like it on record"
 
 
 # --- from a release to the lake -------------------------------------------------------------------------------------
@@ -98,6 +99,7 @@ def bought(*merchants: str, status: str = "in_cellar") -> list[dict[str, Any]]:
 
 
 PLACES = [
+    {"appellation_id": "an-italy", "name": "Italy", "level": "country", "aliases": ["Italian"]},
     {"appellation_id": "a-burgundy", "name": "Burgundy", "level": "region"},
     {"appellation_id": "fr-burgundy-saint-romain", "name": "Saint-Romain", "parent_id": "a-burgundy"}
     | {"level": "appellation", "colours": ["white", "red"]},
@@ -129,6 +131,7 @@ def names(answer: shops.NearbyShops) -> list[str]:
 def test_the_answer_has_what_is_needed_to_ask_the_shops(quillhaven: duckdb.DuckDBPyConnection) -> None:
     answer = find_wine_shops(quillhaven, "Quillhaven, VT", looking_for="a white Saint-Romain")
     assert (answer["question"], answer["place"], answer["more_shops"]) == (None, "Quillhaven, VT", 0)
+    assert answer["search_words"] == "wine shop Quillhaven VT white Saint-Romain"
     assert names(answer) == ["Quill Wine & Spirits", "Osprey Wine Shop", "Dram Liquors"], "wine shops first"
     assert answer["shops"][0] == {
         "name": "Quill Wine & Spirits",
@@ -141,7 +144,7 @@ def test_the_answer_has_what_is_needed_to_ask_the_shops(quillhaven: duckdb.DuckD
         "website": "https://q.example",
         "listed_as": "a shop with beer, wine and spirits",
         "call_first": False,
-        "bought_there_before": "not on record",
+        "bought_there_before": NOT,
         "stock": "unknown",
         "search_words": '"Quill Wine & Spirits" Quillhaven VT white Saint-Romain',
     }
@@ -151,6 +154,7 @@ def test_the_answer_has_what_is_needed_to_ask_the_shops(quillhaven: duckdb.DuckD
     )
     assert len(answer["check"]) == 4 and "Overture Maps Foundation" in answer["credit"]
     assert any("2031-05-21" in r for r in answer["remarks"])
+    assert not any("you bought from" in r or "on your record" in r for r in answer["remarks"])
 
 
 def test_a_wider_circle_and_a_shorter_list(quillhaven: duckdb.DuckDBPyConnection) -> None:
@@ -173,9 +177,14 @@ def test_a_wider_circle_and_a_shorter_list(quillhaven: duckdb.DuckDBPyConnection
     [
         ("quillhaven, vermont", "Quillhaven, VT"),
         ("Quillhaven, V.T.", "Quillhaven, VT"),
-        ("05999", "ZIP code 05999"),
-        ("near 05999-1234", "ZIP code 05999"),
-        ("Quillhaven, VT 05999", "ZIP code 05999"),
+        ("near Quillhaven VT", "Quillhaven, VT"),
+        ("around Quillhaven, VT, USA", "Quillhaven, VT"),
+        ("Quillhaven, Vermont, U.S.A.", "Quillhaven, VT"),
+        ("05999", "Quillhaven, VT 05999"),
+        ("near 05999-1234?", "Quillhaven, VT 05999"),
+        ("05999 USA", "Quillhaven, VT 05999"),
+        ("05999, VT.", "Quillhaven, VT 05999"),
+        ("Osprey, VT 05999", "Quillhaven, VT 05999"),
         ("Saint Orrin, VT", "St. Orrin, VT"),
         ("Orrin, West Virginia", "Orrin, WV"),
         ("New York, New York", "New York, NY"),
@@ -199,6 +208,9 @@ def test_a_town_with_its_state_or_a_zip_code(tables: Tables, place: str, underst
         ("Elsewhere, VT", 'No shop on record is in "Elsewhere, VT". Which larger town is near, or which ZIP code?'),
         ("Osprey, IA", 'No shop on record is in "Osprey, IA". Which larger town is near, or which ZIP code?'),
         ("00001", "No shop on record has the ZIP code 00001. Which town is near it, with its state?"),
+        ("Quillhaven 00001", "No shop on record has the ZIP code 00001. Which town is near it, with its state?"),
+        ("Quilhaven VT 00001", 'No shop on record is in "Quilhaven VT 00001". Did you mean Quillhaven, VT?'),
+        ("Quillhaven, NY 05999", "The ZIP code 05999 is of Quillhaven, VT 05999, not in NY. Which of the two do you mean?"),
         ("Twin Falls, VT", "The shops listed for Twin Falls, VT are far apart. Which town or ZIP code nearby do you mean?"),
         (" ", "Which town, with its state, or which ZIP code?"),
     ],
@@ -213,9 +225,56 @@ def test_a_place_that_is_unclear_is_asked_about(tables: Tables, place: str, aske
     assert (answer["question"], answer["place"], answer["shops"]) == (asked, None, [])
 
 
-def test_without_a_listing_it_says_so(tables: Tables) -> None:
-    with pytest.raises(ValueError, match="No shops are stored yet"):
-        find_wine_shops(tables(), "Quillhaven, VT")
+@pytest.mark.parametrize(
+    ("here", "there", "miles", "is_asked"),
+    [
+        (1, 1, 28, True),
+        (2, 2, 28, True),
+        (5, 5, 28, True),
+        (3, 1, 90, True),
+        (4, 1, 90, False),
+        (5, 0, 90, False),
+    ],
+)
+@pytest.mark.parametrize("place", ["Twin Falls, VT", "05111"])
+def test_two_towns_of_one_name(
+    tables: Tables, place: str, here: int, there: int, miles: float, is_asked: bool
+) -> None:
+    both = [shop(f"{n}", f"A {n}", town="Twin Falls", zip="05111") for n in range(here)]
+    both += [shop(f"x{n}", f"X {n}", town="Twin Falls", zip="05111", miles=miles) for n in range(there)]
+    answer = find_wine_shops(tables(dim_wine_shops=both), place)
+    assert (answer["question"] or "").endswith("Which town or ZIP code nearby do you mean?") == is_asked
+    assert [n[0] for n in names(answer)] == ([] if is_asked else ["A"] * here)
+    assert any("another town of that name" in r for r in answer["remarks"]) == (there > 0 and not is_asked)
+
+
+def test_a_zip_code_without_a_shop_goes_by_its_town(quillhaven: duckdb.DuckDBPyConnection) -> None:
+    answer = find_wine_shops(quillhaven, "Quillhaven, VT 00001")
+    assert (answer["place"], len(answer["shops"])) == ("Quillhaven, VT", 3)
+    assert answer["remarks"][0] == "No shop on record has the ZIP code 00001, so this goes by Quillhaven, VT."
+
+
+@pytest.mark.parametrize(
+    ("place", "search_words"),
+    [
+        ("near quillhaven, Vermont", "wine shop Quillhaven VT white Saint-Romain"),
+        ("Quillhaven 05999", "wine shop 05999 white Saint-Romain"),
+        ("Quillhaven", None),
+        ("the fridge I keep at my aunt's in Quillhaven VT", None),
+    ],
+)
+def test_without_a_listing_there_are_search_words(
+    tables: Tables, place: str, search_words: str | None
+) -> None:
+    answer = find_wine_shops(tables(dim_appellations=PLACES), place, looking_for="a 2019 white Saint-Romain")
+    assert (answer["shops"], answer["search_words"]) == ([], search_words)
+    if search_words is None:
+        assert answer["question"] == "Which town, with its state, or which ZIP code?"
+        return
+    assert answer["question"] is None and answer["remarks"][0].startswith(
+        "No listing of shops is stored here yet"
+    )
+    assert "white Saint-Romain" in (answer["ask_the_shop"] or "") and answer["check"]
 
 
 # --- what leaves the program in the search words ---
@@ -229,6 +288,9 @@ def test_without_a_listing_it_says_so(tables: Tables) -> None:
         ("rosé", "rosé wine"),
         ("an off-dry white, or sparkling", "off-dry sparkling white wine"),
         ("dry Riesling", "dry Riesling"),
+        ("an Italian red", "red wine from Italy"),
+        ("Italian Pinot Noir", "Pinot Noir from Italy"),
+        ("red or white", None),
         ("Domaine Essai 'Les Inventés' 2019, bought at Quill", None),
     ],
 )
@@ -238,7 +300,8 @@ def test_only_the_kind_of_wine_goes_into_the_search_words(
     answer = find_wine_shops(quillhaven, "05999", looking_for=looking_for)
     assert answer["kind"] == kind
     assert {s["search_words"].partition(" VT ")[2] for s in answer["shops"]} == {kind or "wine"}
-    said = " ".join([str(answer["ask_the_shop"]), *(s["search_words"] for s in answer["shops"])])
+    assert answer["search_words"] == f"wine shop Quillhaven VT 05999 {kind or ''}".strip()
+    said = f"{answer['ask_the_shop']} {[s['search_words'] for s in answer['shops']]}"
     assert not any(word in said for word in ("2019", "Essai", "48", "Invent", "paid"))
     told = any("Makers, years and the rest are left out." in r for r in answer["remarks"])
     assert told == ("Essai" in looking_for and kind is not None)
@@ -261,7 +324,7 @@ def test_shops_they_bought_from_come_first(tables: Tables) -> None:
         shop("other", "Grand Cask", town="Osprey", zip=None, miles=60),
     ]
     records = [
-        *bought("Dram", "Grand Cask", "Quilt Wine"),
+        *bought("Dram", "Grand Cask", "Quilt Wine", "Twelve Corks"),
         *bought("Larkspur", status="cancelled"),
         *({**line, "is_current": False} for line in bought("Tamsin")),
     ]
@@ -273,36 +336,63 @@ def test_shops_they_bought_from_come_first(tables: Tables) -> None:
         "Dram Liquors": "yes",
         "Grand Cask #12": "maybe",
         "Quill Wine & Spirits": "maybe",
-        "Osprey Wine Shop": "not on record",
-        "Larkspur Cellars": "not on record",
-        "Tamsin Wines": "not on record",
+        "Osprey Wine Shop": NOT,
+        "Larkspur Cellars": NOT,
+        "Tamsin Wines": NOT,
     }
     assert names(answer)[0] == "Dram Liquors"
     assert answer["to_confirm"] == [
         {"shop": "Quill Wine & Spirits, 5 Invented St", "on_record_as": "Quilt Wine"},
         {"shop": "Grand Cask #12, 5 Invented St", "on_record_as": "Grand Cask"},
     ]
-
-
-@pytest.mark.parametrize(
-    ("on_record", "town", "said"),
-    [("Grand Cask", "Osprey", "maybe"), ("Grand Cask, Osprey", "Osprey", "yes")],
-)
-def test_a_name_that_two_shops_have(tables: Tables, on_record: str, town: str, said: str) -> None:
-    two = [shop("one", "Grand Cask", town="Osprey"), shop("two", "Grand Cask", town="Larkspur", miles=60)]
-    con = tables(dim_wine_shops=two, fct_cellar_inventory=bought(on_record))
-    [found] = find_wine_shops(con, f"{town}, VT")["shops"]
-    assert found["bought_there_before"] == said
+    assert answer["noted_but_not_here"] == ["Twelve Corks"], "neither cancelled nor corrected ones"
+    assert any(
+        r.startswith("No shop near here has the names under noted_but_not_here") for r in answer["remarks"]
+    )
+    assert any(r.startswith("Shops you bought from come first") for r in answer["remarks"])
 
 
 @pytest.mark.parametrize(
     ("on_record", "listed", "said"),
     [
+        ("Quill", ["Quill Wines", "Quill Liquors", "Quill Market"], ["maybe", "maybe", "maybe"]),
+        ("Quill, Osprey", ["Quill Wines", "Quill Liquors", "Quill Market"], ["maybe", "yes", "maybe"]),
+        ("Quill Wines", ["Quill Wines", "Quill Wine & Spirits", "Quill Liquors"], ["yes", "maybe", "maybe"]),
+        ("Quill Wines", ["Quill Wine & Spirits", "Quill Liquors", "Dram"], ["yes", "maybe", NOT]),
+        ("Grand Cask", ["Grand Cask", "Grand Cask", "Dram"], ["maybe", "maybe", NOT]),
+        ("Grand Cask", ["Grand Cask", "Grand Cask #7", "Grand Cask #12"], ["maybe", "maybe", "maybe"]),
+        ("Grand Cask #12", ["Grand Cask", "Grand Cask #7", "Grand Cask #12"], ["maybe", "maybe", "yes"]),
+        ("Grand Cask #12", ["Dram", "Grand Cask #7", "Grand Cask #12"], [NOT, "maybe", "yes"]),
+        ("The Wine Shop", ["The Wine Shop", "Dram", "Quill"], ["maybe", NOT, NOT]),
+    ],
+)
+def test_a_name_that_several_shops_can_have(
+    tables: Tables, on_record: str, listed: list[str], said: list[str]
+) -> None:
+    towns = [("Quillhaven", 0), ("Osprey", 60), ("Larkspur", 90)]
+    three = [shop(town, name, town=town, miles=m) for name, (town, m) in zip(listed, towns, strict=True)]
+    con = tables(dim_wine_shops=three, fct_cellar_inventory=bought(on_record))
+    found = [find_wine_shops(con, f"{town}, VT")["shops"][0]["bought_there_before"] for town, _ in towns]
+    assert found == said
+
+
+@pytest.mark.parametrize(
+    ("on_record", "listed", "said"),
+    [
+        ("Quill Market", "Quill Liquors", "maybe"),
+        ("Quill Beer Company", "Quill Wine & Spirits", "maybe"),
+        ("Quill Cellars", "Quill Package Store", "maybe"),
+        ("Quill Wine & Beer", "Quill Wine & Spirits", "maybe"),
+        ("Quill Wines", "Quill Wine & Spirits", "yes"),
+        ("Quill Shop", "Quill Liquors", "yes"),
+        ("Grand Cask #12", "Grand Cask #7", "maybe"),
+        ("Grand Cask # 12", "Grand Cask #12", "yes"),
+        ("Osprey Wine Shop #2", "Osprey Wine Shop #3", "maybe"),
         ("Wine Shop", "The Wine Shop", "maybe"),
         ("The Wine Shop, Osprey", "Osprey Wine Shop", "yes"),
         ("Osprey Wines", "Osprey Wine Shop", "maybe"),
-        ("Osprey Wines", "The Wine Shop", "not on record"),
+        ("Osprey Wines", "The Wine Shop", NOT),
     ],
 )
-def test_a_name_of_words_that_many_shops_have(on_record: str, listed: str, said: str) -> None:
+def test_words_that_many_shops_have(on_record: str, listed: str, said: str) -> None:
     assert shops.same_shop(on_record, listed, "Osprey") == said

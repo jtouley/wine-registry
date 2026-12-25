@@ -14,7 +14,7 @@ from pathlib import Path
 from wine_registry.recs.shops import same_shop
 
 HERE = Path(__file__).parent
-SAID = {"yes": "taken for it", "maybe": "the person is asked", "not on record": "nothing said"}
+SAID = {"yes": "taken for it", "maybe": "the person is asked", "no name like it on record": "nothing said"}
 
 
 def tables() -> str:
