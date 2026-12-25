@@ -178,12 +178,17 @@ node_soils:
   at-lower-austria-kamptal: [loess]
   at-lower-austria-kremstal: [loess]
   at-lower-austria-wagram: [loess]
+  # Gravel, sand and river soils in the west, volcanic in the east; St. Helena has gravel and clay in the south and west;
+  # Carneros is "clay dominated": https://napavintners.com/napa_valley/appellations/
+  us-california-napa-valley-rutherford: [alluvial, gravel, volcanic]
+  us-california-napa-valley-st-helena: [gravel, clay, volcanic]
   us-california-napa-valley-stags-leap-district: [volcanic]
   us-california-napa-valley-howell-mountain: [volcanic]
   us-california-napa-valley-diamond-mountain-district: [volcanic]
   us-california-napa-valley-calistoga: [volcanic]
   us-california-napa-valley-coombsville: [volcanic]
   us-california-napa-valley-atlas-peak: [volcanic]
+  us-california-carneros: [clay]
   us-california-sonoma-county-knights-valley: [volcanic]
   us-oregon-willamette-valley-dundee-hills: [volcanic]
   us-oregon-willamette-valley-eola-amity-hills: [volcanic]
@@ -256,6 +261,7 @@ node_climates:
   de-ahr: cool_continental
   at-lower-austria: continental
   at-burgenland: continental
+  us-california-napa-valley: mediterranean
   us-california-carneros: moderate_maritime
   us-california-sonoma-county-russian-river-valley: moderate_maritime
   us-california-sonoma-county-sonoma-coast: moderate_maritime

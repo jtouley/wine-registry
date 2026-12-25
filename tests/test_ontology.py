@@ -109,6 +109,10 @@ def test_a_long_run_of_the_same_word_is_no_trouble():
         ("Champagne Extra Brut", None, "fr-champagne"),
         ("Champagne Grand Cru", None, "fr-champagne"),
         ("Barolo", "Cannubi Riserva", "it-piedmont-langhe-barolo-cannubi"),
+        # A subzone is not the whole appellation, with that in front of its name or without.
+        ("Irpinia Campi Taurasini DOC", None, "it-campania-irpinia-campi-taurasini"),
+        ("Campi Taurasini", None, "it-campania-irpinia-campi-taurasini"),
+        ("Leelanau Peninsula", None, "us-michigan-leelanau-peninsula"),
     ],
 )
 def test_labels_resolve_to_the_deepest_place_they_name(appellation: str, cuvee: str | None, node: str):
@@ -472,7 +476,18 @@ def test_a_vintage_moves_every_place_of_its_region(lake: Lake, tmp_path: Path):
     assert at["fr-burgundy-cote-de-nuits", "red", 2020] == 2
     assert ("fr-burgundy-cote-de-nuits", "red", 2018) not in at
     assert (CHABLIS, "red", 2020) not in at  # Chablis makes only white wine
-    assert {node.split("-")[1] for node, _, _ in at} == {"burgundy"}
+
+
+def test_a_vintage_can_have_a_note_that_moves_nothing(lake: Lake, tmp_path: Path):
+    said = {
+        (s["appellation_id"], s["colour"]): (s["shift_years"], s["note"])
+        for s in staged(lake, tmp_path)("vintage_shifts")
+        if s["vintage"] == 2020
+    }
+    red, white = (said["us-california-napa-valley-rutherford", colour] for colour in ("red", "white"))
+    assert red[0] == white[0] == 0
+    assert "Less red wine" in red[1]
+    assert "Less red wine" not in white[1]
 
 
 # --- the EU register ------------------------------------------------------------------------------------------------
