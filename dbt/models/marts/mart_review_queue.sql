@@ -6,7 +6,7 @@ with bottles as (
 -- order is among them; one whose order came to nothing is not.
 known as (
     select *
-    from {{ ref('int_wine_enriched') }}
+    from {{ ref('int_wine_gaps') }}
     where wine_id in (
         select wine_id from {{ ref('int_bottle_states') }} where is_current and status not in ('cancelled', 'arrived_broken')
     )
@@ -17,14 +17,10 @@ wines as (
     select * from known where wine_id in (select wine_id from bottles)
 ),
 
--- What is wrong with the stated grapes: not in the ontology, or not in the list of the place, where that is whole. A list
--- with gaps says nothing of a grape that isn't in it, and an American viticultural area has none.
+-- Stated grapes that are not in the list of the place, where that is whole. A list with gaps says nothing of a grape that
+-- isn't in it, and an American viticultural area has none.
 odd_grapes as (
-    select w.wine_id, u.name as grape, 'is not a name the grape list knows' as problem
-    from wines as w
-    inner join {{ ref('int_wine_grapes') }} as g on g.wine_id = w.wine_id, unnest(g.unknown_names) as u (name)
-    union all
-    select w.wine_id, o.name, 'is not in the EU register''s list of grapes for ' || n.name
+    select w.wine_id, o.name as grape, n.name as place_name
     from wines as w
     inner join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
     cross join unnest(w.grapes) as s (grape_id)
@@ -188,65 +184,82 @@ items as (
         end as detail
     from known
     -- A name the ontology lacks can be added to it without the bottle, and puts the wine in dim_wines.
-    where appellation_id is null and (appellation_label is not null or wine_id in (select wine_id from wines))
+    where
+        list_contains(questions, 'unmatched_appellation') and (appellation_label is not null or wine_id in (select wine_id from wines))
     union all by name
     select
         'unknown_vintage' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        w.display_name || ' has neither a vintage nor NV on record, so '
+        wine_id,
+        display_name || ' has neither a vintage nor NV on record, so '
         || case
-            when d.window_source = 'none' then 'it has no drinking window.'
+            when window_source = 'none' then 'it has no drinking window.'
             else 'the peak years the owner stated cannot be compared with an ageing curve.'
         end as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    where w.vintage_status = 'unknown'
+    from wines
+    where list_contains(questions, 'unknown_vintage')
     union all by name
     select
         'unknown_colour' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        'The colour of ' || w.display_name || ' is not on record, and its label does not tell'
+        wine_id,
+        'The colour of ' || display_name || ' is not on record, and its label does not tell'
         || case
-            when len(n.colours) > 1
-                then ': ' || n.name || ' can be '
-                    || replace(array_to_string(n.colours[:-2], ', ') || ' or ' || n.colours[-1], 'rose', 'rosé')
-            when len(n.colours) = 1 then ': ' || n.name || ' makes only ' || n.colours[1] || ' wine, of other grapes'
+            when len(place_colours) > 1
+                then ': ' || place_name || ' can be '
+                    || replace(array_to_string(place_colours[:-2], ', ') || ' or ' || place_colours[-1], 'rose', 'rosé')
+            when len(place_colours) = 1 then ': ' || place_name || ' makes only ' || place_colours[1] || ' wine, of other grapes'
             else ''
         end
-        || '. Until it is stated, the wine has no structure'
+        || '. Until it' || case when grapes_basis <> 'stated' then ' or the grape' else '' end || ' is stated, the wine has '
+        || coalesce(nullif(lacking, ''), 'only what was stated for it') || '.' as detail
+    from wines
+    where list_contains(questions, 'unknown_colour')
+    union all by name
+    select
+        'unknown_grape' as kind,
+        case when list_contains(questions, 'unknown_grape') then 'blocks_enrichment' else 'check' end as severity,
+        wine_id,
+        {{ names_of('unknown_grapes') }} || ' (' || display_name || ') is not a grape the ontology knows'
+        || case when list_contains(questions, 'unknown_grape') then ', so the wine has ' || lacking else '' end
+        || '. State the grape again as the label spells it, or add the name to the ontology.'
         || case
-            when d.window_source = 'none' and w.vintage_status in ('stated', 'unknown') then ' and no drinking window.'
-            else '.'
+            when list_contains(questions, 'unknown_grape')
+                then coalesce(' The ' || missing_peak_year || ' year of its peak would give a window too.', '')
+            else ''
         end as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    left join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
-    where w.colour is null
+    from wines
+    where unknown_grapes <> []
+    union all by name
+    select
+        'grape_not_stated' as kind,
+        'blocks_enrichment' as severity,
+        wine_id,
+        'Nobody stated the grape of ' || display_name || ' (' || replace(colour, 'rose', 'rosé') || '), and ' || place_name
+        || ' does not tell it, so the wine has ' || lacking || '.'
+        || coalesce(' The ' || missing_peak_year || ' year of its peak would give a window too.', '') as detail
+    from wines
+    where list_contains(questions, 'grape_not_stated')
     union all by name
     select
         'no_ageing_curve' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        'No ageing curve covers ' || w.display_name || ' ('
-        || case when w.is_sparkling then 'sparkling ' else '' end || replace(w.colour, 'rose', 'rosé')
-        || '), so it has no drinking window. State the first and the last year of its peak'
-        || case when w.grapes_basis = 'unknown' and not w.is_sparkling then ', or its main grape.' else '.' end as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    where d.lacks_a_curve
+        wine_id,
+        'No ageing curve covers ' || display_name || ' (' || case when is_sparkling then 'sparkling ' else '' end
+        || replace(colour, 'rose', 'rosé') || '), so it has no drinking window. State the first and the last year of its peak.'
+            as detail
+    from wines
+    where list_contains(questions, 'no_ageing_curve')
     union all by name
     select
         'missing_peak_year' as kind,
         'blocks_enrichment' as severity,
-        w.wine_id,
-        'The ' || d.missing_peak_year || ' year of the peak of ' || w.display_name || ' is missing: only '
-        || d.a_stated_peak_year || ' was stated, as the ' || case d.missing_peak_year when 'last' then 'first' else 'last' end
+        wine_id,
+        'The ' || missing_peak_year || ' year of the peak of ' || display_name || ' is missing: only '
+        || a_stated_peak_year || ' was stated, as the ' || case missing_peak_year when 'last' then 'first' else 'last' end
         || ' year, and no ageing curve gives the other, so it has no drinking window.' as detail
-    from wines as w
-    inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    where d.missing_peak_year is not null
+    from wines
+    where list_contains(questions, 'missing_peak_year')
     union all by name
     select
         'contradictory_peak' as kind,
@@ -312,7 +325,8 @@ items as (
         'grape_not_authorised' as kind,
         'check' as severity,
         wine_id,
-        any_value(w.display_name) || ': ' || string_agg(g.grape || ' ' || g.problem, '; ' order by g.grape) || '.' as detail
+        any_value(w.display_name) || ': ' || string_agg(g.grape, ', ' order by g.grape)
+        || ' is not in the EU register''s list of grapes for ' || any_value(g.place_name) || '.' as detail
     from odd_grapes as g
     inner join wines as w using (wine_id)
     group by wine_id

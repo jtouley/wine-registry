@@ -90,7 +90,7 @@ repos:
         pass_filenames: false
 
   # Every change lands through a pull request, and a contract that changes gets a new version (scripts/commit_checks.py).
-  # The versions are compared with the merge base, found as for complexipy below.
+  # A floor never goes down. Both compare with the merge base, found as for complexipy below.
   - repo: local
     hooks:
       - id: not-on-main
@@ -103,6 +103,13 @@ repos:
       - id: contract-versions
         name: a changed contract has a new version
         entry: uv run --frozen python scripts/commit_checks.py contract-versions
+        language: system
+        stages: [pre-commit]
+        always_run: true
+        pass_filenames: false
+      - id: floors
+        name: no floor is lowered (coverage, evals/taste/floors.yaml)
+        entry: uv run --frozen python scripts/commit_checks.py floors
         language: system
         stages: [pre-commit]
         always_run: true

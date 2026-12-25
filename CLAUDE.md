@@ -23,7 +23,8 @@ How it fits together is in `docs/ARCHITECTURE.md`; where outside data comes from
 ## Contracts first
 
 - A table, column, allowed value or quality rule is changed in `contracts/*.odcs.yaml`, then `make codegen`. Never edit a
-  generated file (`dbt/models/base/`, `_contracts.yml`, `dbt/tests/contracts/`). The contract gets a higher `version`.
+  generated file (`dbt/models/base/`, `_contracts.yml`, `dbt/tests/contracts/`). The contract gets a higher `version`: the
+  last number for words only, the middle one for a column, value or rule that is added, removed or renamed.
 - Domain knowledge (regions, grapes, soils, ageing curves, tasting words, pairing rules) lives in `ontology/`; thresholds,
   weights, model and source settings in `config/`. Not in Python or SQL.
 - Don't invent facts. A number the owner specified is marked `# spec`; an estimate is called one in the file's header. A
@@ -46,7 +47,7 @@ test module importing another (shared setup goes in `tests/conftest.py`), a fixt
 fixtures no test uses. A fixed finding still listed in a baseline fails too: `make sprawl-update` drops it. Adding one
 takes `make sprawl-accept-new`, said why in the PR.
 
-A floor is only ever raised: coverage (`pyproject.toml`), and what an eval measured (`evals/taste/floors.yaml`). A security
+A floor is only ever raised, which a hook checks: coverage (`pyproject.toml`), and what an eval measured (`evals/taste/floors.yaml`). A security
 finding (ruff's `S`) is fixed, or gets a `noqa` with its reason.
 
 `make lint`, `make test`, `make smoke`, `make validate-odcs`. A change to the models, the ontology or the engines is also run on a real lake

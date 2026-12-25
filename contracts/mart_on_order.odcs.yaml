@@ -29,7 +29,7 @@ schema:
       - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region."}
       - {name: appellation, logicalType: string, physicalType: VARCHAR, description: "Resolved appellation name, else as stated."}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids. May be empty.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes. Empty when nobody stated one the ontology knows.", items: {logicalType: string}}
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was ordered from."}
       - {name: ordered_on, logicalType: date, physicalType: DATE, description: "Since when it is on order. Null when nobody said."}
       - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When it is to arrive, as it was said: a year, a month or a day. Null when nobody said."}

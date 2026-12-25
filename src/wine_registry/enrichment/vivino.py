@@ -503,7 +503,7 @@ def _rank(
     producer = _words(wine["producer"], rules)
     # What the producer, the grape and the colour already say does not tell two wines of one producer apart.
     noise = producer | set(rules["name_noise"]) | set(rules["colour_words"].get(wine.get("colour"), []))
-    grapes = wine.get("grapes") or []
+    grapes = wine.get("grapes") or wine.get("usual_grapes") or []
     if len(grapes) == 1:
         noise |= _words(grapes[0], rules)
     name = _words(f"{wine.get('cuvee') or ''} {wine.get('appellation_label') or ''}", rules) - noise

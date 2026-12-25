@@ -16,7 +16,7 @@ import duckdb
 
 from .. import ontology, settings
 from ..enrichment import embeddings
-from ..queries import check_limit, rows
+from ..queries import check_limit, likely_grapes, rows
 from . import (
     AXES,
     MIDDLE,
@@ -323,7 +323,8 @@ def _like_a(
 
     like = f"like a wine from {named.name}" if named.place else f"like a {named.name}"
     grapes = [named.grape] if named.grape else []
-    wine = {"producer": None, "appellation_id": named.place, "grapes": grapes, "grapes_basis": "stated"}
+    wine: dict[str, Any] = {"producer": None, "appellation_id": named.place}
+    wine |= {"grapes": grapes, "usual_grapes": [], "grapes_basis": "stated"}
     axes = {a: moved(a) for a in AXES}
     seed = _Seed("name", text, axes, structure_vector(axes), wine=wine | {"colour": style["colour"]})
     seed.colour, seed.sparkling = style["colour"], bool(style["is_sparkling"])
@@ -473,7 +474,7 @@ best_of_grape AS (
 SELECT c.*, b.* EXCLUDE (maker, wine)
 FROM counted AS c LEFT JOIN (SELECT * FROM best_of_grape ORDER BY score DESC, reference_id LIMIT $limit) AS b ON true
 ORDER BY b.score DESC, b.reference_id
-"""  # noqa: S608 - fixed expressions, values bound
+"""  # noqa: S608 - words from ontology/ and config/, values bound or quoted
     params |= {"notes": seed.notes, "keywords": seed.keywords, "structure": seed.structure, "limit": limit}
     params["owned"] = _owned(con, seed) if exclude_owned else []
     if limits.max_price_usd is not None:
@@ -528,9 +529,9 @@ def _known(con: duckdb.DuckDBPyConnection, seed: _Seed, atlas: Atlas, exclude_ow
     """The places and grapes that are no news: those of the seed and, with `exclude_owned`, of every wine on record."""
     mine = [dict(seed.wine)] if seed.wine else []
     if exclude_owned:
-        mine += rows(con, "SELECT appellation_id, grapes FROM dim_wines")
+        mine += rows(con, "SELECT appellation_id, grapes, usual_grapes FROM dim_wines")
     places = {p for wine in mine for p in atlas.path(wine["appellation_id"])}
-    return places | {wine["grapes"][0] for wine in mine if len(wine["grapes"] or []) == 1}
+    return places | {grapes[0] for wine in mine if len(grapes := likely_grapes(wine)) == 1}
 
 
 def _owned(con: duckdb.DuckDBPyConnection, seed: _Seed) -> list[str]:
@@ -538,7 +539,8 @@ def _owned(con: duckdb.DuckDBPyConnection, seed: _Seed) -> list[str]:
     is theirs too, unless it was cancelled or came broken. One they only had elsewhere is no bottle they have had enough of."""
     mine = rows(
         con,
-        "SELECT producer, colour, grapes FROM mart_cellar_current UNION SELECT producer, colour, grapes FROM dim_wines"
+        "SELECT producer, colour, grapes, usual_grapes FROM mart_cellar_current"
+        " UNION SELECT producer, colour, grapes, usual_grapes FROM dim_wines"
         " WHERE wine_id IN (SELECT wine_id FROM fct_cellar_inventory WHERE bottle_id NOT IN"
         " (SELECT bottle_id FROM fct_cellar_inventory WHERE is_current AND status IN ('cancelled', 'arrived_broken')))"
         " OR wine_id IN (SELECT wine_id FROM fct_tasting_notes WHERE own_bottle)",
@@ -565,9 +567,9 @@ def _owned(con: duckdb.DuckDBPyConnection, seed: _Seed) -> list[str]:
 
 def _is_known(wine: Mapping[str, Any], theirs: Mapping[str, Any]) -> bool:
     """Whether the owner has had this grape of the producer. A corpus names a blend as a blend, not by its grapes; of a
-    wine whose grape nobody stated, and of a colour that isn't known, it may be the same."""
+    wine whose grape nobody can tell, and of a colour that isn't known, it may be the same."""
     same_colour = None in (theirs["colour"], wine["colour"]) or theirs["colour"] == wine["colour"]
-    grapes = wine["grapes"] or []
+    grapes = likely_grapes(wine)
     return theirs["grape_id"] in grapes or (len(grapes) != 1 and same_colour)
 
 

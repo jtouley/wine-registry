@@ -754,8 +754,10 @@ def test_grape_and_colour_say_nothing_and_numbers_say_a_lot(
     cuvee: str, grapes: list[str], listing: str, same: bool
 ) -> None:
     row = {"producer": "Mas Inventé", "name": listing, "region": "Val Clair", "wine_type": "white"}
-    wine = WINE | {"cuvee": cuvee, "grapes": grapes}
-    assert bool(vivino._rank(wine, [row], settings.config("vivino")["match"])) == same
+    # Also a grape nobody stated, when it is the only one the place is planted with.
+    for known in ({"grapes": grapes}, {"grapes": [], "usual_grapes": grapes}):
+        wine = WINE | {"cuvee": cuvee} | known
+        assert bool(vivino._rank(wine, [row], settings.config("vivino")["match"])) == same
 
 
 # --- the bulk load ---

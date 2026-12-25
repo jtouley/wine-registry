@@ -1,4 +1,4 @@
-"""scripts/commit_checks.py: a changed contract needs a new version, and nothing is committed on main."""
+"""scripts/commit_checks.py: a changed contract needs a new version, no floor goes down, and nothing is committed on main."""
 
 from __future__ import annotations
 
@@ -59,9 +59,9 @@ def test_a_contract_that_says_something_else_needs_a_higher_version(
 ):
     write(tmp_path, version, name)
     write(tmp_path, "0.1.0", of="a_new_one")
-    assert checks.contract_versions() == code
+    assert checks.against_base(checks.contract_versions) == code
     commit(tmp_path)
-    assert checks.contract_versions() == code, "committed or not"
+    assert checks.against_base(checks.contract_versions) == code, "committed or not"
 
 
 def test_what_main_changed_is_not_the_branchs_doing(checks: ModuleType, tmp_path: Path):
@@ -72,20 +72,20 @@ def test_what_main_changed_is_not_the_branchs_doing(checks: ModuleType, tmp_path
     commit(tmp_path)
     git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
     git(tmp_path, "switch", "-q", "topic")
-    assert checks.contract_versions() == 0
+    assert checks.against_base(checks.contract_versions) == 0
     git(tmp_path, "merge", "--no-commit", "--no-ff", "main")
-    assert checks.contract_versions() == 0
+    assert checks.against_base(checks.contract_versions) == 0
     write(tmp_path, "0.9.0", "and changed again here")
-    assert checks.contract_versions() == 1
+    assert checks.against_base(checks.contract_versions) == 1
 
 
 def test_without_a_merge_base_a_pull_request_fails(
     checks: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     git(tmp_path, "update-ref", "-d", "refs/remotes/origin/main")
-    assert checks.contract_versions() == 0
+    assert checks.against_base(checks.contract_versions) == 0
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
-    assert checks.contract_versions() == 1
+    assert checks.against_base(checks.contract_versions) == 1
 
 
 def test_a_commit_on_main_is_refused(checks: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -99,3 +99,47 @@ def test_a_commit_on_main_is_refused(checks: ModuleType, tmp_path: Path, monkeyp
     monkeypatch.delenv("GITHUB_ACTIONS")
     git(tmp_path, "reset", "-q")
     assert checks.not_on_main() == 0, "nothing is being committed"
+
+
+FLOORS = "at_least: {{found: {found}}}\nat_most: {{wrong: {wrong}}}\n"
+
+
+def set_floors(root: Path, coverage: int, found: int, wrong: int) -> None:
+    (root / "pyproject.toml").write_text(f"[tool.coverage.report]\nfail_under = {coverage}\n")
+    (root / "evals" / "taste").mkdir(parents=True, exist_ok=True)
+    (root / "evals" / "taste" / "floors.yaml").write_text(FLOORS.format(found=found, wrong=wrong))
+
+
+def test_a_floor_only_gets_stricter(checks: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    set_floors(tmp_path, 95, 66, 6)
+    assert checks.against_base(checks.floors) == 0, "main has none yet"
+    commit(tmp_path)
+    git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
+    for coverage, found, wrong, loosened in [
+        (95, 66, 6, ""),
+        (96, 67, 5, ""),
+        (94, 66, 6, "coverage"),
+        (95, 65, 6, "found"),
+        (95, 66, 7, "wrong"),
+    ]:
+        set_floors(tmp_path, coverage, found, wrong)
+        assert checks.against_base(checks.floors) == bool(loosened)
+        assert capsys.readouterr().err.partition(":")[0] == loosened
+    (tmp_path / "evals" / "taste" / "floors.yaml").unlink()
+    assert checks.against_base(checks.floors) == 1, "nor is one dropped"
+
+
+def test_two_branches_with_the_same_new_version_are_told_the_next(
+    checks: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    write(tmp_path, "0.10.0", "mine")
+    commit(tmp_path)
+    git(tmp_path, "switch", "-qC", "other", "origin/main")
+    write(tmp_path, "0.10.0", "theirs")
+    commit(tmp_path)
+    git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(tmp_path, "switch", "-q", "topic")
+    git(tmp_path, "merge", "-q", "-X", "ours", "origin/main")
+    assert checks.against_base(checks.contract_versions) == 1
+    said = capsys.readouterr().err
+    assert "contracts/a.odcs.yaml" in said and "0.10.1" in said and "0.11.0" in said

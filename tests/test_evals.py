@@ -26,9 +26,9 @@ def test_the_figures_on_reading_a_remark_are_up_to_date(score: dict[str, Any]):
 
 def test_reading_a_remark_gets_no_worse(score: dict[str, Any]):
     """Putting a worse figure into the README is not enough: floors.yaml says how good the check has to stay."""
-    shares, limits = score["shares"](), read_yaml(TASTE / "floors.yaml")
+    counts, limits = score["counted"](), read_yaml(TASTE / "floors.yaml")
     least, most = limits["at_least"], limits["at_most"]
-    assert {*least, *most} == {*shares}, "every share has one limit"
-    worse = {name: shares[name] for name in least if shares[name] < least[name]}
-    worse |= {name: shares[name] for name in most if shares[name] > most[name]}
+    assert {*least, *most} == {*counts}, "every count has one limit"
+    worse = {name: counts[name] for name in least if counts[name] < least[name]}
+    worse |= {name: counts[name] for name in most if counts[name] > most[name]}
     assert not worse

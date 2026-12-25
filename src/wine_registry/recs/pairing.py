@@ -197,7 +197,7 @@ def _as_wine(bottle: Mapping[str, Any], places: Places) -> Wine:
         bottle["producer"],
         bottle["vintage"],
         places.above(bottle["appellation_id"]),
-        bottle["grapes"] or [],
+        bottle["grapes"] or [],  # the stated ones only: a reason may say "A Merlot, which you named."
         bottle["colour"],
         bottle["is_sparkling"],
         {a: bottle[a] for a in AXES},
@@ -357,7 +357,7 @@ def _to_buy(
     axes = ", ".join(f"avg({a}) AS {a}" for a in AXES)
     styles = rows(
         con,
-        f"SELECT grape_id, colour, mode(variety ORDER BY variety) AS variety, {axes}, avg(abv) AS abv, count(*) AS wines,"  # noqa: S608 - fixed names, values bound
+        f"SELECT grape_id, colour, mode(variety ORDER BY variety) AS variety, {axes}, avg(abv) AS abv, count(*) AS wines,"  # noqa: S608 - fixed names, expression from config/, values bound
         " list_sort(list(DISTINCT corpus) FILTER (WHERE price_usd IS NOT NULL)) AS priced_by,"
         f" median({price_today_sql()}) AS price FROM dim_reference_wines"
         " WHERE grape_id IS NOT NULL AND acidity IS NOT NULL AND ($colour::VARCHAR IS NULL OR colour = $colour)"

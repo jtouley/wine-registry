@@ -1,7 +1,7 @@
-"""Two pre-commit hooks:  uv run python scripts/commit_checks.py contract-versions | not-on-main
+"""Pre-commit hooks:  uv run python scripts/commit_checks.py contract-versions | floors | not-on-main
 
 contract-versions: a contract that says something else than at the merge base has a higher version. Comments and layout
-say nothing. not-on-main: a commit goes on a branch. After health-data-registry's scripts/commit_checks.py (Apache-2.0).
+say nothing. floors: no limit of coverage or of evals/taste is loosened or dropped. not-on-main: a commit goes on a branch. After health-data-registry's scripts/commit_checks.py (Apache-2.0).
 """
 
 from __future__ import annotations
@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = "contracts"
+FLOORS = ("pyproject.toml", "evals/taste/floors.yaml")
 
 
 def git(*args: str) -> str | None:
@@ -42,15 +45,16 @@ def version(contract: dict[str, Any]) -> tuple[int, ...]:
     return tuple(map(int, parts)) if len(parts) == 3 and all(p.isdecimal() for p in parts) else ()
 
 
-def contract_versions() -> int:
-    before = base()
-    if before is None:
-        print(
-            "contract versions: no merge base; run git fetch origin main (a shallow checkout?)",
-            file=sys.stderr,
-        )
-        return 1
-    wrong = 0
+def next_versions(old: tuple[int, ...]) -> str:
+    first, middle, last = old or (0, 0, 0)
+    return (
+        f"{first}.{middle}.{last + 1} when only words changed, {first}.{middle + 1}.0 for a column, value or rule"
+        " added, removed or renamed"
+    )
+
+
+def contract_versions(before: str) -> list[str]:
+    wrong = []
     for path in sorted((ROOT / CONTRACTS).glob("*.odcs.yaml")):
         name = f"{CONTRACTS}/{path.name}"
         text = git("show", f"{before}:{name}")
@@ -58,13 +62,45 @@ def contract_versions() -> int:
             continue
         old, new = yaml.safe_load(text), yaml.safe_load(path.read_text(encoding="utf-8"))
         if new != old and version(new) <= version(old):
-            wrong += 1
-            print(
-                f"{name}: changed since {before[:9]}, and its version went from {old.get('version')} to"
-                f" {new.get('version')}: give it a higher one",
-                file=sys.stderr,
+            wrong.append(
+                f"{name}: changed since {before[:9]}, which has version {old.get('version')}, and says"
+                f" {new.get('version')}. Give it {next_versions(version(old))}"
             )
-    return int(wrong > 0)
+    return wrong
+
+
+def limits(pyproject: str | None, evals: str | None) -> dict[tuple[str, str], float]:
+    """Every floor and ceiling, by its kind and name."""
+    report = tomllib.loads(pyproject or "").get("tool", {}).get("coverage", {}).get("report", {})
+    found = {("at_least", "coverage"): report["fail_under"]} if "fail_under" in report else {}
+    for kind, named in (yaml.safe_load(evals or "") or {}).items():
+        found |= {(kind, name): limit for name, limit in named.items()}
+    return found
+
+
+def floors(before: str) -> list[str]:
+    old = limits(*(git("show", f"{before}:{name}") for name in FLOORS))
+    here = [ROOT / name for name in FLOORS]
+    new = limits(*(path.read_text(encoding="utf-8") if path.exists() else None for path in here))
+    wrong = []
+    for (kind, name), limit in old.items():
+        now = new.get((kind, name))
+        if now is None or (now < limit if kind == "at_least" else now > limit):
+            wrong.append(
+                f"{name}: the limit was {kind.replace('_', ' ')} {limit} and is now {now}."
+                " It only gets stricter; loosening one is the owner's decision"
+            )
+    return wrong
+
+
+def against_base(check: Callable[[str], list[str]]) -> int:
+    before = base()
+    if before is None:
+        print("no merge base; run git fetch origin main (a shallow checkout?)", file=sys.stderr)
+        return 1
+    wrong = check(before)
+    print("\n".join(wrong), end="\n" if wrong else "", file=sys.stderr)
+    return int(bool(wrong))
 
 
 def not_on_main() -> int:
@@ -76,7 +112,6 @@ def not_on_main() -> int:
     return 1
 
 
-CHECKS = {"contract-versions": contract_versions, "not-on-main": not_on_main}
-
 if __name__ == "__main__":
-    sys.exit(CHECKS[sys.argv[1]]())
+    checks = {"contract-versions": contract_versions, "floors": floors}
+    sys.exit(not_on_main() if sys.argv[1] == "not-on-main" else against_base(checks[sys.argv[1]]))

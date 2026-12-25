@@ -77,7 +77,7 @@ testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = ["dbt: builds the warehouse with dbt over a temporary lake (slower)"]
 
-# make test fails under this share of lines and branches; it is only ever raised. Counted is what the tests run of
+# make test fails under this share of lines and branches; it is only ever raised (the hook `floors`). Counted is what the tests run of
 # src/wine_registry in their own processes. Not counted: dbt and its models, the process of its own that a query runs
 # in, other programs a test starts, scripts/ and evals/.
 [tool.coverage.run]
@@ -85,7 +85,7 @@ source_pkgs = ["wine_registry"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 85
+fail_under = 95
 
 # scripts/check_sprawl.py (make sprawl): new test-to-test imports, duplicate fixture names, dead code and dead
 # fixtures fail; what was there when the check came in is listed in .sprawl-baseline.json, which only shrinks.

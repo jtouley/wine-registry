@@ -363,17 +363,20 @@ def tables() -> str:
     return "\n".join([*reading_tables(), "", *name_tables()]).strip()
 
 
-def shares() -> dict[str, float]:
-    """The shares that floors.yaml holds a limit for, in percent. Of the names, those the check was not set on."""
-    found = {
-        f"{name}, {size} reader": 100 * n[part] / n[whole]
-        for name, (part, whole) in SHOWN.items()
-        for size, n in zip(READERS, _counts(checked=True), strict=True)
-    }
+def counted() -> dict[str, int]:
+    """What floors.yaml holds a limit for. Of the names, those the check was not set on. Counts, not shares: one more entry
+    sent back makes the whole smaller, and so a share of wrong ones larger."""
+    found = {}
+    for size, n in zip(READERS, _counts(checked=True), strict=True):
+        found |= {
+            f"feelings found, {size} reader": n["found"],
+            f"found the wrong way, {size} reader": n["found"] - n["same_way"],
+            f"in neither key, {size} reader": n["read_in"],
+            f"not in both keys, {size} reader": n["not_agreed"],
+        }
     for what, by_half in zip(("misheard names", "everyday words"), _names(), strict=True):
         n = by_half["held_out"]
-        found[f"{what} that count"] = 100 * n[names.SAID] / n.total()
-        found[f"{what} asked about"] = 100 * n[names.TO_CONFIRM] / n.total()
+        found |= {f"{what} that count": n[names.SAID], f"{what} asked about": n[names.TO_CONFIRM]}
     return found
 
 
