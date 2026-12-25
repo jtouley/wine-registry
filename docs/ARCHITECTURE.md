@@ -83,9 +83,9 @@ package (Apache-2.0). The package is pinned to one version, since some of what i
 `tests/test_upstream.py` names each such part. Moving up is a change of its own.
 
 - **A SELECT that someone typed** (`upstream.select`): its guard reads the query and writes it anew, so nothing runs but one
-  SELECT over the tables it was given, with functions from a list. The query runs in a process of its own, without keys, and is
-  ended at the limits of `config/sql.yaml`. On macOS the system does not hold the memory limit of the process; the database's
-  own limit still counts there.
+  SELECT over the tables it was given, with functions from a list. The check and the query share a process of their own, which
+  has no keys in its environment and is ended at the limits of `config/sql.yaml`. A few run at a time, the next waits. On macOS
+  the system does not hold the memory limit of the process; the database's own limit still counts there, not for the check.
 
 ## Who reads a label
 
