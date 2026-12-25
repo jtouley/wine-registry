@@ -109,7 +109,7 @@ def test_naming_the_bottle_is_an_answer(lake):
     [
         (
             {"purpose": "a gift"},
-            "purpose must be one of cellar, drinking, elsewhere, past, looking, not a gift",
+            "purpose must be one of cellar, drinking, elsewhere, past, looking, ordered, not a gift",
         ),
         ({"purpose": "cellar", "purpose_by_label": {2: "sold"}, "role": "haul_group"}, "not sold"),
         ({"purpose": "cellar", "purpose_by_label": {1: "drinking"}}, "for a photo of several bottles"),
@@ -511,7 +511,9 @@ def test_only_an_opening_or_an_end_can_be_without_a_day(lake, event, holds):
     line = {"event_id": "e", "bottle_id": BOTTLE, "event_type": event, "recorded_at": settings.utcnow()}
     line |= {"wine_id": "x"} if event == "acquired" else {}
     with (
-        nullcontext() if holds else pytest.raises(contracts.ContractError, match="only_drinking_has_no_date")
+        nullcontext()
+        if holds
+        else pytest.raises(contracts.ContractError, match="only_drinking_and_orders_have_no_date")
     ):
         lake.append(EVENTS, [contracts.complete_row(EVENTS, line)])
 

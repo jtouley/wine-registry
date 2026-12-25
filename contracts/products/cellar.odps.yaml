@@ -56,6 +56,12 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: mart_drink_now
+  - name: mart_on_order
+    description: >-
+      The wine that was bought and has not come yet.
+    type: tables
+    version: 0.1.0
+    contractId: mart_on_order
   - name: mart_review_queue
     description: >-
       What could not be settled, as questions to the owner.

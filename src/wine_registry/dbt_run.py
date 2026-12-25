@@ -6,7 +6,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -85,5 +85,18 @@ class Dbt:
             with duckdb.connect(str(database), read_only=True) as con:
                 # Where the views find the staged files, as dbt did.
                 con.execute("SET file_search_path = ?", [str(self.folder)])
+                if newer := _unknown_values(con, tables):
+                    return [f"{contracts.NEWER} ({', '.join(newer)})"]
                 reasons += contracts.broken_rules(con, sorted(tables))
         return reasons
+
+
+def _unknown_values(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> list[str]:
+    """The columns in which a line of the lake has a value that this version does not know (contracts.unknown_values)."""
+    checks = [c for t in tables if t in contracts.names("raw") for c in contracts.checks(t)]
+    told = [c for c in checks if c.id.endswith("_allowed_values")]
+    return [
+        f"{c.table}: {c.id.removesuffix('_allowed_values')}"
+        for c in told
+        if con.execute(c.sql).fetchall() != [(0,)]
+    ]

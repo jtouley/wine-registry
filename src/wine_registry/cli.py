@@ -256,22 +256,37 @@ def _validate(args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
-def _drink_now(args: argparse.Namespace) -> int:
-    """From the finished tables, so also on a computer that has only the address of the dataset."""
-    from . import finished, queries
+def _asked[Answer](ask: Callable[[duckdb.DuckDBPyConnection], Answer]) -> Answer:
+    """What the finished tables answer, so also on a computer that has only the address of the dataset. What to know about
+    them goes to stderr."""
+    from . import finished
 
     with finished.tables(Lake()) as reading:
-        found = queries.drink_now(reading.con, limit=args.limit, style=args.style)
+        found = ask(reading.con)
     for said in [
         *reading.notes,
         *(f"left out: {warning}" for warning in reading.manifest.get("warnings", [])),
     ]:
         print(said, file=sys.stderr)
+    return found
+
+
+def _drink_now(args: argparse.Namespace) -> int:
+    from .recs import reminders
+
+    found = _asked(lambda con: reminders.with_queue(con, limit=args.limit, style=args.style))
     _print(found)
-    if not found:
+    if not any(found[group] for group in ("queue", "past_their_window", "without_a_window")):
         print(
             f"no bottle here goes by {args.style!r}" if args.style else "no bottle here yet", file=sys.stderr
         )
+    return 0
+
+
+def _reminders(args: argparse.Namespace) -> int:
+    from .recs import reminders
+
+    _print(_asked(reminders.missing_vintages))
     return 0
 
 
@@ -391,9 +406,16 @@ def _parser() -> argparse.ArgumentParser:
     p = command("codegen", _codegen, "Generate the dbt files that follow from the contracts, or check them.")
     p.add_argument("--write", action="store_true")
     command("validate", _validate, "Check contracts, ontology, generated files and the lake's tables.")
-    p = command("drink-now", _drink_now, "What to drink first.")
+    p = command(
+        "drink-now",
+        _drink_now,
+        "What to drink first, what may be over, and the bottles of which nobody knows.",
+    )
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--style")
+    command(
+        "reminders", _reminders, "The cellar check for vintages: bottles without one, and what to photograph."
+    )
     return parser
 
 
