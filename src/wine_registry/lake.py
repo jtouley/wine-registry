@@ -50,6 +50,7 @@ _WHICH = (
 _UPDATE = (
     "an older version of wine-registry than the one that wrote them. Update it: `git pull && make setup`"
 )
+GIVES_UP_AFTER = 60.0  # seconds in which Hugging Face says nothing at all
 _LONGEST_LINE = 64 * 2**20  # bytes; what the reader of a build takes
 
 
@@ -65,6 +66,7 @@ class HubError(LakeError):
 class Sync:
     """How a push ended: the commit's URL, if there was one, and whether all that belongs in the dataset is there.
 
+    `arrived`: every raw file is, also when another push had sent them already. The tables may be missing.
     `tables_stay` says why the tables stay on this computer when neither another push nor a pull and a build would change
     that, such as when those in the dataset were made with more. It is None when another computer was faster.
     """
@@ -72,6 +74,7 @@ class Sync:
     commit_url: str | None
     detail: str
     complete: bool = False
+    arrived: bool = False
     tables_stay: str | None = None
 
 
@@ -133,6 +136,7 @@ def _encode(value: Any) -> Any:
 class Lake:
     def __init__(self, root: Path | None = None):
         self.root = (root or settings.lake_dir()).resolve()
+        self.last_change: str | None = None  # the id of the one written through this object (ingest/undo.py)
 
     # --- writing ---
 
@@ -378,7 +382,7 @@ class Lake:
             if not sent:
                 nothing = "not synced" if why_wrong else "nothing to sync"
                 detail = "; ".join([*([] if kept.why and not why_wrong else [nothing]), *said])
-                return Sync(None, detail, complete=not kept.why, tables_stay=stay)
+                return Sync(None, detail, not kept.why, arrived=not wrong, tables_stay=stay)
             # On the state just looked at: if another computer syncs in between, this one is refused.
             commit = api.create_commit(
                 dataset,
@@ -388,7 +392,7 @@ class Lake:
                 parent_commit=state,
             )
         detail = "; ".join([f"{len(new)} new files", *said])
-        return Sync(commit.commit_url, detail, complete=not kept.why, tables_stay=stay)
+        return Sync(commit.commit_url, detail, not kept.why, arrived=not wrong, tables_stay=stay)
 
     def _unknown_here(self, everything: Iterable[str], replaceable: Sequence[str]) -> _Kept | None:
         """Like _kept_here, for a dataset with raw files that this version could not put into its tables whole."""
@@ -593,9 +597,29 @@ class Lake:
                 )
             )
 
-    def pull(self, *folders: str) -> Pull:
+    def lines_of(self, held: Held, tables: Iterable[str], folder: Path) -> Lake:
+        """A lake in that folder with the lines the dataset has of these tables. Files fetched before are kept."""
+        here = Lake(folder)
+        starts = tuple(f"{self.folder(table)}/dt=" for table in tables)
+        lines = [name for name in held.sources() if name.startswith(starts)]
+        if missing := here._missing(lines):
+            with _hub(held.dataset):
+                _api().snapshot_download(
+                    held.dataset,
+                    repo_type="dataset",
+                    revision=held.commit,
+                    local_dir=folder,
+                    allow_patterns=missing,
+                )
+        if lost := here._missing(lines):
+            raise HubError(f"{held.dataset}: {_few(lost)} did not arrive; ask again")
+        return here
+
+    def pull(self, *folders: str, only_lines: bool = False) -> Pull:
         """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
         With `folders`, only what lies in them.
+
+        `only_lines` leaves out photos and outside data: what somebody recorded is small, and enough to add to it.
 
         The tables are not fetched: they are rebuilt from the raw files. Raises, with nothing here changed, when a file
         here is not the one of that name in the dataset.
@@ -604,6 +628,8 @@ class Lake:
         dataset, there = held.dataset, held.files
         if folders:
             there = {name: f for name, f in there.items() if name.startswith(tuple(f"{d}/" for d in folders))}
+        if only_lines:
+            there = {name: entry for name, entry in there.items() if name.endswith((".jsonl", PROFILE))}
         missing = self._missing(there)
         here = [name for name in there if name not in missing and name != PROFILE]
         if other := [name for name in here if not _is_copy(self.root / name, there[name])]:
@@ -952,7 +978,16 @@ def _key() -> str:
 
 
 def _api() -> Any:
-    from huggingface_hub import HfApi
+    from huggingface_hub import HfApi, get_session
 
+    client = get_session()
+    if _give_up_on_silence not in (hooks := client.event_hooks)["request"]:
+        client.event_hooks = {**hooks, "request": [*hooks["request"], _give_up_on_silence]}
     # True asks for the saved login by name: settings.py keeps the client from using it by itself.
     return HfApi(library_name="wine-registry", token=_key() or True)
+
+
+def _give_up_on_silence(request: Any) -> None:
+    """Hugging Face's client waits for ever wherever it was not told how long, which is in nearly every request."""
+    waits = request.extensions.get("timeout", {})
+    request.extensions["timeout"] = {k: GIVES_UP_AFTER if v is None else v for k, v in waits.items()}

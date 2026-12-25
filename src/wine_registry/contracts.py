@@ -157,6 +157,12 @@ def enum_text(table: str, column: str) -> str:
     )
 
 
+def meaning(table: str, column: str, value: str) -> str:
+    """What the contract says about a value, or the value itself."""
+    texts = {v["value"]: v.get("description", v["value"]) for v in load(table).spec(column)["enum"]}
+    return str(texts.get(value, value))
+
+
 # --- rows ---------------------------------------------------------------------------------------------------------
 
 
