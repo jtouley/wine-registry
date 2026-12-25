@@ -171,7 +171,7 @@ def write(path: Path, rows: list[dict[str, Any]], types: dict[str, str]) -> None
     with duckdb.connect() as con:
         con.execute(f"CREATE TABLE t ({', '.join(f'{c} {t}' for c, t in types.items())})")
         for row in rows:
-            con.execute(f"INSERT INTO t VALUES ({', '.join('?' * len(types))})", [row.get(c) for c in types])
+            con.execute(f"INSERT INTO t VALUES ({', '.join('?' * len(types))})", [row.get(c) for c in types])  # noqa: S608 - invented rows in the test's own database
         con.execute(f"COPY t TO '{path}' (FORMAT parquet)")
 
 

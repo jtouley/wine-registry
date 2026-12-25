@@ -454,14 +454,14 @@ def test_the_contract_and_the_file_have_the_same_regions(lake: Lake, tmp_path: P
 
 def test_staged_columns_have_the_types_dbt_expects(lake: Lake, tmp_path: Path):
     staged(lake, tmp_path)
-    found = duckdb.sql(f"DESCRIBE SELECT * FROM '{tmp_path}/ontology_styles.parquet'").fetchall()
+    found = duckdb.sql(f"DESCRIBE SELECT * FROM '{tmp_path}/ontology_styles.parquet'").fetchall()  # noqa: S608 - invented rows in the test's own database
     types = {column: kind for column, kind, *_ in found}
     assert (types["peak_start_years"], types["acidity"], types["text_sha"]) == (
         "INTEGER",
         "DOUBLE",
         "VARCHAR",
     )
-    found = duckdb.sql(f"DESCRIBE SELECT * FROM '{tmp_path}/ontology_appellations.parquet'").fetchall()
+    found = duckdb.sql(f"DESCRIBE SELECT * FROM '{tmp_path}/ontology_appellations.parquet'").fetchall()  # noqa: S608 - invented rows in the test's own database
     assert {column: kind for column, kind, *_ in found} == contracts.load("dim_appellations").columns
 
 
@@ -856,7 +856,7 @@ def test_a_key_written_twice_is_a_problem(tmp_path: Path, name: str, line: str, 
 def test_yaml_is_read_without_its_c_library():
     """PyYAML may be built without it."""
     without = "import yaml; del yaml.CSafeLoader; import wine_registry.ontology"
-    subprocess.run([sys.executable, "-c", without], check=True)
+    subprocess.run([sys.executable, "-c", without], check=True)  # noqa: S603 - this Python, invented input
 
 
 def test_a_broken_ontology_is_not_staged(lake: Lake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

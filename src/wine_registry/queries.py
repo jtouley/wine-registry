@@ -64,7 +64,9 @@ def query_cellar(
             where.append(f"{column} = ?")
             params.append(value)
     found = rows(
-        con, f"SELECT * FROM mart_cellar_current WHERE {' AND '.join(where)} ORDER BY display_name", params
+        con,
+        f"SELECT * FROM mart_cellar_current WHERE {' AND '.join(where)} ORDER BY display_name",  # noqa: S608 - fixed conditions, values bound
+        params,
     )
     if sql_filter and sql_filter.strip():
         keep = _bottles_matching(con, sql_filter)
@@ -87,7 +89,7 @@ def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str
         sandbox.execute("SET enable_external_access = false")
         sandbox.execute("SET lock_configuration = true")
         # The newline keeps a trailing comment from swallowing the bracket.
-        sql = f"SELECT bottle_id FROM mart_cellar_current WHERE ({condition}\n)"
+        sql = f"SELECT bottle_id FROM mart_cellar_current WHERE ({condition}\n)"  # noqa: S608 - the caller's own SQL, in the sandbox above
         statements = sandbox.extract_statements(sql)
         if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
             raise FilterError("sql_filter must be one condition, as after WHERE, not a statement")
@@ -135,7 +137,7 @@ def drink_now(
             params = [ontology.grape_id(wanted) or wanted, wanted]
     return rows(
         con,
-        "SELECT q.*, c.drink_by_is_estimate FROM mart_drink_now AS q JOIN mart_cellar_current AS c USING (bottle_id)"
+        "SELECT q.*, c.drink_by_is_estimate FROM mart_drink_now AS q JOIN mart_cellar_current AS c USING (bottle_id)"  # noqa: S608 - fixed conditions, values bound
         f" WHERE {where} ORDER BY q.queue_position LIMIT ?",
         [*params, limit],
     )

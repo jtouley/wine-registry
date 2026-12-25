@@ -1,0 +1,16 @@
+# How good the check has to stay, in percent (score.py `shares`): today's figures, rounded to the easier whole number.
+# A limit only ever gets stricter: raise a floor, or lower a ceiling, when the figure has got better.
+at_least:
+  feelings found, large reader: 86
+  feelings found, small reader: 85
+  the right way, large reader: 100
+  the right way, small reader: 98
+  misheard names asked about: 57
+at_most:
+  "read in: in neither key, large reader": 7
+  "read in: in neither key, small reader": 8
+  not in both keys, the worst case, large reader: 18
+  not in both keys, the worst case, small reader: 15
+  misheard names that count: 0
+  everyday words that count: 0
+  everyday words asked about: 12

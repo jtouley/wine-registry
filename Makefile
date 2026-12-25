@@ -1,7 +1,7 @@
 # make help lists the targets.
 .DEFAULT_GOAL := help
 RUN := uv run wine-registry
-.PHONY: help setup hooks lint fmt sprawl sprawl-update sprawl-accept-new test test-fast ingest dbt-build validate-odcs codegen fetch sync-hf serve-mcp
+.PHONY: help setup hooks lint fmt sprawl sprawl-update sprawl-accept-new test test-fast smoke ingest dbt-build validate-odcs codegen fetch sync-hf serve-mcp
 
 help:            ## this list
 	@grep -hE '^[a-z-]+: *.*##' $(MAKEFILE_LIST) | sed -E 's/: *.*## */\t/' | expand -t 20
@@ -33,11 +33,14 @@ sprawl-accept-new: ## add today's new findings to both baselines and record chan
 	uv run python scripts/check_sprawl.py --accept-new
 	uv run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
 
-test:            ## every test
-	uv run pytest -n auto
+test:            ## every test, with the coverage floor of pyproject.toml
+	uv run pytest -n auto --cov --cov-report=term:skip-covered
 
 test-fast:       ## the tests that do not build the warehouse
 	uv run pytest -n auto -m "not dbt"
+
+smoke:           ## a new lake with one invented bottle: build it and ask what to drink
+	uv run python scripts/smoke.py
 
 # make ingest PHOTOS="IMG_1.jpg IMG_2.heic" ROLE=front_label
 ingest:          ## store photos: PHOTOS="a.jpg b.jpg" ROLE=front_label [ARGS="--read-with-api --storage-unit ..."]

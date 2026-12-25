@@ -77,7 +77,7 @@ def one(chance, kind, order_id):
 
 
 def add_drawn(lake, seed):
-    chance = random.Random(seed)
+    chance = random.Random(seed)  # noqa: S311 - a seeded draw, to repeat a failure
     recorded = iter([START + timedelta(days=9, seconds=n) for n in range(BOTTLES * 9)])
     drawn_lines = [line for _ in range(BOTTLES) for line in drawn(chance, recorded)]
     chance.shuffle(drawn_lines)

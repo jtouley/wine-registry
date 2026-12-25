@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 build/
 .pytest_cache/
+.coverage
+.coverage.*
 .ruff_cache/
 .mypy_cache/
 .env

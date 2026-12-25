@@ -293,7 +293,7 @@ print(json.dumps(stops))
 
 def test_a_run_stopped_at_any_write_is_completed_by_the_next(tmp_path):
     """The names of the wines are the ones a second run used to blank."""
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 - this Python, invented input
         [sys.executable, "-c", STOP_AT_EVERY_WRITE, str(tmp_path), str(EXAMPLE)],
         capture_output=True,
         text=True,

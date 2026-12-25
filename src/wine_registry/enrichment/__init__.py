@@ -71,7 +71,7 @@ def fetch_snapshot(lake: Lake, name: str) -> int:
         for table, source in spec["tables"].items():
             files = [str(download(file, Path(folder))) for file in source["files"]]
             listed = "[" + ", ".join(contracts.literal(f) for f in files) + "]"
-            con.execute(f"CREATE VIEW {table} AS SELECT * FROM {source['read'].replace('{files}', listed)}")
+            con.execute(f"CREATE VIEW {table} AS SELECT * FROM {source['read'].replace('{files}', listed)}")  # noqa: S608 - query from config/, path quoted
         made = Path(folder) / out.name
         try:
             con.execute(

@@ -66,7 +66,7 @@ INNER JOIN dim_reference_wines AS r USING (reference_id)
 GROUP BY a.wine_id, a.name, a.depth
 HAVING count(*) >= $least
 QUALIFY row_number() OVER (PARTITION BY a.wine_id ORDER BY a.depth) = 1
-"""
+"""  # noqa: S608 - fixed names, values bound
 
 
 def _averages(con: duckdb.DuckDBPyConnection, wines: Iterable[Mapping[str, Any]]) -> dict[str, Likely]:

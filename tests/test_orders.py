@@ -1069,7 +1069,7 @@ def tables(**rows):
         con.execute(f"CREATE TABLE {table} ({', '.join(f'{c} {t}' for c, t in columns.items())})")
         for row in rows.get(table, []):
             con.execute(
-                f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",  # noqa: S608 - invented rows in the test's own database
                 [*row.values()],
             )
     if "fct_cellar_inventory" in rows:

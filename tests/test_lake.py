@@ -212,7 +212,7 @@ class Dataset(BaseHTTPRequestHandler):
             body = json.dumps({"id": "someone/cellar", "private": self.private, "sha": "1" * 40}).encode()
         self.send_response(code)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("ETag", f'"{hashlib.sha1(body).hexdigest()}"')
+        self.send_header("ETag", f'"{hashlib.sha1(body, usedforsecurity=False).hexdigest()}"')
         self.send_header("X-Repo-Commit", "1" * 40)
         if self.status == 404:
             self.send_header("X-Error-Code", "RepoNotFound")
@@ -511,5 +511,5 @@ def test_photos_stored_before_a_dataset_was_set_get_its_address_in_the_tables(la
     lake.append("raw_bottle_photos", [row | {"captured_at": now, "ingested_at": now}])
     lake.connect_remote("someone/cellar")
     lake.stage("raw_bottle_photos", tmp_path / "photos.parquet")
-    [(uri,)] = duckdb.sql(f"SELECT hf_blob_uri FROM '{tmp_path / 'photos.parquet'}'").fetchall()
+    [(uri,)] = duckdb.sql(f"SELECT hf_blob_uri FROM '{tmp_path / 'photos.parquet'}'").fetchall()  # noqa: S608 - invented rows in the test's own database
     assert uri == f"hf://datasets/someone/cellar/{path.relative_to(lake.root).as_posix()}"

@@ -34,7 +34,7 @@ def current_fingerprints(jscpd: list[str], config: Path, baseline: Path) -> dict
         fresh = Path(tmp) / "baseline.json"
         shutil.copy(baseline, fresh)
         cmd = [*jscpd, "--config", str(config), "--baseline", str(fresh), "--update-baseline", "--silent"]
-        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, check=False)
+        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S603 - fixed arguments
         if proc.returncode != 0:
             sys.exit(f"jscpd failed ({proc.returncode}):\n{proc.stdout}{proc.stderr}")
         return fingerprints(fresh)

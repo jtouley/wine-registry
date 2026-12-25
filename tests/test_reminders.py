@@ -204,7 +204,7 @@ def queued(con, *bottles):
         row = {"bottle_id": bottle_id, "wine_id": wine_id, "urgency_tier": "ENJOY_NOW", "queue_position": n}
         row |= more[0] if more else {}
         marks = ", ".join("?" * len(row))
-        con.execute(f"INSERT INTO mart_drink_now ({', '.join(row)}) VALUES ({marks})", list(row.values()))
+        con.execute(f"INSERT INTO mart_drink_now ({', '.join(row)}) VALUES ({marks})", list(row.values()))  # noqa: S608 - invented rows in the test's own database
     return con
 
 

@@ -31,7 +31,7 @@ LEFT JOIN (
     SELECT bottle_id, max(occurred_at) AS opened_at FROM fct_cellar_inventory WHERE event_type = 'opened' GROUP BY bottle_id
 ) AS o USING (bottle_id)
 ORDER BY c.bottle_id
-"""
+"""  # noqa: S608 - a fixed query
 
 
 def bottles(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:

@@ -650,7 +650,7 @@ def stage(lake: Lake, staged: Path) -> None:
         con.execute("INSERT INTO wines BY NAME SELECT * FROM found")
         out = contracts.literal(str(staged / "vivino_wines.parquet"))
         con.execute(
-            "COPY (SELECT *, sha256(flavour_text) AS text_sha FROM wines ORDER BY vivino_key)"
+            "COPY (SELECT *, sha256(flavour_text) AS text_sha FROM wines ORDER BY vivino_key)"  # noqa: S608 - quoted path
             f" TO {out} (FORMAT parquet, COMPRESSION zstd)"
         )
 

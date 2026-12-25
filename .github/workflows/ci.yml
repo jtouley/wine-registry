@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Full history: the complexipy hook compares each function with the merge base of the base branch.
+      # Full history: the complexipy and contract-versions hooks compare with the merge base of the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
@@ -32,7 +32,20 @@ jobs:
           make lint
       - run: make validate-odcs
 
-  # Every test. No network, no secret, no real data.
+  # One invented bottle from an empty lake to an answer. No network, no secret.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with: {version: "0.13.5", python-version: "3.13"}  # the uv of the uv-lock hook
+      - run: uv sync --locked
+      - run: make smoke
+        timeout-minutes: 2
+
+  # Every test, with the coverage floor. No network, no secret, no real data.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15

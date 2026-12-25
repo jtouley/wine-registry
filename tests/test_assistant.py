@@ -267,7 +267,7 @@ def test_nobody_else_reads_a_photo_even_with_a_key_set(lake, monkeypatch):
     cellar.log_tasting(lake, bottle_id, "opened", photo=snapshot(colour="black"))
     assert asked == []
     program = "import sys, wine_registry.ingest.cellar; sys.exit('anthropic' in sys.modules)"
-    assert subprocess.run([sys.executable, "-c", program], check=False).returncode == 0
+    assert subprocess.run([sys.executable, "-c", program], check=False).returncode == 0  # noqa: S603 - this Python, invented input
 
 
 def test_a_photo_nobody_could_read_takes_a_reading_and_one_that_was_read_keeps_its_own(lake):

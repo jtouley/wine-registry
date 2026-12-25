@@ -106,7 +106,7 @@ def test_the_package_tells_the_client_before_it_is_loaded() -> None:
     """In a fresh interpreter, since the client reads its settings once; and whatever the owner's shell says."""
     code = "import wine_registry.lake, huggingface_hub.utils as u; print(u.build_hf_headers())"
     env = os.environ | {"HF_TOKEN": "hf_invented", "HF_HUB_DISABLE_IMPLICIT_TOKEN": "0"}
-    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)  # noqa: S603 - this Python, invented input
     assert "user-agent" in done.stdout and "hf_invented" not in done.stdout
 
 

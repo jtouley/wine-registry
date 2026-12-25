@@ -212,7 +212,7 @@ FIXTURE_LINE = re.compile(r"^Fixture name: (?P<name>\w+), location: (?P<file>[^:
 
 def check_dead_fixtures(_: Path) -> set[str]:
     extra = str_list(settings().get("pytest_args"))
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603 - fixed arguments
         [sys.executable, "-m", "pytest", "--dead-fixtures", "-p", "no:cacheprovider", "-q", *extra],
         capture_output=True,
         text=True,

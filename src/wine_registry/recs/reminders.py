@@ -132,7 +132,7 @@ def _undated(con: duckdb.DuckDBPyConnection) -> dict[str, list[dict[str, Any]]]:
     wines: dict[str, list[dict[str, Any]]] = {}
     for bottle in rows(
         con,
-        "SELECT bottle_id, wine_id, display_name, status, storage_unit, rack_slot, drink_from FROM mart_cellar_current"
+        "SELECT bottle_id, wine_id, display_name, status, storage_unit, rack_slot, drink_from FROM mart_cellar_current"  # noqa: S608 - a fixed query
         f" WHERE wine_id IN ({UNDATED_WINES}) ORDER BY display_name, wine_id, storage_unit, rack_slot, bottle_id",
     ):
         wines.setdefault(bottle["wine_id"], []).append(bottle)

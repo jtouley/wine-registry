@@ -473,7 +473,7 @@ best_of_grape AS (
 SELECT c.*, b.* EXCLUDE (maker, wine)
 FROM counted AS c LEFT JOIN (SELECT * FROM best_of_grape ORDER BY score DESC, reference_id LIMIT $limit) AS b ON true
 ORDER BY b.score DESC, b.reference_id
-"""
+"""  # noqa: S608 - fixed expressions, values bound
     params |= {"notes": seed.notes, "keywords": seed.keywords, "structure": seed.structure, "limit": limit}
     params["owned"] = _owned(con, seed) if exclude_owned else []
     if limits.max_price_usd is not None:

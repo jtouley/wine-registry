@@ -241,7 +241,7 @@ def _find_elsewhere(con: duckdb.DuckDBPyConnection, found: Sequence[Bottle]) -> 
     reviews = _by_producer(
         rows(
             con,
-            f"SELECT *, {price_today_sql()} AS price_today FROM dim_reference_wines"
+            f"SELECT *, {price_today_sql()} AS price_today FROM dim_reference_wines"  # noqa: S608 - expression from config/, values bound
             " WHERE list_contains(?::VARCHAR[], producer) ORDER BY reference_id",
             [theirs],
         )

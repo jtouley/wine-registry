@@ -122,7 +122,7 @@ def in_the_cellar(lake: Lake, *wines: dict[str, Any]) -> None:
         con.execute(f"CREATE TABLE w ({', '.join(f'{c} {t}' for c, t in columns.items())})")
         for wine in wines:
             marks = ", ".join("?" * len(wine))
-            con.execute(f"INSERT INTO w ({', '.join(wine)}) VALUES ({marks})", list(wine.values()))
+            con.execute(f"INSERT INTO w ({', '.join(wine)}) VALUES ({marks})", list(wine.values()))  # noqa: S608 - invented rows in the test's own database
         con.execute(f"COPY w TO '{path}'")
 
 
@@ -140,7 +140,7 @@ def broken_rules(folder: Path) -> list[Any]:
     """The rules of the contract that the staged file breaks."""
     with duckdb.connect() as con:
         staged = f"read_parquet('{folder / 'vivino_wines.parquet'}')"
-        con.execute(f"CREATE TABLE {vivino.MART} AS SELECT * EXCLUDE (text_sha) FROM {staged}")
+        con.execute(f"CREATE TABLE {vivino.MART} AS SELECT * EXCLUDE (text_sha) FROM {staged}")  # noqa: S608 - invented rows in the test's own database
         return list(contracts.broken_rules(con, [vivino.MART]))
 
 

@@ -163,7 +163,7 @@ def test_the_words_of_a_still_style_are_not_those_of_a_sparkling_wine(similar_ce
 def test_a_wine_of_unknown_colour_is_not_described_by_its_grape(similar_cellar):
     """The tables give it no structure, so nothing is left to compare."""
     con = similar_cellar([reference("a", "Alpha")])
-    con.execute(f"UPDATE dim_wines SET colour = NULL, {', '.join(f'{a} = NULL' for a in AXES)}")
+    con.execute(f"UPDATE dim_wines SET colour = NULL, {', '.join(f'{a} = NULL' for a in AXES)}")  # noqa: S608 - invented rows in the test's own database
     answer = recommend(con, seed_wine_id="seed")
     assert answer["recommendations"] == []
     assert answer["remarks"] == ["Nothing is known about how it tastes: its colour is not known."]
@@ -537,7 +537,7 @@ def test_kinds_of_wine_are_marked_as_no_bottles_and_leave_out_the_seed_and_other
 
 def nobody_stated_a_grape(con):
     con.execute(
-        "UPDATE dim_wines SET grapes = [], grapes_basis = 'unknown', appellation_id = 'us-valley',"
+        "UPDATE dim_wines SET grapes = [], grapes_basis = 'unknown', appellation_id = 'us-valley',"  # noqa: S608 - invented rows in the test's own database
         + ", ".join(f" {a} = NULL" for a in AXES)
     )
 

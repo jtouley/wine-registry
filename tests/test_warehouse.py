@@ -107,10 +107,11 @@ SHIFTS = [("tl-hill", 2020, 2, "A cold year."), ("tl-hill", 2019, -3, "A hot yea
 def add(path: Path, rows: list[Row]) -> None:
     """Append rows to a staged file, a column left out being null."""
     con = duckdb.connect()
-    con.execute(f"CREATE TABLE t AS SELECT * FROM read_parquet({contracts.literal(str(path))})")
+    con.execute(f"CREATE TABLE t AS SELECT * FROM read_parquet({contracts.literal(str(path))})")  # noqa: S608 - invented rows in the test's own database
     for row in rows:
         con.execute(
-            f"INSERT INTO t ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values())
+            f"INSERT INTO t ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",  # noqa: S608 - invented rows in the test's own database
+            list(row.values()),
         )
     con.execute(f"COPY t TO {contracts.literal(str(path))} (FORMAT parquet)")
 
@@ -271,7 +272,7 @@ def stage_embeddings(lake: Lake, staged: Path, download: bool = False) -> None:
     con = duckdb.connect()
     for name, column in embeddings.TEXTS.items():
         found = con.execute(
-            f"SELECT DISTINCT {column} FROM read_parquet({contracts.literal(f'{staged / name}.parquet')})"
+            f"SELECT DISTINCT {column} FROM read_parquet({contracts.literal(f'{staged / name}.parquet')})"  # noqa: S608 - invented rows in the test's own database
         ).fetchall()
         texts |= {t for (t,) in found if t and t.strip()}
     rows = [
@@ -1355,7 +1356,7 @@ def test_open_since_is_a_day_of_the_clock_that_says_what_today_is(odd_cellar: Od
 def test_the_clock_is_that_of_this_computer():
     ask = "from wine_registry import warehouse; print(warehouse._time_zone())"
     there = os.environ | {"TZ": "Asia/Tokyo"}
-    done = subprocess.run([sys.executable, "-c", ask], env=there, capture_output=True, text=True, check=True)
+    done = subprocess.run([sys.executable, "-c", ask], env=there, capture_output=True, text=True, check=True)  # noqa: S603 - this Python, invented input
     assert done.stdout.strip() == "Asia/Tokyo"
 
 
@@ -2108,7 +2109,7 @@ def outdated(built_cellar: BuiltCellar, tmp_path: Path) -> Lake:
     shutil.copytree(built_cellar.copy.root, lake.root)
     table, whole = lake.root / "warehouse/mart_cellar_current.parquet", tmp_path / "whole.parquet"
     table.rename(whole)
-    lacking = f"SELECT * EXCLUDE (drink_by_is_estimate) FROM read_parquet('{whole}')"
+    lacking = f"SELECT * EXCLUDE (drink_by_is_estimate) FROM read_parquet('{whole}')"  # noqa: S608 - invented rows in the test's own database
     duckdb.execute(f"COPY ({lacking}) TO '{table}' (FORMAT parquet)")
     return lake
 
@@ -2148,7 +2149,7 @@ def test_a_build_waits_for_the_dbt_of_one_that_was_stopped(
 
     def stopped(command: list[str], pass_fds: tuple[int, ...], **_: Any) -> None:
         wait = [sys.executable, "-c", "input()"]
-        left.append(subprocess.Popen(wait, stdin=subprocess.PIPE, text=True, pass_fds=pass_fds))
+        left.append(subprocess.Popen(wait, stdin=subprocess.PIPE, text=True, pass_fds=pass_fds))  # noqa: S603 - this Python, invented input
         raise KeyboardInterrupt
 
     monkeypatch.setattr(warehouse, "LOCK_SECONDS", 0.2)
@@ -2202,14 +2203,14 @@ def rendered(sql: str) -> str:
     macros = (settings.DBT / "macros" / "text.sql").read_text()
     steps = settings.ontology("name_normalisation")["steps"]
     names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": lambda _: steps}
-    return jinja2.Environment().from_string(macros + sql).render(names)
+    return jinja2.Environment().from_string(macros + sql).render(names)  # noqa: S701 - renders SQL, not HTML
 
 
 def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: Lake):
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()
     names = con.execute(
-        f"SELECT unnest([name, hierarchy, pdo_id] || aliases) FROM read_parquet('{tmp_path}/ontology_appellations.parquet')"
+        f"SELECT unnest([name, hierarchy, pdo_id] || aliases) FROM read_parquet('{tmp_path}/ontology_appellations.parquet')"  # noqa: S608 - invented rows in the test's own database
         f" UNION SELECT name FROM read_parquet('{tmp_path}/ontology_grapes.parquet')"
     ).fetchall()
     texts = sorted(
@@ -2217,7 +2218,7 @@ def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: L
     )
     assert len(texts) > 100
     sql = rendered("{{ normalise('t') }}").strip()
-    got = con.execute(f"SELECT t, {sql} FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
+    got = con.execute(f"SELECT t, {sql} FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()  # noqa: S608 - invented rows in the test's own database
     assert dict(got) == {t: ontology.normalise(t) for t in texts}
 
 
@@ -2227,7 +2228,7 @@ def test_the_names_of_storage_units_are_compared_alike_in_python_and_in_sql():
     ]
     texts = ["ΟΙΝΟΣ", "Οίνος", "Old  BÉSS!", "_a_", "सोमा", *letters]
     sql = rendered("{{ name_key('t') }}").strip()
-    got = duckdb.execute(f"SELECT t, trim({sql}) FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
+    got = duckdb.execute(f"SELECT t, trim({sql}) FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()  # noqa: S608 - invented rows in the test's own database
     assert [(t, k) for t, k in got if units.key(t) != k] == []
     assert units.key("ΟΙΝΟΣ") == units.key("Οίνος")
 

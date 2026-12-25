@@ -900,7 +900,7 @@ def _problems(folder: Path) -> tuple[str, ...]:
     found: list[str] = []
     for name in FILES:
         try:
-            files[name] = yaml.load((folder / f"{name}.yaml").read_text(encoding="utf-8"), _NoDuplicates)
+            files[name] = yaml.load((folder / f"{name}.yaml").read_text(encoding="utf-8"), _NoDuplicates)  # noqa: S506 - a subclass of the safe loader
         except (OSError, yaml.YAMLError) as e:
             found.append(f"{name}.yaml: {' '.join(str(e).split())}")
     if found:

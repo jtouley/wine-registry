@@ -131,11 +131,11 @@ def stage(lake: Lake, staged: Path, download: bool = False) -> None:
         columns = contracts.load(TABLE).columns
         con.execute(f"CREATE TABLE vectors ({', '.join(f'{c} {t}' for c, t in columns.items())})")
         sources = " UNION ALL ".join(
-            f"SELECT {column} AS text FROM read_parquet({contracts.literal(str(staged / f'{name}.parquet'))})"
+            f"SELECT {column} AS text FROM read_parquet({contracts.literal(str(staged / f'{name}.parquet'))})"  # noqa: S608 - fixed names, quoted path
             for name, column in TEXTS.items()
         )
         con.execute(
-            "CREATE TABLE texts AS SELECT sha256(text) AS text_sha, any_value(text) AS text"
+            "CREATE TABLE texts AS SELECT sha256(text) AS text_sha, any_value(text) AS text"  # noqa: S608 - the query above
             f" FROM ({sources}) WHERE trim(text) <> '' GROUP BY ALL"
         )
         if kept.exists():
@@ -151,7 +151,7 @@ def stage(lake: Lake, staged: Path, download: bool = False) -> None:
         partial = kept.with_suffix(".partial")
         # In a fixed order, so that a sync sends only the parts of the file that changed.
         con.execute(
-            f"COPY (SELECT * FROM vectors ORDER BY text_sha) TO {contracts.literal(str(partial))} (FORMAT parquet)"
+            f"COPY (SELECT * FROM vectors ORDER BY text_sha) TO {contracts.literal(str(partial))} (FORMAT parquet)"  # noqa: S608 - quoted path
         )
     partial.rename(kept)
     shutil.copyfile(kept, staged / "embeddings.parquet")
