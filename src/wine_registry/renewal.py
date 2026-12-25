@@ -17,6 +17,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from . import finished, warehouse
+from .enrichment import outside
 from .ingest import wines
 from .lake import HubError, Lake, Sync
 
@@ -57,7 +58,7 @@ class Renewal:
             or self._left_here == self._lake.fingerprint()
         ):
             return
-        if finished.is_behind(self._lake):
+        if self._trouble or finished.is_behind(self._lake):
             self._begin()
 
     def wait(self, seconds: float) -> bool:
@@ -110,6 +111,8 @@ class Renewal:
             with self._state:
                 held = self._changes
             unreachable = self._fetched()
+            if lost := finished.would_lose(self._lake):
+                return self._left_as_they_are(lost, unreachable)
             warehouse.ensure_fresh(self._lake)
             sync = (
                 None
@@ -138,6 +141,20 @@ class Renewal:
         _log.warning("the tables stay on this computer: %s", sync.detail)
         self._left_here = self._lake.fingerprint()
         return True
+
+    def _left_as_they_are(self, lost: Sequence[str], unreachable: str | None) -> str:
+        """Outside data comes from the owner's dataset; without it these tables would be worse than the ones there are.
+        A publisher is never asked here. The lines are sent all the same."""
+        titles = ", ".join(outside.entry(source)["title"] for source in lost)
+        said = (
+            f"the tables were left as they are, since outside data in them is not on this computer ({titles})"
+        )
+        if unreachable:
+            return f"{said} and the dataset could not be read: {unreachable}"
+        if self._lake.remote:
+            self._lake.push("Lines, without new tables", tables=False)
+            return f"{said} nor in the dataset"
+        return said
 
     def _fetched(self) -> str | None:
         """Get what other computers sent. When the dataset cannot be reached: why not, and the tables are then worked out

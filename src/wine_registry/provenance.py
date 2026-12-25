@@ -9,6 +9,7 @@ from typing import Any
 import duckdb
 
 from . import contracts, settings
+from .enrichment import outside as catalog
 from .finished import Reading
 from .ingest import wines
 from .ingest.change import HERE, NEVER_HERE, TASTINGS, bottles
@@ -72,13 +73,17 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
 
 def outside(manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The outside data the tables were made with, and on what terms."""
-    config = settings.config("corpora")
-    known = {**config["registers"], **config["corpora"]}
-    used = {name: count for name, count in manifest.get("sources", {}).items() if count and name in known}
-    return [
-        {"source": known[name]["title"], "licence": known[name]["licence"], "rows": count}
-        for name, count in used.items()
-    ]
+    used = {name: count for name, count in manifest.get("sources", {}).items() if count}
+    return [{**about, "rows": count} for name, count in used.items() if (about := _terms(name))]
+
+
+def _terms(source: str) -> dict[str, str] | None:
+    if source in catalog.sources():
+        spec = catalog.entry(source)
+        return {"source": spec["title"], "licence": spec["licence"]["name"]}
+    # Vivino is no download, so it is in no catalog. Tables of another version can name a source unknown here.
+    spec = settings.config("corpora")["corpora"].get(source)
+    return {"source": spec["title"], "licence": spec["licence"]} if spec else None
 
 
 def _stated(lines: Lake, wine_id: str) -> dict[str, Any]:

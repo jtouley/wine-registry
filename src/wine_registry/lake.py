@@ -6,7 +6,8 @@ always be rebuilt.
 
     blobs/images/<sha256[:2]>/<sha256>.<ext>
     raw/<table folder>/dt=YYYY-MM-DD/<time>-<random>.jsonl
-    raw/external_snapshots/<name>.parquet
+    raw/outside/<sha256>                            a file of an outside source as sent, or a table cut from one
+    raw/external_snapshots/<name>.parquet           tables made of such files, from before those were stored
     warehouse/<table>.parquet, manifest.json        rebuilt; replaced by a sync
     profile.yaml                                    the owner's own settings, if any
 
@@ -37,6 +38,7 @@ from . import contracts, settings
 REMOTE_FILE = ".remote.json"
 UNSET_REMOTE = "<owner>/<dataset>"
 PROFILE = "profile.yaml"
+OUTSIDE = "raw/outside"
 SNAPSHOTS = "raw/external_snapshots"
 _PARTIAL = ".partial"  # a file that is still being written
 _WHY_PRIVATE = "the cellar holds prices, places and photos. Make it private."
@@ -92,9 +94,9 @@ class Held:
 
 
 def _sources(files: Mapping[str, int]) -> dict[str, int]:
-    """The files a build reads, among these: table by table, then the snapshots."""
+    """The files a build reads, among these: table by table, then the outside data."""
     folders = [(f"{Lake.folder(table)}/dt=", ".jsonl") for table in contracts.names("raw")]
-    folders.append((f"{SNAPSHOTS}/", ".parquet"))
+    folders += [(f"{SNAPSHOTS}/", ".parquet"), (f"{OUTSIDE}/", "")]
     return {
         name: files[name]
         for start, end in folders
@@ -187,6 +189,38 @@ class Lake:
             _add(path, data)
         return sha, path
 
+    def put_outside(self, data: bytes) -> str:
+        """Store a file of an outside source under its SHA-256, which is returned; a second time changes nothing."""
+        sha = hashlib.sha256(data).hexdigest()
+        path = self.root / OUTSIDE / sha
+        if not path.exists() or path.read_bytes() != data:
+            _add(path, data)
+        return sha
+
+    def has_outside(self, sha: str) -> bool:
+        return (self.root / OUTSIDE / sha).is_file()
+
+    def outside(self, sha: str) -> Path:
+        """The stored file with this SHA-256. Raises when it is not what its name says: nothing is made from it."""
+        path = self.root / OUTSIDE / sha
+        if not _is_whole(path):
+            raise LakeError(self._damaged([f"{OUTSIDE}/{sha}"]))
+        return path
+
+    def check_outside(self) -> None:
+        """Raises when a stored file of an outside source is not what its name says."""
+        if damaged := [path for path in self._outside_files() if not _is_whole(path)]:
+            raise LakeError(self._damaged([f"{OUTSIDE}/{path.name}" for path in damaged]))
+
+    def _outside_files(self) -> list[Path]:
+        return sorted(p for p in (self.root / OUTSIDE).glob("*") if re.fullmatch("[0-9a-f]{64}", p.name))
+
+    def _damaged(self, names: Sequence[str]) -> str:
+        """What to do about them. A refresh looks in the dataset before it asks a publisher."""
+        whose = {line["sha256"]: line["source"] for line in self.rows("raw_outside_files")}
+        sources = sorted({whose.get(name.rpartition("/")[2], "<its source>") for name in names})
+        return f"damaged: {_few(names)}. Delete that, then run `wine-registry refresh {' '.join(sources)}`"
+
     def blob_path(self, sha: str, extension: str) -> Path:
         """Where the image with this SHA-256 is stored, or would be."""
         return self.stored_blob(sha) or self.root / "blobs" / "images" / sha[:2] / f"{sha}.{extension}"
@@ -236,6 +270,7 @@ class Lake:
         """The files a build reads, with their sizes."""
         read = [p for table in contracts.names("raw") for p in self.files(table)]
         read += (self.root / SNAPSHOTS).glob("*.parquet")
+        read += self._outside_files()
         return _sources({p.relative_to(self.root).as_posix(): p.stat().st_size for p in read})
 
     def fingerprint(self) -> str:
@@ -274,11 +309,11 @@ class Lake:
     def _missing(self, there: Iterable[str]) -> list[str]:
         return [name for name in there if not _is_there(self.root / name)]
 
-    def push(self, message: str, *, replace_settings: bool = False) -> Sync:
+    def push(self, message: str, *, replace_settings: bool = False, tables: bool = True) -> Sync:
         """Add the new raw files and replace the tables, in one commit. Never replaces a raw file.
 
         Tables and settings stay here when they would replace better ones, and the answer says what to do about it.
-        `replace_settings` sends profile.yaml although the dataset holds another.
+        `replace_settings` sends profile.yaml although the dataset holds another. Without `tables` only raw files go.
         Without a connection this returns the reason instead of raising: what was written is safe on this computer.
         """
         try:
@@ -288,11 +323,11 @@ class Lake:
         if not dataset:
             return Sync(None, f"not synced: no dataset is set (wine-registry init --remote {UNSET_REMOTE})")
         try:
-            return self._push(dataset, message, replace_settings)
+            return self._push(dataset, message, replace_settings, tables)
         except HubError as e:
             return Sync(None, f"not synced ({e}); saved here, and the next sync will send it")
 
-    def _push(self, dataset: str, message: str, replace_settings: bool) -> Sync:
+    def _push(self, dataset: str, message: str, replace_settings: bool, tables: bool) -> Sync:
         from huggingface_hub import CommitOperationAdd
 
         added, replaced, strays = self._to_send()
@@ -301,7 +336,11 @@ class Lake:
             state = _private(api, dataset)
             there = _listed(api, dataset, state)
             new = [name for name in added if name not in there]
-            kept, why = self._kept_here(there, replaced, replace_settings)
+            damaged = [n for n in new if n.startswith(f"{OUTSIDE}/") and not _is_whole(self.root / n)]
+            new = [name for name in new if name not in damaged]
+            kept, why = self._kept_here(there, replaced, replace_settings) if tables else (replaced, [])
+            if damaged:  # nor the tables: they would be made of a file the dataset does not have
+                kept, why = replaced, [f"not sent, nor the tables: {self._damaged(damaged)}"]
             sent = [*new, *(name for name in replaced if name not in kept)]
             said = [*why, *([f"left out, not files of the lake: {_few(strays)}"] if strays else [])]
             if not sent:
@@ -419,8 +458,9 @@ class Lake:
             raise HubError(f"{held.dataset}: {_few(lost)} did not arrive; ask again")
         return here
 
-    def pull(self, *, only_lines: bool = False) -> Pull:
+    def pull(self, *folders: str, only_lines: bool = False) -> Pull:
         """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
+        With `folders`, only what lies in them.
 
         `only_lines` leaves out photos and outside data: what somebody recorded is small, and enough to add to it.
 
@@ -429,6 +469,8 @@ class Lake:
         """
         held = self.look()
         dataset, there = held.dataset, held.files
+        if folders:
+            there = {name: f for name, f in there.items() if name.startswith(tuple(f"{d}/" for d in folders))}
         if only_lines:
             there = {name: entry for name, entry in there.items() if name.endswith((".jsonl", PROFILE))}
         missing = self._missing(there)
@@ -526,6 +568,7 @@ def _kinds() -> re.Pattern[str]:
     return re.compile(
         r"blobs/images/([0-9a-f]{2})/\1[0-9a-f]{62}\.[a-z]+"
         rf"|(?:{tables})/dt=[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}/[0-9]{{12}}-[0-9a-f]{{8}}\.jsonl"
+        rf"|{OUTSIDE}/[0-9a-f]{{64}}"
         rf"|{SNAPSHOTS}/[A-Za-z0-9][A-Za-z0-9._-]*\.parquet"
     )
 
@@ -538,6 +581,12 @@ def _is_there(path: Path) -> bool:
 def _is_regular(path: Path) -> bool:
     """A file of its own, not one reached through a link: that could be anything on this computer."""
     return path.is_file() and path.resolve() == path
+
+
+def _is_whole(path: Path) -> bool:
+    """Whether a file that has its SHA-256 as its name still holds what it was given."""
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest() == path.name
 
 
 def _is_copy(path: Path, entry: Any) -> bool:
