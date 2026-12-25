@@ -31,8 +31,8 @@ from typing import Any
 import duckdb
 
 from . import contracts, ontology, settings
-from .enrichment import SnapshotWarning, corpora, embeddings, stored_snapshot, vivino
-from .lake import Lake, fingerprint_of
+from .enrichment import SnapshotWarning, corpora, embeddings, outside, vivino
+from .lake import Lake, LakeError, fingerprint_of
 
 LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
@@ -57,6 +57,13 @@ KEPT = {
     "mart_wine_words": _OUTSIDE_WINES,
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
+# What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
+SETTINGS = ("corpora", "recommendations", "search", "vivino")
+MODULES = (
+    *("contracts", "lake", "ontology", "settings", "warehouse"),
+    *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "vivino")),
+)
+NO_VECTORS = "new tasting texts have no vector"
 _TEST = "_keeps_its_contract"
 
 
@@ -161,8 +168,8 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
 
     ontology.stage(lake, staged)
     vivino.stage(lake, staged)
-    snapshots = sorted((lake.root / "raw" / "external_snapshots").glob("*.parquet"))
-    unless_same("corpus", [*snapshots, staged / "vivino_wines.parquet"], corpora.stage)
+    tables = [path for source in outside.sources() if (path := outside.table(lake, source))]
+    unless_same("corpus", [*tables, staged / "vivino_wines.parquet"], corpora.stage)
     for table in contracts.names("raw"):
         lake.stage(table, staged / f"{table}.parquet")
     texts = [staged / f"{name}.parquet" for name in embeddings.TEXTS]
@@ -170,7 +177,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
         unless_same("embeddings", texts, partial(embeddings.stage, download=download))
     except embeddings.ModelMissing as e:  # raised before the note is written, so the next build tries again
         warnings.warn(
-            f"new tasting texts have no vector, so recommendations are missing or incomplete: {e}",
+            f"{NO_VECTORS}, so recommendations are missing or incomplete: {e}",
             embeddings.NoVectorWarning,
             stacklevel=2,
         )
@@ -196,7 +203,8 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         # Staging a corpus is skipped when nothing changed, so what it would warn about is asked for again.
         said = dict.fromkeys([*(str(w.message) for w in caught), *_left_out(lake)])
         sources, left_out = _sources(staged), list(said)
-    except (ValueError, OSError, duckdb.Error) as e:
+        came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
+    except (ValueError, OSError, LakeError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
     keys = {
         mart: _key(inputs["definitions_sha256"], [staged / f"{name}.parquet" for name in files])
@@ -220,7 +228,9 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "raw_files": [*read],
         "sha256": combined,
         "sources": sources,
+        "outside": came_from,
         "warnings": left_out,
+        "all_vectors": not any(issubclass(w.category, embeddings.NoVectorWarning) for w in caught),
         "tables": tables,
     }
     _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
@@ -231,11 +241,11 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
 
 
 def _sources(staged: Path) -> dict[str, int | None]:
-    """How many rows each source of config/corpora.yaml gave, None for one that gave nothing.
+    """How many rows each source gave, None for one that gave nothing.
 
-    Counted in the files dbt reads: a snapshot that is in the lake but was not read must not pass for one in use.
+    Counted in the files dbt reads: a source that is in the lake but was not read must not pass for one in use.
     """
-    config = settings.config("corpora")
+    mapped = settings.config("corpora")["corpora"]
     with duckdb.connect() as con:
 
         def rows(file: str, where: str = "true") -> int | None:
@@ -244,20 +254,22 @@ def _sources(staged: Path) -> dict[str, int | None]:
             return row[0] or None if row else None
 
         # A register adds the nodes that are not written by hand.
-        found = {name: rows("ontology_appellations", "source <> 'ontology'") for name in config["registers"]}
-        for name, spec in config["corpora"].items():
+        found = {
+            name: rows("ontology_appellations", "source <> 'ontology'")
+            for name in outside.sources()
+            if name not in mapped
+        }
+        for name, spec in mapped.items():
             found[name] = rows(spec["staged"]) if "staged" in spec else rows("corpus", f"corpus = '{name}'")
     return found
 
 
 def _left_out(lake: Lake) -> list[str]:
-    """What there is to say about sources the lake has, but not in the version config/corpora.yaml names."""
-    config = settings.config("corpora")
+    """What there is to say about sources the lake has, but not in the version catalog/ names."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        for name, spec in {**config["registers"], **config["corpora"]}.items():
-            if "staged" not in spec:
-                stored_snapshot(lake, name)
+        for source in outside.sources():
+            outside.table(lake, source)
     return [str(w.message) for w in caught]
 
 
@@ -292,10 +304,12 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
 
 
 def _time_zone() -> str:
-    """The zone of this computer's clock, which settings.today reads. Python knows its offset, DuckDB its name."""
+    """The zone settings.today goes by. Of this computer's clock Python knows the offset, DuckDB the name."""
+    if zone := settings.time_zone():
+        return zone.key
     with duckdb.connect() as con:
-        [(zone,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
-    return zone
+        [(name,)] = con.execute("SELECT current_setting('TimeZone')").fetchall()
+    return name
 
 
 def _run_dbt(
@@ -417,11 +431,13 @@ def _export(
 
 
 def definitions(lake: Lake) -> str:
-    """One hash of everything besides the raw files that shapes the tables, this package's code included."""
-    files = [lake.root / "profile.yaml"]
-    folders = (settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT, Path(__file__).parent)
-    for folder in folders:
-        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql", ".py")]
+    """One hash of everything besides the raw files that shapes the tables: the models, contracts and ontology, the
+    settings the build reads, and its own code. What only asks or records is left out, so changing that makes no table
+    look outdated."""
+    files = [lake.root / "profile.yaml", *(settings.CONFIG / f"{name}.yaml" for name in SETTINGS)]
+    for folder in (settings.CATALOG, settings.CONTRACTS, settings.ONTOLOGY, settings.DBT):
+        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql")]
+    files += [Path(__file__).parent / f"{name}.py" for name in MODULES]
     return _key("", [p for p in files if p.exists()])
 
 

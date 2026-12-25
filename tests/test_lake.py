@@ -304,10 +304,17 @@ def test_one_file_is_fetched_without_touching_the_lake(lake: Lake, dataset, sign
 
 
 def test_the_dataset_tells_what_a_build_from_it_would_read(lake: Lake, dataset):
+    original = f"raw/outside/{hashlib.sha256(b'sent').hexdigest()}"
+    dataset.files[original] = b"sent"
     state = lake.look()
-    assert state.sources() == {LINE: 3, SNAPSHOT: 1}
+    assert state.sources() == {LINE: 3, SNAPSHOT: 1, original: 4}
     lake.pull()
     assert lake.sources() == state.sources()
+    before = lake.fingerprint()
+    (lake.root / "raw/outside/.DS_Store").write_bytes(b"left by a file manager")
+    assert lake.fingerprint() == before
+    lake.put_outside(b"another")
+    assert lake.fingerprint() != before, "the tables are to be built again"
 
 
 def test_a_pull_says_that_the_dataset_became_public(lake: Lake, dataset):
@@ -345,13 +352,13 @@ def test_a_pull_whose_files_do_not_arrive_is_an_error(lake: Lake, dataset, monke
         lake.pull()
 
 
-@pytest.mark.parametrize("name", [LINE, BLOB])
-def test_a_pull_never_replaces_a_file_that_differs(lake: Lake, dataset, name):
+@pytest.mark.parametrize(("name", "only_lines"), [(LINE, False), (LINE, True), (BLOB, False)])
+def test_a_pull_never_replaces_a_file_that_differs(lake: Lake, dataset, name, only_lines):
     mine = lake.root / name
     mine.parent.mkdir(parents=True)
     mine.write_bytes(b"[]\n")
     with pytest.raises(LakeError, match=name):
-        lake.pull()
+        lake.pull(only_lines=only_lines)
     assert mine.read_bytes() == b"[]\n" and held(lake) == {name}
 
 

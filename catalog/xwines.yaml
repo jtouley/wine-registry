@@ -1,0 +1,36 @@
+# One outside source. The fields have the names of health-data-registry's catalog; docs/DATA_SOURCES.md says what they mean here.
+id: xwines
+title: "X-Wines, full version 1.0 (January 2023)"
+publisher: "de Azambuja R.X., Morais A.J., Filipe V."
+version: 5e43c7f38ff4abaee1815f84dbdd2b54aa873b1d
+grain: "One row per wine, without vintage."
+licence: {id: cc0-1.0, name: CC0 1.0, terms_url: "https://creativecommons.org/publicdomain/zero/1.0/", redistribution: false, stated_at: "the LICENSE file of the authors' repository"}
+# The authors ask for this citation, licence or not.
+citation: "de Azambuja R.X., Morais A.J., Filipe V. (2023), X-Wines: A Wine Dataset for Recommender Systems and Machine Learning, Big Data Cogn. Comput. 7, 20, https://doi.org/10.3390/bdcc7010020"
+source:
+  landing_url: https://github.com/rogerioxavier/X-Wines
+  # The files are on the authors' Google Drive, linked from the repository. The checksums are the ones they publish there
+  # (INFO_Hashing.txt). "confirm" answers Drive's notice that a file this large was not scanned for viruses.
+  files:
+    wines:
+      url: "https://drive.usercontent.google.com/download?id=1my7LdDN2eNT7l7hJERH42EQ_TZikfrWu&export=download"
+      sha256: 8bae1dfa7e35fa917e1284c467406817422bf82fac7d4f2fabc3c4d47af11065
+      member: XWines_Full_100K_wines.csv
+      read: "read_csv({file}, header=true)"
+    ratings:
+      url: "https://drive.usercontent.google.com/download?id=1tI-3XOoD4w_hYMGgj6OXU3EUI8xMQgj2&export=download&confirm=t"
+      sha256: a413529da701761ce82af14932984ea9a7cbb90b33d8c179402522df110f71ac
+      member: XWines_Full_21M_ratings.csv
+      read: "read_csv({file}, header=true)"
+      # 21 million single ratings, each with the number of a user. Stored instead: how many ratings of each value a wine has.
+      # The average and the count follow from that. A change here needs the authors' file again.
+      cut: SELECT WineID, Rating, count(*) AS ratings FROM ratings GROUP BY ALL ORDER BY ALL
+table: >-
+  SELECT wines.*, r.rating, r.ratings FROM wines LEFT JOIN
+  (SELECT WineID, sum(Rating * ratings) / sum(ratings) AS rating, sum(ratings)::BIGINT AS ratings
+  FROM ratings GROUP BY WineID) AS r USING (WineID) ORDER BY WineID
+snapshot:
+  name: xwines-440f92c17738.parquet
+  made_from:
+    - 8bae1dfa7e35fa917e1284c467406817422bf82fac7d4f2fabc3c4d47af11065
+    - a413529da701761ce82af14932984ea9a7cbb90b33d8c179402522df110f71ac

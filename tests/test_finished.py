@@ -3,8 +3,10 @@ its tables, the other one starts with nothing but the address."""
 
 from __future__ import annotations
 
+import ast
 import json
 import multiprocessing
+import re
 import shutil
 import stat
 import threading
@@ -132,6 +134,19 @@ def test_the_queries_of_the_package_run_on_it(here: Computer, hub: FakeHub) -> N
     with finished.tables(here.lake) as reading:
         assert [b["bottle_id"] for b in queries.query_cellar(reading.con)] == ["first"]
         assert reading.commit == hub.sha
+
+
+def test_lines_that_did_not_arrive_are_missed(
+    here: Computer, hub: FakeHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with finished.tables(here.lake) as reading:
+        with monkeypatch.context() as patch:
+            patch.setattr(hub, "snapshot_download", lambda *_, **__: None)
+            with pytest.raises(HubError, match="did not arrive; ask again"):
+                reading.lines(["raw_tasting_notes"])
+        assert [row["note_id"] for row in reading.lines(["raw_tasting_notes"]).rows("raw_tasting_notes")] == [
+            "first"
+        ]
 
 
 def test_a_new_commit_is_looked_for_every_five_minutes(
@@ -264,17 +279,19 @@ def test_a_bottle_does_not_vanish_once_it_is_sent(
     assert home.reads() == here.reads() == (["alpha", "beta", "first"], [])
 
 
-@pytest.mark.parametrize("lacks", ["the lines", "the outside data"])
+@pytest.mark.parametrize("lacks", ["the lines", "the outside data", "the outside files"])
 def test_a_line_recorded_where_the_cellar_is_not_does_not_hide_the_cellar(
     home: Computer, here: Computer, hub: FakeHub, lacks: str
 ) -> None:
-    if lacks == "the outside data":
-        shutil.copytree(home.lake.root / "raw/tasting_notes", here.lake.root / "raw/tasting_notes")
-    else:  # this owner uses none
+    if lacks != "the outside data":  # there is none, or it is there as it was sent
         (home.lake.root / SNAPSHOTS / "wines.parquet").unlink()
+        if lacks == "the outside files":
+            home.lake.put_outside(b"outside data")
         hub.files.clear()
         home.builds()
         home.syncs()
+    if lacks != "the lines":
+        shutil.copytree(home.lake.root / "raw/tasting_notes", here.lake.root / "raw/tasting_notes")
     here.records("second")
     bottles, [note] = here.reads()
     assert bottles == ["first"]
@@ -456,3 +473,62 @@ def test_programs_in_one_folder_do_not_get_in_each_others_way(here: Computer, hu
 def test_nobody_else_on_the_computer_can_read_the_tables(here: Computer) -> None:
     here.reads()
     assert stat.S_IMODE((here.lake.root / ".build/finished").stat().st_mode) == 0o700
+
+
+@pytest.fixture
+def sources(tmp_path, monkeypatch):
+    """A copy of everything the definitions are looked for in, to change a file of it."""
+    copy = tmp_path / "copy"
+    for name in ("CATALOG", "CONTRACTS", "ONTOLOGY", "DBT", "CONFIG"):
+        shutil.copytree(getattr(settings, name), copy / name.lower())
+        monkeypatch.setattr(settings, name, copy / name.lower())
+    shutil.copytree(settings.ROOT / "src", copy / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(warehouse, "__file__", str(copy / "src/wine_registry/warehouse.py"))
+    return copy
+
+
+@pytest.mark.parametrize(
+    ("path", "counts"),
+    [
+        ("dbt/models/marts/mart_drink_now.sql", True),
+        ("contracts/dim_wines.odcs.yaml", True),
+        ("ontology/grapes.yaml", True),
+        ("config/recommendations.yaml", True),
+        ("src/wine_registry/warehouse.py", True),
+        ("src/wine_registry/enrichment/outside.py", True),
+        ("catalog/winemag.yaml", True),
+        ("src/wine_registry/mcp_server.py", False),
+        ("src/wine_registry/finished.py", False),
+        ("src/wine_registry/ingest/cellar.py", False),
+        ("config/extraction.yaml", False),
+    ],
+)
+def test_only_what_the_tables_are_made_with_makes_them_look_outdated(lake, sources, path, counts):
+    before = warehouse.definitions(lake)
+    with (sources / path).open("a") as file:
+        file.write("\n# changed\n")
+    assert (warehouse.definitions(lake) != before) is counts
+
+
+def test_every_module_and_setting_of_a_build_counts():
+    """What the warehouse imports, itself or through others, and the settings those modules read."""
+    root, seen, waiting = settings.ROOT / "src/wine_registry", {}, ["warehouse"]
+    while waiting:
+        name = waiting.pop()
+        path = next(p for p in (root / f"{name}.py", root / name / "__init__.py") if p.exists())
+        if path not in seen:
+            seen[path] = path.read_text()
+            waiting += _imported(path, root)
+    assert {str(p.relative_to(root).with_suffix("")) for p in seen} == {*warehouse.MODULES}
+    read = {name for text in seen.values() for name in re.findall(r"config\(\"(\w+)\"\)", text)}
+    assert read == {*warehouse.SETTINGS}
+
+
+def _imported(path, root):
+    """The modules of this package that a file imports, as paths under `root`."""
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            folder = path.parents[node.level - 1] / (node.module or "").replace(".", "/")
+            for found in (folder, *(folder / alias.name for alias in node.names)):
+                if found.with_suffix(".py").exists() or ((found / "__init__.py").exists() and found != root):
+                    yield str(found.relative_to(root))
