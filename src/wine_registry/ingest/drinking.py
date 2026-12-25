@@ -195,15 +195,22 @@ def of_a_wine(
 
 
 def known_already(change: Change, wine_id: str, tasting: Tasting) -> str | None:
-    """Where it is on record already, for a note that would tell nothing new: what was said of it word for word, or
-    only that they had it."""
+    """Where it is on record already, for a note that would tell nothing new: what was said of it word for word, only the
+    day, as with the front and the back of one bottle, or only that they had it."""
     notes = _notes_on(change, wine_id)
     said = {**tasting.taste, **tasting.served}
     for note in notes:
         same = all(note[column] == value for column, value in said.items())
         when = str(note["opened_at"])[:10] == str(tasting.at(change.now))[:10]
-        if tasting.taste and same and when and note["own_bottle"] == tasting.own_bottle:
-            return f"in note {note['note_id']}, with the same words"
+        if (
+            (tasting.taste or tasting.occurred_at)
+            and same
+            and when
+            and note["own_bottle"] == tasting.own_bottle
+        ):
+            return (
+                f"in note {note['note_id']}, {'with the same words' if tasting.taste else 'on the same day'}"
+            )
     if not tasting.own_bottle or tasting.occurred_at or tasting.taste:
         return None
     if had := [note["note_id"] for note in notes if note["own_bottle"]]:
