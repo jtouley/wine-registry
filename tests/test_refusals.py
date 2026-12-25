@@ -62,7 +62,7 @@ def test_not_every_not_is_a_refusal(form, kind):
 @pytest.mark.parametrize(
     ("text", "limits"),
     [
-        ("a white that's not dry", Limits(colour="white", not_dry=True)),
+        ("a white that's not dry", Limits(colour="white", not_sweetness=("dry",))),
         ("I wouldn't want a sweet one, a white", Limits(colour="white", sweetness="dry")),
         ("neither red nor white", Limits(not_colours=("red", "white"))),
         ("neither sweet nor sparkling", Limits(sweetness="dry", sparkling=False)),
@@ -71,7 +71,8 @@ def test_not_every_not_is_a_refusal(form, kind):
         ("a non-sparkling white", Limits(colour="white", sparkling=False)),
         ("oak-free white", Limits(colour="white")),
         ("red isn't my thing, white is", Limits(colour="white", not_colours=("red",))),
-        ("off-dry or sweet", Limits(not_dry=True)),
+        ("off-dry or sweet", Limits(not_sweetness=("dry",))),
+        ("dry or off-dry", Limits(not_sweetness=("sweet",))),
         ("dry or sweet", Limits()),
     ],
 )
@@ -132,8 +133,8 @@ def test_in_a_complaint_too_much_of_something_is_what_was_wrong():
         ("I wouldn't want a red with pork", Limits(not_colours=("red",))),
         ("neither red nor white with steak", Limits(not_colours=("red", "white"))),
         ("neither sweet nor sparkling with steak", Limits(sweetness="dry", sparkling=False)),
-        ("a white that's not dry with salmon", Limits(colour="white", not_dry=True)),
-        ("nothing dry with pork", Limits(not_dry=True)),
+        ("a white that's not dry with salmon", Limits(colour="white", not_sweetness=("dry",))),
+        ("nothing dry with pork", Limits(not_sweetness=("dry",))),
         ("red wouldn't be right with the salmon", Limits(not_colours=("red",))),
         ("steak, but no white, no garlic", Limits(not_colours=("white",))),
     ],

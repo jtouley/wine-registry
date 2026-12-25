@@ -145,7 +145,7 @@ class Liking:
             if said.sparkling is None and unwanted.sparkling
             else said.sparkling,
             sweetness=said.sweetness or ("dry" if unwanted.sweetness not in (None, "dry") else None),
-            not_dry=said.not_dry,
+            not_sweetness=said.not_sweetness,
             leave_out=self.likes.refused,
             max_price_usd=self.likes.max_price,
             not_colours=(
@@ -274,6 +274,8 @@ def read(
     besides them."""
     said, price, remarks = _read(likes or "", places)
     named, asks = _of_one_colour(said.named, said.wishes.limits.colour or colour)
+    if len([look for look in said.wishes.looks if look[0] == "colour"]) > 1:
+        asks = []  # "red or white Burgundy" is both
     less, *_ = _read(liked_less or "", places, is_complaint=True)
     less = replace(
         less,

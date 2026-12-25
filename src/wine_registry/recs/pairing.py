@@ -55,7 +55,7 @@ def _asked(description: str, given: Limits, names: Collection[str]) -> _Question
         colour=colour,
         sparkling=said.sparkling if given.sparkling is None else given.sparkling,
         sweetness=given.sweetness or said.sweetness,
-        not_dry=said.not_dry and not given.sweetness,
+        not_sweetness=() if given.sweetness else said.not_sweetness,
         only=given.only or said.only,
         leave_out=(*given.leave_out, *said.leave_out),
         max_price_usd=price if given.max_price_usd is None else given.max_price_usd,
@@ -345,7 +345,7 @@ def _one_per_wine(judged: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _not_kept_to_in_a_shop(limits: Limits) -> list[str]:
     asked = kinds_said(
-        replace(Limits(), **{t: getattr(limits, t) for t in ("sparkling", "sweetness", "not_dry")})
+        replace(Limits(), **{t: getattr(limits, t) for t in ("sparkling", "sweetness", "not_sweetness")})
     )
     if limits.only or limits.leave_out:
         asked.append("The names of wines.")

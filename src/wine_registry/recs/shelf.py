@@ -57,12 +57,12 @@ def judge(
     judged = in_order(
         _judge_one(b, liking, limits, known, places) for b, known in zip(found, at_home, strict=True)
     )
-    if (likes or liked_less) and limits == Limits() and all(j.points is None for j in judged):
+    first = to_ask_first(liking.unclear, asked or Limits())
+    if (likes or liked_less) and not first and limits == Limits() and all(j.points is None for j in judged):
         remarks.append(
             "None of these wines can be compared with that: name a wine, a place, a grape or a taste."
         )
         liking = Liking()
-    first = to_ask_first(liking.unclear, asked or Limits())
     said_nothing = not liking and limits == Limits() and not first
     picked = judged[:limit] if limit else the_few(judged)
     verdicts, shared = _said_once([j.verdict for j in picked])
@@ -92,7 +92,7 @@ def _both(asked: Limits, said: Limits) -> Limits:
         colour=asked.colour or said.colour,
         sparkling=said.sparkling if asked.sparkling is None else asked.sparkling,
         sweetness=asked.sweetness or said.sweetness,
-        not_dry=said.not_dry and not asked.sweetness,
+        not_sweetness=() if asked.sweetness else said.not_sweetness,
         only=asked.only,
         leave_out=(*asked.leave_out, *said.leave_out),
         max_price_usd=said.max_price_usd if asked.max_price_usd is None else asked.max_price_usd,

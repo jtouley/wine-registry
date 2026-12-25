@@ -66,7 +66,7 @@ class _Seed:
     sparkling: bool | None = False
     sweetness: str | None = "dry"
     is_told_dry: bool = False  # and not only taken for it, as most wines are
-    not_dry: bool = False
+    not_sweetness: tuple[str, ...] = ()
     max_price_usd: float | None = None
     not_colours: tuple[str, ...] = ()
     only: tuple[str, ...] = ()  # countries, which are too large to be a taste
@@ -173,9 +173,9 @@ def _kind_of_wine(seed: _Seed, asked: Limits) -> tuple[dict[str, Any], list[str]
             said.append(f"Only {_trait_name(trait, value)} wines, {why}.")
         elif why:
             said.append(why)
-    traits["not_dry"] = seed.not_dry and not asked.sweetness
-    if traits["not_dry"]:
-        said.append(f"Only off-dry and sweet wines, {_AS_SAID}.")
+    traits["not_sweetness"] = () if asked.sweetness else seed.not_sweetness
+    if traits["not_sweetness"]:
+        said.append(f"Only {replace(asked, **traits).said_of_sweetness} wines, {_AS_SAID}.")
     return traits, said
 
 
@@ -422,9 +422,9 @@ def _traits_of_words(seed: _Seed, text: str, limits: Limits) -> None:
     as_said, colours = _AS_SAID, stated_colours(text)
     if len(colours) == 1:
         seed.colour, seed.why["colour"] = colours[0], as_said
-    elif colours:
+    elif colours and not limits.not_colours:
         seed.why["colour"] = f"The words name {colours_named(colours)}, so wines of every colour are listed."
-    if not colours:
+    if len(colours) != 1:
         seed.not_colours = limits.not_colours
     if limits.sparkling is not None:
         seed.sparkling = limits.sparkling
@@ -432,7 +432,7 @@ def _traits_of_words(seed: _Seed, text: str, limits: Limits) -> None:
     seed.why["sweetness"] = "as your words ask for no other"
     _sweetness_as_said(seed, limits)
     said = said_sweetness(text)
-    if limits.sweetness or limits.not_dry or said is None:
+    if limits.sweetness or limits.not_sweetness or said is None:
         return
     if said == "dry":
         seed.is_told_dry, seed.why["sweetness"] = True, as_said
@@ -448,8 +448,8 @@ def _sweetness_as_said(seed: _Seed, limits: Limits) -> None:
             limits.sweetness == "dry",
             _AS_SAID,
         )
-    elif limits.not_dry:
-        seed.sweetness, seed.not_dry = None, True
+    elif limits.not_sweetness:
+        seed.sweetness, seed.not_sweetness = None, limits.not_sweetness
         seed.why["sweetness"] = ""
 
 

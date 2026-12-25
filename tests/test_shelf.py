@@ -316,9 +316,16 @@ def test_a_colour_they_refuse_is_no_buy_wherever_the_not_stands(shop, likes):
     assert [v for k, v in by_label.items() if "Chablis" in k] != ["PASS"]
 
 
-def test_a_wish_that_may_be_a_refusal_is_asked_about_before_anything_is_recommended(shop):
-    answer = judge(shop(), [pauillac(), label()], likes="crisp, I don't hate reds")
-    assert "whether you want reds or not" in answer["question"] and answer["best_buy"] is None
+@pytest.mark.parametrize(
+    ("likes", "asked"),
+    [
+        ("crisp, I don't hate reds", "whether you want reds or not"),
+        ("a white, or sparkling", "which shall it be"),
+    ],
+)
+def test_a_wish_that_may_be_a_refusal_is_asked_about_before_anything_is_recommended(shop, likes, asked):
+    answer = judge(shop(), [pauillac(), label()], likes=likes)
+    assert asked in answer["question"] and answer["best_buy"] is None
 
 
 def test_among_equals_the_one_far_above_its_place_comes_last(shop):
