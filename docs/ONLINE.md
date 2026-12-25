@@ -10,6 +10,15 @@ price. A Space on it goes to sleep after 48 hours without a question. The next o
 about 15 seconds to start and 3 more for its first answer, measured on a busy computer, plus the time that Hugging Face takes
 to load it, which has not been measured yet.
 
+## Making the server
+
+There is no tap-by-tap guide for this yet. What is needed:
+
+1. A private dataset with your cellar: [docs/CLI.md](CLI.md#a-private-copy-or-another-computer), from a computer.
+2. A Docker [Space](https://huggingface.co/docs/hub/spaces-overview) named `wine-registry-online` on your account, holding the
+   files of [`space/`](../space). In its `Dockerfile`, write the full 40-character id of a commit of `main` after `ARG COMMIT=`; a build without it stops.
+3. The secrets, the storage bucket and the visibility listed under [What the server is given](#what-the-server-is-given).
+
 ## Once: a key for the server (7 taps)
 
 Only you can do this: Hugging Face makes a key in your own browser and nowhere else. It opens this one dataset and nothing
@@ -43,9 +52,9 @@ Give it the address `https://<you>-wine-registry-online.hf.space/mcp`. Your brow
 |---|---|---|
 | [Claude Code](https://code.claude.com/docs/en/mcp) | `claude mcp add --transport http wine-registry <address>`, then `claude mcp login wine-registry` | yes |
 | [MCP Inspector](https://modelcontextprotocol.io/docs/tools/inspector) | the address, with a token (below) | yes |
-| [Claude](https://claude.com/docs/connectors/custom/add-unlisted) | as above | no |
-| [ChatGPT](https://developers.openai.com/plugins/deploy/connect-chatgpt) | chatgpt.com/plugins, plus, Add custom MCP server; your plan has to allow it | no |
-| [Gemini](https://support.google.com/gemini/answer/17209137) | on a computer: Settings, Connected Apps, Custom apps. Google asks for 18 or over, the US, English, and History on. Then also in its phone app | no |
+| [Claude](https://claude.com/docs/connectors/custom/add-unlisted) | as above | adding it: its tools are listed in a Claude session |
+| [ChatGPT](https://developers.openai.com/api/docs/guides/custom-mcp-server) | in the phone's browser: chatgpt.com/plugins, Add, Add custom MCP server; your plan has to allow it. [Steps](../README.md#chatgpt) | adding it, from a phone's browser |
+| [Gemini](https://support.google.com/gemini/answer/17209137) | in the phone's browser: gemini.google.com/apps, Connectors, Add a custom app. Google asks for 18 or over, the US, English, and History on. [Steps](../README.md#gemini) | adding it, from a phone's browser |
 | [VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers) | MCP: Add Server, HTTP | no |
 | [Cursor](https://cursor.com/docs/context/mcp) | `{"mcpServers": {"wine-registry": {"url": "<address>"}}}` in `mcp.json` | no |
 | a script | the address, and a token as `Authorization: Bearer <token>` | yes |
@@ -58,8 +67,8 @@ anywhere: such links open whatever they name, so it takes only the kinds that be
 
 - **What is connected**, since when, and when it was last used.
 - **Let it only read**, or **Let it save too:** it counts from the next question on. A tool that may save still shows you what
-  it would save, but whether it waits for your yes is up to the app where that app can't show the server's own question. What
-  you say you think of a wine is noted without a question, and the assistant tells you what it noted. An app that may only
+  it would save, but whether it waits for your yes is up to the app where that app can't show the server's own question. Before noting
+  what you think of a wine, the assistant asks you in the chat, unless you switched that question off. An app that may only
   read sees what you said and notes nothing.
 - **Disconnect:** it is out at once.
 
