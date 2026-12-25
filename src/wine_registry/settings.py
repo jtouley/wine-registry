@@ -15,6 +15,7 @@ import yaml
 # The package runs from its checkout (an editable install), like the repositories it follows.
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS = ROOT / "contracts"
+CATALOG = ROOT / "catalog"
 ONTOLOGY = ROOT / "ontology"
 CONFIG = ROOT / "config"
 DBT = ROOT / "dbt"

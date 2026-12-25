@@ -216,7 +216,8 @@ def git_sha(data: bytes) -> str:
 
 
 @pytest.fixture
-def hub(monkeypatch):
+def hub(monkeypatch: pytest.MonkeyPatch) -> FakeHub:
+    """The dataset of every lake that names one, held in memory."""
     hub = FakeHub()
     monkeypatch.setattr(lake_module, "_api", lambda: hub)
     return hub

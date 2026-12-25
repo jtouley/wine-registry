@@ -27,7 +27,7 @@ def folded(text: str) -> str:
 
 
 def words_of(text: str) -> list[str]:
-    """The words to look for. A letter alone does not count beside words: "frog s leap"."""
+    """The words to look for. A letter alone does not count beside words: "baker s oak"."""
     words = folded(text).split() or re.findall(r"[^\W_]+", text.lower())
     return [word for word in words if len(word) > 1] or words
 

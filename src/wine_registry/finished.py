@@ -20,6 +20,7 @@ import os
 import shutil
 import threading
 import time
+import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import AbstractContextManager, contextmanager, suppress
@@ -31,7 +32,8 @@ from typing import Any, cast
 import duckdb
 
 from . import contracts, settings, warehouse
-from .lake import PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
+from .enrichment import outside
+from .lake import OUTSIDE, PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
 from .waiting import in_the_background
 from .warehouse import WarehouseError
 
@@ -138,7 +140,8 @@ def made_of(lake: Lake) -> set[str]:
 def is_behind(lake: Lake) -> bool:
     """Whether there are lines that no table of the dataset holds, and this computer can work the tables out.
 
-    It can when it has the outside data. Lines that another computer sent are few and small, and a pull brings them.
+    Lines of this computer alone have to be sent, whatever that takes. For those that another one sent it needs the
+    outside data: a pull brings the lines, which are few and small.
     """
     state, _ = _seen(lake)
     here = {*lake.sources()}
@@ -146,10 +149,25 @@ def is_behind(lake: Lake) -> bool:
         mine = _mine(lake)
         current = mine and {*mine.get("raw_files", [])} == here and not _of_another_year(mine)
         return bool(here) and not current
+    if here - {*state.held.files}:
+        return True
     lost = {*state.held.sources()} - here
-    if not here & state.made_of or any(name.startswith(f"{SNAPSHOTS}/") for name in lost):
+    if not here & state.made_of or any(name.startswith((f"{SNAPSHOTS}/", f"{OUTSIDE}/")) for name in lost):
         return False
-    return state.outdated or bool(here - {*state.held.files}) or _of_another_year(state.manifest)
+    return state.outdated or _of_another_year(state.manifest)
+
+
+def would_lose(lake: Lake) -> list[str]:
+    """The outside sources in the tables there are, here or in the dataset, that this computer has no files of: tables
+    worked out here would be without them."""
+    state, _ = _seen(lake)
+    there = [manifest for manifest in (state and state.manifest, _mine(lake)) if manifest]
+    used = {name for manifest in there for name, rows in manifest.get("sources", {}).items() if rows}
+    with warnings.catch_warnings():
+        warnings.simplefilter(
+            "ignore"
+        )  # that only another version is here says the build, to whoever starts it
+        return [name for name in outside.sources() if name in used and not outside.table(lake, name)]
 
 
 def in_the_dataset(lake: Lake) -> list[str]:
@@ -179,7 +197,7 @@ def _would_be_better(lake: Lake, sources: set[str], state: _State) -> bool:
     lost = state.made_of - sources
     if not lost:
         return sources > state.made_of or _of_another_year(state.manifest)
-    if not sources & state.made_of or any(name.startswith(f"{SNAPSHOTS}/") for name in lost):
+    if not sources & state.made_of or any(name.startswith((f"{SNAPSHOTS}/", f"{OUTSIDE}/")) for name in lost):
         return False  # a line more, and the rest of the cellar or all the outside data less
     return bool(sources - state.made_of)
 

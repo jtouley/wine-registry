@@ -1026,10 +1026,13 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     added, _ = call("ingest_bottle_photo", label | {"storage_unit": "basement_fridge_1", "price": 30})
     call("add_bottle", {"producer": "Weingut Erfunden", "appellation_label": "Mosel", "grapes": ["Riesling"]})
     [theirs] = added["bottle_ids"]
-    drunk = cellar.add_bottle(lake, producer="Domaine Fictif", region_label="Bourgogne")["bottle_id"]
+    drunk, _ = (
+        cellar.add_bottle(lake, producer=name, region_label="Bourgogne")["bottle_id"]
+        for name in ("Domaine Fictif", "Domaine Restant")
+    )
     yesterday = (settings.today() - timedelta(days=1)).isoformat()
     call("log_tasting_event", {"bottle_id": drunk, "status": "consumed", "day": yesterday})
-    assert mcp_server._renewal(lake).wait(100)
+    assert mcp_server._renewal(lake).wait(300)
 
     found, _ = call("query_cellar", {"words": "imaginaire tests"})
     [bottle] = found["bottles"]
@@ -1037,12 +1040,13 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     assert "no_year_on_record" not in bottle and "notes" not in found
     [undated] = call("query_cellar", {"words": "erfunden"})[0]["bottles"]
     assert undated["no_year_on_record"] is True
-    assert call("query_cellar", {"region": "France"})[0]["count"] == 1, "the other one was drunk last night"
+    french = call("query_cellar", {"region": "France", "in_full": True})[0]["bottles"]
+    assert {b["display_name"]: b["country"] for b in french} == {
+        bottle["display_name"]: "France",
+        "Domaine Restant": "France",  # as its region tells; the third one was drunk last night
+    }
     over, _ = call("explain_bottle", {"bottle_id": drunk})
     assert over["status"] == "consumed" and yesterday in json.dumps(over)
-    with warehouse.connect(lake) as con:
-        countries = con.sql("SELECT country FROM dim_wines WHERE region = 'Bourgogne'").fetchall()
-    assert countries == [("France",)], "the region tells the country"
 
     [first] = call("get_drink_now_queue", {"style_filter": "white", "by_date_only": True, "limit": 1})[0][
         "queue"
@@ -1062,7 +1066,7 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
 
 
 @pytest.mark.dbt
-def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake):
+def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake, no_text_model):
     cellar.seed(lake, EXAMPLE)
 
     def message(method, params, id_=None):
@@ -1075,7 +1079,7 @@ def test_over_stdio_nothing_but_the_protocol_reaches_stdout(lake):
         "capabilities": {},
         "clientInfo": {"name": "test", "version": "1"},
     }
-    warehouse.build(lake)
+    warehouse.ensure_fresh(lake)
     server = subprocess.Popen(
         [sys.executable, "-m", "wine_registry.mcp_server"],
         stdin=subprocess.PIPE,

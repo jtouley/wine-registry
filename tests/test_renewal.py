@@ -10,6 +10,7 @@ import pytest
 
 from wine_registry import finished, renewal, warehouse
 from wine_registry import lake as lake_module
+from wine_registry.enrichment import outside
 from wine_registry.ingest import cellar, undo
 from wine_registry.lake import SNAPSHOTS, HubError, Lake
 from wine_registry.renewal import Renewal, in_no_table
@@ -156,6 +157,63 @@ def test_a_computer_without_the_outside_data_builds_nothing_and_says_what_it_lac
     assert not finished.is_behind(reader)
     Renewal(reader).start()
     assert seen(reader) == (before, True) and rebuilds == []
+
+
+@pytest.fixture
+def with_reviews(lake, another_computer, rebuilds, monkeypatch):
+    """The tables hold the wines of an outside source. Where its file lies."""
+    build = warehouse.ensure_fresh
+
+    def ensure_fresh(lake):
+        build(lake)
+        manifest = lake.root / "manifest.json"
+        manifest.write_text(json.dumps(json.loads(manifest.read_text()) | {"sources": {"winemag": 3}}))
+
+    monkeypatch.setattr(warehouse, "ensure_fresh", ensure_fresh)
+    path = outside.snapshot_path(lake, "winemag")
+    path.write_bytes(b"reviews")
+    assert Renewal(lake)._renew() is None
+    rebuilds.clear()
+    return path.relative_to(lake.root).as_posix()
+
+
+def test_outside_data_that_a_build_needs_comes_from_the_dataset(
+    lake, another_computer, rebuilds, with_reviews
+):
+    reader = another_computer("reader", pulled=False)
+    bottle = add(reader, "Domaine Deux")
+    renewing = Renewal(reader)
+    renewing.changed()
+    assert renewing.wait(20) and renewing.trouble() == []
+    assert (reader.root / with_reviews).read_bytes() == b"reviews"
+    assert len(rebuilds) == 1 and bottle in seen(lake)[0]
+
+
+@pytest.mark.parametrize("why", ["nor in the dataset", "the dataset could not be read"])
+def test_tables_are_never_replaced_by_ones_without_their_outside_data(
+    lake, another_computer, rebuilds, hub, monkeypatch, with_reviews, why
+):
+    reader = another_computer("reader", pulled=False)
+    before, _ = seen(reader)
+    reviews = hub.files.pop(with_reviews)
+    hub.down = None if why == "nor in the dataset" else OSError("no route to the host")
+    bottle = add(reader, "Domaine Deux")
+    renewing = Renewal(reader)
+    renewing.changed()
+    assert renewing.wait(20)
+    [trouble] = renewing.trouble()
+    assert "Wine Reviews" in trouble and why in trouble
+    assert rebuilds == [] and seen(reader)[0] == before
+    with finished.tables(reader, build=False) as reading:
+        assert in_no_table(reader, reading.manifest) == ["2020 Domaine Deux (added)"], "it is named instead"
+    if not hub.down:
+        assert {*reader.sources()} <= {*hub.files}, "the bottle is sent all the same"
+
+    monkeypatch.setattr(renewal, "TRY_AGAIN_AFTER", 0.0)
+    hub.down, hub.files[with_reviews] = None, reviews
+    renewing.start()
+    assert renewing.wait(20) and renewing.trouble() == []
+    assert len(rebuilds) == 1 and bottle in seen(lake)[0]
 
 
 def test_lines_of_a_second_computer_that_arrive_meanwhile_are_not_lost(lake, another_computer, rebuilds, hub):

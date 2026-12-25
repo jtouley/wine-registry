@@ -23,7 +23,7 @@ import pyarrow.parquet as pq
 import yaml
 
 from . import contracts, settings
-from .enrichment import pdo, stored_snapshot
+from .enrichment import outside
 from .lake import Lake
 
 FILES = (
@@ -100,7 +100,7 @@ class _Graph:
 
 
 def _current(lake: Lake | None = None) -> _Graph:
-    return _graph(settings.ONTOLOGY, stored_snapshot(lake or Lake(settings.lake_dir()), pdo.SNAPSHOT))
+    return _graph(settings.ONTOLOGY, outside.table(lake or Lake(settings.lake_dir()), "eambrosia_pdo"))
 
 
 @lru_cache(maxsize=4)

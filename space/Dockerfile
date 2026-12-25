@@ -29,6 +29,7 @@ COPY --from=source /source/src ./src
 COPY --from=source /source/contracts ./contracts
 COPY --from=source /source/ontology ./ontology
 COPY --from=source /source/config ./config
+COPY --from=source /source/catalog ./catalog
 COPY --from=source /source/dbt ./dbt
 RUN UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 uv sync --frozen --no-dev --no-cache
 # The text model that the tables need: the server never downloads it. The contract of mart_wine_embeddings names its revision,

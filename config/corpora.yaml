@@ -1,45 +1,15 @@
-# Outside datasets: where they come from, their pin, their licence and how their columns map.
-# docs/DATA_SOURCES.md has the reasons, and the datasets that were left out.
+# The outside wines: how the columns of each source map to the reference table. Where a source comes from, its files and
+# its licence are in catalog/<name>.yaml; docs/DATA_SOURCES.md has the reasons, and the datasets that were left out.
 #
-# tables.<t>.read       how DuckDB reads the downloaded files ({files} is their list)
-# snapshot              the query stored as <lake>/raw/external_snapshots/<name>-<version>.parquet
 # keep, one_per, prefer which rows are staged: a filter, what makes a wine distinct, and which duplicate wins
-# columns               staged column: SQL expression over the snapshot. A column left out is null.
+# columns               staged column: SQL expression over the table of the source. A column left out is null.
 
 staged_columns: [reference_id, corpus, title, producer, vintage, variety, country, region, appellation_label, price_usd,
   rating, abv, note_text, text_sha, acidity, body, tannin, colour]
 
-registers:
-  eambrosia_pdo:
-    title: "Quality wines in Italy and France: a dataset of protected designation of origin specifications, version 2"
-    home: https://doi.org/10.6084/m9.figshare.25393261.v2
-    licence: CC BY 4.0
-    licence_url: https://creativecommons.org/licenses/by/4.0/
-    attribution: "Candiago S., Tscholl S., Bassani L., Fraga H., Egarter Vigl L. (2024)"
-    tables:
-      register:
-        read: "read_csv({files}, delim=';', header=true, all_varchar=true)"
-        files:
-          - {url: "https://ndownloader.figshare.com/files/45062896", sha256: fbf2060e054ea75e63261b0747e254c8f828b7fbdc7c0fcea090480574f4822f}
-    snapshot: SELECT * FROM register
-
 corpora:
   winemag:
-    title: "Wine Reviews (Wine Enthusiast, collected in 2017)"
     rating_out_of: 100
-    home: https://huggingface.co/datasets/spawn99/wine-reviews
-    revision: e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d
-    licence: CC BY-NC-SA 4.0
-    licence_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
-    attribution: "zackthoutt, Wine Reviews on Kaggle; Hugging Face copy by spawn99"
-    tables:
-      reviews:
-        read: "read_parquet({files})"
-        files:
-          - {url: "https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/train-00000-of-00001.parquet", sha256: 206876718697536f44129cfb3024ff0667a55f611fd8757a2be56048ea3280d3}
-          - {url: "https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/test-00000-of-00001.parquet", sha256: 6e0f900fc2669008e431baa27ddeecffb11022613ccbe6fbd5c7a217dcbaec34}
-          - {url: "https://huggingface.co/datasets/spawn99/wine-reviews/resolve/e6b10f4db3091a6fed8c5b294c0cc885e7f6e99d/data/validation-00000-of-00001.parquet", sha256: a4f1af8be18aab687fc93d3df5fb572bad5a196657ac826995bfb13e242a7745}
-    snapshot: SELECT * FROM reviews
     # The dataset joins two collections; most wines of the older one, which has no titles, are also in the newer.
     one_per: [winery, designation, variety, province, region_1, description]
     prefer: title IS NULL, title
@@ -57,29 +27,7 @@ corpora:
       note_text: description
 
   xwines:
-    title: "X-Wines, full version 1.0 (January 2023)"
     rating_out_of: 5
-    home: https://github.com/rogerioxavier/X-Wines
-    revision: 5e43c7f38ff4abaee1815f84dbdd2b54aa873b1d
-    licence: CC0 1.0
-    licence_url: https://creativecommons.org/publicdomain/zero/1.0/
-    attribution: "de Azambuja R.X., Morais A.J., Filipe V. (2023), X-Wines: A Wine Dataset for Recommender Systems and Machine Learning, Big Data Cogn. Comput. 7, 20, https://doi.org/10.3390/bdcc7010020 (the authors require this citation)"
-    # The files are on the authors' Google Drive, linked from the repository. The checksums are the ones they publish there
-    # (INFO_Hashing.txt). "confirm" answers Drive's notice that a file this large was not scanned for viruses.
-    tables:
-      wines:
-        read: "read_csv({files}, header=true)"
-        files:
-          - {url: "https://drive.usercontent.google.com/download?id=1my7LdDN2eNT7l7hJERH42EQ_TZikfrWu&export=download", member: XWines_Full_100K_wines.csv, sha256: 8bae1dfa7e35fa917e1284c467406817422bf82fac7d4f2fabc3c4d47af11065}
-      ratings:
-        read: "read_csv({files}, header=true)"
-        files:
-          - {url: "https://drive.usercontent.google.com/download?id=1tI-3XOoD4w_hYMGgj6OXU3EUI8xMQgj2&export=download&confirm=t", member: XWines_Full_21M_ratings.csv, sha256: a413529da701761ce82af14932984ea9a7cbb90b33d8c179402522df110f71ac}
-    # 21 million single ratings become an average and a count; no user id reaches the lake.
-    snapshot: >-
-      SELECT wines.*, r.rating, r.ratings FROM wines LEFT JOIN
-      (SELECT WineID, avg(Rating) AS rating, count(*) AS ratings FROM ratings GROUP BY WineID) AS r USING (WineID)
-      ORDER BY WineID
     # Still wines only: the tables cannot say that a wine is sparkling or fortified, and would describe it by its grape.
     keep: "Type IN ('Red', 'White', 'Rosé')"
     one_per: [WineName, WineryName, RegionName, Type]

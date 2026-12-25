@@ -17,6 +17,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from . import finished, warehouse
+from .enrichment import outside
 from .ingest import wines
 from .lake import HubError, Lake, Sync
 
@@ -61,7 +62,8 @@ class Renewal:
             or self._left_here == self._lake.fingerprint()
         ):
             return
-        if finished.is_behind(self._lake) or by_the_rules_here and finished.follow_other_rules(self._lake):
+        other_rules = by_the_rules_here and finished.follow_other_rules(self._lake)
+        if self._trouble or other_rules or finished.is_behind(self._lake):
             self._begin()
 
     def wait(self, seconds: float) -> bool:
@@ -109,11 +111,10 @@ class Renewal:
         """Build and send until the tables hold every line, those of other computers included. What went wrong, if so."""
         detail = ""
         for _ in range(_ROUNDS):
-            while (quiet := time.monotonic() - self._changed_at) < SETTLES_AFTER:
-                time.sleep(SETTLES_AFTER - quiet)
-            with self._state:
-                held = self._changes
+            held = self._settled()
             unreachable = self._fetched()
+            if lost := finished.would_lose(self._lake):
+                return self._left_as_they_are(lost, unreachable)
             warehouse.ensure_fresh(self._lake)
             sync = (
                 None
@@ -133,6 +134,13 @@ class Renewal:
             detail = "more changes came" if more or sync is None else sync.detail
         return f"the tables are not in the dataset yet: {detail}"
 
+    def _settled(self) -> int:
+        """Wait until no change has come for a moment. How many are waiting then."""
+        while (quiet := time.monotonic() - self._changed_at) < SETTLES_AFTER:
+            time.sleep(SETTLES_AFTER - quiet)
+        with self._state:
+            return self._changes
+
     def _stay_here(self, sync: Sync) -> bool:
         """Whether trying again is no use: the tables hold every line there is, and stay here for another reason. The lines
         are safe, and these tables answer everything here; another computer can send its own."""
@@ -142,6 +150,20 @@ class Renewal:
         _log.warning("the tables stay on this computer: %s", sync.detail)
         self._left_here = self._lake.fingerprint()
         return True
+
+    def _left_as_they_are(self, lost: Sequence[str], unreachable: str | None) -> str:
+        """Outside data comes from the owner's dataset; without it these tables would be worse than the ones there are.
+        A publisher is never asked here. The lines are sent all the same."""
+        titles = ", ".join(outside.entry(source)["title"] for source in lost)
+        said = (
+            f"the tables were left as they are, since outside data in them is not on this computer ({titles})"
+        )
+        if unreachable:
+            return f"{said} and the dataset could not be read: {unreachable}"
+        if self._lake.remote:
+            self._lake.push("Lines, without new tables", tables=False)
+            return f"{said} nor in the dataset"
+        return said
 
     def _fetched(self) -> str | None:
         """Get what other computers sent. When the dataset cannot be reached: why not, and the tables are then worked out

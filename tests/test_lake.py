@@ -304,10 +304,17 @@ def test_one_file_is_fetched_without_touching_the_lake(lake: Lake, dataset, sign
 
 
 def test_the_dataset_tells_what_a_build_from_it_would_read(lake: Lake, dataset):
+    original = f"raw/outside/{hashlib.sha256(b'sent').hexdigest()}"
+    dataset.files[original] = b"sent"
     state = lake.look()
-    assert state.sources() == {LINE: 3, SNAPSHOT: 1}
+    assert state.sources() == {LINE: 3, SNAPSHOT: 1, original: 4}
     lake.pull()
     assert lake.sources() == state.sources()
+    before = lake.fingerprint()
+    (lake.root / "raw/outside/.DS_Store").write_bytes(b"left by a file manager")
+    assert lake.fingerprint() == before
+    lake.put_outside(b"another")
+    assert lake.fingerprint() != before, "the tables are to be built again"
 
 
 def test_a_pull_says_that_the_dataset_became_public(lake: Lake, dataset):

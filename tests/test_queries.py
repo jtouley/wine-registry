@@ -261,7 +261,7 @@ def test_an_empty_cellar_answers_with_nothing(tables):
 SPELLED = [
     bottle(1, display_name="2019 Clos de l'Exemple", country="France", region="Burgundy", colour="white"),
     bottle(
-        2, display_name="Frog’s Test Zinfandel", country="United States", grapes=["zinfandel"], colour="red"
+        2, display_name="Baker’s Test Zinfandel", country="United States", grapes=["zinfandel"], colour="red"
     ),
     bottle(3, display_name="Saint-Exemple Rosé", country="France", region="Provence", colour="rose"),
     bottle(4, display_name="Cascina Inventata Langhe", region="Langhe", colour="red"),
@@ -281,7 +281,7 @@ def spelled(tables):
 @pytest.mark.parametrize(
     ("words", "found"),
     [
-        *((words, "bottle-2") for words in ("frogs test", "Frog's Test", "FROG’S TEST", "frog s test")),
+        *((words, "bottle-2") for words in ("bakers test", "Baker's Test", "BAKER’S TEST", "baker s test")),
         *((words, "bottle-1") for words in ("clos de l'exemple", "clos l exemple", "Clos de l’Exemple")),
         *((words, "bottle-3") for words in ("saint exemple rose", "Saint-Exemple", "SAINT EXEMPLE ROSÉ")),
         *((words, "bottle-5") for words in ("muster", "Müster", "weingut-müster")),
@@ -315,12 +315,12 @@ def test_a_colour_and_a_place_go_together(spelled):
 
 
 def test_nothing_says_what_was_searched_what_is_close_and_what_is_not_known(spelled):
-    about = queries.nothing_found(spelled, words="frogs tset", region="USA")
+    about = queries.nothing_found(spelled, words="bakers tset", region="USA")
     assert about["searched"] == {
         "bottles": 5,
-        "for": {"words": "frogs tset", "place": "USA (understood as United States)"},
+        "for": {"words": "bakers tset", "place": "USA (understood as United States)"},
     }
-    assert about["found_without"] == {"words": 1} and about["closest"][0] == "Frog’s Test Zinfandel"
+    assert about["found_without"] == {"words": 1} and about["closest"][0] == "Baker’s Test Zinfandel"
     assert about["bottles_on_record_without"]["a country"] == 1
     assert queries.nothing_found(spelled, region="Mosel", drink_status="PEAK")["found_without"] == {
         "drink_status": 1
