@@ -2,7 +2,9 @@
 
 ```mermaid
 flowchart TD
-    photo[Photo] --> ingest[ingest: hash, store, read the label]
+    photo[Photo] --> reader[the assistant reads the label]
+    photo --> ingest[ingest: hash, store, check the reading]
+    reader --> ingest
     talk[MCP client or command line] --> ingest
     talk --> events[events, corrections, notes]
     ingest --> raw[(lake: blobs and append-only JSONL)]
@@ -24,7 +26,7 @@ flowchart TD
 | Path | Holds |
 |---|---|
 | `blobs/images/<first two hex digits>/<sha256>.<ext>` | Photos, byte for byte |
-| `raw/extractions/dt=<day>/` | One line per photo: hashes, role, what the model read, model and prompt version |
+| `raw/extractions/dt=<day>/` | One line per photo: hashes, role, what was read, by whom and with which prompt version |
 | `raw/wine_records/` | Statements about wines, and who made them |
 | `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty |
 | `raw/tasting_notes/` | Scores and notes |
@@ -50,7 +52,7 @@ and quality rules. They are used three ways, so nothing can drift:
 1. `Lake.append` checks each line before it is written, and runs the table's own quality rules on it.
 2. `codegen` writes the dbt base models, the column types dbt enforces, and one test per table that runs every rule. CI fails
    when a generated file is out of date.
-3. The model that reads labels answers in a schema built from `raw_bottle_photos.extracted_json`.
+3. Whoever reads a label answers in a schema built from `raw_bottle_photos.extracted_json`.
 
 A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule
 and the first rows that break it.
@@ -74,6 +76,26 @@ like any other: a newer one changes the name or the temperature it states (`inge
   is kept in (`config/storage.yaml`); else the owner is asked.
 - **A bottle without a place** stays without one, and the queue lists it.
 
+## Who reads a label
+
+The assistant the person is talking to. `ingest/assistant.py` gives it a copy of the photo that fits a tool result, the prompt
+and the schema, and takes the reading back. For what is too small on the copy it gives a part of the original in full detail.
+The reading gets the same checks as any other: a value the schema does not allow is refused by name, a number that cannot be
+becomes null, and text is data. The server asks no API and imports no client for one. `ingest/api_reader.py` does, for the
+command line and only with `--read-with-api`.
+
+- **A reading belongs to one photo.** The picture is given out with its SHA-256, which comes back with the reading; a reading of
+  another photo is refused. Without it, as for a picture from the chat, the answer says that nobody could check.
+- **The reading on record stays** when a photo is read again, unless it names no wine and the new one does. A correction is handed
+  in on purpose, with `replace_reading`. A photo that is said to show something else, say a group and not a shelf, needs a
+  reading made for that, and keeps the old one if the new one is poorer.
+
+- **A photo that never reached this computer** has no line in `raw_bottle_photos`. The bottle is recorded from the reading, with
+  no photo to its name, and the photo can be sent later with the `bottle_id`, or for a group with `answers`. Neither the reading
+  nor who made it is kept. Its labels are recorded together or not at all, because nothing would remember which of them were
+  done. The same call sent twice, as a client may do when no answer came, asks instead of adding the bottle again.
+- **A dry run** gives the same answer with nothing written and nothing looked up, for the question before the change.
+
 ## Which wine, which bottle
 
 - **One wine** has one producer, cuvée, appellation, classification and vintage, but for spelling, and no colour, sweetness,
@@ -83,6 +105,9 @@ like any other: a newer one changes the name or the temperature it states (`inge
   says which it is, or that it is another one (`answers`, by the number of the label). To ask costs an answer; not to ask, a
   bottle that does not exist. So a missing vintage or appellation, or a name spelled a little otherwise, is asked about too.
 - **A photo fills in** what the record lacks. Where the two differ the record stays, and the answer says so.
+- **Place, price, shop and date** said with a photo hold for the bottles it adds. For a label that is asked about they are kept
+  with the photo (`bottle_details`) until it is answered. What they would change of a bottle that is here comes back in
+  `changes_to_confirm`, and is written only by `update_bottle`.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.
@@ -124,8 +149,8 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
   that a single value takes is not limited.
 - A photo is kept byte for byte, and so with the place where it was taken, if the camera wrote that into it. A sync sends it like
   that to the owner's private dataset, and nowhere else.
-- The copy sent to the model to be read is made anew from the pixels: smaller, and without location or any other metadata. The
-  API may keep it for up to 30 days, which the configured model requires, and longer when it is flagged as a breach of the usage
-  policy.
+- The copy given to whoever reads a photo is made anew from the pixels: smaller, and without location or any other metadata. It
+  goes to the assistant in the chat, and to the Anthropic API only with `--read-with-api`. The API may keep it for up to 30 days,
+  which the configured model requires, and longer when it is flagged as a breach of the usage policy.
 - A barcode read from a label is looked up at Open Food Facts. Only the number is sent.
 - Text read from labels, sites and reviews is passed on as data, with a note that says so.

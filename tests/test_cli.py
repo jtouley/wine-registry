@@ -2,10 +2,11 @@ import json
 
 import duckdb
 import pytest
+from PIL import Image
 
 from wine_registry import cli, warehouse
 from wine_registry.enrichment import corpora, embeddings, pdo, vivino
-from wine_registry.ingest import cellar, extract, wines
+from wine_registry.ingest import api_reader, cellar, extract, wines
 from wine_registry.lake import Lake, Pull, Sync
 
 
@@ -43,7 +44,7 @@ def test_one_bad_photo_does_not_stop_the_others_and_the_rest_is_built(lake, buil
 @pytest.mark.parametrize("asked", [False, True])
 def test_a_photo_is_sent_off_only_when_that_is_asked_for(lake, builds, monkeypatch, capsys, asked):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-FAKE")
-    monkeypatch.setattr(extract, "default", lambda: "reader")
+    monkeypatch.setattr(api_reader, "ApiReader", lambda: "reader")
     answer = {"extraction_status": "ok", "messages": []}
     monkeypatch.setattr(
         cellar, "ingest_photo", lambda *args, extractor, **details: answer | {"reader": extractor}
@@ -57,7 +58,7 @@ def test_a_photo_is_sent_off_only_when_that_is_asked_for(lake, builds, monkeypat
 @pytest.mark.parametrize("status", ["failed", "skipped"])
 def test_a_photo_that_was_to_be_read_and_was_not_is_a_failure(lake, builds, monkeypatch, capsys, status):
     answer = {"extraction_status": status, "messages": ["The photo is stored but was not read (no answer)."]}
-    monkeypatch.setattr(extract, "default", lambda: "reader")
+    monkeypatch.setattr(api_reader, "ApiReader", lambda: "reader")
     monkeypatch.setattr(cellar, "ingest_photo", lambda *args, **details: answer)
     assert cli.main(["ingest", "a.jpg", "--role", "front_label", "--read-with-api"]) == 1
     assert "a.jpg: The photo is stored but was not read" in capsys.readouterr().err and builds
@@ -77,6 +78,46 @@ def test_the_labels_of_one_photo_are_answered_by_number(lake, builds, monkeypatc
     assert "one label twice" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cli.main(["ingest", "a.jpg", "--role", "haul_group", "--answer", "new"])
+
+
+def test_a_reading_from_a_file_goes_with_its_photo_and_nobody_else_is_asked(
+    lake, builds, monkeypatch, capsys, tmp_path
+):
+    monkeypatch.setattr(api_reader, "ApiReader", lambda: pytest.fail("nobody asked for the API"))
+    photo, read = tmp_path / "a.png", tmp_path / "read.json"
+    Image.new("RGB", (30, 40), "teal").save(photo)
+    label = {"producer": "Domaine Imaginaire", "vintage": 2020, "legibility": "clear"}
+    read.write_text(json.dumps({"labels": [label], "unread_bottles": 0}))
+    command = ["ingest", str(photo), "--role", "front_label", "--reading", str(read)]
+    version = extract.prompt_version()
+    assert cli.main([*command, "--prompt-version", version]) == 0
+    out = capsys.readouterr().out
+    answer = json.loads(out[: out.index("built:")])
+    assert answer["extraction_model"].endswith(f"@{version}") and len(answer["bottle_ids"]) == 1
+    assert lake.stored_blob(answer["photo_sha256"])
+
+
+@pytest.mark.parametrize(
+    ("content", "more", "problem"),
+    [
+        ("not json", [], "read.json is not a JSON file"),
+        ("[]", [], "holds no reading"),
+        ('{"labels": [{"vintage": "old"}]}', [], "does not fit its schema"),
+        ("{}", ["b.jpg"], "one photo"),
+        ("{}", ["--read-with-api"], "not by both"),
+        (None, ["--prompt-version", "v5"], "is of a --reading"),
+    ],
+)
+def test_a_reading_that_cannot_be_taken_is_refused(
+    lake, builds, monkeypatch, capsys, tmp_path, content, more, problem
+):
+    monkeypatch.setattr(api_reader, "ApiReader", lambda: "reader")
+    photo, read = tmp_path / "a.png", tmp_path / "read.json"
+    Image.new("RGB", (30, 40), "teal").save(photo)
+    read.write_text(content or "")
+    given = ["--reading", str(read)] if content else []
+    assert cli.main(["ingest", str(photo), *more, "--role", "front_label", *given]) == 1
+    assert problem in capsys.readouterr().err and not list(lake.rows("raw_bottle_photos")) and builds == []
 
 
 def test_fetch_gets_the_datasets_even_when_the_text_model_does_not_arrive(lake, monkeypatch, capsys):

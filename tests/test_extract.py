@@ -13,7 +13,7 @@ from anthropic.lib.credentials import AccessToken
 from PIL import Image
 
 from wine_registry import contracts, settings
-from wine_registry.ingest import cellar, extract, photos
+from wine_registry.ingest import api_reader, cellar, extract, photos
 
 CONFIG = settings.config("extraction")
 LABEL = contracts.load("raw_bottle_photos").spec("extracted_json")["properties"][0]["items"]
@@ -78,7 +78,7 @@ class Answers:
             max_retries=0,
             http_client=httpx2.Client(transport=httpx2.MockTransport(self)),
         )
-        return extract.ClaudeExtractor(client)
+        return api_reader.ApiReader(client)
 
     def read(self, photo, role="front_label", **credential):
         return self.extractor(**credential).read(photo, role)
@@ -142,7 +142,7 @@ def test_without_a_usable_credential_the_reading_is_skipped(label_photo, monkeyp
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     if profile:
         monkeypatch.setenv("ANTHROPIC_PROFILE", profile)
-    result = extract.default().read(label_photo, "front_label")
+    result = api_reader.ApiReader().read(label_photo, "front_label")
     assert (result.status, result.data) == ("skipped", None) and "credential" in result.detail
 
 
@@ -193,7 +193,7 @@ def test_a_line_end_behind_the_key_does_no_harm(label_photo):
 def test_a_malformed_address_fails_the_reading_without_quoting_it(label_photo, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-FAKE")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://user:FAKE@127.0.0.1:port")  # no client comes of it
-    result = extract.default().read(label_photo, "front_label")
+    result = api_reader.ApiReader().read(label_photo, "front_label")
     assert result.status == "failed" and "proxy" in result.detail and "FAKE" not in result.detail
 
 

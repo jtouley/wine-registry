@@ -18,6 +18,9 @@ CONFIG = ROOT / "config"
 DBT = ROOT / "dbt"
 # Sent with every request. The program and nothing else: an address of this repository would name its owner.
 USER_AGENT = "wine-registry/0.1"
+# Read by huggingface_hub when it is first imported, which nothing here does before this line. Otherwise it asks the Hub
+# for a list of AI agents before its first request of the day, and names the one it runs in with every request.
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 
 def lake_dir() -> Path:

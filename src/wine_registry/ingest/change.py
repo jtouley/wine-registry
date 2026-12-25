@@ -100,14 +100,14 @@ def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
 
 
 @contextmanager
-def changing(lake: Lake) -> Iterator[Change]:
+def changing(lake: Lake, dry_run: bool = False) -> Iterator[Change]:
     """One change at a time, also between programs: what it finds on record still holds when it is written."""
     lock = lake.root / ".build" / "cellar.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("w") as handle:
         # The system lets go of the lock when its holder ends, however that ends.
         fcntl.flock(handle, fcntl.LOCK_EX)
-        yield Change(lake)
+        yield Change(lake, dry_run)
 
 
 class Change:
@@ -116,8 +116,8 @@ class Change:
     The lines are gathered, checked together, then written, photos before what points at them.
     """
 
-    def __init__(self, lake: Lake):
-        self.lake, self.now, self.count = lake, settings.utcnow(), 0
+    def __init__(self, lake: Lake, dry_run: bool = False):
+        self.lake, self.now, self.count, self.dry_run = lake, settings.utcnow(), 0, dry_run
         self.said = list(wines.latest(lake, WINES).values())
         self.wines, self.bottles = wines.merged(self.said), bottles(lake)
         self.lines: dict[str, list[dict[str, Any]]] = {
@@ -159,18 +159,22 @@ class Change:
         )
 
     def check(self) -> None:
-        for table in (WINES, EVENTS, NOTES, units.UNITS):
+        for table in self.lines:
             for line in self.lines[table]:
                 contracts.complete_row(table, line)
         for wine_id in {line["wine_id"] for line in self.lines[WINES]}:
             refuse_what_cannot_be(self.wines[wine_id])
 
     def write(self, photo: Photo | None = None) -> None:
-        self.check()
-        if photo and self.lines[PHOTOS]:
-            _, path = self.lake.put_blob(photo.data, photo.extension)
+        if photo:
+            uri = self.lake.blob_uri(self.lake.blob_path(photo.sha256, photo.extension))
             for line in self.lines[PHOTOS]:
-                line["hf_blob_uri"] = self.lake.blob_uri(path)
+                line["hf_blob_uri"] = uri
+        self.check()
+        if self.dry_run:
+            return
+        if photo and self.lines[PHOTOS]:
+            self.lake.put_blob(photo.data, photo.extension)
         for table, lines in self.lines.items():
             self.lake.append(table, lines)
 
