@@ -345,8 +345,8 @@ def test_words_that_fit_many_houses_name_no_wine(find: Find):
 def test_the_wines_of_the_cellar_are_found_with_what_is_left_of_them(find: Find):
     answer = find("bodega tolmes altozano 2020")
     assert [(w["wine_id"], w["how_sure"], w["bottles_here"]) for w in answer["in_the_cellar"]] == [
-        ("tolm-2019", "same wine, other years", 0),
         ("tolm-2020", "same wine and year", 1),
+        ("tolm-2019", "same wine, other years", 0),
     ]
     assert answer["wines"] == []
 

@@ -388,7 +388,9 @@ def _answer(
     about: Mapping[str, Mapping[str, Any]],
     limit: int,
 ) -> dict[str, Any]:
-    mine = sorted((fit(asked, w, known) for w in own), key=lambda f: -f.rank)
+    mine = sorted(
+        (fit(asked, w, known) for w in own), key=lambda f: (-f.rank, asked.vintage not in f.wine["vintages"])
+    )
     found_mine = [f for f in mine if is_it(f)]
     near = [] if found or found_mine else [f for f in (*mine, *others) if is_near(f)]
     return {
