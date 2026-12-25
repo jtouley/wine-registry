@@ -11,6 +11,9 @@ updates:
     schedule: {interval: monthly}
     groups:
       python: {patterns: ["*"]}
+  - package-ecosystem: docker
+    directory: /space
+    schedule: {interval: monthly}
   - package-ecosystem: npm
     directory: /tools/jscpd
     schedule: {interval: monthly}
