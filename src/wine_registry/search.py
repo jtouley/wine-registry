@@ -361,10 +361,10 @@ def _unsure(question: Question, wine: Wine, asked: set[str | None], beyond: set[
         yield f"it is {colour}, which the question does not say"
     for grape in question.grapes:
         if grape in wine["usual_grapes"] and not _of_grapes([grape]) <= {*wine["name_words"]}:
-            yield f"nobody stated its grape, and {ontology.grape(grape)['name']} is only usual in its place"
+            yield f"nobody stated its grape, and {ontology.entry('grape', grape)['name']} is only usual in its place"
     grapes = [] if "wine_id" in wine else [grape for grape in wine["grape_ids"] if not _is_blend(grape)]
     if len(grapes) > 1:
-        yield f"the sources give it different grapes: {', '.join(ontology.grape(g)['name'] for g in grapes)}"
+        yield f"the sources give it different grapes: {', '.join(ontology.entry('grape', g)['name'] for g in grapes)}"
 
 
 def _of_grapes(grapes: Iterable[str]) -> set[str]:
@@ -405,12 +405,12 @@ def _against(question: Question, wine: Wine, every: set[str], asked: set[str | N
 @cache
 def _is_blend(grape: str) -> bool:
     """Whether an id of the grape list names a blend, whose grapes nobody says."""
-    return bool(ontology.grape(grape).get("is_blend"))
+    return bool(ontology.entry("grape", grape).get("is_blend"))
 
 
 @cache
 def _colour_of(grape: str) -> str | None:
-    return ontology.grape(grape).get("colour")
+    return ontology.entry("grape", grape).get("colour")
 
 
 # --- the answer -----------------------------------------------------------------------------------------------------

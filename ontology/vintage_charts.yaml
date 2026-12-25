@@ -1,9 +1,14 @@
-# Vintages that move the drinking window of a region. shift_years is added to all four years of the window.
+# Vintages that move the drinking window of a region, or that have something to say next to it. shift_years is added to
+# all four years of the window; it is 0 for a note that moves nothing.
 #
-# Only what the owner's specification states is here. A vintage that is not listed moves nothing.
+# The shifts are those of the owner's specification. A vintage that is not listed moves nothing and says nothing.
 # To add one: name the node of regions_hierarchy.yaml it holds for (and for everything below it), the colours, the
 # years, the shift, a note people will read next to the window, and in `source` the published vintage report it rests
 # on. Two entries for one colour and vintage may not name the same node; the entry nearest to the wine counts.
+#
+# Napa Valley: what the season was like, from the reports of the growers' association, in our words. Not how good the
+# vintage is: the association sells it. Its chart for 2025 repeats the text of 2024, against its own dates, so 2025 has no
+# line. Los Carneros lies partly in Sonoma, of which these reports don't speak, so it has none.
 charts:
   - node: fr-burgundy
     colours: [white]
@@ -17,3 +22,63 @@ charts:
     shift_years: 2  # spec
     note: "Vintage that needs more time and keeps longer."
     source: "Owner's specification"
+  - node: us-california-napa-valley
+    colours: [white, red, rose]
+    vintages: [2016]
+    shift_years: 0
+    note: "Steady, mild summer, then a series of warm days at the end of the season. The first heavy rain fell in mid-October."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [white, red, rose]
+    vintages: [2017]
+    shift_years: 0
+    note: "Hot start to September. Almost nine tenths of the crop had been picked when the fires came on 8 October."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [white, red, rose]
+    vintages: [2018]
+    shift_years: 0
+    note: "Mild summer with few heat spikes, a long autumn and a large crop."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [white, red, rose]
+    vintages: [2019]
+    shift_years: 0
+    note: "Wet start, long warm summer with little extreme heat, and a mild end."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [white, rose]
+    vintages: [2020]
+    shift_years: 0
+    note: "Cool mornings and very warm days in summer. The white harvest had begun when the fires came on 17 August."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [red]
+    vintages: [2020]
+    shift_years: 0
+    note: "Fires from 17 August and again from 27 September, during the harvest. A smaller red harvest than usual was expected."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [white, red, rose]
+    vintages: [2021]
+    shift_years: 0
+    note: "Second year of drought: a small crop of small berries, and an even harvest."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [white, red, rose]
+    vintages: [2022]
+    shift_years: 0
+    note: "Five days of extreme heat in September, then rain: a harvest in two parts, before and after."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [white, red, rose]
+    vintages: [2023]
+    shift_years: 0
+    note: "Long, mild season. The last grapes were picked in mid-November."
+    source: https://napavintners.com/napa_valley/vintage_charts/
+  - node: us-california-napa-valley
+    colours: [white, red, rose]
+    vintages: [2024]
+    shift_years: 0
+    note: "Wet winter, then many hot days from June on. The harvest was over by mid-October."
+    source: https://napavintners.com/napa_valley/vintage_charts/
