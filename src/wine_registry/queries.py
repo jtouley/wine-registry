@@ -12,7 +12,7 @@ from . import contracts, ontology
 
 FILTER_SECONDS = 5.0
 _PLACES = "country, region, appellation, hierarchy"
-_MOST = 10_000  # bottles in one answer
+MOST = 10_000  # bottles in one answer
 
 
 class FilterError(ValueError):
@@ -106,6 +106,11 @@ def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str
         sandbox.close()
 
 
+def check_limit(limit: int) -> None:
+    if not 1 <= limit <= MOST:
+        raise FilterError(f"limit must be from 1 to {MOST}")
+
+
 def drink_now(
     con: duckdb.DuckDBPyConnection, *, limit: int = 10, style: str | None = None
 ) -> list[dict[str, Any]]:
@@ -113,8 +118,7 @@ def drink_now(
 
     Beside drink_by it says whether that year is an estimate: it can be one when the owner stated the peak.
     """
-    if not 1 <= limit <= _MOST:
-        raise FilterError(f"limit must be from 1 to {_MOST}")
+    check_limit(limit)
     where, params = "TRUE", []
     if style and style.strip():
         wanted, colour = style.strip().lower(), ontology.normalise(style)
