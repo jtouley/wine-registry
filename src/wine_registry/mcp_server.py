@@ -58,6 +58,7 @@ from .ingest import assistant, cellar, drinking, orders, photos, undo, units, we
 from .ingest.change import FAULTY, HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
+from .recs import shops
 from .renewal import Renewal, by_a_newer_version, in_no_table, new_lines
 from .waiting import in_the_background
 from .warehouse import NO_VECTORS, WarehouseError
@@ -109,7 +110,8 @@ mcp: FastMCP = FastMCP(
         "One person's wine cellar.\n"
         "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
         " Where a fact comes from: explain_bottle. How to read a photo: read_photo."
-        " What they ordered, and when it comes: get_orders.\n"
+        " What they ordered, and when it comes: get_orders. Where to buy near a place, and any shop they name:"
+        " find_wine_shops.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
         " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away, corked or otherwise faulty),"
         " add_order (bought and not here yet), update_order (it came, was cancelled or changed),"
@@ -121,8 +123,9 @@ mcp: FastMCP = FastMCP(
         " they are.\n"
         f"{TASTE_LATER}\n"
         "Look here before you search the web, and say which facts come from the web. What a page says of a wine is kept with"
-        " save_web_pages, so that nobody has to search for it again. When they name a shop, search that"
-        " shop's own site. Show at most three wines with name, size, price and page, and ask which one it is, also when"
+        " save_web_pages, so that nobody has to search for it again. When they name a shop, ask find_wine_shops for it, with"
+        " its town, and search that shop's own site. Show at most three wines with name, size, price and page, and ask which"
+        " one it is, also when"
         " only one fits. Take the year from the bottle or the person, never from the shop, and call a price 'online, store"
         " not confirmed' unless the page names the store.\n"
         "A bottle with no_year_on_record: ask for a photo of its label or capsule when you recommend or show that very"
@@ -610,6 +613,15 @@ async def _write(change: Callable[[Lake], dict[str, Any]], what: str) -> dict[st
 
 
 IN_A_MINUTE = "For about a minute an answer may still lack this, and then names it."
+ONLY_THEY_KNOW = (
+    "Put the question to the person now, and search nothing before they answer. Towns of one name are in several states, and the"
+    " states named here are only those with a shop on record: no reason to choose one, and neither are the web or their records."
+)
+ONLY_THE_KIND = (
+    "Search for the kind of wine, with `search_its_page` and `search_words`. A bottle of theirs stays out of every search, also of"
+    " one to learn what it is like: no maker, name, year, price or note. What isn't on record about it, ask them. Only when they"
+    " want that very wine is it searched by its name."
+)
 CAN_BE_UNDONE = "If they say that it was wrong, take_back undoes all of it."
 
 
@@ -1372,15 +1384,20 @@ async def save_web_pages(
 ) -> dict[str, Any] | InputRequiredResult:
     """Keep what you read about wines on the web, each fact with its page, so that it is there the next time.
 
-    Search with your own tools, by the wine's name alone, and open the pages, the producer's own first; never vivino.com. Bring
-    all pages in one call. A wine of theirs goes by the wine_id that look_up_wine or explain_bottle gives, any other by its
-    wine_name. Copy a few exact words, never your summary. A page about another year is other_vintage, however well the rest
-    fits: its facts are not this wine's. What only a search result or an AI's answer says settles nothing: mark it so. If a page
-    did not open, say so, and never give a search result's words as the page's.
+    Search with your own tools, by the wine's name alone, and open the pages, the producer's own first; never vivino.com.
+    Bring all pages in one call. A wine of theirs goes by the wine_id that look_up_wine or explain_bottle gives, any other
+    by its wine_name. Copy a few exact words, never your summary: the years of a window, the alcohol and the shares stand in
+    them. A page about another year is other_vintage, however well the rest fits: its facts are not this wine's. What only a
+    search result or an AI's answer says settles nothing: mark it so. If a page did not open, say so, and never give a
+    search result's words as the page's.
 
     When it matters how wines taste, as with a crisp one to buy, open the page of each wine that is left to choose from and bring
     its taste_words. Put a wine that is described so before one that nobody described, and say whose words they are: a shop
     praises what it sells. A wine without a description is unknown, not worse.
+
+    A drinking window that a critic, the producer or a shop gives for this wine goes into windows, with whose it is. It counts
+    before the years worked out here, and after the person's own. "Now" is the year the page was written: without a day on the page
+    there are no years, so say that instead.
 
     It shows them what it saves and waits for a yes. It is saved only when the answer has `recorded`. When a page
     turns out to be about something else, save it again with what it is about.
@@ -1436,7 +1453,11 @@ def _window_in_words(window: Mapping[str, Any]) -> str:
         if window.get("first_year")
         else f"{window['first_after']} to {window['last_after']} years after the vintage"
     )
-    return f"{years}, says {window['stated_by']}"
+    day = f" on {window['stated_on']}" if window.get("stated_on") else ""
+    words = (
+        f', worked out from the words "{window["worked_out_from"]}"' if window.get("worked_out_from") else ""
+    )
+    return f'{years}, says the {window["voice"]} "{window["stated_by"]}"{day}{words}'
 
 
 def _as_it_is(lake: Lake, bottle_id: str) -> str:
@@ -1950,13 +1971,68 @@ def look_up_wine(
 
     The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
     a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
-    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. For
-    bottles of a place or a grape use query_cellar.
+    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. Not
+    so when they want something like a bottle of theirs from a shop: then its name stays out of every search, so go by what is on
+    record, and ask them for the rest. For bottles of a place or a grape use query_cellar.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
         found = search.find_each(reading.con, [{"text": label} for label in labels], limit=limit)
         return {"labels": found, "outside_data": provenance.outside(reading.manifest)}
+
+    return _read(find)
+
+
+@mcp.tool(title="Wine shops near a place", annotations=READ)
+def find_wine_shops(
+    place: Annotated[
+        str,
+        Field(
+            max_length=100,
+            description="Town and state, such as 'Springfield, IL', or a ZIP code, in the person's own words. Only the United States"
+            " is listed. When they say only 'near me', ask them for it: never take it from their account, their time zone or an earlier"
+            " purchase.",
+        ),
+    ],
+    looking_for: Annotated[
+        str | None,
+        Field(
+            max_length=300, description="The kind of wine: colour, place, grape, sweetness, sparkling or not."
+        ),
+    ] = None,
+    shop: Annotated[
+        str | None,
+        Field(
+            max_length=100,
+            description="The name of the shop they speak of, or the one on record for that bottle when they say 'the shop where"
+            " I bought it'. Only the name.",
+        ),
+    ] = None,
+    radius_miles: Annotated[
+        float, Field(gt=0, le=100, description="How far a shop may be, in a straight line.")
+    ] = 10,
+    limit: Annotated[int, Field(ge=1, le=50, description="How many shops.")] = 10,
+) -> dict[str, Any]:
+    """The shop that they name, as in "I bought it at Dram Liquors in Quillhaven", or shops near a place where they could buy wine.
+
+    Whenever they name a shop, call this with it as `shop` before you search the web, whatever they ask about the wine, and go by
+    `about_the_shop`. For wine like one of theirs, look that one up first, and pass on its place, grape and colour. An answer with
+    `question` has no shops: put that to the person and wait. Don't settle it yourself.
+
+    The shops come from a stored listing that knows nothing of their stock. So search the web: a shop's own page with its
+    `search_its_page` first, then the `search_words`, and look at what is under `check`. In searches of your own too, name only
+    the kind of wine: no maker, year, price or note of a bottle of theirs, unless they want that very wine. Say "online, store
+    not confirmed" unless the page names the shop, and to call before going where `call_first` is true. Ask about `to_confirm`
+    only when they say that they bought there.
+
+    End with the `credit`, word for word, whenever you name a shop from here.
+    """
+
+    def find(reading: finished.Reading) -> dict[str, Any]:
+        found = shops.find_wine_shops(
+            reading.con, place, radius_miles=radius_miles, looking_for=looking_for, limit=limit, shop=shop
+        )
+        return {"next": ONLY_THEY_KNOW if found["question"] else ONLY_THE_KIND} | found
 
     return _read(find)
 

@@ -440,13 +440,17 @@ for all of them.
 - **A page read again adds to what was read there before.** Every reading is a line of its own, and the table picks the words: the last
   ones from the page itself, whatever came after them. A page that turns out to be about something else is brought again with that,
   and `take_back` undoes the last call as it does any other change.
+- **A page counts only as long as it speaks of this producer's wine.** When the owner or a label names another one later, nothing of
+  the page is used any more, and `mart_review_queue` says so. While nobody has named one, two pages that name two producers cannot
+  both be right, and neither counts. Two names are taken for one producer when they share a word that isn't common to many.
 - **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
   `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
   nobody described. `ontology.text_axes` reads the words, without counting a bare mention of the acidity: on a page, saying
   nothing is better than a guess. In the stored reviews such a mention is mostly praise, and counts. A seller praises what he
   sells, so the answer names who says it.
 - **A page gives no price**, and no year to a bottle: a shop often shows another vintage.
-- **The other facts** (grapes with their shares, alcohol, drinking windows) are kept in the same lines. No table uses them yet.
+- **A drinking window** that somebody published goes before the one computed here, and after the owner's years (below).
+- **The other facts** (grapes with their shares, alcohol) are kept in the same lines. No table uses them yet.
 
 ## From a label to a drinking window
 
@@ -475,8 +479,11 @@ for all of them.
    - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
      the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
      (`serve_temp_basis`).
-5. **The window** is the vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An
-   owner's peak years override it, with the computed ones kept beside them.
+5. **The window** is what critics, shops or the producer published for this wine and vintage, on pages that were read. Several are
+   put side by side, never averaged: from the earliest first year to the latest last one, with the years they share as the peak,
+   and each is named with its page. When two share no year, none is used and `mart_review_queue` names them. Without any it is the
+   vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An owner's peak years
+   override both, with the computed ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
    DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
    one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).
@@ -519,7 +526,10 @@ is not what they like, so the cellar itself is never read as a taste.
   `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
-  before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
+  before one that only tastes like it. When they want no red, or only white, a wine that may be of another colour, since nobody knows
+  it, gets no verdict, unless something else speaks against it: it stands apart, with the advice to look at the label. A tag is only
+  compared with prices of the
+  same wine, or of its maker's other wines of the same
   place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
   wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
@@ -528,8 +538,12 @@ is not what they like, so the cellar itself is never read as a taste.
   assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of
   colours, places and grapes. A year, a price or anything else the person said stays out of them, and so does a maker, but for the place in
   a maker's name. Whether they bought there before goes by the shop's name in their records: only the same name that no other shop in the
-  country can have is a yes, one that is like it is asked about (`evals/shops`), and names that fit no shop near there are given back. While
-  no listing is stored there are no shops in the answer, but the search words are.
+  country can have is a yes, and one that is like it can be asked about (`evals/shops`). A shop they name comes first: the one of that
+  name in the town they said is taken for it, a like name, another town or several of a chain are asked about by their streets, and when
+  none fits the answer has no shops, so that no other is put in its place. Where nobody states that a shop is open
+  (`is_open_stated`), the answer says to call first. While no listing is stored there are no shops in the answer, but the search words
+  are. The tool is `find_wine_shops`. "Near me" is no place: neither the server nor the assistant takes one from the request, the
+  account or an earlier purchase. The person is asked.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Online

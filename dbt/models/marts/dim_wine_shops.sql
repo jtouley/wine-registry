@@ -18,18 +18,19 @@ with listed as (
         longitude,
         {{ clean("phone") }} as phone,
         case when starts_with(website, 'https://') or starts_with(website, 'http://') then {{ clean("website") }} end as website,
+        coalesce(operating_status = 'open', false) as is_open_stated,
         confidence,
         release
     from {{ staged('wine_shops') }}
-    -- What nobody states is taken for open: most sources don't say.
-    where coalesce(operating_status, 'open') = 'open' and coalesce(confidence, 1) > 0
+    -- What nobody states is taken for open, and is_open_stated says so.
+    where is_a_shop and coalesce(operating_status, 'open') = 'open' and coalesce(confidence, 1) > 0
 )
 
-select *
+select * replace (bool_or(is_open_stated) over same_shop as is_open_stated)
 from listed
 where name is not null and latitude is not null and longitude is not null
 -- Two sources may each have the shop. A chain's shops in one ZIP code have different addresses.
-qualify row_number() over (
+window same_shop as (
     partition by {{ name_key("name") }}, {{ name_key("address") }}, coalesce(zip, {{ name_key("town") }})
-    order by confidence desc nulls last, shop_id
-) = 1
+)
+qualify row_number() over (same_shop order by confidence desc nulls last, shop_id) = 1

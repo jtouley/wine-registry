@@ -9,7 +9,7 @@ import json
 import shutil
 import socket
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -173,9 +173,12 @@ def tables() -> Tables:
     return build
 
 
-def export(lake: Lake, tables: Tables, *bottles: str, **manifest: Any) -> None:
+def export(
+    lake: Lake, tables: Tables, *bottles: str, shops: Iterable[Mapping[str, Any]] = (), **manifest: Any
+) -> None:
     """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now."""
-    con = tables(mart_cellar_current=[{"bottle_id": b, "display_name": b} for b in bottles])
+    cellar = [{"bottle_id": b, "display_name": b} for b in bottles]
+    con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops])
     (lake.root / "manifest.json").unlink(missing_ok=True)
     (lake.root / "warehouse").mkdir(exist_ok=True)
     known = {}
@@ -278,6 +281,30 @@ def hub(monkeypatch: pytest.MonkeyPatch) -> FakeHub:
     return hub
 
 
+SHOPS_RELEASE = "2031-05-21.0"
+
+
+def wine_shop(
+    shop_id: str, name: str, *, miles: float = 0, town: str = "Quillhaven", **more: Any
+) -> dict[str, Any]:
+    """A shop so many miles north of the middle of Quillhaven."""
+    return {
+        "shop_id": shop_id,
+        "name": name,
+        "listed_as": "beer_wine_spirits_store",
+        "address": f"{len(shop_id)} Invented St",
+        "town": town,
+        "state": "VT",
+        "zip": "05999",
+        "latitude": 44.5 + miles / 69.09,
+        "longitude": -73.2,
+        "is_open_stated": True,
+        "confidence": 0.9,
+        "release": SHOPS_RELEASE,
+        **more,
+    }
+
+
 def store_shops(lake: Lake, folder: Path, patch: pytest.MonkeyPatch, *places: Mapping[str, Any]) -> Path:
     """Store a release of Overture Maps with these places: the file that config/shops.yaml says how to make, with an entry
     for it beside those of the catalog. Returns that file."""
@@ -294,7 +321,7 @@ def store_shops(lake: Lake, folder: Path, patch: pytest.MonkeyPatch, *places: Ma
     entry = {
         "id": config["source"],
         "title": "Invented places",
-        "version": "2031-05-21.0",
+        "version": SHOPS_RELEASE,
         "licence": {"id": "cc0-1.0", "name": "CC0 1.0", "stated_at": "its page"},
         "citation": "Nobody (2031)",
         "source": {"landing_url": "https://example.org", "files": {"shops": file}},
@@ -326,6 +353,7 @@ def write_overture(path: Path, *places: Mapping[str, Any]) -> None:
     usual = {
         "version": 1,
         "category": "liquor_store",
+        "under": "shopping",
         "alternates": None,
         "address": ("1 Invented St", "Quillhaven", "05999", "VT", "US"),
         "at": (44.5, -73.2),
@@ -341,7 +369,7 @@ def write_overture(path: Path, *places: Mapping[str, Any]) -> None:
                 "names": {"primary": place["name"]},
                 "taxonomy": {
                     "primary": place["category"],
-                    "hierarchy": ["shopping", place["category"]],
+                    "hierarchy": [place["under"], place["category"]] if place["category"] else None,
                     "alternates": place["alternates"],
                 },
                 "addresses": [

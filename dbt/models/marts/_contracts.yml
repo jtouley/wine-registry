@@ -279,6 +279,10 @@ models:
   - name: website
     data_type: VARCHAR
     description: 'The first address listed. Data of others: shown, never opened by this program.'
+  - name: is_open_stated
+    data_type: BOOLEAN
+    description: Whether anybody who listed it states that it is open. When false nobody states either, and it is
+      only taken for open.
   - name: confidence
     data_type: DOUBLE
     description: Overture's own figure for how sure it is that the place exists. Not comparable between those who
@@ -433,20 +437,23 @@ models:
     description: The same for drink_by.
   - name: computed_peak_start
     data_type: INTEGER
-    description: 'The peak worked out without the owner''s years: from the curve and the vintage chart, or from
-      Vivino. The same as peak_start when the owner set none.'
+    description: 'The peak worked out without the owner''s years or a published window: from the curve and the vintage
+      chart, or from Vivino. The same as peak_start when there is neither.'
   - name: computed_peak_end
     data_type: INTEGER
     description: The same for the last peak year.
   - name: vintage_shift_years
     data_type: INTEGER
-    description: Years the vintage chart moves the window; 0 when it moves nothing, also where it has a note.
+    description: Years the vintage chart moves the computed window; 0 when it moves nothing, also where it has a
+      note.
   - name: window_note
     data_type: VARCHAR
     description: 'The owner''s reason for an override, else the vintage chart''s note. Then whose years these are,
       when they are those of one grape and that isn''t plain: it is not the main part of the wine or not the grape
       that was named first, or there is as much of another. Beside an owner''s peak year this is said of the other
-      years.'
+      years. For published years it names each window with whose it is, when they said so and the page, in place
+      of the chart''s note, and then the years worked out here, or Vivino''s, when those are others. Published windows
+      that are not used are named with the reason.'
   - name: window_override_reason
     data_type: VARCHAR
     description: The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for
@@ -897,8 +904,8 @@ models:
     description: The same for drink_by.
   - name: computed_peak_start
     data_type: INTEGER
-    description: 'The peak worked out without the owner''s years: from the curve and the vintage chart, or from
-      Vivino. The same as peak_start when the owner set none.'
+    description: 'The peak worked out without the owner''s years or a published window: from the curve and the vintage
+      chart, or from Vivino. The same as peak_start when there is neither.'
   - name: computed_peak_end
     data_type: INTEGER
     description: The same for the last peak year.
