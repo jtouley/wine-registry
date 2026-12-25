@@ -27,6 +27,7 @@ from wine_registry.enrichment import embeddings, outside
 from wine_registry.ingest import cellar
 from wine_registry.ingest.change import NEVER_HERE
 from wine_registry.lake import Lake
+from wine_registry.recs import AXES
 
 Tables = Callable[..., duckdb.DuckDBPyConnection]
 
@@ -149,9 +150,13 @@ def tables() -> Tables:
     return build
 
 
-def export(lake: Lake, tables: Tables, *bottles: str, **manifest: Any) -> None:
-    """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now."""
-    con = tables(mart_cellar_current=[{"bottle_id": b, "display_name": b} for b in bottles])
+def export(
+    lake: Lake, tables: Tables, *bottles: str, others: Mapping[str, Any] | None = None, **manifest: Any
+) -> None:
+    """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now. `others`
+    are the rows of other tables."""
+    here = [{"bottle_id": b, "display_name": b} for b in bottles]
+    con = tables(mart_cellar_current=here, **(others or {}))
     (lake.root / "manifest.json").unlink(missing_ok=True)
     (lake.root / "warehouse").mkdir(exist_ok=True)
     known = {}
@@ -349,6 +354,7 @@ def rebuilds(tables, monkeypatch):
     class Builds(list):
         wait = threading.Event()
         fails = None
+        others: Mapping[str, Any] = {}  # rows of other tables
 
     rebuilds = Builds()
     rebuilds.wait.set()
@@ -360,10 +366,72 @@ def rebuilds(tables, monkeypatch):
         if rebuilds.fails:
             raise rebuilds.fails
         rebuilds.append(bottles)
-        export(lake, tables, *bottles, **made_of)
+        export(lake, tables, *bottles, others=rebuilds.others, **made_of)
 
     monkeypatch.setattr(warehouse, "ensure_fresh", ensure_fresh)
     monkeypatch.setattr(renewal, "SETTLES_AFTER", 0.2)
     monkeypatch.setattr(renewal.Renewal, "_try_again", lambda self: None)
     monkeypatch.setattr(finished, "LOOK_AGAIN_AFTER", -1.0)
     return rebuilds
+
+
+# --- outside wines ---------------------------------------------------------------------------------------------------
+
+# place: country, grapes, colour, usual price, and what a review of its wines says
+KINDS_OF_WINE: dict[str, tuple[str, list[str], str, int, str]] = {
+    "Chablis": ("France", ["chardonnay"], "white", 40, "crisp"),
+    "Saint-Romain": ("France", ["chardonnay"], "white", 45, "crisp"),
+    "Sancerre": ("France", ["sauvignon_blanc"], "white", 32, "crisp"),
+    "Muscadet Sèvre et Maine": ("France", ["melon"], "white", 18, "crisp"),
+    "Condrieu": ("France", ["viognier"], "white", 70, "rich"),
+    "Beaujolais": ("France", ["gamay"], "red", 18, "juicy"),
+    "Pauillac": ("France", ["bordeaux_red_blend"], "red", 80, "firm"),
+    "Champagne": ("France", ["champagne_blend"], "white", 60, "crisp"),
+    "Rías Baixas": ("Spain", ["albarino"], "white", 24, "crisp"),
+    "Bierzo": ("Spain", ["mencia"], "red", 26, "earthy"),
+    "Rioja": ("Spain", ["tempranillo"], "red", 28, "oaky"),
+    "Barbera d'Alba": ("Italy", ["barbera"], "red", 25, "juicy"),
+    "Barolo": ("Italy", ["nebbiolo"], "red", 70, "firm"),
+    "Soave": ("Italy", ["garganega"], "white", 18, "crisp"),
+    "Mosel": ("Germany", ["riesling"], "white", 28, "crisp"),
+    "Willamette Valley": ("United States", ["pinot_noir"], "red", 45, "earthy"),
+    "Napa Valley": ("United States", ["cabernet_sauvignon"], "red", 80, "oaky"),
+}
+
+
+def place_id(name: str) -> str:
+    return str(ontology.place_meant(name) or ontology.resolve(name))
+
+
+def outside_wines() -> dict[str, list[Mapping[str, Any]]]:
+    """The tables of those kinds and their places, with a review of each kind for each of three makers."""
+    ids = dict.fromkeys(p for name in KINDS_OF_WINE for p in ontology.path(place_id(name)))
+    places = [
+        {"appellation_id": p, "name": e["name"], "level": e["level"], "parent_id": e["parent_id"]}
+        | {k: e.get(k) or [] for k in ("aliases", "colours", "grapes")}
+        | {"country": ontology.name("place", ontology.path(p)[0])}
+        for p in ids
+        if (e := ontology.entry("place", p))
+    ]
+    return {"dim_appellations": places, "dim_reference_wines": list(_reviews())}
+
+
+def _reviews() -> Iterator[Mapping[str, Any]]:
+    of_today = settings.config("recommendations")["prices"]["winemag"]["factor"]
+    for place, (country, grapes, colour, price, says) in KINDS_OF_WINE.items():
+        axes = ontology.style(place_id(place), grapes, colour) or {}
+        for maker in ("Vole", "Merle", "Loriot"):
+            yield {
+                "reference_id": f"winemag:{place}{maker}",
+                "corpus": "winemag",
+                "title": f"{maker} 2013 {place}",
+                "producer": f"{maker} {place.split()[0]}",
+                "country": country,
+                "appellation_label": place,
+                "grape_id": grapes[0],
+                "variety": ontology.name("grape", grapes[0]),
+                "colour": colour,
+                "price_usd": price / of_today,
+                "note_text": f"{says} and long" if maker == "Vole" else says,
+                "structure_basis": "grape",
+            } | {a: axes[a] for a in AXES}

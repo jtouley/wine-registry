@@ -83,7 +83,7 @@ def _score(
 
 
 def _described(kind: Mapping[str, Any], axes: Mapping[str, float | None]) -> dict[str, Any]:
-    shared, differs = explain(axes, kind)
+    shared, differs = explain(axes, kind, kind["colour"])
     names = [clean(n, 80) for n in dict.fromkeys(kind["names"])]
     return {
         "names": names[:_MOST_NAMES],

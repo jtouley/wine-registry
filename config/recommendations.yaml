@@ -104,6 +104,7 @@ explain:
   shared_from: 0.6 # product of two axes' distances from the middle of the scale, from which they count as alike
   differs_from: 0.75 # smallest difference on an axis worth naming
   clearly_from: 1.5 # estimate; a smaller one is "a bit"
+  only_of: {tannin: [red, orange]} # of a wine of another colour it goes without saying
   words:
     acidity: {high: high acidity, low: soft acidity, more: more acidity, less: less acidity}
     minerality: {high: a mineral edge, low: little minerality, more: more mineral, less: less mineral}
@@ -127,6 +128,42 @@ shelf:
   order: [BUY, UNSURE, OVERPRICED, PASS]
   few: 5 # wines that an answer names when nobody asks for more
 
+# A case of wine to buy, put together from kinds of wine: a place, a grape and a colour among the outside wines. These are
+# the rules it is made by, and the answer says them. Estimates, but for the first.
+case:
+  bottles: 12 # spec
+  # With this many of a kind at home and on order together they have enough of it. A wine they like is filled up to that,
+  # until such wines are this share of the case.
+  enough: 3
+  again_share: 0.5
+  others: 2 # of a kind near to what they like
+  most: 3 # of any one kind, unless they ask for more
+  drunk_up: 3 # so many bottles of a kind drunk and none left: it comes first when buying again
+  # One in so many bottles is of a place and a grape that is new to them, one bottle of each.
+  one_new_in: 6
+  most_new: 2
+  usually_from: 0.67 # "usually crisp" is a kind that is crisper than so many of the kinds of its colour; estimate
+  as_near: 5 # points of a fit within which two kinds are as near to what they like: then the one that more makers make
+  says_nothing: [fr-vin-de-france] # wine from anywhere in a country: no kind to suggest
+  unnamed_grapes: [red_blend, white_blend, portuguese_red, portuguese_white, sparkling_blend, champagne_blend, rose] # not said behind the colour
+  # Each kind they buy gets this share of an even split first, and at least one bottle.
+  share_of_even: 0.5
+  dear_from: 2 # times what they usually pay: such kinds come last when they name no price
+  on_request: [rose, orange] # colours only for those who speak of them or had some; so it is with bubbles
+  per_region: 2 # kinds of one region, beside those they named
+  per_look: 2 # kinds of one grape and colour, likewise
+  # A kind needs so many reviews and makers to be suggested. One they named needs none.
+  min_wines: 30
+  min_makers: 10
+  min_prices: 3 # below that no usual price is given, and up to `few_prices` it is called one of a few
+  few_prices: 10
+  affordable_from: 0.25 # share of its priced wines within the highest price
+  makers: 3 # names to look for
+
+# Of the bottles that, as they say, stay put, one whose best years end within so many years is worth a sentence when they ask what
+# to drink. Only when the window comes from them, from Vivino or from its place: by the grape alone it is a guess.
+stays_put: {years_left: 1, sources: [owner_override, vivino, appellation]}
+
 # How near a wine comes to what the person says they like, on the scale of the food pairing. All estimates.
 liking:
   # Of a maker, a place or a grape they named. "Alike" is a wine that tastes exactly like one of a place they named; each step
@@ -139,5 +176,6 @@ liking:
   other_kind: 25
   liked_less: 20 # taken from a wine like the one they liked less
   elsewhere: 45 # a wine from outside the country they named
+  soft_year: 10 # taken from a wine they want crisp when a vintage chart says that the year was soft there
   by_age: 5 # taken from an older white when they want it crisp: a tendency, so it is little
   older_from: 0.75 # how far into its best years, from their first to their last, a white counts as older

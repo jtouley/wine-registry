@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache
+from typing import Any
 
 from .. import settings
 
@@ -45,17 +46,30 @@ class Stance:
     is_dislike: bool = False  # and not a thing that was missing, as in "it wasn't crisp"
     is_degree: bool = False  # refused only when there is too much of it
     is_a_way_out: bool = False  # it stands behind an "except" that takes back a part of a refusal
+    only_with: tuple[
+        int, ...
+    ] = ()  # refused together with these other items alone: the reds of "no Italian reds"
 
 
 def stances(
     words: Sequence[str], items: Sequence[Item], food: Collection[int] = (), *, is_complaint: bool = False
 ) -> list[Stance]:
     """One for each item; the items in the order of the words. `food` are the places of words that name a food. A complaint is
-    about a wine they had: "too oaky" says there how it was, and "not crisp" what it lacked."""
+    about a wine they had: "too oaky" and "I hate the oak" say there how it was, and "not crisp" what it lacked."""
     sentence = _Sentence(words, items, food, is_complaint)
     for i in range(len(items)):
         sentence.judge(i)
-    return sentence.found
+    return [
+        replace(s, meaning=WANTED) if is_complaint and s.meaning == REFUSED and s.is_dislike else s
+        for s in sentence.found
+    ]
+
+
+def meaning_of_name(words: Sequence[str], at: int, items: Sequence[Item]) -> str:
+    """The same for a word that is none of the items and may be the name of a maker: "anything but Gaja"."""
+    word = Item(at, at + 1, "name")
+    listed = sorted((*items, word), key=lambda i: i.start)
+    return stances(words, listed)[listed.index(word)].meaning
 
 
 # --- the words ------------------------------------------------------------------------------------------------------
@@ -165,6 +179,9 @@ class _Sentence:
         while i and self.items[i - 1].end == self.items[i].start and self.found[i - 1].meaning == WANTED:
             i -= 1
             behind = self.found[i + 1]
+            if behind.meaning == REFUSED and self._are_two_kinds(i + 1):  # "Italian reds aren't for me"
+                self.found[i + 1] = replace(self._only_together(i + 1), end=behind.end)
+                return
             self.found[i] = replace(behind, start=self.items[i].start)
             if not self.items[i].is_a_kind and self.items[i + 1].is_a_kind:
                 self.found[i + 1] = replace(behind, meaning=IN_PASSING)
@@ -191,7 +208,7 @@ class _Sentence:
             return self._stance(REFUSED, i, start, is_degree=True)
         return self._stance(WANTED, i)
 
-    def _stance(self, meaning: str, i: int, start: int | None = None, **more: bool) -> Stance:
+    def _stance(self, meaning: str, i: int, start: int | None = None, **more: Any) -> Stance:
         item = self.items[i]
         return Stance(meaning, item.start if start is None else start, item.end, **more)
 
@@ -371,18 +388,46 @@ class _Sentence:
         item, other, said = self.items[i], self.items[i - 1], self.found[i - 1]
         if (said.is_degree and item.is_a_kind) or _is_any(self.words[other.start - 1], "prefixes"):
             return self._stance(WANTED, i)
+        if said.is_a_way_out and item.is_a_kind and other.is_a_kind:  # "no reds except Willamette Pinot Noir"
+            self.found[i - 1] = replace(said, meaning=IN_PASSING)
+            return replace(said, end=item.end, only_with=(*said.only_with, i - 1))
         if said.meaning != REFUSED or "like" in self.words[said.start : other.start]:
             return replace(same, meaning=OPEN if said.meaning == OPEN else IN_PASSING)
-        if other.is_a_kind and other.trait != item.trait:  # "no red Burgundy"
-            return self._stance(UNCLEAR, i, said.start)
+        if self._are_two_kinds(i):  # "no red Burgundy"
+            return self._only_together(i)
         return replace(same, meaning=IN_PASSING) if item.is_a_kind and not other.is_a_kind else same
 
     def _told_apart(self, i: int, same: Stance) -> Stance:
         """ "No reds with tannin" refuses the tannin. "No whites from Burgundy" refuses neither all whites nor all Burgundy."""
-        if self.items[i].is_a_kind or not self.items[i - 1].is_a_kind:
+        item, other = self.items[i], self.items[i - 1]
+        if item.is_a_kind and other.is_a_kind:
+            return self._only_together(i)
+        if item.is_a_kind or not other.is_a_kind:
             return self._stance(UNCLEAR, i, self.found[i - 1].start)
         self.found[i - 1] = replace(self.found[i - 1], meaning=IN_PASSING)
         return same
+
+    def _are_two_kinds(self, i: int) -> bool:
+        """Whether this and the one before it say a different thing of one wine."""
+        item, other = self.items[i], self.items[i - 1]
+        return item.is_a_kind and other.is_a_kind and (item.trait != other.trait or item.trait == "name")
+
+    def _only_together(self, i: int) -> Stance:
+        """Both are clear, but one word can't say it, so whoever has no place for a pair asks."""
+        start, first = self.found[i - 1].start, i - 1
+        while (
+            first and self.items[first - 1].trait == self.items[i - 1].trait
+        ):  # "no Italian or Spanish reds"
+            if self.words[self.items[first - 1].end : self.items[first].start] not in (
+                ["or"],
+                ["and"],
+                ["nor"],
+            ):
+                break
+            first -= 1
+        for k in range(first, i):
+            self.found[k] = replace(self.found[k], meaning=IN_PASSING)
+        return self._stance(UNCLEAR, i, start, only_with=tuple(range(first, i)))
 
     def _behind_a_break(self, i: int, at: int, seen: _Seen) -> Stance:
         """After a comma a new wish begins, unless it is a list: "no Chardonnay, Riesling or Merlot"."""
@@ -450,7 +495,9 @@ class _Sentence:
         verb = self._past(at, end, "copulas")
         if at < verb == end - 1 and _is_any(self.words[verb], "harmless"):  # "red would be bad"
             return self._stance_to(REFUSED, i, end)
-        return self._said_of_it(i, at, verb, end)
+        said = self._said_of_it(i, at, verb, end)
+        is_last = all(x.start >= end for x in self.items[i + 1 : i + 2])
+        return said or (self._answered(i, end, "behind_it_all") if is_wanted and is_last else None)
 
     def _said_of_it(self, i: int, at: int, verb: int, end: int) -> Stance | None:
         """`verb` is where it begins, behind the small words from `at` on."""
@@ -482,17 +529,25 @@ class _Sentence:
         rest = [w for w in self.words[at:end] if not _is_any(w, "suits") and not self._is_small(w)]
         if any(_is_any(w, "harmless") for w in rest):
             return self._stance_to(OPEN, i, end)
-        if rest and negation == "not":  # "a red not yet open"
+        is_said_of_it = _is_any(self.words[at - 2], "copulas")  # "Malbec is not my friend"
+        if rest and negation == "not" and not is_said_of_it:  # "a red not yet open"
             return None
         return self._stance_to(UNCLEAR if rest else REFUSED, i, end)
 
-    def _answered(self, i: int, at: int) -> Stance | None:
-        """ "Bubbles? No.\""""
+    def _answered(self, i: int, at: int, kind: str = "behind") -> Stance | None:
+        """ "Bubbles? No." and "Reds, we have enough": a clause that says no more than that."""
         words = self.words
-        if words[at : at + 1] != [BREAK] or words[at + 1 : at + 2] != ["no"]:
+        if words[at : at + 1] != [BREAK]:
             return None
-        end = at + 1 + _starting(words, at + 1, ("behind",))[1]
-        return self._stance_to(REFUSED, i, end) if words[end : end + 1] in ([], [BREAK], ["but"]) else None
+        start = at + 1 + (words[at + 1 : at + 2] in (["i"], ["we"]))
+        size = _starting(words, start, (kind, "behind_it_all"))[1]
+        after = range(start + size, len(words))
+        end = next(
+            (p for p in after if words[p] in (BREAK, "but") or _starting(words, p, ("ends",))[1]), len(words)
+        )
+        is_a_number = "more" in words[start + size : end]  # "six reds, no more"
+        is_it = size and not is_a_number and self._is_small_talk(start + size, end)
+        return self._stance_to(REFUSED, i, end) if is_it else None
 
     def _stance_to(self, meaning: str, i: int, end: int) -> Stance:
         return Stance(meaning, self.items[i].start, end, is_dislike=True)

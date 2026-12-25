@@ -23,7 +23,10 @@ from wine_registry import confirmations, contracts, finished, mcp_server, renewa
 from wine_registry.ingest import cellar, naming, orders, wines
 from wine_registry.lake import Lake, LakeError
 
-READ_TOOLS = {"query_cellar", "get_drink_now_queue", "look_up_wine", "explain_bottle", "read_photo"}
+READ_TOOLS = {
+    *("query_cellar", "get_drink_now_queue", "look_up_wine", "suggest_what_to_buy", "explain_bottle"),
+    "read_photo",
+}
 WRITE_TOOLS = {
     *("add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"),
     "save_web_pages",
@@ -149,6 +152,8 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
     ):
         assert rule in says["look_up_wine"]
     assert "your own judgement" in says["get_drink_now_queue"]
+    for asked in ("my next case", "what should I buy", "fill my fridge", "12 bottles", "ask it"):
+        assert asked in says["suggest_what_to_buy"]
     for name in ("update_bottle", "log_tasting_event"):
         assert "What they like in general" in says[name] and "can't be saved here yet: say so" in says[name]
     assert (
@@ -797,6 +802,7 @@ def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, s
             "query_cellar": {"words": "imaginaire"},
             "get_drink_now_queue": {},
             "look_up_wine": {"labels": ["Domaine Imaginaire"]},
+            "suggest_what_to_buy": {"bottles": 2},
             "explain_bottle": {"bottle_id": added["bottle_id"]},
         }.items():
             early, _ = call(tool, arguments, answer=None)

@@ -101,7 +101,11 @@ def recommend(
     seed = _seed(con, seed_wine_id, tasting_notes, asked)
     everywhere, said = _limits(seed, asked)
     answer: dict[str, Any] = {
-        "seed": {"kind": seed.kind, "name": seed.name, "taste": explain(seed.axes, seed.axes)[0]},
+        "seed": {
+            "kind": seed.kind,
+            "name": seed.name,
+            "taste": explain(seed.axes, seed.axes, seed.colour)[0],
+        },
         "limits": said,
         "recommendations": [],
         "kinds_of_wine": [],
@@ -649,7 +653,7 @@ def _in_common(wine: Mapping[str, Any], seed: _Seed, atlas: Atlas) -> list[str]:
 
 
 def _described(rank: int, wine: Mapping[str, Any], seed: _Seed, atlas: Atlas) -> dict[str, Any]:
-    alike, differs = explain(seed.axes, wine)
+    alike, differs = explain(seed.axes, wine, wine["colour"])
     return {
         "rank": rank,
         "title": clean(wine["title"]),

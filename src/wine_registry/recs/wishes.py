@@ -75,26 +75,31 @@ class Taste:
 @dataclass(frozen=True)
 class Unclear:
     """A wish that may be a refusal: the word, the words around it, and whether it stands behind an "except" that takes back
-    a part of a refusal. `or_else` is the other of two that no one wine need be: "a red or something sparkling"."""
+    a part of a refusal. `or_else` is the other of two that no one wine need be: "a red or something sparkling". `only_with`
+    are the words with which together it is refused: "no Italian reds"."""
 
     trait: str
     word: str
     said: str
     is_a_way_out: bool = False
     or_else: str | None = None
+    only_with: tuple[str, ...] = ()
 
     @property
     def is_a_must(self) -> bool:
         """Whether nothing can be named before it is answered: a red may be all they want or the one thing they don't. How
         a wine tastes only puts one before the other."""
-        return self.trait != "taste"
+        return self.trait not in ("taste", "quality")
 
     @property
     def question(self) -> str:
         if self.or_else:
             return f'You said "{self.said}": which shall it be, {self.word} or {self.or_else}?'
         if self.is_a_way_out:
-            return f'You said "{self.said}": is it {self.word} that you want, or any wine but the ones you refused?'
+            what = " ".join([*self.only_with, self.word])
+            return (
+                f'You said "{self.said}": is it {what} that you want, or any wine but the ones you refused?'
+            )
         return f'I can\'t tell from "{self.said}" whether you want {self.word} or not: which is it?'
 
 
@@ -122,17 +127,28 @@ class Wishes:
         default_factory=dict
     )  # the places of refused, open and unclear words
     items: tuple[Item, ...] = ()
-    looks: tuple[
-        tuple[str, Any], ...
-    ] = ()  # each colour, bubbles and sweetness they want, also those of an "or"
+    # Each colour, bubbles and sweetness they want, also those of an "or".
+    looks: tuple[tuple[str, Any], ...] = ()
+    colours: tuple[tuple[str, Stance], ...] = ()  # each that is named, with what is said of it
+    qualities: Mapping[int, str] = field(
+        default_factory=dict
+    )  # of the words for a taste that no axis stands for, when they were looked for, to whether it is wanted
+    disliked: tuple[str, ...] = ()  # places and grapes that they turn down altogether, in a complaint
 
     def __bool__(self) -> bool:
         return bool(self.tastes) or self.limits != Limits()
+
+    @property
+    def speaks_of(self) -> str | None:
+        """The one colour whose wines the words are about: that of "crisp whites" and of "no big reds"."""
+        named = {colour for colour, stance in self.colours if stance.meaning in (WANTED, IN_PASSING)}
+        return named.pop() if len(named) == 1 else None
 
 
 def plain(text: str) -> str:
     """Lower case without accents and apostrophes."""
     bare = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    bare = re.sub(r"\b(d|l|all|dell|dall|sant)['’`](?=[a-z])", r"\1 ", bare)  # "Barbera d'Alba", but "I'd"
     return re.sub(r"['’`]", "", bare)
 
 
@@ -248,14 +264,50 @@ def read(
     crisp" and "I hate the oak" name what was wrong with it, and a "not" only what it lacked."""
     said = _said(words, food, is_about_wine=is_about_wine)
     if is_a_wine:
-        taken = {*all_food, *(p for w in said for p in range(w.start, w.end))}
-        named = names_at(words, is_a_wine, taken)
-        said += [_Said(at, end, "name", called(" ".join(words[at:end]))) for at, end in named]
-        said.sort(key=lambda w: w.start)
+        said = _with_names(words, said, is_a_wine, all_food)
+    items = _judge(words, said, all_food, is_complaint=is_complaint)
+    return _wishes(words, said, items, all_food)
+
+
+def read_parts(
+    words: Sequence[str],
+    parts: Iterable[range],
+    is_a_wine: Callable[[str], bool],
+    is_a_quality: Callable[[str], bool],
+    *,
+    is_complaint: bool = False,
+) -> list[Wishes]:
+    """The wishes in each part of a text about wine. A "not" is looked for in all of it: "no reds, whites or bubbles"."""
+    said = _with_names(words, _said(words, (), is_about_wine=True), is_a_wine)
+    taken = {p for w in said for p in range(w.start, w.end)}
+    said += [_Said(i, i + 1, "quality", w) for i, w in enumerate(words) if i not in taken and is_a_quality(w)]
+    said.sort(key=lambda w: w.start)
+    items = _judge(words, said, is_complaint=is_complaint)
+    return [_wishes(words, [w for w in said if w.start in part], items) for part in parts]
+
+
+def _with_names(
+    words: Sequence[str], said: list[_Said], is_a_wine: Callable[[str], bool], all_food: Collection[int] = ()
+) -> list[_Said]:
+    taken = {*all_food, *(p for w in said for p in range(w.start, w.end))}
+    named = names_at(words, is_a_wine, taken)
+    names = [_Said(at, end, "name", called(" ".join(words[at:end]))) for at, end in named]
+    return sorted((*said, *names), key=lambda w: w.start)
+
+
+def _judge(
+    words: Sequence[str], said: Sequence[_Said], all_food: Collection[int] = (), *, is_complaint: bool
+) -> tuple[Item, ...]:
+    """Tells each wish whether it is wanted."""
     items = tuple(Item(w.start, w.end, w.trait) for w in said)
     for wish, stance in zip(said, stances(words, items, all_food, is_complaint=is_complaint), strict=True):
-        is_named = is_complaint and stance.meaning == REFUSED and stance.is_dislike
-        wish.stance = Stance(WANTED, stance.start, stance.end) if is_named else stance
+        wish.stance = stance
+    return items
+
+
+def _wishes(
+    words: Sequence[str], said: Sequence[_Said], items: tuple[Item, ...], all_food: Collection[int] = ()
+) -> Wishes:
     wines = sorted((w for w in said if w.trait == "name"), key=lambda w: (w.start - w.end, w.start))
     others = [w for w in said if w.trait != "name"]
     unwanted = [w for w in others if w.is_refused and _name_in(words, w)]
@@ -268,7 +320,7 @@ def read(
         tuple(w.value for w in wines if w.is_wanted),
         tuple(w.value for w in wines if w.is_refused),
         (
-            *(_unclear(words, w) for w in said if w.stance.meaning == UNCLEAR),
+            *(_unclear(words, w, items) for w in said if w.stance.meaning == UNCLEAR),
             *(_which_of_them(words, *pair) for pair in either),
         ),
         _used(said) - {*all_food},
@@ -280,6 +332,9 @@ def read(
             for w in others
             if w.trait in ("colour", "sparkling", "sweetness") and w.is_wanted
         ),
+        tuple((w.value, w.stance) for w in said if w.trait == "colour"),
+        {w.start: w.stance.meaning for w in said if w.trait == "quality"},
+        tuple(w.value for w in wines if w.stance.is_dislike),
     )
 
 
@@ -289,6 +344,7 @@ def _used(said: Iterable[_Said]) -> frozenset[int]:
     for wish in said:
         used.update(_range(wish))
     names = [w for w in said if w.trait == "name" and w.stance.meaning not in (OPEN, UNCLEAR, IN_PASSING)]
+    names += [w for w in said if w.trait == "quality"]
     return frozenset(used - {p for w in names for p in range(w.start, w.end)})
 
 
@@ -296,11 +352,16 @@ def _range(wish: _Said) -> range:
     return range(min(wish.start, wish.stance.start), max(wish.end, wish.stance.end))
 
 
-def _unclear(words: Sequence[str], wish: _Said) -> Unclear:
+def _unclear(words: Sequence[str], wish: _Said, items: Sequence[Item]) -> Unclear:
     said = " ".join(words[wish.stance.start : wish.stance.end]).replace(" ,", ",")
-    word = " ".join(words[wish.start : wish.end])
+    word = str(wish.value) if wish.trait == "name" else " ".join(words[wish.start : wish.end])
+    others = (items[k] for k in wish.stance.only_with)
     return Unclear(
-        wish.trait, str(wish.value) if wish.trait == "name" else word, said, wish.stance.is_a_way_out
+        wish.trait,
+        word,
+        said,
+        wish.stance.is_a_way_out,
+        only_with=tuple(" ".join(words[one.start : one.end]) for one in others),
     )
 
 
@@ -373,7 +434,7 @@ def _wish_at(
             wish = _Said(start, end, *meaning)
             # "Red fruit" is no red wine.
             is_plain = is_about_wine and (wish.trait != "colour" or words[start] in ("reds", "whites"))
-            if is_plain or _is_said_of_the_wine(words, wish, food, wine):
+            if is_plain or _is_said_of_the_wine(words, wish, food, wine, may_be_cooked=not is_about_wine):
                 return wish
     return None
 
@@ -402,12 +463,18 @@ def _colour_words() -> dict[str, str]:
 
 
 def _is_said_of_the_wine(
-    words: Sequence[str], wish: _Said, food: Collection[int], wine: Collection[int]
+    words: Sequence[str],
+    wish: _Said,
+    food: Collection[int],
+    wine: Collection[int],
+    *,
+    may_be_cooked: bool,
 ) -> bool:
-    """Going by what stands around it. `wine` are the places of words behind it that are."""
+    """Going by what stands around it. `wine` are the places of words behind it that are. "Done with white wine" is an
+    ingredient only where a dish may be meant."""
     if wish.trait == "sparkling" or " ".join(words[wish.start : wish.end]) == "dessert wine":
         return True
-    if wish.trait == "colour" and _is_an_ingredient(words, wish):
+    if may_be_cooked and wish.trait == "colour" and _is_an_ingredient(words, wish):
         return False
     if _leads_to_a_wine(words, wish.end, food, wine):
         return True

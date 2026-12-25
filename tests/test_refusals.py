@@ -11,9 +11,12 @@ REFUSALS = """no {x} | not {x} | I wouldn't want {x} | never {x} | anything but 
 without anything {x} | I'm tired of {x} | can't stand {x} | instead of {x} | rather than {x} | avoid {x} | I'm not keen on {x}
 as long as it isn't {x} | please don't give me {x} | nobody here drinks {x} | I gave up on {x} | it can't be {x} | don't need {x}
 we stopped buying {x} | other than {x} | I ought not to have {x} | {x} is out | {x} wouldn't be right | {x} isn't for me
-{x}, no thanks | {x} won't do | {x} I can't stand | neither {x} nor Riesling | neither Riesling nor {x}"""
+{x}, no thanks | {x} won't do | {x} I can't stand | neither {x} nor Riesling | neither Riesling nor {x}
+{x}, never again please | {x}? Never | {x} we have plenty of | {x}, I had enough of that
+the last {x} were dreadful, no more of that"""
 LEFT_OPEN = """I don't mind {x} | it doesn't have to be {x} | not only {x} | I wouldn't mind {x} | nothing beats {x}
-why don't we have {x} | I can't resist {x} | {x} isn't a must | can't go wrong with {x}"""
+why don't we have {x} | I can't resist {x} | {x} isn't a must | can't go wrong with {x}
+{x}, no more than six | {x} is not bad"""
 KINDS = ("reds", "sweet", "oaky", "Chardonnay", "sparkling")
 
 

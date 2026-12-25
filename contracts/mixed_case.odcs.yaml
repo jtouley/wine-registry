@@ -1,0 +1,44 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mixed_case
+name: "A case of wine to buy"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The shape of what suggest_what_to_buy answers: a case of exactly the bottles asked for, as kinds of wine, how many of each and why."
+  usage: "An interface, not a stored table. A line is a kind of wine until somebody found a bottle for it in a shop and handed it back."
+  limitations: "What a shop has, and at what price, is not known. The usual prices are worked out from reviews of 2017 and earlier unless price_basis says that the owner paid it."
+schema:
+  - name: mixed_case
+    physicalName: mixed_case
+    physicalType: api_response
+    logicalType: object
+    description: "The lines of the case, the ones that rest on their own words first."
+    dataGranularityDescription: "One entry per kind of wine."
+    customProperties: [{property: layer, value: interface}]
+    properties:
+      - {name: bottles, logicalType: integer, physicalType: INTEGER, required: true, description: "How many of it. All lines together are the case.", logicalTypeOptions: {minimum: 1, maximum: 60}}
+      - {name: kind, logicalType: string, physicalType: VARCHAR, required: true, unique: true, description: "The place, the colour and the grape. With the number before it, it names the line in the next call."}
+      - {name: from, logicalType: string, physicalType: VARCHAR, description: "What the place lies in, up to the country. Null for a country."}
+      - name: part
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it does in the case."
+        enum:
+          - {value: again, description: "A wine they said they like."}
+          - {value: asked, description: "They asked for it in this number, or it was in the case before."}
+          - {value: used_up, description: "It comes and goes with them, and none is left."}
+          - {value: like, description: "Near to what they like."}
+          - {value: new, description: "Nothing is on record about it: no bottle from there or of that grape, and no word of theirs."}
+          - {value: allowed, description: "There for a kind they buy. How near it comes to what they like is not known, or it doesn't."}
+      - {name: why, logicalType: string, physicalType: VARCHAR, required: true, description: "Why it is there, what of it is at home and on order, and when to drink it."}
+      - {name: makers_to_look_for, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The one they named first, then those most often reviewed.", items: {logicalType: string}}
+      - {name: usual_price_usd, logicalType: number, physicalType: DOUBLE, description: "What a bottle usually costs. Null when too few prices are on record."}
+      - {name: price_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "Where that price comes from, in words, or why there is none."}
+      - {name: search_for, logicalType: string, physicalType: VARCHAR, required: true, description: "What to type into a web search to find a bottle of it for sale."}
+      - {name: bottle, logicalType: string, physicalType: VARCHAR, description: "The bottle that was found for it, as it was handed in."}
+      - {name: bottle_price_usd, logicalType: number, physicalType: DOUBLE, description: "Its price in the shop where it was found."}
+      - {name: sold_by, logicalType: string, physicalType: VARCHAR, description: "The shop or the page."}
+      - {name: bottle_notes, logicalType: string, physicalType: VARCHAR, description: "What is known of that very bottle and not only of its kind: what its description says of what they want, its year, its maker."}

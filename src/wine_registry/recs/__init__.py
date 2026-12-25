@@ -77,12 +77,16 @@ def stored_vectors(con: duckdb.DuckDBPyConnection, shas: Iterable[str]) -> dict[
     )
 
 
-def explain(seed: Mapping[str, float | None], wine: Mapping[str, Any]) -> tuple[list[str], str | None]:
-    """In words: what the two share most, away from the middle of the scale, and where they are furthest apart."""
+def explain(
+    seed: Mapping[str, float | None], wine: Mapping[str, Any], colour: str | None
+) -> tuple[list[str], str | None]:
+    """In words: what the two share most, away from the middle of the scale, and where they are furthest apart. Without
+    what goes without saying of a wine of that `colour`."""
     limits = config()["explain"]
     pairs = [
         (limits["words"][x], a, b)
         for x in AXES
+        if colour is None or colour in limits["only_of"].get(x, [colour])
         if (a := seed.get(x)) is not None and (b := wine.get(x)) is not None
     ]
     shared = [((a - MIDDLE) * (b - MIDDLE), words["high" if a > MIDDLE else "low"]) for words, a, b in pairs]
@@ -137,6 +141,10 @@ def clean(text: Any, limit: int = 200) -> str:
 def quoted(text: Any, limit: int = 90) -> str:
     """A name inside a sentence of ours. It was read off a label, so the quotation marks show where it starts and ends."""
     return f'"{clean(text, limit).replace('"', "'")}"'
+
+
+def dollars(amount: float) -> str:
+    return f"${amount:,.2f}".removesuffix(".00")
 
 
 def plain_words(text: str) -> list[str]:

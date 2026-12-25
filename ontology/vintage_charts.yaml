@@ -2,6 +2,7 @@
 # all four years of the window; it is 0 for a note that moves nothing.
 #
 # The shifts are those of the owner's specification. A vintage that is not listed moves nothing and says nothing.
+# `acidity: low` marks a soft year, which speaks against a wine for whoever wants it crisp.
 # To add one: name the node of regions_hierarchy.yaml it holds for (and for everything below it), the colours, the
 # years, the shift, a note people will read next to the window, and in `source` the published vintage report it rests
 # on. Two entries for one colour and vintage may not name the same node; the entry nearest to the wine counts.
@@ -14,6 +15,7 @@ charts:
     colours: [white]
     vintages: [2018]
     shift_years: -2  # spec
+    acidity: low
     note: "Hot vintage with low acidity: whites are ready earlier and keep less long."
     source: "Owner's specification"
   - node: fr-burgundy
