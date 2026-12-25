@@ -16,6 +16,10 @@ updates:
     ignore: [{dependency-name: health-data-registry}]
     groups:
       python: {patterns: ["*"]}
+  - package-ecosystem: docker
+    directory: /space
+    schedule: {interval: monthly}
+    cooldown: {default-days: 7}
   - package-ecosystem: npm
     directory: /tools/jscpd
     schedule: {interval: monthly}

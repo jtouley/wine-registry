@@ -88,7 +88,12 @@ dead_code_kinds = ["function", "method", "class", "property", "import", "unreach
 paths = ["src", "scripts", "tests"]
 min_confidence = 60
 ignore_decorators = ["@pytest.fixture", "@mcp.tool"]
-ignore_names = ["pytest_*", "do_GET", "do_POST", "log_message"]  # called by name: pytest hooks, an http.server handler
+# Called by name: pytest hooks, an http.server handler, FastMCP's middleware, what the MCP library's sign-in client keeps its
+# tokens in, and what its sign-in server asks of the one that says who may come in (sign_in.py).
+ignore_names = [
+    "pytest_*", "do_GET", "do_POST", "log_message", "on_call_tool", "[gs]et_tokens", "[gs]et_client_info",
+    "register_client", "load_*_code", "load_*_token", "exchange_*_code", "exchange_*_token", "revoke_token",
+]
 
 # Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
 # may score over the limit, and no function it edits may score higher than at the merge base when it is over the

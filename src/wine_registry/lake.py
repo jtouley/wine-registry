@@ -17,6 +17,7 @@ only a lake that has every photo and raw file of the dataset sends them.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -45,6 +46,7 @@ _WHICH = (
     f"to keep this one, run `wine-registry sync --replace-settings`; to take the dataset's, move {PROFILE} out of the"
     " lake and run `wine-registry sync --pull`"
 )
+GIVES_UP_AFTER = 60.0  # seconds in which Hugging Face says nothing at all
 _LONGEST_LINE = 64 * 2**20  # bytes; what the reader of a build takes
 
 
@@ -58,11 +60,15 @@ class HubError(LakeError):
 
 @dataclass(frozen=True)
 class Sync:
-    """How a push ended: the commit's URL, if there was one, and whether all that belongs in the dataset is there."""
+    """How a push ended: the commit's URL, if there was one, and whether all that belongs in the dataset is there.
+
+    `arrived`: every raw file is, also when another push had sent them already. The tables may be missing.
+    """
 
     commit_url: str | None
     detail: str
     complete: bool = False
+    arrived: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,6 +120,7 @@ def _encode(value: Any) -> Any:
 class Lake:
     def __init__(self, root: Path | None = None):
         self.root = (root or settings.lake_dir()).resolve()
+        self.last_change: str | None = None  # the id of the one written through this object (ingest/undo.py)
 
     # --- writing ---
 
@@ -337,7 +344,12 @@ class Lake:
             sent = [*new, *(name for name in replaced if name not in kept)]
             said = [*why, *([f"left out, not files of the lake: {_few(strays)}"] if strays else [])]
             if not sent:
-                return Sync(None, "; ".join([*([] if why else ["nothing to sync"]), *said]), complete=not why)
+                return Sync(
+                    None,
+                    "; ".join([*([] if why else ["nothing to sync"]), *said]),
+                    complete=not why,
+                    arrived=True,
+                )
             # On the state just looked at: if another computer syncs in between, this one is refused.
             commit = api.create_commit(
                 dataset,
@@ -346,7 +358,8 @@ class Lake:
                 repo_type="dataset",
                 parent_commit=state,
             )
-        return Sync(commit.commit_url, "; ".join([f"{len(new)} new files", *said]), complete=not why)
+        detail = "; ".join([f"{len(new)} new files", *said])
+        return Sync(commit.commit_url, detail, complete=not why, arrived=True)
 
     def _kept_here(
         self, there: Mapping[str, Any], replaceable: Sequence[str], replace_settings: bool
@@ -365,23 +378,29 @@ class Lake:
                 f"{PROFILE} here is not the one in the dataset, so neither it nor the tables were replaced: {_WHICH}"
             ]
         tables = [name for name in replaceable if name != PROFILE]
-        if tables and not self._tables_are_current():
-            return tables, [
-                "the tables here are older than the files they are made from and were not sent: run"
-                " `wine-registry build`, then sync again"
-            ]
-        return [], []
+        why = self._why_tables_stay() if tables else None
+        return (tables, [why]) if why else ([], [])
 
     def _other_settings(self, there: Mapping[str, Any]) -> bool:
         mine = self.root / PROFILE
         return PROFILE in there and _is_there(mine) and not _is_copy(mine, there[PROFILE])
 
-    def _tables_are_current(self) -> bool:
-        try:
-            manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8"))
-            return manifest["raw_sha256"] == self.fingerprint()
-        except (OSError, ValueError, KeyError, TypeError):
-            return False
+    def _why_tables_stay(self) -> str | None:
+        """What keeps the tables here from replacing those of the dataset."""
+        manifest: Mapping[str, Any] = {}
+        with contextlib.suppress(OSError, ValueError):
+            manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8")) or {}
+        if manifest.get("raw_sha256") != self.fingerprint():
+            return (
+                "the tables here are older than the files they are made from and were not sent: run"
+                " `wine-registry build`, then sync again"
+            )
+        if not manifest.get("all_vectors", True):
+            return (
+                "the tables here were made without the text model and were not sent, since they lack vectors: run"
+                " `wine-registry fetch model` and `wine-registry build`, then sync again"
+            )
+        return None
 
     def _to_send(self) -> tuple[list[str], list[str], list[str]]:
         """What belongs in the dataset, by path: files it only ever gains, files a sync replaces; and what does not."""
@@ -421,9 +440,29 @@ class Lake:
                 )
             )
 
-    def pull(self, *folders: str) -> Pull:
+    def lines_of(self, held: Held, tables: Iterable[str], folder: Path) -> Lake:
+        """A lake in that folder with the lines the dataset has of these tables. Files fetched before are kept."""
+        here = Lake(folder)
+        starts = tuple(f"{self.folder(table)}/dt=" for table in tables)
+        lines = [name for name in held.sources() if name.startswith(starts)]
+        if missing := here._missing(lines):
+            with _hub(held.dataset):
+                _api().snapshot_download(
+                    held.dataset,
+                    repo_type="dataset",
+                    revision=held.commit,
+                    local_dir=folder,
+                    allow_patterns=missing,
+                )
+        if lost := here._missing(lines):
+            raise HubError(f"{held.dataset}: {_few(lost)} did not arrive; ask again")
+        return here
+
+    def pull(self, *folders: str, only_lines: bool = False) -> Pull:
         """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
         With `folders`, only what lies in them.
+
+        `only_lines` leaves out photos and outside data: what somebody recorded is small, and enough to add to it.
 
         The tables are not fetched: they are rebuilt from the raw files. Raises, with nothing here changed, when a file
         here is not the one of that name in the dataset.
@@ -432,6 +471,8 @@ class Lake:
         dataset, there = held.dataset, held.files
         if folders:
             there = {name: f for name, f in there.items() if name.startswith(tuple(f"{d}/" for d in folders))}
+        if only_lines:
+            there = {name: entry for name, entry in there.items() if name.endswith((".jsonl", PROFILE))}
         missing = self._missing(there)
         here = [name for name in there if name not in missing and name != PROFILE]
         if other := [name for name in here if not _is_copy(self.root / name, there[name])]:
@@ -608,8 +649,22 @@ def _key() -> str:
     return os.environ.get("HF_TOKEN", "").strip()
 
 
-def _api() -> Any:
-    from huggingface_hub import HfApi
+def lacks_key() -> str | None:
+    """What a server that has no saved login lacks to open the dataset, in words. The key itself is for this file alone."""
+    return None if _key().startswith("hf_") else "HF_TOKEN (the key of the one private dataset)"
 
+
+def _api() -> Any:
+    from huggingface_hub import HfApi, get_session
+
+    client = get_session()
+    if _give_up_on_silence not in (hooks := client.event_hooks)["request"]:
+        client.event_hooks = {**hooks, "request": [*hooks["request"], _give_up_on_silence]}
     # True asks for the saved login by name: settings.py keeps the client from using it by itself.
     return HfApi(library_name="wine-registry", token=_key() or True)
+
+
+def _give_up_on_silence(request: Any) -> None:
+    """Hugging Face's client waits for ever wherever it was not told how long, which is in nearly every request."""
+    waits = request.extensions.get("timeout", {})
+    request.extensions["timeout"] = {k: GIVES_UP_AFTER if v is None else v for k, v in waits.items()}
