@@ -1,13 +1,20 @@
-# Reading photos: limits, the vision model and its prompt, how an earlier wine is recognised, and what is taken from
-# Open Food Facts. The limits and thresholds are choices made for this repository, meant to be adjusted.
+# Reading photos: limits, the prompt, the model for reading in bulk, how an earlier wine is recognised, and what is taken
+# from Open Food Facts. The limits and thresholds are choices made for this repository, meant to be adjusted.
 
 photo:
   max_bytes: 52428800 # 50 MiB
   max_pixels: 80000000 # width x height; a full-size phone photo has 12 to 50 million
   preview_longest_side: 2576 # px; the model scales a larger image down to this itself
   preview_quality: 88 # JPEG
+  # The copy handed to the assistant the person is talking to. claude.ai and Claude Desktop take tool results of about
+  # 150,000 characters (https://claude.com/docs/connectors/building, seen 2026-12-24). An image travels as base64, 4
+  # characters for 3 bytes, and the instructions and the schema need 10,000 beside it.
+  assistant_longest_side: 1568 # px
+  assistant_max_bytes: 97000
   near_duplicate_distance: 10 # of the 64 bits of photo_dhash; only a flag, so rather one too many
 
+# Only for `wine-registry ingest --read-with-api`, which reads photos in bulk without an assistant. It needs an Anthropic
+# key or sign-in, and is paid for apart from a Claude subscription. Nothing else asks the API, whatever key is set.
 model:
   id: claude-opus-5-6
   max_tokens: 16000
@@ -20,6 +27,7 @@ model:
 prompt_versions:
   v1: a2387323b24d7c11a7a7fad7fa73ac216caa951982ccbb4fb3c32efb2094dd20
   v2: 67c8defd127c612d00be3f0cdc7cf07366d54083527acf268cfb7b9db5626965
+  v3: a05fc33f5968a61cbf9daf00421a0aaa9d239b85fc293af14aad058554658643
 
 max_text_characters: 200 # a longer string is not a name on a label, and is dropped
 

@@ -1,7 +1,7 @@
 """One photo: its hashes, when it was taken, and an upright copy without metadata for the model to read.
 
 The raw bytes are kept as they came, with the place where the photo was taken if the camera stored one, and a sync sends
-them like that to the owner's private dataset. What the model gets is the copy, which holds pixels and nothing else.
+them like that to the owner's private dataset. Whoever reads it is given the copy, which holds pixels and nothing else.
 """
 
 from __future__ import annotations
@@ -21,10 +21,12 @@ import pillow_heif
 from PIL import ExifTags, Image, ImageOps
 
 from .. import settings
+from ..lake import Lake
 
 pillow_heif.register_heif_opener()
 
 _EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic"}
+ASSISTANT_TYPE = "image/webp"  # half the size of a JPEG that reads as well
 _HEIC_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs"}
 _HEADER = 64  # bytes that are enough to tell an image type
 
@@ -87,6 +89,20 @@ def read_image(source: Path | bytes) -> Photo:
         preview=_preview(upright, limits) if upright else None,
         problem=problem,
     )
+
+
+def find(lake: Lake, source: Path | bytes | str) -> Photo:
+    """A photo from a file, from its bytes, or, as text, by the SHA-256 under which the lake holds it."""
+    if not isinstance(source, str):
+        return read_image(source)
+    if not re.fullmatch(r"[a-f0-9]{64}", source):
+        raise PhotoError("A stored photo is named by its SHA-256: 64 digits and letters a to f.")
+    stored = next((lake.root / "blobs" / "images" / source[:2]).glob(f"{source}.*"), None)
+    if stored is None:
+        raise PhotoError(
+            f"No photo with the SHA-256 {source} is stored on this computer: send the photo itself."
+        )
+    return read_image(stored)
 
 
 def from_base64(text: str) -> bytes:
@@ -188,6 +204,21 @@ def _preview(image: Image.Image, limits: dict[str, int]) -> bytes:
     out = io.BytesIO()
     small.save(out, "JPEG", quality=limits["preview_quality"])
     return out.getvalue()
+
+
+def for_the_assistant(preview: bytes) -> bytes:
+    """The copy again, small enough for the tool results of every client: first coarser, then smaller."""
+    limits = settings.config("extraction")["photo"]
+    side, quality = limits["assistant_longest_side"], 80
+    with Image.open(io.BytesIO(preview)) as image:
+        while True:
+            small = image.copy()
+            small.thumbnail((side, side), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            small.save(out, "WEBP", quality=quality)
+            if out.tell() <= limits["assistant_max_bytes"]:
+                return out.getvalue()
+            side, quality = (side, quality - 10) if quality > 40 else (side * 4 // 5, quality)
 
 
 def _too_large(size: int, limit: int) -> str:

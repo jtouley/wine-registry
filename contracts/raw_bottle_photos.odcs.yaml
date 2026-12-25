@@ -6,9 +6,9 @@ version: 0.1.0
 status: draft
 domain: wine
 description:
-  purpose: "Immutable provenance: one row per photo, with its hashes, where the bytes are stored and the validated answer of the vision model that read it."
+  purpose: "Immutable provenance: one row per photo, with its hashes, where the bytes are stored and the validated reading of whoever read it: the assistant the owner was talking to, or a vision model."
   usage: "Trace any fact about a wine back to the photo and the prompt version it came from. Wine facts are read through dim_wines, not from here."
-  limitations: "extracted_json is a model's reading of a label. It can be wrong; an owner's correction (raw_wine_records, source owner) outranks it."
+  limitations: "extracted_json is a model's reading of a label. It can be wrong; an owner's correction (raw_wine_records, source owner) outranks it. A photo that was only shown to the assistant and never reached this computer has no row."
 schema:
   - name: raw_bottle_photos
     physicalName: raw_bottle_photos
@@ -56,7 +56,8 @@ schema:
           - {value: front_label, description: "The front label of one bottle."}
           - {value: back_label, description: "The back label of one bottle: importer, barcode, blend."}
           - {value: shelf_scan, description: "A shop shelf. Its bottles are not owned."}
-          - {value: haul_group, description: "Several bottles just bought, in one photo."}
+          - {value: haul_group, description: "Several bottles of the owner's in one photo: just bought, in a fridge or on a counter."}
+          - {value: close_up, description: "The neck label, capsule or cork of one bottle, close up. Often it holds no more than the year."}
           - {value: pour_color, description: "Wine in a glass, for its colour."}
       - name: extraction_status
         logicalType: string
@@ -64,11 +65,11 @@ schema:
         required: true
         description: "How the reading ended."
         enum:
-          - {value: read, description: "The model answered and the answer validated."}
-          - {value: illegible, description: "The model answered but found nothing it could read."}
+          - {value: read, description: "The photo was read and the reading validated."}
+          - {value: illegible, description: "The photo was looked at, and nothing on it could be read."}
           - {value: refused, description: "The model declined."}
           - {value: failed, description: "The call or its validation failed; the photo can be read again."}
-          - {value: skipped, description: "No reading was asked for, or no credential was available."}
+          - {value: skipped, description: "No reading was handed in or asked for, or no credential was available."}
       - name: extracted_json
         logicalType: object
         physicalType: JSON
@@ -85,19 +86,19 @@ schema:
                 - {name: cuvee, logicalType: string, description: "Named cuvée, vineyard or climat as printed, without the producer or the appellation."}
                 - {name: vintage, logicalType: integer, description: "Four-digit vintage as printed. Null when none is visible.", logicalTypeOptions: {minimum: 1800, maximum: 2100}}
                 - {name: is_nv, logicalType: boolean, description: "True only when the label says non-vintage (NV, sans année). False when a vintage is printed. Null when neither is visible."}
-                - {name: appellation_label, logicalType: string, description: "Appellation or designation as printed, for example 'Chablis Premier Cru' or 'Verduno Pelaverga DOC'."}
-                - {name: classification, logicalType: string, description: "Classification printed apart from the appellation, for example 'Grand Cru Classé de Graves'."}
+                - {name: appellation_label, logicalType: string, description: "Appellation or designation as printed, for example 'Meursault Premier Cru' or 'Barolo DOCG'."}
+                - {name: classification, logicalType: string, description: "Classification printed apart from the appellation, for example 'Riserva' or 'Grand Cru Classé en 1855'. Not a word any wine may bear, such as 'Grand Vin'."}
                 - {name: region_label, logicalType: string, description: "Region as printed."}
                 - {name: country_label, logicalType: string, description: "Country as printed, in English."}
                 - name: colour
                   logicalType: string
-                  description: "Colour of the wine, when the label or the visible wine shows it."
+                  description: "Colour of the wine, when the label states it or the wine itself can be seen. Null for dark glass, whatever is known of the wine."
                   enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
                 - name: sweetness
                   logicalType: string
                   description: "Sweetness, only when the label states it."
                   enum: [{value: dry}, {value: off_dry}, {value: sweet}]
-                - {name: is_sparkling, logicalType: boolean, description: "True when the label or the closure shows a sparkling wine."}
+                - {name: is_sparkling, logicalType: boolean, description: "True when the label or the closure shows a sparkling wine. False only when the label says that it is still. Null otherwise."}
                 - {name: grapes, logicalType: array, required: true, description: "Grape varieties as printed. Empty when none is.", items: {logicalType: string}}
                 - {name: abv, logicalType: number, description: "Alcohol by volume in percent, as printed.", logicalTypeOptions: {minimum: 0, maximum: 25}}
                 - {name: importer, logicalType: string, description: "Importer as printed, usually on the back label."}
@@ -113,11 +114,11 @@ schema:
             logicalType: string
             description: "Colour of the wine in the glass, for a pour_color photo; null for every other role."
             enum: [{value: pale_lemon}, {value: lemon}, {value: gold}, {value: amber}, {value: brown}, {value: pink}, {value: salmon}, {value: purple}, {value: ruby}, {value: garnet}, {value: tawny}]
-          - {name: unread_bottles, logicalType: integer, required: true, description: "How many visible bottles had no label that could be read.", logicalTypeOptions: {minimum: 0}}
+          - {name: unread_bottles, logicalType: integer, required: true, description: "How many of the bottles the photo is about have no name that could be read. Bottles in the background do not count.", logicalTypeOptions: {minimum: 0}}
       - name: extraction_model
         logicalType: string
         physicalType: VARCHAR
-        description: "Model and prompt version that read the photo, as '<model>@<prompt version>'. Null when it was not read."
+        description: "Who read the photo, and with which version of config/label_prompt.md: '<model>@<prompt version>' for a model asked through the API; 'assistant@<prompt version>' for the assistant the owner was talking to, which does not say what model it is; 'assistant' alone when that had not been given the instructions. Null when the photo was not read."
       - name: near_duplicate_of
         logicalType: string
         physicalType: VARCHAR

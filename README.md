@@ -25,14 +25,16 @@ uv run wine-registry build
 uv run wine-registry drink-now
 ```
 
-To read labels from photos, give it access to the Claude API:
+Labels are read by the assistant you talk to, with the subscription you have. No API key is needed. Give it the path of a photo
+and the photo is stored with the bottle; the assistant gets a smaller copy, without location or other metadata. Many chat apps do
+not pass a picture dropped into the chat on to a server like this one. The bottle is then recorded from what the assistant read,
+without a photo, and you can add the file later. A barcode read from a label is looked up at Open Food Facts, which gets the
+number only.
 
-```sh
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
-
-What is sent is a smaller copy, without location or other metadata. The API may keep it for up to 30 days, and longer if it is
-flagged as a breach of the usage policy. A barcode read from a label is looked up at Open Food Facts, which gets the number only.
+To read many photos without an assistant, `wine-registry ingest --read-with-api` asks the Claude API, which is paid for
+separately and never used unless you add that flag. It needs `ant auth login`
+([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or `ANTHROPIC_API_KEY`. The API may keep the
+copy it is sent for up to 30 days, and longer if it is flagged as a breach of the usage policy.
 
 To keep a private copy on Hugging Face (`hf auth login` first). It refuses a dataset that is not private. Photos go there as they
 were taken, with the location if your camera stores one:
@@ -61,14 +63,14 @@ the server with `WINE_REGISTRY_MCP_WRITES=1`.
 
 | Tool | What it does |
 |---|---|
-| `ingest_bottle_photo` | Stores a photo, reads the label, adds the bottle |
+| `ingest_bottle_photo` | Stores a photo and what the assistant read on it, adds the bottle |
 | `update_bottle` | Places a bottle; corrects or fills in a detail |
 | `log_tasting_event` | Opened, drunk, given away or faulty, with your score and note |
 | `query_cellar` | Finds bottles by region, grape, fridge, drinking status or your own SQL condition |
 | `get_drink_now_queue` | What to open first, and how to serve it |
 | `pair_with_food` | Three bottles for a dish, with the reasons |
 | `recommend_similar_wines` | Wines like one you own, or like a taste in words |
-| `scan_wine_shelf` | Reads a shop shelf: BUY, PASS, OVERPRICED or UNSURE |
+| `scan_wine_shelf` | Judges a shop shelf: BUY, PASS, OVERPRICED or UNSURE |
 | `audit_cellar_health` | What is where, what is late, what is missing |
 
 ## How far to trust it
@@ -76,7 +78,7 @@ the server with `WINE_REGISTRY_MCP_WRITES=1`.
 - **Drinking windows and structure** (acidity, tannin and so on) are typical values for the appellation or grape unless the
   answer says they were stated for the wine. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
 - **Recommendations** search review corpora whose prices are years old. They say what is alike, not what is in stock.
-- **Label reading** is a model's reading. It is told to leave out what it can't see, and you can correct it.
+- **Label reading** is your assistant's reading. It is told to leave out what it can't see, and you can correct it.
 - **Counting bottles**: a label that may be of a bottle you have adds nothing until you say whether it is that one or another. Two
   labels in one group photo are two bottles.
 
