@@ -127,7 +127,8 @@ STYLES = [
     style("grape", "testfizz", "red", [0, 1, 1, 3], [4, 2, 2, 1, 0, 3, 2], "dask")
     | {"decant_minutes": 0, "is_sparkling": True},
 ]
-SHIFTS = [("tl-hill", 2020, 2, "A cold year."), ("tl-hill", 2019, -3, "A hot year.")]
+SHIFTS = [("tl-hill", "white", 2020, 2, "A cold year."), ("tl-hill", "white", 2019, -3, "A hot year.")]
+SHIFTS += [("tl-vale", "red", 2021, 0, "A year that moves nothing.")]
 
 
 def add(path: Path, rows: list[Row]) -> None:
@@ -168,8 +169,8 @@ def with_invented(real_stage: Any) -> Any:
         # A label may say Testthree for short, and mean Testone.
         add(staged / "ontology_short_names.parquet", [{"grape_id": "testthree", "may_mean": "testone"}])
         shifts = [
-            {"appellation_id": i, "colour": "white", "vintage": v, "shift_years": s, "note": n}
-            for i, v, s, n in SHIFTS
+            {"appellation_id": i, "colour": c, "vintage": v, "shift_years": s, "note": n}
+            for i, c, v, s, n in SHIFTS
         ]
         add(staged / "vintage_shifts.parquet", shifts)
         add(staged / "taxonomy_terms.parquet", [{"term": t, "axis": a, "effect": e} for t, a, e in WORDS])
@@ -1737,6 +1738,15 @@ def test_an_override_keeps_what_the_curve_gives_beside_it(built_cellar: BuiltCel
     reasoned = built_cellar.first.one("dim_wines", wine_id="owner-inside")
     assert (reasoned["window_override_reason"], reasoned["window_note"]) == ("Tasted it", "Tasted it")
     assert built_cellar.first.one("dim_wines", wine_id="vivino-window")["vintage_shift_years"] == 0
+
+
+@dbt
+def test_a_line_on_the_season_stands_only_next_to_a_window_from_a_curve(built_cellar: BuiltCellar):
+    notes = {
+        wine: built_cellar.first.one("dim_wines", wine_id=wine)["window_note"]
+        for wine in ("grape-window", "vivino-window")
+    }
+    assert notes == {"grape-window": "A year that moves nothing.", "vivino-window": None}
 
 
 @dbt

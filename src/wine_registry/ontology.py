@@ -690,10 +690,15 @@ def _stands_for(grape: Mapping[str, Any]) -> set[str]:
     return {grape["id"], *grape.get("styles", {}).values()}
 
 
+def entry(kind: str, key: str) -> Mapping[str, Any]:
+    """What is known of a grape or a place, by its id; nothing for an id that is not one."""
+    graph = _current()
+    return (graph.grapes if kind == "grape" else graph.nodes).get(key, {})
+
+
 def name(kind: str, key: str) -> str:
     """What a grape or a place is called, by its id."""
-    graph = _current()
-    return str((graph.grapes if kind == "grape" else graph.nodes)[key]["name"])
+    return str(entry(kind, key)["name"])
 
 
 def all_names(kind: str) -> dict[str, str]:
