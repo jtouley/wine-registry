@@ -1,5 +1,15 @@
 -- Every wine as it is known: what was stated for it, then Vivino's taste profile, then what its style implies.
 -- Wines whose appellation does not resolve are here too; dim_wines leaves them out.
+with claims as (
+    select
+        *,
+        -- The one grape that was stated, for the name: a list of several describes a blend.
+        case when len(grapes) = 1 then {{ clean("grapes[1]") }} end as grape,
+        string_split({{ normalise("grape") }}, ' ') as grape_words,
+        string_split({{ normalise("concat_ws(' ', producer, appellation_label, classification, cuvee, '')") }}, ' ') as said_words
+    from {{ ref('int_wine_claims') }}
+)
+
 select
     c.wine_id,
     coalesce(
@@ -25,6 +35,13 @@ select
                         )
                         then null
                     else c.cuvee
+                end,
+                -- Often only the grape tells two wines of one maker, place and year apart, also when both are called
+                -- "Estate Grown". Not when the name says it already ("Barbera d'Asti"), by the grape's first or last word:
+                -- one in the middle is mostly a "d" or a "de".
+                case
+                    when c.grape_words[1] = '' or not list_has_any(c.said_words, [c.grape_words[1], c.grape_words[-1]])
+                        then c.grape
                 end
             ),
             ''
@@ -76,7 +93,7 @@ select
     coalesce(c.decant_minutes, s.decant_minutes) as decant_minutes,
     s.glass,
     s.text_sha as style_text_sha
-from {{ ref('int_wine_claims') }} as c
+from claims as c
 inner join {{ ref('int_wine_traits') }} as t on t.wine_id = c.wine_id
 inner join {{ ref('int_wine_styles') }} as s on s.wine_id = c.wine_id
 left join {{ ref('dim_appellations') }} as n on n.appellation_id = t.appellation_id

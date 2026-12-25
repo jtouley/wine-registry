@@ -697,11 +697,108 @@ HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
     "opened-too-early": ([("opened", -0.1)], "opened"),
     "acquired-twice": ([("moved", 1), ("acquired", 2)], "in_cellar"),
 }
+# What is said of a wine, and the name it is shown by. Its maker is Mas Essai unless said otherwise.
+SHOWN_AS: dict[str, tuple[Row, str]] = {
+    # One maker, and only the grape, the year or the vineyard is another.
+    "lagrein": (
+        {"appellation_label": "Alto Adige", "vintage": 2015, "grapes": ["Lagrein"]},
+        "2015 Mas Essai Alto Adige Lagrein",
+    ),
+    "merlot": (
+        {"appellation_label": "Alto Adige", "vintage": 2015, "grapes": ["MERLOT"]},
+        "2015 Mas Essai Alto Adige MERLOT",
+    ),
+    "merlot-later": (
+        {"appellation_label": "Alto Adige", "vintage": 2016, "grapes": ["Merlot"]},
+        "2016 Mas Essai Alto Adige Merlot",
+    ),
+    "merlot-old": (
+        {"appellation_label": "Alto Adige", "vintage": 1979, "grapes": ["Merlot"]},
+        "1979 Mas Essai Alto Adige Merlot",
+    ),
+    "merlot-plot": (
+        {"appellation_label": "Alto Adige", "vintage": 2015, "grapes": ["Merlot"], "cuvee": "Prova"},
+        "2015 Mas Essai Alto Adige Prova Merlot",
+    ),
+    "lagrein-plot": (
+        {"appellation_label": "Alto Adige", "vintage": 2015, "grapes": ["Lagrein"], "cuvee": "Prova"},
+        "2015 Mas Essai Alto Adige Prova Lagrein",
+    ),
+    "blend-of-the-plot": (
+        {
+            "appellation_label": "Alto Adige",
+            "vintage": 2015,
+            "grapes": ["Merlot", "Lagrein"],
+            "cuvee": "Prova",
+        },
+        "2015 Mas Essai Alto Adige Prova",
+    ),
+    "merlot-riserva": (
+        {
+            "appellation_label": "Alto Adige",
+            "vintage": 2015,
+            "grapes": ["Merlot"],
+            "classification": "Riserva",
+        },
+        "2015 Mas Essai Alto Adige Riserva Merlot",
+    ),
+    "merlot-nv": (
+        {"appellation_label": "Alto Adige", "is_nv": True, "grapes": ["Merlot"]},
+        "NV Mas Essai Alto Adige Merlot",
+    ),
+    "merlot-undated": (
+        {"appellation_label": "Alto Adige", "grapes": ["Merlot"]},
+        "Mas Essai Alto Adige Merlot",
+    ),
+    "merlot-nowhere": ({"vintage": 2015, "grapes": ["Merlot"]}, "2015 Mas Essai Merlot"),
+    # The place says it already, in whole or in part, or the maker does.
+    "barbera": (
+        {"appellation_label": "Barbera d'Asti", "vintage": 2020, "grapes": ["Barbera"]},
+        "2020 Mas Essai Barbera d'Asti",
+    ),
+    "pelaverga": (
+        {"appellation_label": "Verduno Pelaverga", "vintage": 2022, "grapes": ["Pelaverga Piccolo"]},
+        "2022 Mas Essai Verduno Pelaverga",
+    ),
+    "bordeaux-blanc": (
+        {"appellation_label": "Bordeaux Blanc", "vintage": 2022, "grapes": ["Sauvignon Blanc"]},
+        "2022 Mas Essai Bordeaux Blanc",
+    ),
+    "house-of-merlot": (
+        {
+            "producer": "Merlot House",
+            "appellation_label": "Alto Adige",
+            "vintage": 2015,
+            "grapes": ["Merlot"],
+        },
+        "2015 Merlot House Alto Adige",
+    ),
+    "vecchia-barbera": (
+        {"appellation_label": "Piemonte", "vintage": 2020, "grapes": ["Barbera"], "cuvee": "Vecchia Barbera"},
+        "2020 Mas Essai Piemonte Vecchia Barbera",
+    ),
+    # A small word inside the grape's name is no repetition.
+    "nero-d-avola": (
+        {"producer": "Cantina d'Essai", "appellation_label": "Sicilia", "vintage": 2021}
+        | {"grapes": ["Nero d'Avola"]},
+        "2021 Cantina d'Essai Sicilia Nero d'Avola",
+    ),
+    # Several grapes are a blend, and nobody stated the one that a place implies.
+    "blend-of-two": (
+        {"appellation_label": "Alto Adige", "vintage": 2014, "grapes": ["Lagrein", "Merlot"]},
+        "2014 Mas Essai Alto Adige",
+    ),
+    "implied": ({"appellation_label": "Barolo", "vintage": 2015}, "2015 Mas Essai Barolo"),
+    "other-alphabet": (
+        {"appellation_label": "Naoussa", "vintage": 2015, "grapes": [" Ξινό\u202eμαυρο "]},
+        "2015 Mas Essai Naoussa Ξινό μαυρο",
+    ),
+}
 LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still the 15th
 
 
 def odd_events() -> list[Row]:
-    wines = [*TOLD, *PEAKS, *NO_WINDOW, "greek", "short"]
+    wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, "greek", "short"]
     found = [event(wine, "acquired", -9, wine, **FULL) for wine in dict.fromkeys(wines)]
     for name, (history, _) in HISTORIES.items():
         found.append(event(name, "acquired", 0, "burgundy"))
@@ -718,7 +815,8 @@ def odd_events() -> list[Row]:
 
 
 def odd_claims() -> list[Row]:
-    found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, (said, _) in TOLD.items()]
+    told = {wine: said for wine, (said, _) in [*TOLD.items(), *SHOWN_AS.items()]}
+    found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, said in told.items()]
     for wine, (said, corrected, _) in PEAKS.items():
         found.append(says(wine, producer="Mas Essai", appellation_label="Barolo", **said))
         found.append(says(wine, "owner", 5, **corrected))
@@ -834,6 +932,20 @@ def test_a_sparkling_wine_gets_nothing_of_a_still_one(odd_cellar: OddCellar):
         row = odd_cellar.built.one("dim_wines", wine_id=wine)
         assert [row[c] for c in ("glass", "serve_temp_min_c", "acidity", "drink_by")] == [None] * 4
     assert odd_cellar.built.one("dim_wines", wine_id="champagne-rose")["glass"] == "tulip"
+
+
+@dbt
+@pytest.mark.parametrize("wine", SHOWN_AS)
+def test_a_wine_is_called_by_its_grape_when_the_name_does_not_say_it(odd_cellar: OddCellar, wine: str):
+    row = odd_cellar.built.one("mart_cellar_current", bottle_id=bottle(wine))
+    assert row["display_name"] == SHOWN_AS[wine][1]
+
+
+@dbt
+def test_a_wine_far_past_its_window_is_said_to_be(odd_cellar: OddCellar):
+    row = odd_cellar.built.one("mart_drink_now", bottle_id=bottle("merlot-old"))
+    assert (row["drink_status"], row["urgency_tier"]) == ("PAST_PEAK", "DRINK_IMMEDIATELY")
+    assert row["years_left"] < -20 and row["reason"].startswith("Its estimated window ended in 199")
 
 
 @dbt
