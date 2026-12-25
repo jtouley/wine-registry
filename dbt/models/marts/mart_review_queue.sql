@@ -264,6 +264,15 @@ items as (
     where storage_unit is null
     union all by name
     select
+        'storage_name_taken' as kind,
+        'check' as severity,
+        storage_unit,
+        storage_unit || ' and ' || name_taken_by || ' were both named "' || stated_name || '". ' || name_taken_by
+        || ' got the name last and has it; give ' || storage_unit || ' another one.' as detail
+    from {{ ref('int_storage_units') }}
+    where name_taken_by is not null
+    union all by name
+    select
         'missing_price' as kind,
         'missing_detail' as severity,
         wine_id,
@@ -326,7 +335,7 @@ items as (
 )
 
 select
-    kind || ':' || coalesce(photo_sha256, bottle_id, wine_id) as item_id,
+    kind || ':' || coalesce(photo_sha256, bottle_id, wine_id, storage_unit) as item_id,
     kind,
     severity,
     wine_id,

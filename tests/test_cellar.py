@@ -208,7 +208,12 @@ def test_a_photo_of_a_known_bottle_adds_what_was_not_on_record(lake):
     )
     assert result["bottle_ids"] == [bottle_id] and len(cellar.bottles(lake)) == 1
     state = cellar.bottle_state(lake, bottle_id)
-    assert (state["photo_sha256"], state["storage_unit"]) == (result["photo_sha256"], "walk_in_cellar")
+    assert (state["photo_sha256"], state["storage_unit"]) == (result["photo_sha256"], None)
+    [offered] = result["changes_to_confirm"]
+    assert offered == {
+        "bottle_id": bottle_id,
+        "fields": {"storage_unit": {"now": None, "new": "walk_in_cellar"}},
+    }
     known = facts(lake, bottle_id)
     assert known["producer"] == "Domaine Imaginaire" and known["importer"] == "An Importer"
 
@@ -370,7 +375,8 @@ def test_the_answers_are_taken_from_the_reading_on_record(lake):
         lake, picture(), "haul_group", answers={1: here}, price=20, rack_slot="B1", extractor=reader
     )
     state = cellar.bottle_state(lake, here)
-    assert (state["photo_sha256"], state["purchase_price_usd"]) == (one["photo_sha256"], 20)
+    assert (state["photo_sha256"], state["purchase_price_usd"]) == (one["photo_sha256"], None)
+    assert one["changes_to_confirm"][0]["fields"]["price"] == {"now": None, "new": 20}
     assert facts(lake, here)["vintage"] == 2020 and len(cellar.bottles(lake)) == 2
     [left] = one["open_labels"]
     assert left["label"] == 2 and left["candidates"] == [], "that bottle is taken"
@@ -390,7 +396,10 @@ def test_answers_for_several_labels_come_in_one_go(lake):
     done = send(lake, answers={1: here, 2: cellar.ANOTHER}, price=20, storage_unit="walk_in_cellar")
     assert done["open_labels"] == [] and len(done["bottle_ids"]) == 2 and len(cellar.bottles(lake)) == 2
     states = [cellar.bottle_state(lake, b) for b in done["bottle_ids"]]
-    assert [(s["storage_unit"], s["purchase_price_usd"]) for s in states] == [("walk_in_cellar", None)] * 2
+    assert {(s["bottle_id"] == here, s["storage_unit"], s["purchase_price_usd"]) for s in states} == {
+        (True, None, None),
+        (False, "walk_in_cellar", None),
+    }
     assert "price was not recorded" in " ".join(done["messages"])
 
 
@@ -410,10 +419,13 @@ def test_the_same_bottle_in_a_close_up_and_in_a_group_is_added_once(lake):
         ({3: "new"}, {}, "no wine on label 3. Labels to answer for: 1"),
         ({2: "new"}, {}, "Label 2 already is bottle"),
         ({1: "unknown"}, {}, "no bottle 'unknown'"),
-        ({1: "gone"}, {"storage_unit": "walk_in_cellar"}, "The bottle is gone"),
         ({1: "second"}, {}, "Two labels of this photo cannot both be"),
         ({1: "here"}, {"bottle_id": "here", "role": "front_label"}, "not both"),
-        ({1: "here"}, {"role": "back_label"}, "no labels to answer for"),
+        (
+            {1: "here"},
+            {"role": "back_label"},
+            "on record as haul_group. To use it as back_label, look at it again",
+        ),
         ({1: "here"}, {"seed": 5}, "no reading to answer for"),
     ],
 )
@@ -445,6 +457,20 @@ def test_labels_nothing_is_added_for_are_named_by_what_could_be_read(lake):
     assert "No producer could be read on label 2 (Clos Inventé Vouvray), so" in said
     assert "No producer could be read on label 4 (no name on it), so" in said
     assert "Nothing was added for label 3 (Domaine Imaginaire Les Tests Meursault 2020), because" in said
+
+
+@pytest.mark.parametrize(
+    "names", [("Bel Air", "Belair"), ("Les Hauts Murs", "Les Hautsmurs"), ("Closhaut", "Clos Haut")]
+)
+def test_a_name_that_is_split_otherwise_is_asked_about(lake, names):
+    here = add(lake, cuvee=names[0])
+    [asked] = send(lake, WINE | {"cuvee": names[1]}, role="front_label")["open_labels"]
+    assert [c["bottle_id"] for c in asked["candidates"]] == [here] and len(cellar.bottles(lake)) == 1
+
+
+def test_two_bottles_of_one_wine_in_a_group_are_two(lake):
+    result = send(lake, WINE, WINE)
+    assert len(set(result["bottle_ids"])) == 2 and len(wines.on_record(lake)) == 1
 
 
 @pytest.mark.parametrize("missing", ["vintage", "appellation_label", "cuvee"])
@@ -813,7 +839,7 @@ def test_a_label_may_be_of_a_wine_that_is_spelled_a_little_otherwise():
         ({"is_nv": True}, "not both"),
         ({"purchase_date": date.today() + timedelta(days=9)}, "future"),
         ({"purchase_date": "2026-01-01"}, "purchase_date"),
-        ({"purchase_date": datetime(2026, 1, 1, 10)}, "must be a date, not datetime"),
+        ({"purchase_date": datetime(2026, 1, 1, 10)}, "must be a date written YYYY-MM-DD, not datetime"),
         ({"purchase_date": date(2019, 1, 1)}, "before the vintage"),
         ({"price": 1, "purchase_price_usd": 1}, "are the same"),
         ({"soil": "clay_limstone"}, "soil must be one of"),

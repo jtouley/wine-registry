@@ -21,7 +21,7 @@ schema:
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the bottle.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: mart_cellar_current.bottle_id}]}
       - {name: queue_position, logicalType: integer, physicalType: BIGINT, required: true, unique: true, description: "1 is the most urgent: open bottles, then storage risks, then past peak, then the nearest end of window, then those without a window, and those on hold last.", logicalTypeOptions: {minimum: 1}}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
-      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation and cuvée."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine's name for people, with its vintage (dim_wines.display_name)."}
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour."}
       - {name: drink_status, logicalType: string, physicalType: VARCHAR, description: "As in mart_cellar_current."}
       - name: urgency_tier
@@ -42,6 +42,7 @@ schema:
       - {name: storage_unit, logicalType: string, physicalType: VARCHAR, description: "Where it is kept."}
       - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit."}
       - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C."}
+      - {name: storage_temp_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis)."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
       - {name: serve_temp_min_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °F."}

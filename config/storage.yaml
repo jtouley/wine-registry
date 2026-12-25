@@ -1,0 +1,6 @@
+# The places wine is kept in.
+
+# A temperature said without °C or °F is taken for °C from the first of these to the second; outside, the owner is asked
+# which it is. An estimate: kitchen fridges run at 2 to 5 °C, wine fridges and cellars at 5 to 18, a warm pantry at 25.
+# In °F the same places are at 35 to 77, so no number is likely in both.
+bare_number_is_celsius: [0, 25]

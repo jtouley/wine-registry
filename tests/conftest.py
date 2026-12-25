@@ -4,31 +4,38 @@ from __future__ import annotations
 
 import importlib.util
 import socket
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import duckdb
 import pytest
 
-from wine_registry import settings
+from wine_registry import contracts, settings
 from wine_registry.lake import Lake
+
+Tables = Callable[..., duckdb.DuckDBPyConnection]
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No test reaches another computer, not even through a proxy on this one."""
+def offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """No test reaches another computer, not even through a proxy on this one. One that tries fails, also when the code
+    under test makes nothing of the error."""
     for name in ("http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.upper(), raising=False)
-    look_up = socket.getaddrinfo
+    look_up, tried = socket.getaddrinfo, []
 
     def here_only(host: Any, *args: Any, **options: Any) -> Any:
         if host not in (None, "127.0.0.1", "::1", "localhost"):
+            tried.append(host)
             raise OSError(f"a test tried to reach {host}")
         return look_up(host, *args, **options)
 
     monkeypatch.setattr(socket, "getaddrinfo", here_only)
+    yield
+    assert not tried, "a test tried to reach another computer"
 
 
 @pytest.fixture
@@ -53,3 +60,25 @@ def script() -> Callable[[str], ModuleType]:
         return module
 
     return load
+
+
+@pytest.fixture
+def tables() -> Tables:
+    """Build an in-memory database holding every mart, empty but for the rows given.
+
+    `tables(dim_wines=[{...}])`: a column left out is null, whatever its contract says, so a test states only what
+    it is about.
+    """
+
+    def build(**rows: list[Mapping[str, Any]]) -> duckdb.DuckDBPyConnection:
+        con = duckdb.connect()
+        for name in contracts.names("mart"):
+            columns = contracts.load(name).columns
+            con.execute(f"CREATE TABLE {name} ({', '.join(f'{c} {t}' for c, t in columns.items())})")
+            for row in rows.pop(name, []):
+                marks = ", ".join(f"CAST(? AS {columns[c]})" for c in row)
+                con.execute(f"INSERT INTO {name} ({', '.join(row)}) VALUES ({marks})", list(row.values()))
+        assert not rows, f"not marts: {list(rows)}"
+        return con
+
+    return build
