@@ -1,4 +1,4 @@
--- The outside wines closest to the palate. One producer, then one grape, fills only so much of the list.
+-- The outside wines closest to what the person likes in wine of that kind. One producer, then one grape, fills only so much of the list.
 -- Empty while no review has a vector to compare with the palate's: structure alone is not the score this table promises.
 {% set settings = var("recommendations") %}
 {% set limits = settings["hard_filters"] %}
@@ -22,10 +22,11 @@ candidates as (
         r.appellation_label,
         r.country,
         r.price_usd,
-        {{ cosine("r.structure_vector", "p.structure_vector") }} as structure_similarity,
+        {{ cosine(distance("r", "t"), "p.lean_vector") }} as structure_similarity,
         {{ cosine("e.embedding", "p.note_vector") }} as note_similarity
     from {{ ref('dim_reference_wines') }} as r
-    cross join {{ ref('mart_palate') }} as p
+    inner join {{ ref('mart_palate') }} as p on p.wine_kind = {{ wine_kind("r.colour", "false") }}
+    inner join {{ ref('int_taste_typical') }} as t on t.wine_kind = p.wine_kind
     left join {{ ref('mart_wine_embeddings') }} as e on e.text_sha = r.text_sha
     where
         r.structure_vector is not null

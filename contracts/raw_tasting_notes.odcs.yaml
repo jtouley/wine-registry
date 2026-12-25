@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "What the owner thought of a bottle, as logged."
-  usage: "The palate profile is worked out from the scored notes. fct_tasting_notes adds the wine."
+  usage: "fct_tasting_notes adds the wine. The taste profile is made of raw_taste_remarks, not of these scores."
   limitations: "Private, and one person's palate."
 schema:
   - name: raw_tasting_notes

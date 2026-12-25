@@ -5,9 +5,6 @@
 # score = weights.structure * cosine(structure vectors) + weights.notes * cosine(note embeddings)
 weights: {structure: 0.5, notes: 0.5} # spec
 
-# A personal_score_10 at or above this counts as liked; the weight of a tasting is score - threshold + 1.
-liking_threshold: 7.0
-
 # What the person says about wine (contracts/raw_taste_remarks.odcs.yaml).
 taste:
   # True: an opinion on wine is noted without asking for a yes each time. The person is told what was noted and can take
@@ -19,6 +16,25 @@ taste:
   # one half of the mishearings and everyday words in evals/taste, and measured on the other.
   name_likeness: 80
   sound_letters: 5
+
+  # How statements add up to a profile. A statement weighs strength * kind * sureness. For everything it speaks of,
+  # lean = sum(weight * direction) / (sum(weight) + doubt): with little evidence it stays near 0.
+  # The weights of the parts follow a fit on 3,000 raters of the open X-Wines data (1, 1, 0.1, 1.6, 0.7), rounded, with
+  # the grape raised so that one they name counts; that changed nothing there. All others are estimates.
+  profile:
+    strength: {slight: 0.5, plain: 1.0, strong: 1.5, favourite: 3.0} # the latest favourite; an earlier one counts as strong
+    kind: {opinion: 1.0, request: 0.3, choice: 0.3, refusal: 0.3} # what they ask for may be for the dish or the day
+    sureness: {clear: 1.0, likely: 0.6}
+    bought_on_purpose: 0.3 # they said that they chose the wine, or bought it again
+    typical_wine: 0.5 # a grape, a place or a winery, taken for its typical wine
+    doubt: {axis: 3.0, other: 1.0}
+    place_step: 0.5 # what one step in the hierarchy of places leaves of a liking for a place
+    smallest_spread: 0.5 # of 5, the least that wines of one kind are taken to differ on an axis
+    # What makes a wine go with it: the sum of its parts, each times its weight here and its lean. `wine` is a wine that
+    # they spoke of itself; nothing measured says how much that should count.
+    parts: {wine: 3.0, winery: 1.5, place: 1.0, axes: 1.0, style: 0.5, grape: 0.3}
+    reasons: 3 # at most this many are given for a wine,
+    reason_from: 0.05 # each for a part that adds at least this much
 
 # A wine above either limit is never recommended. A wine whose value is not known passes. Null switches a limit off.
 hard_filters:

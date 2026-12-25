@@ -177,7 +177,7 @@ def audit(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
         " FROM mart_drink_now"
         " WHERE urgency_tier = 'DRINK_IMMEDIATELY' ORDER BY queue_position",
     )
-    palate = rows(con, "SELECT basis, wines_used FROM mart_palate")
+    palate = rows(con, "SELECT wine_kind, aspects_used, known FROM mart_palate ORDER BY wine_kind")
     return {
         "totals": total,
         "by_storage_unit": by_unit,
@@ -185,5 +185,5 @@ def audit(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
         "by_drink_status": by_status,
         "drink_immediately": alerts,
         "to_review": to_review(con),
-        "palate": palate[0] if palate else None,
+        "palate": palate,
     }

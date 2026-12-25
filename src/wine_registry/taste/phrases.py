@@ -126,22 +126,29 @@ def _is_known(row: Mapping[str, Any]) -> bool:
 
 def phrase(row: Mapping[str, Any], kind: str = "opinion", meant_for: str = "themselves") -> str:
     """What one aspect says. A term that they did not say like that shows what it came from."""
-    said, it = _whole(row, kind) if row["aspect_kind"] == "whole" else _thing(row, kind)
+    return _in_words(row, kind, meant_for) + _came_from(row)
+
+
+def _in_words(
+    row: Mapping[str, Any], kind: str = "opinion", meant_for: str = "themselves", subject: str = "it"
+) -> str:
+    """`subject` is the wine or the winery, where that isn't clear from what went before."""
+    said, it = _whole(row, kind, subject) if row["aspect_kind"] == "whole" else _thing(row, kind)
     if meant_for == "someone_else":
         for you, they in ((r"\bfor you\b", "for them"), (r"\byour\b", "their"), (r"\byou\b", "they")):
             said = re.sub(you, they, said)
     more, other = ("more", "less") if row["amount"] == "a_lot" else ("less", "more")
     degree = _DEGREES.get(row["strength"], _DEGREES["plain"])
-    return said.format(it=it, than=row["than"], more=more, other=other, **degree) + _came_from(row)
+    return said.format(it=it, than=row["than"], more=more, other=other, **degree)
 
 
-def _whole(row: Mapping[str, Any], kind: str) -> tuple[str, str]:
+def _whole(row: Mapping[str, Any], kind: str, subject: str) -> tuple[str, str]:
     feeling, strength = row["feeling"], row["strength"]
     if row["than"]:
         said = _WHOLE_COMPARED[feeling, row["amount"]]
     else:
         said = _NOT_YET.get((kind, feeling)) or _WHOLE.get((feeling, strength)) or _WHOLE[feeling, "plain"]
-    return said, f"“{row['term']}”" if row["term"] else "it"
+    return said, f"“{row['term']}”" if row["term"] else subject
 
 
 def _thing(row: Mapping[str, Any], kind: str) -> tuple[str, str]:
@@ -176,3 +183,52 @@ def _came_from(row: Mapping[str, Any]) -> str:
     else:
         shown = None if kind not in ("word", "style") or vocabulary.is_in_quote(row) else row["quote"]
     return f" (from “{shown}”)" if shown else ""
+
+
+# --- why a wine goes with it --------------------------------------------------------------------------------------------
+
+# What a wine shares with another that they spoke of.
+_SHARED = {
+    "winery": "It is by the winery of {it}",
+    "place": "It is from the same area as {it}",
+    "grape": "It is of the same grape as {it}",
+}
+
+
+def reason(
+    about: str, side: int, speaks_for: bool, aspect: Mapping[str, Any], wine: Mapping[str, Any]
+) -> str:
+    """Why a wine goes with what they said or against it, with their words. `about` is the part of the wine: an axis, of
+    which it has more than most (`side` 1) or less, or wine, winery, place, grape or style."""
+    whole = aspect["aspect_kind"] == "whole"
+    subject = "it" if wine.get("wine_id") in aspect["wine_ids"] else aspect["subject"] or "a wine"
+    other = _likened(aspect, subject)
+    if how := settings.ontology("taste_words")["axes"].get(about):
+        kind = {"red": "a red", "white": "a white"}.get(wine["colour"], "its kind")
+        alike = "like" if (aspect["direction"] > 0) == speaks_for else "unlike"
+        # What it is like is mostly worked out from its label, so it is never said as a fact.
+        shared = f"For {kind} it is probably {how['a_lot' if side > 0 else 'a_little']}"
+        shared += f", {alike} {other}" if other else ""
+    elif whole and other and aspect.get("about_kind") != "winery":
+        shared = _SHARED[about].format(it=other)
+    else:
+        return _said(aspect, subject)
+    return f"{shared}. {_said(aspect, 'that one' if whole and other else subject)}"
+
+
+def _likened(aspect: Mapping[str, Any], subject: str) -> str | None:
+    """The other wine, the grape or the place that they spoke of. A word for a taste says itself what it is about."""
+    if subject == "it" or aspect["than"] or aspect["aspect_kind"] in ("axis", "word"):
+        return None
+    return subject if aspect["aspect_kind"] == "whole" else thing(aspect)
+
+
+def _said(aspect: Mapping[str, Any], subject: str) -> str:
+    if aspect["feeling"] == "chosen":
+        told = f"you chose {subject} yourself"
+    elif aspect["than"] and aspect["aspect_kind"] != "whole":
+        told = f"{subject} is {_in_words(aspect)}"
+    else:
+        now = {**aspect, "strength": "strong"} if aspect["is_earlier_favourite"] else aspect
+        told = _in_words(now, subject=subject)
+    return f"{told[0].upper()}{told[1:]}: “{aspect['quote']}”."

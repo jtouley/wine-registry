@@ -1,0 +1,121 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_taste_aspects
+name: "What was said about taste"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every aspect of the remarks that count, with the words it rests on and the weight it has in the profile."
+  usage: "The evidence behind mart_taste_leanings: show the words with every claim about their taste."
+  limitations: "A reading of what they said, made by a model; now and then it holds something they did not mean. Private."
+schema:
+  - name: fct_taste_aspects
+    physicalName: fct_taste_aspects
+    physicalType: table
+    logicalType: object
+    description: "One row per aspect of the latest reading of a remark that was neither taken back nor replaced."
+    dataGranularityDescription: "One row per aspect_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: aspect_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The aspect (raw_taste_readings)."}
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark it was read from."}
+      - {name: said_on, logicalType: date, physicalType: DATE, required: true, description: "Day they said it."}
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of remark it is."
+        enum:
+          - {value: opinion}
+          - {value: request}
+          - {value: choice}
+          - {value: refusal}
+      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The whole remark, in their words."}
+      - {name: occasion, logicalType: string, physicalType: VARCHAR, description: "When or with what, as they told it."}
+      - name: meant_for
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whose taste it speaks of."
+        enum:
+          - {value: themselves}
+          - {value: someone_else}
+          - {value: dish}
+      - name: about_kind
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the remark is about, when it is on record."
+        enum:
+          - {value: bottle}
+          - {value: wine}
+          - {value: winery}
+      - {name: subject, logicalType: string, physicalType: VARCHAR, description: "What the remark is about, by name: the wine, when it is one, the winery, or what they called a wine that is not on record."}
+      - {name: wineries, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wineries it is about, normalised: of those wines, or named without one. May be empty."}
+      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about: of a winery, or whatever the vintage, also those bought later. May be empty."}
+      - {name: wine_kinds, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "red, white or other, for each kind among those wines. May be empty."}
+      - name: aspect_kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of thing the feeling is about."
+        enum:
+          - {value: whole}
+          - {value: axis}
+          - {value: word}
+          - {value: grape}
+          - {value: place}
+          - {value: style}
+          - {value: occasion}
+          - {value: dish}
+          - {value: other}
+      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The thing itself."}
+      - name: amount
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How much of it the feeling is about; in a comparison, more or less than the other wine."
+        enum:
+          - {value: a_lot}
+          - {value: a_little}
+      - {name: than, logicalType: string, physicalType: VARCHAR, description: "In a comparison, the other wine, by name."}
+      - {name: than_wine_id, logicalType: string, physicalType: VARCHAR, description: "The same when it is on record."}
+      - name: feeling
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What they feel about it."
+        enum:
+          - {value: liked}
+          - {value: disliked}
+          - {value: mixed}
+          - {value: unsure}
+      - name: strength
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How strongly they put it."
+        enum:
+          - {value: slight}
+          - {value: plain}
+          - {value: strong}
+          - {value: favourite}
+      - name: sureness
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How sure the reading is."
+        enum:
+          - {value: clear}
+          - {value: likely}
+      - {name: quote, logicalType: string, physicalType: VARCHAR, required: true, description: "The part of their words it rests on."}
+      - {name: is_earlier_favourite, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "They named a favourite of the same kind of wine later."}
+      - {name: direction, logicalType: integer, physicalType: INTEGER, logicalTypeOptions: {minimum: -1, maximum: 1}, description: "1 speaks for the thing, -1 against it, 0 for neither. Null when it says nothing about their own taste: said for somebody else, or they are not sure."}
+      - {name: weight, logicalType: number, physicalType: DOUBLE, logicalTypeOptions: {minimum: 0}, description: "How much it counts (config/recommendations.yaml, taste.profile). Null without a direction."}
+    quality:
+      - id: a_direction_has_a_weight
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "What speaks for or against a thing has a weight, and nothing else has."
+        query: "SELECT COUNT(*) FROM {object} WHERE (direction IS NULL) <> (weight IS NULL)"
+        mustBe: 0

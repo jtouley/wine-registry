@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "Every tasting with the wine that was in the bottle."
-  usage: "Read scores and notes per wine; the palate profile is mart_palate."
+  usage: "Read scores and notes per wine. The taste profile is made of what they say (fct_taste_aspects), not of scores."
   limitations: "Private, and one person's palate. Structure values are perceptions, not measurements."
 schema:
   - name: fct_tasting_notes

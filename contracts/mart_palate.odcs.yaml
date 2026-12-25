@@ -6,43 +6,53 @@ version: 0.1.0
 status: draft
 domain: wine
 description:
-  purpose: "What the owner likes, as a structure vector and the centre of the notes on the wines they liked."
-  usage: "The palate vector of recommend_similar_wines and scan_wine_shelf. Say so when basis is cold_start."
-  limitations: "With no scored tasting it falls back to the wines the owner bought, which says what they chose, not what they liked."
+  purpose: "What the person likes on the seven axes, for red, white and other wine apart."
+  usage: "Compare a wine with it by its distance from the average wine of its kind. No row means that they have not said anything that bears on wine of that kind: say so, and go by something else."
+  limitations: "From remarks only: owning, buying or trying a wine counts for nothing. Tried on 6,000 raters of an open dataset, it put wines in order better than the wines they own did, and much worse than popularity. It gives reasons; it does not predict."
 schema:
   - name: mart_palate
     physicalName: mart_palate
     physicalType: table
     logicalType: object
-    description: "One row, or none for an empty cellar."
-    dataGranularityDescription: "One row for the owner."
+    description: "One row per kind of wine that something is known about."
+    dataGranularityDescription: "One row per wine_kind."
     customProperties: [{property: layer, value: mart}]
     properties:
-      - {name: palate_id, logicalType: string, physicalType: VARCHAR, description: "Always 'owner'.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - name: basis
+      - name: wine_kind
         logicalType: string
         physicalType: VARCHAR
+        primaryKey: true
+        primaryKeyPosition: 1
         required: true
-        description: "What the profile is worked out from."
+        unique: true
+        description: "The kind of wine."
         enum:
-          - {value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}
-          - {value: cold_start, description: "No liked tasting yet: every wine bought, with equal weight."}
-      - {name: wines_used, logicalType: integer, physicalType: BIGINT, required: true, description: "How many wines it rests on.", logicalTypeOptions: {minimum: 1}}
-      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - name: structure_vector
+          - {value: red, description: "Still red wine."}
+          - {value: white, description: "Still white wine."}
+          - {value: other, description: "Rosé, orange and sparkling wine."}
+      - {name: aspects_used, logicalType: integer, physicalType: BIGINT, required: true, logicalTypeOptions: {minimum: 1}, description: "How many things said, or wines chosen on purpose, it rests on."}
+      - {name: known, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: 0, maximum: 1}, description: "0 to 1: how much there is to go by."}
+      - name: lean_vector
         logicalType: vector
         physicalType: "FLOAT[7]"
-        description: "The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice, each less 2.5 so that the cosine compares shape around the middle of the scale."
+        required: true
+        description: "Their leaning on the axes acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice, in standard deviations from the average wine of the kind."
+        logicalTypeOptions: {dimensions: 7, distanceMetric: cosine}
+      - name: average_vector
+        logicalType: vector
+        physicalType: "FLOAT[7]"
+        required: true
+        description: "The average wine of the kind on those axes, 0 to 5, over the styles of the ontology."
+        logicalTypeOptions: {dimensions: 7, distanceMetric: cosine}
+      - name: spread_vector
+        logicalType: vector
+        physicalType: "FLOAT[7]"
+        required: true
+        description: "How much wines of the kind differ on each axis: the standard deviation."
         logicalTypeOptions: {dimensions: 7, distanceMetric: cosine}
       - name: note_vector
         logicalType: vector
         physicalType: "FLOAT[256]"
-        description: "Weighted mean of the embeddings of those tastings' notes and of the wines' style descriptions."
+        description: "Weighted mean of the embeddings of the style descriptions of the wines, grapes and places they liked; null when there is none."
         logicalTypeOptions: {dimensions: 256, elementType: float32, distanceMetric: cosine}
       - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "Day it was computed for."}

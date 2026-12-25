@@ -30,8 +30,8 @@ axes:
   oak_level:
     name: oak
     is: "the taste of the barrel: vanilla, toast, sweet spice"
-    a_lot: clearly oaky
-    a_little: free of oak, or nearly
+    a_lot: oaky
+    a_little: nearly free of oak
   fruit_ripeness:
     name: ripe fruit
     is: "how ripe the fruit tastes: jam and raisins at one end, tart berries and green apple at the other"

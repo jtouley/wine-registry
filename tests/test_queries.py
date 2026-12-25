@@ -123,7 +123,7 @@ def test_the_audit_counts_what_is_there_and_what_is_not(con):
     assert found["totals"]["bottles"] == 3 and found["totals"]["paid_usd"] == 100.0
     assert {"storage_unit": "not placed yet", "bottles": 2} in found["by_storage_unit"]
     assert sum(r["share"] for r in found["by_region"]) == pytest.approx(1, abs=0.01)
-    assert found["palate"] is None and found["drink_immediately"] == [], "none of the queue is urgent"
+    assert found["palate"] == [] and found["drink_immediately"] == [], "none of the queue is urgent"
     json.dumps(found)
 
 

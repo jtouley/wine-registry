@@ -169,6 +169,38 @@ the taxonomy), so "crisp" is not kept as "high acidity".
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
 
+## The taste profile
+
+Only what the person said makes the profile. Owning, trying or being sent a wine counts for nothing, and a tasting score neither. A
+wine they say they chose on purpose, or bought again, counts a little.
+
+1. **Each aspect gets a direction and a weight** (`fct_taste_aspects`). The favourite counts most, until they name a later one. What was
+   meant for a guest, or left open ("no idea yet"), counts for neither side. The weights are in `config/recommendations.yaml`.
+2. **It bears on what it speaks of** (`mart_taste_leanings`): the taste word or axis, the grape, the place, the winery, the wine. A wine
+   they liked also says something about its grape, its area and its structure; that is marked as inferred, apart from what was said. Places near
+   it share a part, less with every step in the hierarchy.
+3. **Reds, whites and the rest are apart.** Structure is compared as the distance from the average wine of its kind, so that a white
+   isn't taken for fresh merely because it is white.
+4. **Little evidence stays little.** A leaning is the weighted mean held back by a fixed doubt, and `known` says how much there is.
+
+**How good is it?** Tried on 6,000 people of the open X-Wines data who weren't looked at before. Six ratings of each person stood in
+for six opinions. Then: of two of their other wines of one colour that they rated differently, how often is the better one put first? By
+chance 50 %.
+
+| | right |
+|---|---|
+| the average of the wines they rated well, as `mart_palate` was made before | 51.2 % |
+| **this profile** | **53.1 %** |
+| how others rated the wine | 72.3 % |
+| both together | 72.3 % |
+
+Each figure is good to 0.3 points (95 % interval). So the profile is a weak guide to what somebody will like, and adds next to nothing to
+popularity (0.06 points). The engines therefore go by popularity where it is known, by the dish and by the drinking window. The
+profile gives the reasons and at most breaks ties, and no answer says how much they will like a bottle.
+
+The trial has a limit: these people gave wines a number. What someone says in words ("too much oak") is more precise than that, and
+it wasn't tested here, because no open data has it. Nor was somebody whose bottles were mostly sent to them.
+
 ## From a label to a drinking window
 
 1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, Open Food Facts), then the latest.
@@ -195,8 +227,8 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
   The scan is exact; an approximate index would save nothing at this size.
 - **Shelf** (`recs/shelf.py`) reads the labels, compares each with the palate profile, and its price with what the wine or its
   appellation usually costs.
-- **Palate** (`mart_palate`) is the weighted mean of the wines scored well. Until there is one, it is the mean of everything bought,
-  and answers say so.
+- **Taste** (`taste/profile.py`) tells the engines how a wine goes with what the person said, and which of their words speak for that.
+  Without a word from them there is no profile, and the engines say what they go by instead.
 
 ## Safety
 

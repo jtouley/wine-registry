@@ -33,6 +33,7 @@ import duckdb
 from . import contracts, ontology, settings
 from .enrichment import SnapshotWarning, corpora, embeddings, stored_snapshot, vivino
 from .lake import Lake, fingerprint_of
+from .taste import vocabulary
 
 LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
@@ -153,6 +154,7 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
         note.write_text(key)
 
     ontology.stage(lake, staged)
+    vocabulary.stage(lake, staged)
     vivino.stage(lake, staged)
     snapshots = sorted((lake.root / "raw" / "external_snapshots").glob("*.parquet"))
     unless_same("corpus", [*snapshots, staged / "vivino_wines.parquet"], corpora.stage)

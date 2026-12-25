@@ -10,9 +10,14 @@ import re
 import unicodedata
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from functools import cache
+from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
+
 from .. import contracts, ontology, settings
+from ..lake import Lake
 from . import names
 
 REMARKS, READINGS = "raw_taste_remarks", "raw_taste_readings"
@@ -117,6 +122,17 @@ def term_id(kind: str, said: str) -> str | None:
     if kind == "grape":
         return ontology.grape_id(said)
     return names.known(kind).get(ontology.normalise(said)) or ontology.resolve(said)
+
+
+def stage(_: Lake, staged: Path) -> None:
+    """Write what each axis and tasting word says about the axes, as the Parquet file dbt reads."""
+    terms = [("axis", axis) for axis in ontology.axes()] + [("word", word) for word in sorted(_words())]
+    rows = [
+        {"term": term, "is_axis": kind == "axis", "axis": axis, "share": share}
+        for kind, term in terms
+        for axis, share in effects(kind, term).items()
+    ]
+    pq.write_table(pa.Table.from_pylist(rows), staged / "taste_words.parquet")
 
 
 # --- the checks -------------------------------------------------------------------------------------------------------

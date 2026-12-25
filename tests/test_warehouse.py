@@ -27,6 +27,7 @@ from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
 from wine_registry.ingest import change, units
 from wine_registry.lake import Lake
+from wine_registry.taste import remarks
 
 dbt = pytest.mark.dbt
 AXES = ("acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness", "aromatic_spice")
@@ -158,8 +159,8 @@ def outside(id_: str, variety: str, note: str | None = None, **fields: Any) -> R
 CORPUS = [
     outside("close", "Testone", "quillo marn"),
     outside("further", "Testone", "quillo marn", producer="Maker of close"),
-    outside("fair", "Testone", "quillo marn brumble tarvic oskin"),
-    outside("mute", "Testone", None, acidity=2.8),
+    outside("fair", "Testone", "quillo marn brumble tarvic oskin vessin"),
+    outside("mute", "Testone", None, acidity=3.9),
     outside("dull", "Testone", "brumble tarvic oskin"),
     outside("zingy", "Testtwo", "zing zing dask", colour="red"),
     outside("no-plank", "Testtwo", "No plank, dask", colour="red"),
@@ -474,6 +475,9 @@ def note(name: str, about: str, score: float | None, **fields: Any) -> Row:
     return row | {"personal_score_10": score} | fields
 
 
+LOVED = {"aspect_kind": "whole", "feeling": "liked", "strength": "strong", "sureness": "clear"}
+
+
 @dataclass
 class Built:
     result: warehouse.BuildResult
@@ -492,8 +496,8 @@ class Built:
 @dataclass
 class BuiltCellar:
     lake: Lake
-    first: Built  # as of AS_OF, no liked tasting yet
-    second: Built  # as of LATER, two liked tastings
+    first: Built  # as of AS_OF, nothing said about taste yet
+    second: Built  # as of LATER, a white and a red liked
     copy: Lake  # the lake as the second build left it
     error: warehouse.WarehouseError  # of a third build, over lines that break their contracts
     repaired: Built  # after those lines were superseded, with one more outside wine
@@ -551,6 +555,8 @@ def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.Monke
         note("liked", "grape-window", 7.0),
     ]
     lake.append("raw_tasting_notes", liked)
+    for about, said in (("drunk", LOVED), ("grape-window", LOVED | {"strength": "plain"})):
+        remarks.remember(lake, "I liked that", [said | {"quote": "liked"}], bottle_ids=[bottle(about)])
     second = build(lake, LATER)
     copy = Lake(root / "copy")
     shutil.copytree(lake.root, copy.root)
@@ -1573,29 +1579,28 @@ def test_the_title_states_the_colour_before_the_grape_does_and_after_the_source(
 
 
 @dbt
-def test_the_palate_starts_from_what_was_bought_and_moves_to_what_was_liked(built_cellar: BuiltCellar):
-    cold, warm = (b.one("mart_palate") for b in (built_cellar.first, built_cellar.second))
-    owned = {r["wine_id"] for r in built_cellar.first.all("fct_cellar_inventory", is_current=True)}
-    assert (cold["basis"], cold["wines_used"]) == ("cold_start", len(owned))
-    assert (warm["basis"], warm["wines_used"]) == ("scored_tastings", 2)
-    # The 9 weighs 3 and the 7 weighs 1. Acidity and oak were perceived in the first glass, the rest is the wine's.
-    assert warm["acidity"] == pytest.approx((3 * 5 + 3) / 4)
-    assert warm["oak_level"] == pytest.approx((3 * 1 + 1) / 4)
-    assert warm["body"] == pytest.approx((3 * 2 + 3) / 4)
-    assert warm["structure_vector"][0] == pytest.approx(warm["acidity"] - 2.5)
-    assert len(warm["note_vector"]) == 256
+def test_the_palate_comes_from_what_was_said_and_never_from_what_was_bought_or_scored(
+    built_cellar: BuiltCellar,
+):
+    first, second = built_cellar.first, built_cellar.second
+    assert first.tables["fct_cellar_inventory"] and first.tables["fct_tasting_notes"]
+    for name in ("mart_palate", "mart_taste_leanings", "fct_taste_aspects", "mart_recommendations"):
+        assert first.tables[name] == [], name
+    # They loved a white and liked a red. Each kind has its own, and of the other wines nothing is known.
+    known = {r["wine_kind"]: (r["aspects_used"], r["known"]) for r in second.tables["mart_palate"]}
+    assert known == {"white": (1, 0.333), "red": (1, 0.25)}
+    assert all(len(r["note_vector"]) == 256 for r in second.tables["mart_palate"])
 
 
 @dbt
 def test_recommendations_keep_the_filters_and_the_caps(built_cellar: BuiltCellar):
-    for built in (built_cellar.first, built_cellar.second):
-        ranked = sorted(built.tables["mart_recommendations"], key=lambda r: r["rank"])
-        titles = [r["title"] for r in ranked]
-        assert titles[0] == "close" and "further" not in titles  # one per producer
-        # Owned, a blend of a house whose blend is owned, too strong, too much oak, grape not known.
-        assert not {"mine", "my-blend", "my-mix", "strong", "wooden", "strange"} & set(titles)
-        assert sum(r["grape_id"] == "testone" for r in ranked) == 3  # the owner's profile says 3
-        assert [r["rank"] for r in ranked] == list(range(1, len(ranked) + 1))
+    ranked = sorted(built_cellar.second.tables["mart_recommendations"], key=lambda r: r["rank"])
+    titles = [r["title"] for r in ranked]
+    assert titles[0] == "close" and "further" not in titles  # one per producer
+    # Owned, a blend of a house whose blend is owned, too strong, too much oak, grape not known.
+    assert not {"mine", "my-blend", "my-mix", "strong", "wooden", "strange"} & set(titles)
+    assert sum(r["grape_id"] == "testone" for r in ranked) == 3  # the owner's profile says 3
+    assert [r["rank"] for r in ranked] == list(range(1, len(ranked) + 1))
 
 
 @dbt
@@ -1616,7 +1621,7 @@ def test_a_wine_without_a_review_does_not_win_by_having_none(built_cellar: Built
     with warehouse.connect(built_cellar.copy) as con:
         row = con.execute(
             "SELECT avg(array_cosine_similarity(e.embedding, p.note_vector)) FROM dim_reference_wines"
-            " JOIN mart_wine_embeddings AS e USING (text_sha), mart_palate AS p WHERE list_contains(?, reference_id)",
+            " JOIN mart_wine_embeddings AS e USING (text_sha), mart_palate AS p WHERE wine_kind = colour AND list_contains(?, reference_id)",
             [passed],
         ).fetchone()
     assert row and mute["score"] == pytest.approx(0.5 * mute["structure_similarity"] + 0.5 * row[0], abs=1e-6)
@@ -1759,7 +1764,7 @@ def test_it_is_only_rebuilt_when_something_changed(
     warehouse.ensure_fresh(lake)
     assert built == [date(2035, 6, 16)]
     monkeypatch.setenv("WINE_REGISTRY_AS_OF", LATER.isoformat())
-    (lake.root / "profile.yaml").write_text("liking_threshold: 8.0\n")
+    (lake.root / "profile.yaml").write_text("shortlist: 8\n")
     warehouse.ensure_fresh(lake)
     (lake.root / "profile.yaml").write_bytes((built_cellar.copy.root / "profile.yaml").read_bytes())
     lake.append("raw_bottle_events", [event("another", "acquired", 0, "peak")])
@@ -1781,6 +1786,7 @@ def test_without_the_text_model_the_cellar_is_built_and_a_later_build_adds_the_v
     monkeypatch.setenv("WINE_REGISTRY_AS_OF", AS_OF.isoformat())
     lake.append("raw_wine_records", [WINDOWS["peak"][0]])
     lake.append("raw_bottle_events", [event("mine", "acquired", -9, "peak", **FULL)])
+    remarks.remember(lake, "Loved it", [LOVED | {"quote": "Loved it"}], bottle_ids=[bottle("mine")])
     warehouse.ensure_fresh(lake)
     [vivino_said, model_said] = json.loads((lake.root / "manifest.json").read_text())["warnings"]
     assert (

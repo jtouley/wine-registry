@@ -1,0 +1,46 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_bottle_origins
+name: "How the bottles came"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "How each bottle came to the person, as they said it."
+  usage: "Tell a wine they chose from one that was sent to them. Only chosen and bought_again speak for a liking, and only a little."
+  limitations: "Only what they said. A bottle they said nothing about is not here."
+schema:
+  - name: fct_bottle_origins
+    physicalName: fct_bottle_origins
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle that something was said about, bottles that are gone included."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "UUID of the bottle."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine in it."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Its name."}
+      - name: came_by
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How it came."
+        enum:
+          - {value: subscription, description: "Sent by a club or a subscription: somebody else picked it."}
+          - {value: gift, description: "Given to them."}
+          - {value: to_try, description: "Bought to find out what it is like."}
+          - {value: chosen, description: "Bought on purpose, because they like it."}
+          - {value: bought_again, description: "They had it before and bought more of it."}
+          - {value: unknown, description: "They don't know, or no longer: an earlier statement doesn't count."}
+      - name: said_of
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What they said it of. What was said of a bottle goes before its wine, and that before its winery."
+        enum:
+          - {value: bottle}
+          - {value: wine}
+          - {value: winery}
+      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "Their words."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was noted, UTC."}
