@@ -1278,6 +1278,9 @@ async def save_web_pages(
     its taste_words. Put a wine that is described so before one that nobody described, and say whose words they are: a shop
     praises what it sells. A wine without a description is unknown, not worse.
 
+    A drinking window that a critic, the producer or a shop gives for this wine goes into windows, with whose it is. It counts
+    before the years worked out here, and after the person's own.
+
     It shows them what it saves and waits for a yes. It is saved only when the answer has `recorded`. When a page
     turns out to be about something else, save it again with what it is about.
     """

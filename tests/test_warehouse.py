@@ -2228,7 +2228,8 @@ def test_the_review_queue_covers_every_kind(built_cellar: BuiltCellar, odd_cella
     assert not {"missing_peak_year:nv", "missing_peak_year:owner-end"} & set(items)
     queues = [cellar.tables["mart_review_queue"] for cellar in (built_cellar.first, odd_cellar.built)]
     kinds = {r["kind"] for queue in queues for r in queue}
-    assert kinds == set(contracts.enum("mart_review_queue", "kind"))
+    of_pages = {"published_windows_disagree"}  # tests/test_web.py has it
+    assert kinds == set(contracts.enum("mart_review_queue", "kind")) - of_pages
 
 
 @dbt

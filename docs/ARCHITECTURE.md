@@ -408,7 +408,8 @@ for all of them.
   nothing is better than a guess. In the stored reviews such a mention is mostly praise, and counts. A seller praises what he
   sells, so the answer names who says it.
 - **A page gives no price**, and no year to a bottle: a shop often shows another vintage.
-- **The other facts** (grapes with their shares, alcohol, drinking windows) are kept in the same lines. No table uses them yet.
+- **A drinking window** that somebody published goes before the one computed here, and after the owner's years (below).
+- **The other facts** (grapes with their shares, alcohol) are kept in the same lines. No table uses them yet.
 
 ## From a label to a drinking window
 
@@ -437,8 +438,11 @@ for all of them.
    - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
      the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
      (`serve_temp_basis`).
-5. **The window** is the vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An
-   owner's peak years override it, with the computed ones kept beside them.
+5. **The window** is what critics, shops or the producer published for this wine and vintage, on pages that were read. Several are
+   put side by side, never averaged: from the earliest first year to the latest last one, with the years they share as the peak,
+   and each is named with its page. When two share no year, none is used and `mart_review_queue` names them. Without any it is the
+   vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An owner's peak years
+   override both, with the computed ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
    DRINK_SOON, unless its window has ended: then it is PAST_PEAK like any other. A red wine after its peak is served as an old
    one: off its sediment, and without the decanting time of its style, if that has one (`ontology/serving.yaml`).

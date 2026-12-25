@@ -18,7 +18,7 @@ bottles as (
         w.appellation_id,
         w.lacks_grape,
         w.unknown_grapes,
-        d.grape_note,
+        coalesce(d.published_note, d.grape_note) as whose_note,
         -- A year the owner did not state is called what it is.
         case when c.peak_start_is_estimate then 'estimated peak' else 'peak' end as peak_from,
         case when c.peak_end_is_estimate then 'estimated peak' else 'peak' end as peak_to,
@@ -111,7 +111,7 @@ select
         when is_sparkling then 'No drinking window: no ageing curve covers this sparkling wine.'
         when lacks_grape then 'No drinking window: nobody stated its grape.'
         else 'No drinking window: no ageing curve covers this wine.'
-    end, case when not is_open and not at_risk then grape_note end) as reason,
+    end, case when not is_open and not at_risk then whose_note end) as reason,
     case when not is_open then nullif(concat_ws(
         ' ',
         case
