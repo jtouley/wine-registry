@@ -9,6 +9,8 @@ updates:
   - package-ecosystem: uv
     directory: /
     schedule: {interval: monthly}
+    # Moved up on purpose only: src/wine_registry/upstream.py leans on its inner parts, and our tables are compared.
+    ignore: [{dependency-name: health-data-registry}]
     groups:
       python: {patterns: ["*"]}
   - package-ecosystem: npm
