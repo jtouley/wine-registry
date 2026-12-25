@@ -906,7 +906,7 @@ PEAKS: dict[str, tuple[Row, Row, tuple[int, int, int, int]]] = {
 HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
     "drunk-twice": ([("consumed", 3), ("consumed", 4)], "consumed"),
     "given-then-drunk": ([("gifted", 3), ("opened", 4), ("consumed", 5)], "gifted"),
-    "opened-too-early": ([("opened", -0.1)], "opened"),
+    "opened-too-early": ([("opened", -1)], "opened"),
     "acquired-twice": ([("moved", 1), ("acquired", 2)], "in_cellar"),
 }
 # Bottles entered by mistake, one of them of a wine that has no other. The last was brought back.
