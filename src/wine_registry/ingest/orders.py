@@ -230,7 +230,7 @@ def _wine(change: Change, facts: Facts, line: str) -> tuple[str, bool]:
     """The wine on record that was ordered, or a new one. An order adds what nobody stated, and changes nothing."""
     identity = wines.identify(facts, change.wines, change.names_before)
     before = change.wines.get(identity.wine_id, {})
-    new = {k: v for k, v in facts.items() if before.get(k) in (None, [])}
+    new = wines.not_on_record(facts, before)
     if other := [f for f in facts if f not in new and wines.unlike(f, facts, before)]:
         said = ", ".join(f"{f} {wines.worded(f, facts[f])}" for f in other)
         change.say(f"The order says {said}, otherwise than the record, which was left as it is.")
