@@ -43,9 +43,11 @@ class Wine:
         return int(hashlib.sha256(f"guess-half:{self.house}".encode()).hexdigest(), 16) % 2
 
 
-def curve(scope: str, id_: str | None, colour: str) -> Curve | None:
-    style = GRAPH.styles.get((scope, id_ or "", colour), {})
-    return None if style.get(YEARS[0]) is None else tuple(style[y] for y in YEARS)
+def curve(grape: str | None, colour: str) -> Curve | None:
+    """Of a still wine."""
+    style = GRAPH.styles.get(("grape", grape or "", colour))
+    known = style and not style["is_sparkling"] and style[YEARS[0]] is not None
+    return tuple(style[y] for y in YEARS) if style and known else None
 
 
 def _rest(title: str, *said: str | None) -> str:
@@ -67,7 +69,7 @@ def wines() -> list[Wine]:
     return [
         Wine(house or "", _rest(title, house, label, variety), places[label], colour, grape)
         for house, title, label, variety, colour, grape in rows
-        if curve("grape", grape, colour)
+        if curve(grape, colour)
     ]
 
 
@@ -76,7 +78,7 @@ def wines() -> list[Wine]:
 
 def _usual(wine: Wine) -> list[Curve]:
     grapes = GRAPH.nodes[wine.place or ""]["grapes"]
-    return [found for g in grapes if (found := curve("grape", g, wine.colour))]
+    return [found for g in grapes if (found := curve(g, wine.colour))]
 
 
 def first_usual(wine: Wine) -> Curve | None:
@@ -91,7 +93,7 @@ def alike(wine: Wine) -> Curve | None:
 
 
 def as_built(wine: Wine) -> Curve | None:
-    return curve("grape", GRAPH.implied.get((wine.place or "", wine.colour)), wine.colour)
+    return curve(GRAPH.implied.get((wine.place or "", wine.colour)), wine.colour)
 
 
 def named_blend(wine: Wine) -> str | None:
@@ -104,7 +106,7 @@ def named_blend(wine: Wine) -> str | None:
         for name, blend in BLENDS
         if f" {name} " in words and {*words.split(f" {name} ", 1)[1].split()} <= MAY_FOLLOW
     ]
-    return min(found, key=lambda blend: (curve("grape", blend, wine.colour) is None, blend), default=None)
+    return min(found, key=lambda blend: (curve(blend, wine.colour) is None, blend), default=None)
 
 
 # --- the tables -----------------------------------------------------------------------------------------------------
@@ -112,7 +114,7 @@ def named_blend(wine: Wine) -> str | None:
 
 def _off(told: Curve | None, wine: Wine) -> int | None:
     """Years between the curves at the start of the peak or later, the most of them."""
-    stated = curve("grape", wine.grape, wine.colour)
+    stated = curve(wine.grape, wine.colour)
     return max(abs(a - b) for a, b in zip(told[1:], stated[1:], strict=True)) if told and stated else None
 
 
@@ -189,7 +191,7 @@ def _of_names(among: list[Wine]) -> Iterator[str]:
     rows = []
     for title, some in (("which blend it is", named), ('"Blend" and no more', alone)):
         blends = [w for w, _ in some if GRAPH.grapes[w.grape].get("is_blend")]
-        off = [o for w, blend in some if (o := _off(curve("grape", blend, w.colour), w)) is not None]
+        off = [o for w, blend in some if (o := _off(curve(blend, w.colour), w)) is not None]
         rows.append((title, f"{len(some):,}", f"{len(blends) / len(some):.0%}", *_tell(off)))
     yield from _table(
         ("The name says", "Wines", "Classed as a blend", "Within 2 years", "5 or more off"), *rows

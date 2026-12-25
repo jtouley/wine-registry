@@ -12,24 +12,24 @@ tables with this page: a change to the rule or to the ontology's places has to b
 
 Two shares with a stroke between them are of two halves of the houses.
 
-127,151 reviewed wines from places without a style of their own.
+126,395 reviewed wines from places without a style of their own.
 
 | Rule | Wines with a window | Share | Within 2 years | 5 or more off |
 |---|---|---|---|---|
-| the first usual grape | 112,550 | 89% / 88% | 63% / 62% | 26% / 26% |
-| only where the usual grapes age alike | 53,788 | 43% / 42% | 73% / 72% | 15% / 16% |
-| and the rules name grapes, as built | 3,176 | 2% / 3% | 96% / 95% | 1% / 1% |
+| the first usual grape | 111,992 | 89% / 89% | 63% / 63% | 26% / 26% |
+| only where the usual grapes age alike | 53,830 | 43% / 42% | 73% / 72% | 15% / 16% |
+| and the rules name grapes, as built | 3,162 | 2% / 3% | 96% / 95% | 1% / 1% |
 
 | The rules of the place | Wines with a window | Share | Within 2 years | 5 or more off |
 |---|---|---|---|---|
 | name every grape allowed | 596 | 0% / 0% | 89% / 84% | 5% / 1% |
-| leave room for others, or name one not known here | 2,580 | 2% / 2% | 98% / 97% | 1% / 1% |
+| leave room for others, or name one not known here | 2,566 | 2% / 2% | 98% / 97% | 1% / 1% |
 
 | As built, by place and colour | Places | Wines | Within 2 years | 5 or more off |
 |---|---|---|---|---|
-| all | 112 | 3,176 | 95% | 1% |
-| the five largest | 5 | 1,266 | 98% | 0% |
-| the others | 107 | 1,910 | 94% | 2% |
+| all | 111 | 3,162 | 95% | 1% |
+| the five largest | 5 | 1,264 | 98% | 0% |
+| the others | 106 | 1,898 | 94% | 2% |
 
 Every place counted alike, 90% are within 2 years.
 The structure comes from the same grape: for 93% of the wines all seven values are within one point of the stated grape's, for 1% one is two or more off.
@@ -37,7 +37,7 @@ The structure comes from the same grape: for 93% of the wines all seven values a
 | The name says | Wines | Classed as a blend | Within 2 years | 5 or more off |
 |---|---|---|---|---|
 | which blend it is | 324 | 89% | 87% | 12% |
-| "Blend" and no more | 1,410 | 87% | 45% | 51% |
+| "Blend" and no more | 1,100 | 84% | 57% | 37% |
 
 "Off" is the largest distance between the two curves at the start of the peak, its end, or the last year to drink it.
 
