@@ -363,7 +363,7 @@ CLAIMS = [
 ]
 FULL = {"storage_unit": "walk_in_cellar", "merchant": "Shop", "purchase_price_usd": 30.0}
 SHOTS = ("label", "again", "failed", "haul", "glass", "gone", "gone-again", "undated", "double")
-SHOTS += ("cider", "cider-again")
+SHOTS += ("cider", "cider-again", "too-big", "no-list")
 SHA = {n: warehouse._sha256(n.encode()) for n in SHOTS}
 EVENTS = [
     *(event(wine, "acquired", -9, wine, photo_sha256=SHA["label"], **FULL) for wine in WINDOWS),
@@ -580,6 +580,11 @@ TOLD: dict[str, tuple[Row, tuple[Any, ...]]] = {
         {"appellation_label": "Côtes de Provence", "vintage": 2025},
         (None, "unknown", False, None, NO_COLOUR),
     ),
+    # Red or rosé: too much of both is made there of these grapes.
+    "provence-black-grapes": (
+        {"appellation_label": "Côtes de Provence", "vintage": 2025, "grapes": ["Grenache", "Cinsault"]},
+        (None, "unknown", False, None, NO_COLOUR),
+    ),
     "champagne-rose": (
         {"appellation_label": "Champagne Brut Rosé", "vintage": 2012, "grapes": ["Pinot Noir"]},
         ("rose", "label", True, "PEAK", set()),
@@ -615,10 +620,26 @@ TOLD: dict[str, tuple[Row, tuple[Any, ...]]] = {
         {"appellation_label": "Rioja", "vintage": 2022, "grapes": ["Tempranillo"]},
         ("red", "grape", False, "PEAK", set()),
     ),
+    "rioja-rosado": (
+        {"appellation_label": "Rioja Rosado", "vintage": 2025, "grapes": ["Tempranillo"]},
+        ("rose", "label", False, "PEAK", set()),
+    ),
+    "rioja-of-both": (
+        {"appellation_label": "Rioja", "vintage": 2022, "grapes": ["Macabeo", "Tempranillo"]},
+        (None, "unknown", False, None, NO_COLOUR),
+    ),
     # A vineyard of a place that makes red only. Its name is no colour.
     "clos-blanc": (
         {"appellation_label": "Pommard", "cuvee": "Clos Blanc", "vintage": 2020},
         ("red", "appellation", False, "EARLY_WINDOW", set()),
+    ),
+    "chablis-of-black-grapes": (
+        {"appellation_label": "Chablis", "vintage": 2022, "grapes": ["Pinot Noir"]},
+        (None, "unknown", False, None, NO_COLOUR),
+    ),
+    "tavel": (
+        {"appellation_label": "Tavel", "vintage": 2024, "grapes": ["Grenache"]},
+        ("rose", "appellation", False, "PEAK", set()),
     ),
     "stated": (
         {"appellation_label": "Bourgogne Blanc", "colour": "red", "vintage": 2022},
@@ -710,6 +731,17 @@ def odd_claims() -> list[Row]:
     return found
 
 
+def odd_photos() -> list[Row]:
+    """Readings with numbers no column can hold, and one whose labels are no list."""
+    huge = reading(10**20, "Mas Essai")
+    huge["labels"][0]["vintage"] = 10**20
+    return [
+        photo("label", "front_label", "read", reading(0, "Mas Essai")),
+        photo("too-big", "haul_group", "read", huge, near_duplicate_of=SHA["label"]),
+        photo("no-list", "front_label", "read", {"labels": "none", "pour_hue": None}),
+    ]
+
+
 @dataclass
 class OddCellar:
     lake: Lake
@@ -718,11 +750,13 @@ class OddCellar:
 
 
 @pytest.fixture(scope="module")
-def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> Iterator[OddCellar]:
+def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> OddCellar:
     """Built twice, and moved in between to a folder with an apostrophe in its name."""
     root = tmp_path_factory.mktemp("odd")
     first = Lake(root / "lake")
     first.root.mkdir()
+    for row in odd_photos():
+        write_unchecked(first, "raw_bottle_photos", row)
     first.append("raw_wine_records", odd_claims())
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(warehouse, "_time_zone", lambda: "America/New_York")
@@ -737,7 +771,16 @@ def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyP
         built = build(lake, AS_OF)
     with duckdb.connect(str(lake.root / ".build/registry.duckdb"), read_only=True) as con:
         views = con.execute("SELECT sql FROM duckdb_views() WHERE NOT internal").fetchall()
-    yield OddCellar(lake, built, [sql for (sql,) in views])
+    return OddCellar(lake, built, [sql for (sql,) in views])
+
+
+@dbt
+def test_a_number_in_a_reading_that_is_too_big_is_empty_and_stops_nothing(odd_cellar: OddCellar):
+    unread = odd_cellar.built.one("mart_review_queue", item_id=f"unread_photo:{SHA['too-big']}")
+    assert unread["detail"] == "Some of the bottles in this group photo had no label that could be read."
+    alike = odd_cellar.built.one("mart_review_queue", item_id=f"near_duplicate_photo:{SHA['too-big']}")
+    assert alike["detail"].startswith("The photo of Mas Essai looks like an earlier one")
+    assert not odd_cellar.built.all("mart_review_queue", photo_sha256=SHA["no-list"])
 
 
 @dbt
@@ -772,6 +815,9 @@ def test_the_queue_says_which_word_is_missing(odd_cellar: OddCellar):
         " rosé. Until it is stated, the wine has no structure and no drinking window."
     )
     assert "can be white or rosé" in detail("unknown_colour:champagne-black-grapes")
+    assert ": Chablis makes only white wine, of other grapes." in detail(
+        "unknown_colour:chablis-of-black-grapes"
+    )
     assert "drinking window" not in detail("unknown_colour:peak-only")  # it has one, of the owner's years
     assert detail("no_ageing_curve:vouvray-brut") == (
         "No ageing curve covers 2016 Mas Essai Vouvray Brut (sparkling white), so it has no drinking window."

@@ -43,8 +43,8 @@ schema:
         enum:
           - {value: stated, description: "Stated as the colour, by the owner or from a photo."}
           - {value: label, description: "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."}
-          - {value: appellation, description: "The only colour its appellation makes."}
-          - {value: grape, description: "The colour of its main stated grape, which its appellation makes too. A rosé whose label does not say so is taken for a red wine."}
+          - {value: appellation, description: "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."}
+          - {value: grape, description: "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."}
           - {value: unknown, description: "No colour."}
       - name: sweetness
         logicalType: string

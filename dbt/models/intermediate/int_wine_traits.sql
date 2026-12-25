@@ -1,6 +1,7 @@
 -- Colour, sparkling or still, grapes and soils of every wine: what was stated, else what its label says, else what its
--- appellation implies. The grape comes last, and only for a colour the appellation makes: Champagne is made of black
--- grapes too. A colour that nothing tells stays null, and mart_review_queue asks for it.
+-- appellation implies. The grapes come last, when they share a colour and the appellation makes such a wine: Champagne is
+-- made of black grapes too, and so is the rosé of Provence. A colour that nothing tells stays null, and
+-- mart_review_queue asks for it. ontology.style() in Python reads the appellation and the grapes alike.
 -- A wine whose appellation does not resolve is here too, with a null appellation_id.
 with placed as (
     select
@@ -49,6 +50,14 @@ sparkling_places as (
     having bool_and(is_sparkling)
 ),
 
+grape_colours as (
+    select p.wine_id, any_value(g.colour) as colour
+    from placed as p, unnest(p.stated_grapes) as s (grape_id)
+    inner join {{ staged('ontology_grapes') }} as g on g.grape_id = s.grape_id
+    group by p.wine_id
+    having count(distinct g.colour) = 1
+),
+
 evidence as (
     select
         p.*,
@@ -59,10 +68,16 @@ evidence as (
             -- Without its accent, rosé can be a flower.
             case when len(t.cuvee_colours) = 1 then nullif(t.cuvee_colours[1], 'rose') end
         ) as label_colour,
-        case when len(p.node_colours) = 1 then p.node_colours[1] end as only_colour,
+        -- Not of grapes of the other colour: then the place or the grapes are not right, and neither tells.
+        case
+            when len(p.node_colours) = 1 and (g.colour is null or g.colour = p.node_colours[1] or p.node_colours[1] = 'rose')
+                then p.node_colours[1]
+        end as only_colour,
         -- Not against a word in the cuvée that may mean another colour.
         case
-            when coalesce(t.cuvee_colours, []) = [] and (p.node_colours = [] or list_contains(p.node_colours, g.colour))
+            when
+                coalesce(t.cuvee_colours, []) = [] and (p.node_colours = [] or list_contains(p.node_colours, g.colour))
+                and not (g.colour = 'red' and r.appellation_id is not null)
                 then g.colour
         end as grape_colour,
         coalesce(p.stated_sparkling, case when t.is_sparkling or s.appellation_id is not null then true end)
@@ -70,7 +85,8 @@ evidence as (
     from placed as p
     left join told as t on t.wine_id = p.wine_id
     left join sparkling_places as s on s.appellation_id = p.appellation_id
-    left join {{ staged('ontology_grapes') }} as g on g.grape_id = p.stated_grapes[1]
+    left join grape_colours as g on g.wine_id = p.wine_id
+    left join {{ staged('ontology_rose_places') }} as r on r.appellation_id = p.appellation_id
 ),
 
 typed as (

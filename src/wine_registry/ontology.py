@@ -90,6 +90,7 @@ class _Graph:
     grapes: dict[str, dict[str, Any]]  # id to its entry in grapes.yaml
     grape_names: dict[str, str]
     styles: dict[tuple[str, str, str], dict[str, Any]]  # (scope, id, colour) to its row
+    rose_places: frozenset[str]  # ids of the places where black grapes do not tell the colour
 
 
 def _current(lake: Lake | None = None) -> _Graph:
@@ -121,7 +122,9 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
         | _empty_styles(regions["unlike_their_grape"], rows)
         | _grape_styles(grapes, grape_file["made_as"])
     )
-    return _Graph(rows, paths, names, grapes, grape_names, styles)
+    rose = set(regions["rose_of_black_grapes"])
+    rose_places = frozenset(i for i, path in paths.items() if rose & set(path))
+    return _Graph(rows, paths, names, grapes, grape_names, styles, rose_places)
 
 
 def _paths(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, ...]]:
@@ -523,18 +526,23 @@ def grape_id(name: str | None) -> str | None:
 
 
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
+    """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
-    if len(made) == 1:
-        return made[0]
-    first = next((graph.grapes[g]["colour"] for g in grape_ids if g in graph.grapes), None)
-    return first if not made or first in made else None
+    colours = {graph.grapes[g]["colour"] for g in grape_ids if g in graph.grapes}
+    shared = colours.pop() if len(colours) == 1 else None
+    if len(made) == 1:  # grapes of another colour mean that the place or the grapes are not right
+        return made[0] if shared in (None, made[0]) or made[0] == "rose" else None
+    if shared == "red" and appellation_id in graph.rose_places:
+        return None
+    return shared if not made or shared in made else None
 
 
 def style(appellation_id: str | None, grape_ids: Sequence[str], colour: str | None) -> dict[str, Any] | None:
     """What an appellation implies about a wine of a colour, with the gaps filled from its main grape.
 
     The main grape is the first with a style in that colour. Without a colour, it is the only one the appellation
-    makes, else that of the first grape, if the appellation makes it: a Champagne of Pinot Noir is no red wine.
+    makes, else that of the grapes, if they share one and the appellation makes it: a Champagne of Pinot Noir is no
+    red wine.
     Returns a row of ontology_styles, or None when nothing is known, or when the appellation makes another kind of
     wine than its grapes suggest.
     """
@@ -597,6 +605,7 @@ def _staged_columns() -> dict[str, dict[str, str]]:
         "ontology_names": columns("VARCHAR", "name_norm", "appellation_id") | columns("INTEGER", "depth"),
         # The role is tier, added, colour (with the colour) or sparkling.
         "ontology_label_words": columns("VARCHAR", "word", "role", "colour"),
+        "ontology_rose_places": columns("VARCHAR", "appellation_id"),
         "ontology_styles": columns("VARCHAR", "scope", "scope_id", "colour")
         | columns("INTEGER", *_CURVE)
         | columns("DOUBLE", *axes(), *_SERVE)
@@ -635,6 +644,7 @@ def stage(lake: Lake, staged: Path) -> None:
             *({"word": w, "role": "added"} for w in sorted(added)),
             *_telling_words(),
         ],
+        "ontology_rose_places": [{"appellation_id": i} for i in sorted(graph.rose_places)],
         "ontology_styles": list(graph.styles.values()),
         "ontology_grapes": [
             {"grape_id": i, "name": g["name"], "colour": g["colour"], "is_blend": g.get("is_blend", False)}
@@ -803,6 +813,9 @@ def _style_problems(regions: Mapping[str, Any], graph: _Graph) -> Iterator[str]:
     for pdo_id in regions["unlike_their_grape"]:
         if pdo_id in held or not re.fullmatch("PDO-[A-Z]{2}-[A-Z]?[0-9]+", pdo_id):
             yield f"unlike_their_grape: {pdo_id} is not a file of the register without a node here"
+    for node in regions["rose_of_black_grapes"]:
+        if "rose" not in graph.nodes.get(node, {}).get("colours", []):
+            yield f"rose_of_black_grapes: {node} is no node that makes rosé"
     entries = regions["styles"]
     for entry in entries:
         for node in entry["nodes"]:

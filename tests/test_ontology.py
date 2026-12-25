@@ -235,6 +235,9 @@ def test_a_missing_colour_is_taken_from_the_place_or_the_grape():
     assert (ontology.style("fr-bordeaux", ["merlot"], None) or {})["colour"] == "red"
     assert ontology.style("fr-bordeaux", [], None) is None
     assert ontology.style("fr-champagne", ["pinot_noir"], None) is None  # white or rosé, and no red
+    assert ontology.style(CHABLIS, ["pinot_noir"], None) is None  # one of the two is not right
+    assert ontology.style("fr-provence-bandol", ["mourvedre"], None) is None  # red or rosé
+    assert ontology.style("es-rioja", ["macabeo", "tempranillo"], None) is None
     assert ontology.style(None, [], "red") is None
 
 
@@ -570,6 +573,7 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
             ],
             "styles": [{"nodes": ["tl-burgundy"], "colour": "red"} | style],
             "unlike_their_grape": {},
+            "rose_of_black_grapes": [],
         },
         "soils_and_climate": {
             "soils": places["soils"],
@@ -646,6 +650,7 @@ def negation(**fields: Any) -> Edit:
         ("regions_hierarchy", region_style(colour="white"), "it makes no white wine"),
         ("regions_hierarchy", lambda f: f["styles"].append(f["styles"][0]), "red is there twice"),
         ("regions_hierarchy", lambda f: f["unlike_their_grape"].update({"A1": "Moor"}), "A1 is not a file"),
+        ("regions_hierarchy", lambda f: f["rose_of_black_grapes"].append("tl-burgundy"), "makes rosé"),
         ("grapes", grape(id="testone"), "grape testone is there twice"),
         ("grapes", grape(aliases=["Testóne"]), "the name 'testone' could be grape testone or testtwo"),
         ("grapes", grape(colour="green"), "unknown colour green"),

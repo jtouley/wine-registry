@@ -914,6 +914,10 @@ unlike_their_grape:
   PDO-IT-A1237: "Elba Aleatico Passito"
   PDO-IT-A1238: "Strevi"
 
+# Places, with all that lies in them, where black grapes do not tell the colour, because so much of the wine is rosé. Without a
+# word on its colour such a wine is asked about. Elsewhere black grapes mean red wine.
+rose_of_black_grapes: [fr-provence]
+
 styles:
   # Burgundy
   - {nodes: [fr-burgundy], colour: white, window: [1, 2, 6, 9], structure: {acidity: 3.5, minerality: 3, body: 3, tannin: 0, oak_level: 2, fruit_ripeness: 2.5, aromatic_spice: 1}, serve_c: [11, 13], decant_minutes: 0, glass: burgundy_bowl, style_text: 'apple, pear and lemon, light toast, medium bodied, fresh, mineral'}

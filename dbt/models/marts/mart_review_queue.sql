@@ -133,6 +133,7 @@ items as (
             when len(n.colours) > 1
                 then ': ' || n.name || ' can be '
                     || replace(array_to_string(n.colours[:-2], ', ') || ' or ' || n.colours[-1], 'rose', 'rosé')
+            when len(n.colours) = 1 then ': ' || n.name || ' makes only ' || n.colours[1] || ' wine, of other grapes'
             else ''
         end
         || '. Until it is stated, the wine has no structure'
@@ -279,7 +280,7 @@ items as (
         bottle_id,
         photo_sha256,
         case extraction_status
-            when 'read' then unread_bottles || ' of the bottles in this group photo had no label that could be read.'
+            when 'read' then coalesce(unread_bottles::varchar, 'Some') || ' of the bottles in this group photo had no label that could be read.'
             when 'illegible' then 'Nothing could be read in this ' || photo_role || ' photo.'
             when 'refused' then 'The model declined to read this ' || photo_role || ' photo.'
             when 'failed' then 'Reading this ' || photo_role || ' photo failed; it can be read again.'
@@ -289,7 +290,7 @@ items as (
     -- The bottles nobody could read are on no record, so they are asked about even when the others are gone.
     where
         (extraction_status <> 'read' and not is_of_the_gone)
-        or (extraction_status = 'read' and photo_role = 'haul_group' and unread_bottles > 0)
+        or (extraction_status = 'read' and photo_role = 'haul_group' and coalesce(unread_bottles, 1) > 0)
 )
 
 select
