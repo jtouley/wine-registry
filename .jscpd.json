@@ -1,5 +1,5 @@
 {
-  "path": ["src", "scripts", "tests"],
+  "path": ["src", "tests"],
   "format": ["python"],
   "minTokens": 40,
   "minLines": 5,

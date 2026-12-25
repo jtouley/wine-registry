@@ -720,7 +720,7 @@ class _Reader:
         vintage = self._number("vintage", item.get("year"))
         country, url = item.get("country"), _text(item.get("url"))
         code = _text(country)
-        row = dict.fromkeys(self._columns) | {
+        row: dict[str, Any] = dict.fromkeys(self._columns) | {
             "vivino_key": f"{wine_id}:{vintage or 'all'}",
             "vivino_wine_id": wine_id,
             "producer": _name(item.get("winery")),

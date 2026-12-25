@@ -1,0 +1,35 @@
+# A pull request that changes a dependency (Python or an action) is checked for known vulnerabilities. One found
+# later in what is already here is for Dependabot's alerts. Not for the list of required checks: a pull request that
+# changes no dependency doesn't run this, and would wait for it forever.
+name: dependencies
+on:
+  pull_request:
+    paths: [uv.lock, .github/workflows/**]
+permissions: {}
+concurrency:
+  group: dependencies-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  # What the change brings in, as GitHub sees it. Needs the dependency graph (Settings, Advanced Security).
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
+        with: {fail-on-scopes: "runtime, development, unknown"}  # development tools run in CI and on our computers
+
+  # All of uv.lock, which GitHub's documentation does not name among the files its dependency graph reads.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with: {version: "0.13.5"}  # the uv of the uv-lock hook
+      # Left out until there is a fix: a crash in Pillow's ImageMath, which nothing here uses.
+      - run: uv audit --frozen --preview-features audit-command --ignore-until-fixed GHSA-rr9w-vmjp-9cg9

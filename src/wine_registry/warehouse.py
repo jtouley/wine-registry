@@ -52,7 +52,6 @@ KEPT = {
     ),
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
-_TEST = "_keeps_its_contract"
 
 
 class WarehouseError(RuntimeError):
@@ -342,20 +341,25 @@ def _reasons(results: Path, database: Path, output: str) -> list[str]:
         for r in json.loads(results.read_text(encoding="utf-8"))["results"]
         if r["status"] in ("fail", "error")
     ]
-    tables, reasons = [], []
+    nodes = json.loads((results.parent / "manifest.json").read_text(encoding="utf-8"))["nodes"] if bad else {}
+    broken: dict[str, list[str]] = {}
+    reasons = []
     for result in bad:
-        name = result["unique_id"].split(".")[2]
-        if result["status"] == "fail" and name.endswith(_TEST):
-            tables.append(name.removesuffix(_TEST))
+        said = f"{result['unique_id'].split('.')[2]}: {result['message']}"
+        tested = nodes[result["unique_id"]].get("attached_node") if result["status"] == "fail" else None
+        if tested:
+            broken.setdefault(tested.split(".")[2], []).append(said)
         else:
-            reasons.append(f"{name}: {result['message']}")
-    if tables:
+            reasons.append(said)
+    if broken:
         with duckdb.connect(str(database), read_only=True) as con:
             # Where the views find the staged files, as dbt did.
             con.execute("SET file_search_path = ?", [str(database.parent)])
-            if newer := _unknown_values(con, tables):
+            if newer := _unknown_values(con, broken):
                 return [f"{contracts.NEWER} ({', '.join(newer)})"]
-            reasons += contracts.broken_rules(con, sorted(tables))
+            for table, tests in sorted(broken.items()):
+                # dbt names a test; the contracts name the rows. Where they find nothing, dbt's words must do.
+                reasons += contracts.broken_rules(con, [table]) or tests
     return reasons
 
 

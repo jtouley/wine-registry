@@ -6,7 +6,6 @@ Nothing here knows a table by name. A column, an allowed value or a rule is chan
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 from collections.abc import Iterable, Mapping
@@ -17,12 +16,10 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Optional
 
 import duckdb
-import jsonschema
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, create_model
 
 from .settings import CONTRACTS, read_yaml
 
-JSON_SCHEMA = CONTRACTS / "schemas" / "odcs-json-schema-v3.2.0.json"
 _PYTHON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
     "integer": (int,),
@@ -429,13 +426,16 @@ def _named_rows(con: duckdb.DuckDBPyConnection, check: Check) -> list[str]:
 
 
 def file_problems() -> list[str]:
-    """Problems of the contract files: ODCS schema errors, and this repository's own few rules."""
-    validator = jsonschema.Draft201909Validator(json.loads(JSON_SCHEMA.read_text(encoding="utf-8")))
+    """Problems of the contract files: what covenant finds, the ODCS schema first, and this repository's own few rules."""
+    from . import codegen
+
+    try:
+        codegen.tables()
+    except ValueError as e:
+        return [str(e)]
     problems = []
     for name in names():
         contract = load(name)
-        for error in validator.iter_errors(contract.doc):
-            problems.append(f"{name}: {error.json_path}: {error.message[:200]}")
         if contract.doc["id"] != name or contract.object["name"] != name:
             problems.append(f"{name}: id, table and file name differ")
         if contract.layer not in ("raw", "mart", "interface"):

@@ -73,8 +73,9 @@ for a year, when the tables are built; read in a later year, the answer says tha
 and quality rules. They are used three ways, so nothing can drift:
 
 1. `Lake.append` checks each line before it is written, and runs the table's own quality rules on it.
-2. `codegen` writes the dbt base models, the column types dbt enforces, and one test per table that runs every rule. CI fails
-   when a generated file is out of date.
+2. `codegen` has [covenant](https://github.com/jtouley/covenant) write the dbt base models, the column types dbt enforces, and
+   one test per table that runs every rule. `make lint` and CI fail when a generated file is out of date, and when a contract
+   says something else than at the merge base without the higher `version` that change needs.
 3. Whoever reads a label answers in a schema built from `raw_bottle_photos.extracted_json`.
 
 A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule
@@ -112,6 +113,7 @@ package (Apache-2.0). The package is pinned to one version, since some of what i
   SELECT over the tables it was given, with functions from a list. The check and the query share a process of their own, which
   has no keys in its environment and is ended at the limits of `config/sql.yaml`. A few run at a time, the next waits. On macOS
   the system does not hold the memory limit of the process; the database's own limit still counts there, not for the check.
+  Nothing calls it yet: the SQL condition of `query_cellar` still has a check of its own.
 
 ## Who reads a label
 

@@ -4,21 +4,18 @@ version = "0.1.0"
 description = "A personal wine cellar as a contract-governed lakehouse, with an MCP server for drink-now, pairing and recommendations."
 readme = "README.md"
 license = "MIT"
-requires-python = "==3.13.*"  # what health-data-registry needs, whose package this repository is to reuse
+requires-python = ">=3.13,<3.14"  # what covenant and health-data-registry need
+# covenant brings dbt, DuckDB, pyarrow and huggingface_hub, each at the one version that every repository built on it runs.
 dependencies = [
     "anthropic>=1.0",
-    "dbt-duckdb>=1.10",
-    "duckdb>=1.4",
     "fastmcp>=4.2,<5",
     "health-data-registry==0.1.6", # exactly: src/wine_registry/upstream.py says why
     "httpx>=0.27",
-    "huggingface_hub>=0.34",
-    "jsonschema>=4.20",
     "model2vec>=0.6",
     "numpy>=2",
+    "odcs-covenant[huggingface]",
     "pillow>=11",
     "pillow-heif>=0.20",
-    "pyarrow>=17",
     "pydantic>=2.7",
     "pyyaml>=6",
     "rapidfuzz>=3.9",
@@ -30,18 +27,17 @@ wine-registry-mcp = "wine_registry.mcp_server:main"
 
 [dependency-groups]
 dev = [
-    "complexipy==9.0.0",
-    "mypy>=1.13",
-    "pre-commit>=4.0",
-    "pytest>=8",
-    # scripts/check_sprawl.py: dead fixtures (pytest --dead-fixtures) and dead code (vulture), against a baseline.
-    "pytest-deadfixtures==4.0.1",
-    "pytest-xdist>=3.6",
-    "ruff>=0.6",
+    "odcs-covenant[dev]",  # ruff, mypy, pytest, pre-commit and the other tools
     "types-pyyaml",
-    "types-jsonschema",
-    "vulture==2.16",
 ]
+
+[tool.uv]
+required-version = ">=0.11.32"
+# dbt's opt-in preview parser is a compiled binary that nothing here runs.
+exclude-dependencies = ["dbt-core-experimental-parser"]
+
+[tool.uv.sources]
+odcs-covenant = { git = "https://github.com/jtouley/covenant" }
 
 [build-system]
 requires = ["hatchling"]
@@ -72,7 +68,7 @@ testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = ["dbt: builds the warehouse with dbt over a temporary lake (slower)"]
 
-# scripts/check_sprawl.py (make sprawl): new test-to-test imports, duplicate fixture names, dead code and dead
+# `covenant lint` (make sprawl): new test-to-test imports, duplicate fixture names, dead code and dead
 # fixtures fail; what was there when the check came in is listed in .sprawl-baseline.json, which only shrinks.
 [tool.check_sprawl]
 tests = "tests"
@@ -82,15 +78,15 @@ checks = ["test-imports", "fixture-dupes", "dead-code", "dead-fixtures"]
 # a test takes for their side effect. ruff's F841 covers unused locals.
 dead_code_kinds = ["function", "method", "class", "property", "import", "unreachable"]
 
-# Dead code (scripts/check_sprawl.py runs `vulture` with these settings). Code reached through a decorator, a base
+# Dead code (`covenant lint` runs vulture with these settings). Code reached through a decorator, a base
 # class's hook or a name is not dead: the decorators and names below are how this repo registers it.
 [tool.vulture]
-paths = ["src", "scripts", "tests"]
+paths = ["src", "tests"]
 min_confidence = 60
 ignore_decorators = ["@pytest.fixture", "@mcp.tool"]
 ignore_names = ["pytest_*", "do_GET", "do_POST", "log_message"]  # called by name: pytest hooks, an http.server handler
 
-# Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
+# Cognitive complexity gate (`covenant lint` runs complexipy). No function a change adds
 # may score over the limit, and no function it edits may score higher than at the merge base when it is over the
 # limit. Functions it leaves alone are not scored; a moved file or a renamed function counts as new.
 [tool.complexipy]

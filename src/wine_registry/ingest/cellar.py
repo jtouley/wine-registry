@@ -504,7 +504,7 @@ def _one_of_several(
     tasting: Mapping[str, Any] | None,
     dry_run: bool,
 ) -> dict[str, Any]:
-    said = {"source": None, "purpose": purpose, "tasting": tasting, "dry_run": dry_run}
+    said: dict[str, Any] = {"source": None, "purpose": purpose, "tasting": tasting, "dry_run": dry_run}
     try:
         return ingest_photo(lake, **said | dict(photo))
     except (ValueError, TypeError) as e:
@@ -2430,7 +2430,7 @@ def _listed(change: Change, entry: seeds.Entry, bottle_id: str) -> dict[str, Any
     # What a unit is taken to have is not on record: only a temperature that was stated is shown.
     stated = {f: entry.details.get(f) for f in ("storage_temp_c", "note")}
     bottle = change.bottles[bottle_id] | stated
-    wine = change.wines.get(bottle["wine_id"], {})
+    wine = change.wines.get(bottle["wine_id"] or "", {})
     label = wine.get("appellation_label")
     look_at = [
         f"{name} is no grape on record" for name in wine.get("grapes") or [] if not ontology.grape_id(name)

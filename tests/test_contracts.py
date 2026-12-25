@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import duckdb
 import pytest
+from covenant import quality
 
 from wine_registry import codegen, contracts, settings
 from wine_registry.lake import Lake
@@ -22,6 +23,17 @@ def test_contract_files_are_valid_odcs_and_follow_the_house_rules():
 
 def test_dbt_files_match_the_contracts():
     assert codegen.drift() == [], "run: uv run wine-registry codegen --write"
+
+
+def test_a_build_asks_each_table_what_a_line_is_asked_before_it_is_written():
+    """covenant writes the build's tests and `contracts.checks` the ones for a line. Neither may know a rule the other
+    does not."""
+    tables = codegen.tables()
+    for name in (*contracts.names("raw"), *contracts.names("mart")):
+        ours, build = contracts.checks(name), quality.checks(tables[name], tables)
+        assert len(ours) == len(build), name
+        own = {rule["id"] for rule in contracts.load(name).object.get("quality", [])}
+        assert own <= {check.id for check in ours} and own <= {check.name for check in build}, name
 
 
 def test_a_row_that_breaks_its_contract_is_refused_with_every_problem_and_nothing_is_written(lake: Lake):

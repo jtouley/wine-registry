@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import socket
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any
 
 import duckdb
@@ -80,20 +79,6 @@ def no_text_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     embeddings._model.cache_clear()
     yield
     embeddings._model.cache_clear()
-
-
-@pytest.fixture
-def script() -> Callable[[str], ModuleType]:
-    """Load a file of scripts/ by its name: that folder is not a package."""
-
-    def load(name: str) -> ModuleType:
-        spec = importlib.util.spec_from_file_location(name, settings.ROOT / "scripts" / f"{name}.py")
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-
-    return load
 
 
 @pytest.fixture
