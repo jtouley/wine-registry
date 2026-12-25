@@ -966,11 +966,12 @@ def test_a_day_that_cannot_be_is_refused_before_anyone_is_asked(lake, rebuilds):
     assert f"- day: {drunk['day']}" in question and answer["recorded"]
 
 
-@pytest.mark.parametrize("days", ["today", 0, 1, 30])
+@pytest.mark.parametrize("days", ["today", "yesterday", 0, 1, 30])
 def test_the_day_they_said_is_on_record_also_for_a_bottle_recorded_today(lake, theirs, days):
-    day = said = (settings.today() - timedelta(days=days if days != "today" else 0)).isoformat()
-    if days == "today":
-        said = "today"
+    in_words = {"today": 0, "yesterday": 1}
+    day = said = (settings.today() - timedelta(days=in_words.get(days, days))).isoformat()
+    if days in in_words:
+        said = days
     answer, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": said})
     assert answer["recorded"] and f"- day: {day}" in question
     assert str(settings.day_of(cellar.bottles(lake)[theirs]["status_since"])) == day
@@ -2032,6 +2033,63 @@ def of_a_drink(purpose="past", **more):
     """The photo of a wine they drank, sent in the chat: the answer, and what the person was asked."""
     photo = {"photo_role": "front_label", "purpose": purpose, "reading": reading(LABEL)}
     return call("ingest_bottle_photo", photo | more)
+
+
+@pytest.mark.parametrize(
+    "purpose, said, day, is_here, becomes",
+    [
+        ("past", "yesterday", "2026-12-24", True, "consumed"),
+        ("past", "yesterday", "2026-12-24", False, None),
+        ("past", None, None, False, None),
+        ("elsewhere", "2026-12-20", "2026-12-20", False, None),
+        ("drinking", "yesterday", "2026-12-24", True, "opened"),
+        ("drinking", None, "2026-12-25", True, "opened"),
+    ],
+)
+def test_a_photo_of_what_they_drank_comes_with_its_day(
+    lake, rebuilds, clock, purpose, said, day, is_here, becomes
+):
+    """We had this last night: the photo comes the next morning."""
+    clock("2026-12-25T09:00")
+    theirs = cellar.add_bottle(lake, **WINE, vintage=2021)["bottle_id"] if is_here else None
+    done, [question] = of_a_drink(purpose, day=said, answers={"1": theirs} if theirs else None)
+    assert f"- day: {day or 'you did not say'}" in question.splitlines() and "recorded" in done
+    if theirs:
+        [bottle] = cellar.bottles(lake).values()
+        assert (bottle["status"], settings.day_of(bottle["status_since"]).isoformat()) == (becomes, day)
+        return
+    [note] = lake.rows("raw_tasting_notes")
+    assert (note["opened_at"] and settings.day_of(note["opened_at"]).isoformat()) == day
+    assert note["own_bottle"] is (purpose == "past") and cellar.bottles(lake) == {}
+
+
+def test_a_day_on_which_they_cannot_have_drunk_it_is_asked_about(lake, rebuilds, clock):
+    clock("2026-12-25T09:00")
+    theirs = cellar.add_bottle(lake, **WINE, vintage=2021)["bottle_id"]
+    before = lines(lake)
+    for purpose, day, more, asks in (
+        ("past", "2026-12-26", {}, "2026-12-26 is still to come"),
+        ("cellar", "yesterday", {}, "did you buy the wine, or drink it"),
+        ("looking", "2026-12-24", {}, "did you buy the wine, or drink it"),
+        (None, "2026-12-24", {"bottle_id": theirs}, "did you buy the wine, or drink it"),
+    ):
+        answer, asked = of_a_drink(purpose, day=day, **more)
+        assert asks in answer["ask"] and "purchase_date" in answer["next"] and asked == []
+    with pytest.raises(ToolError, match="'last week' is not a day"):
+        of_a_drink("past", day="last week")
+    assert "What is this wine to you" in of_a_drink(None, day="yesterday")[0]["ask"]
+    assert lines(lake) == before
+
+
+def test_the_day_can_be_said_later_with_the_photo(lake, photo, rebuilds, clock):
+    clock("2026-12-25T09:00")
+    of_it = {"image_path": str(photo)}
+    of_a_drink("past", **of_it)
+    more, [question] = of_a_drink("past", day="yesterday", **of_it)
+    [note] = wines.latest(lake, "raw_tasting_notes").values()
+    assert settings.day_of(note["opened_at"]).isoformat() == "2026-12-24" and "- day: 2026-12-24" in question
+    again, asked = of_a_drink("past", day="2026-12-24", **of_it)
+    assert "on record already" in again["next"] and asked == []
 
 
 def test_what_they_say_with_a_photo_does_not_look_saved(lake, rebuilds):
