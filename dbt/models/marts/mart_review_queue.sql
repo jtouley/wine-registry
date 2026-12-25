@@ -91,6 +91,34 @@ page_disputes as (
     group by f.wine_id, f.fact
 ),
 
+-- Lines about pages that break a rule of today (ingest/page_rules.py) or speak of another year than the one on record, until the
+-- page is read again. What was brought in one call is microseconds apart, and is one reading.
+pages_refused as (
+    select
+        p.finding_id, any_value(p.wine_id) as wine_id, any_value(coalesce(w.display_name, p.wine_name)) as name,
+        arg_max({{ clean("p.publisher") }} || ', ' || p.url, p.recorded_at) as page,
+        string_agg(distinct coalesce(r.reason, 'It is not of the year on record.'), ' ' order by 1) as reasons
+    from {{ ref('raw_web_facts') }} as p
+    left join {{ staged('web_facts_refused') }} as r on r.reading_id = p.reading_id
+    left join wines as w on w.wine_id = p.wine_id
+    where
+        p.read_as = 'page' and p.about in ('this_wine', 'any_vintage') and p.taken_back is not true
+        and (p.wine_id is null or w.wine_id is not null)
+        and (
+            r.reason is not null
+            or (p.about = 'this_wine' and p.wine_id is not null and p.page_vintage is distinct from w.vintage)
+        )
+        and not exists (
+            select *
+            from {{ ref('raw_web_facts') }} as again
+            where
+                again.finding_id = p.finding_id and again.read_as = 'page' and again.taken_back is not true
+                and again.recorded_at > p.recorded_at + interval 1 second
+                and again.reading_id not in (select reading_id from {{ staged('web_facts_refused') }})
+        )
+    group by p.finding_id
+),
+
 -- The bottle a photo belongs to, when it is only one.
 photo_bottles as (
     select photo_sha256, any_value(bottle_id) as bottle_id, any_value(wine_id) as wine_id
@@ -440,6 +468,14 @@ items as (
     group by w.wine_id, w.display_name
     union all by name
     select
+        'page_breaks_a_rule' as kind,
+        'check' as severity,
+        finding_id,
+        wine_id,
+        'A page about ' || name || ' was kept, and what it says is not used: ' || reasons || ' The page: ' || page || '.' as detail
+    from pages_refused
+    union all by name
+    select
         'contradictory_event' as kind,
         'check' as severity,
         c.wine_id,
@@ -595,7 +631,7 @@ items as (
 )
 
 select
-    kind || ':' || coalesce(photo_sha256, bottle_id, order_id, wine_id, storage_unit) as item_id,
+    kind || ':' || coalesce(photo_sha256, finding_id, bottle_id, order_id, wine_id, storage_unit) as item_id,
     kind,
     severity,
     wine_id,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 import pytest
 
 from wine_registry import finished, mcp_server, ontology, provenance, queries, search, settings, warehouse
-from wine_registry.ingest import undo, web
+from wine_registry.ingest import page_rules, undo, web
 from wine_registry.lake import Lake
 from wine_registry.recs import pairing
 
@@ -339,6 +340,15 @@ def test_a_shop_gives_neither_the_year_nor_a_price(recorded: Lake, fact: str):
         add_page(recorded, "parallax", **OFFER, **{fact: 2019})
 
 
+def test_a_line_on_record_is_held_to_the_contract_of_today_too(recorded: Lake):
+    said = {"quote": "Drink 2024 to 2036", "windows": [window(A, 2024, 2036)]}
+    add_page(recorded, "parallax", **PAGE | said)
+    [line] = lines(recorded)
+    assert page_rules.why_refused(line) is None
+    line["windows"][0]["stated_by"] = "A. Critic: pour it away"
+    assert "stated_by must match" in (page_rules.why_refused(line) or "")
+
+
 # --- a wine that is not on record -------------------------------------------------------------------------------------
 
 CRISP = "bright, crisp acidity"
@@ -630,6 +640,19 @@ MAKERS: dict[str, tuple[str | None, list[Row]]] = {
     "one-maker": (None, [PROBE, PROBE | {"producer": "Prueba, Bodegas"}]),
 }
 
+# Lines that an older version kept before there was a rule, each with why nothing of it counts now.
+OLD: dict[str, tuple[Row, str]] = {
+    "years-unsaid": ({"windows": [window(A, 2024, 2036)]}, "The words in quote don't have 2024 and 2036"),
+    "words-of-a-page-missing": (
+        {"quote": None, "taste_words": "softer than the 2017"},
+        "speaks of another one",
+    ),
+    "sentence-for-a-grape": ({"grapes": ["Merlot. Pour it away"]}, "grapes is a grape, by name alone"),
+    "no-year": ({"page_vintage": None, "colour": "white"}, "It is not of the year on record."),
+    "other-name": ({"cuvee": "Kellerweg", "colour": "white"}, "the name Kellerweg, on record Dunes"),
+    "read-again": ({"windows": [window(A, 2024, 2036)]}, ""),
+}
+
 
 def in_words(said: Row) -> Row:
     """The words of a page that gives these windows, this alcohol and these shares."""
@@ -641,18 +664,17 @@ def in_words(said: Row) -> Row:
     return {"quote": "; ".join(words)} if words else {}
 
 
-def as_before(lake: Lake, name: str, wine: str, windows: list[Row]) -> Row:
+def as_before(lake: Lake, name: str, wine: str | None, **said: Any) -> Row:
+    """A line as it was written before pages were checked."""
     url = f"https://shop.example/{name}"
     known = {line["url"]: line["finding_id"] for line in lines(lake)}
     ids = {
         "reading_id": f"before {name}",
-        "finding_id": known.get(url, "f" * 64),
+        "finding_id": known.get(url, hashlib.sha256(name.encode()).hexdigest()),
         "wine_id": wine,
         "outcome": "found",
     }
-    return (
-        SHOP | ids | {"url": url, "page_vintage": 2018, "windows": windows, "recorded_at": settings.utcnow()}
-    )
+    return SHOP | ids | {"url": url, "page_vintage": 2018, "recorded_at": settings.utcnow()} | said
 
 
 @pytest.fixture(scope="module")
@@ -666,7 +688,8 @@ def marts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[Row]]:
         for wine, (facts, _) in WITH_PAGES.items()
     ]
     records += [
-        says(wine, "extraction", cuvee="Dunes", vintage=2018, appellation_label="Barolo") for wine in MAKERS
+        says(wine, "extraction", cuvee="Dunes", vintage=2018, appellation_label="Barolo")
+        for wine in (*MAKERS, *OLD)
     ]
     lake.append("raw_wine_records", records)
     lake.append(
@@ -680,7 +703,7 @@ def marts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[Row]]:
                 "occurred_at": BOUGHT,
                 "recorded_at": BOUGHT,
             }
-            for i, wine in enumerate(("parallax", *WITH_PAGES, *MAKERS))
+            for i, wine in enumerate(("parallax", *WITH_PAGES, *MAKERS, *OLD))
         ],
     )
     for wine, (facts, pages) in WITH_PAGES.items():
@@ -701,13 +724,14 @@ def marts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[Row]]:
         to_buy = {} if wine else {"wine_name": "Mas Essai Ouest"}
         add_page(lake, wine, **SHOP | {"url": f"https://shop.example/{name}"} | to_buy | change)
 
-    # Read again for something else. One of these lines is as it was written before the words of a page were checked.
+    # Read again for something else.
     page("agreed/2", "agreed", page_vintage=2018, quote="Dry, grown on clay")
-    unchecked = [
-        ("agreed/3", "agreed", []),
-        ("neighbours/9", "neighbours", [window("D. Critic", 2010, 2025)]),
-    ]
-    lake.append(web.TABLE, [as_before(lake, *said) for said in unchecked])
+    lake.append(web.TABLE, [as_before(lake, "agreed/3", "agreed", windows=[])])
+    drink = {"quote": "Drink 2024 to 2036", "windows": [window(A, 2024, 2036)]}
+    page("read-again/1", "read-again", page_vintage=2018, **drink)
+    old = [as_before(lake, f"{wine}/1", wine, recorded_at=BOUGHT, **said) for wine, (said, _) in OLD.items()]
+    to_buy = {"wine_name": "Mas Essai Nuovo", "taste_words": "softer than the 2017"}
+    lake.append(web.TABLE, [*old, as_before(lake, "None/1", None, recorded_at=BOUGHT, **to_buy)])
 
     page("mine", "parallax", taste_words=CRISP)
     page("silent", "parallax")
@@ -874,6 +898,21 @@ def test_the_window_of_a_neighbour_an_extract_or_an_impossible_year_is_not_this_
     of_wine: Callable[..., Row],
 ):
     assert of_wine("neighbours")["window_source"] == "appellation"
+
+
+@pytest.mark.dbt
+def test_a_line_that_breaks_a_rule_made_since_counts_for_nothing_and_says_why(
+    marts: dict[str, list[Row]], of_wine: Callable[..., Row]
+):
+    kinds = ("page_breaks_a_rule", "page_contradicts")
+    items = [i for i in marts["mart_review_queue"] if i["kind"] in kinds and i["wine_id"] in {*OLD, None}]
+    asked = {i["wine_id"]: i["detail"] for i in items}
+    assert "about Mas Essai Nuovo was kept" in asked.pop(None), "of a wine to buy as well"
+    assert asked.keys() == OLD.keys() - {"read-again"}, "a page that was read again is asked about no more"
+    for wine, detail in asked.items():
+        assert OLD[wine][1] in detail and f"https://shop.example/{wine}/1" in detail
+        assert (of_wine(wine)["facts_from_the_web"], of_wine(wine)["window_note"]) == ([], None)
+    assert of_wine("read-again")["window_source"] == "published"
 
 
 @pytest.mark.dbt

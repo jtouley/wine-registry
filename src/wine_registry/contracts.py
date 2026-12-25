@@ -222,6 +222,12 @@ def _limit_problems(prop: Mapping[str, Any], value: float, where: str) -> Iterab
         yield f"{where} must be at most {options['maximum']}"
 
 
+def given(fields: Mapping[str, Any]) -> dict[str, Any]:
+    """The fields that say something: a blank string does not."""
+    stripped = {k: (v.strip() or None) if isinstance(v, str) else v for k, v in fields.items()}
+    return {k: v for k, v in stripped.items() if v is not None}
+
+
 def complete_row(table: str, row: Mapping[str, Any]) -> dict[str, Any]:
     """The row with every column of its contract, checked. Raises ContractError naming every problem."""
     contract = load(table)

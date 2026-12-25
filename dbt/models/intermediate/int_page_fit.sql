@@ -1,6 +1,7 @@
--- How each page fits what the owner and the label say of the place and the colour of its wine, one row per page. One that says
--- another place or another colour speaks of another wine: nothing of it is used (int_page_readings), and mart_review_queue has
--- `otherwise`. Reference data gives way to a page, so nothing is held against it.
+-- How each page fits what the owner and the label say of the name, the place and the colour of its wine, one row per page. One that
+-- says another name, place or colour speaks of another wine: nothing of it is used (int_page_readings), and mart_review_queue has
+-- `otherwise`. Reference data gives way to a page, so nothing is held against it. For the name the rule is that of
+-- web._refuse_another_name in Python: no word of its own in common, and neither is the beginning of the other.
 -- What a name of a place means. A country is none of a wine's label, so ontology_names leaves it out.
 with nodes as (
     select n.name_norm, a.hierarchy, a.colours, false as is_country
@@ -18,7 +19,8 @@ pages as (
         finding_id,
         any_value(wine_id) as wine_id,
         arg_max({{ clean("appellation_label") }}, recorded_at) filter (where appellation_label is not null) as place,
-        arg_max(colour, recorded_at) filter (where colour is not null) as colour
+        arg_max(colour, recorded_at) filter (where colour is not null) as colour,
+        arg_max({{ clean("cuvee") }}, recorded_at) filter (where cuvee is not null) as cuvee
     from {{ ref('int_page_makers') }}
     where wine_id is not null and is_of_another is not true
     group by finding_id
@@ -36,6 +38,7 @@ stated as (
 on_record as (
     select
         s.wine_id,
+        s.cuvee,
         coalesce(s.appellation_label, concat_ws(', ', s.region_label, s.country_label)) as place,
         coalesce(
             s.colour,
@@ -58,6 +61,13 @@ select
         not n.is_country and len(list_filter(o.places, lambda h: not starts_with(n.hierarchy || ' → ', h || ' → '))) = 0, true
     ) as names_the_place,
     list_filter([
+        case
+            when {{ maker_words("p.cuvee") }} <> [] and {{ maker_words("o.cuvee") }} <> []
+                and not list_has_any({{ maker_words("p.cuvee") }}, {{ maker_words("o.cuvee") }})
+                and not starts_with({{ normalise("p.cuvee") }}, {{ normalise("o.cuvee") }})
+                and not starts_with({{ normalise("o.cuvee") }}, {{ normalise("p.cuvee") }})
+                then 'the name ' || p.cuvee || ', on record ' || o.cuvee
+        end,
         case
             when len(list_filter(o.places, lambda h:
                 not starts_with(n.hierarchy || ' → ', h || ' → ') and not starts_with(h || ' → ', n.hierarchy || ' → ')

@@ -12,9 +12,9 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from .. import contracts, settings
+from ..contracts import given
 from ..lake import Lake
 from .change import EVENTS, FAULTY, HERE, LEAVES, NOTES, Change, ended, refuse_unless_it_arrived
-from .fields import given
 
 # What a caller says, and the column that holds it.
 TASTE = {

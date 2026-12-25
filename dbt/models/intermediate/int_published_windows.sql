@@ -34,8 +34,6 @@ voices as (
 latest as (
     select *
     from voices
-    -- A window that opens before the vintage is of another wine, or misread.
-    where first_year >= vintage and last_year >= first_year
     qualify stated_on is null or stated_on = max(stated_on) over (partition by wine_id, who)
 ),
 

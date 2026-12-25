@@ -12,6 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from .. import contracts, settings
+from ..contracts import given
 from . import blend, wines
 from .temperature import celsius
 from .wines import Facts
@@ -21,12 +22,6 @@ BOUGHT = ("merchant", "purchase_price_usd", "shipping_usd", "duties_usd", "purch
 OF_A_BOTTLE = (*PLACE, *BOUGHT, "note")
 ALSO_CALLED = {"price": "purchase_price_usd", "shipping": "shipping_usd", "duties": "duties_usd"}
 _DEGREES = ("storage_temp_c", "serve_temp_min_c", "serve_temp_max_c")
-
-
-def given(fields: Mapping[str, Any]) -> dict[str, Any]:
-    """The fields that say something: a blank string does not."""
-    stripped = {k: (v.strip() or None) if isinstance(v, str) else v for k, v in fields.items()}
-    return {k: v for k, v in stripped.items() if v is not None}
 
 
 def split(fields: Mapping[str, Any]) -> tuple[Facts, dict[str, Any]]:

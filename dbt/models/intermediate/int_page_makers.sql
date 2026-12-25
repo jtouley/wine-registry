@@ -1,7 +1,8 @@
 -- The readings that speak of a wine and its year by what they say of themselves, and whose wine each page speaks of: the producer
 -- it names, or the one whose own page it is. A page of another producer's wine is no page of this one (is_of_another). Its
 -- producer shares no word with the one on record, by the rule of web.is_another_maker in Python; and while nobody stated one,
--- two pages that name two producers cannot both be right, so neither counts. mart_review_queue names them.
+-- two pages that name two producers cannot both be right, so neither counts. mart_review_queue names them. A line that breaks a
+-- rule of today is no page either (ingest/page_rules.py).
 with pages as (
     select
         * exclude (about),
@@ -11,7 +12,9 @@ with pages as (
             case when publisher_kind = 'producer' then {{ clean("publisher") }} end
         ) as maker
     from {{ ref('raw_web_facts') }}
-    where read_as = 'page' and taken_back is not true
+    where
+        read_as = 'page' and taken_back is not true
+        and reading_id not in (select reading_id from {{ staged('web_facts_refused') }})
     window one_page as (
         partition by finding_id order by recorded_at rows between unbounded preceding and unbounded following
     )
@@ -23,11 +26,8 @@ of_this_year as (
     from pages as p
     left join {{ ref('int_wine_claims') }} as c on c.wine_id = p.wine_id
     where
-        p.about in ('this_wine', 'any_vintage')
-        and (
-            p.wine_id is null
-            or (c.wine_id is not null and (p.page_vintage is null or p.page_vintage is not distinct from c.vintage))
-        )
+        p.about = 'any_vintage' and (p.wine_id is null or c.wine_id is not null)
+        or p.about = 'this_wine' and (p.wine_id is null or (c.wine_id is not null and p.page_vintage is not distinct from c.vintage))
 ),
 
 several_makers as (

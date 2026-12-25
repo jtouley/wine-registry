@@ -18,10 +18,11 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from .. import settings
+from ..contracts import given
 from ..lake import Lake
 from . import cellar, naming, wines
 from .change import EVENTS, HERE, MISTAKE, NEVER_HERE, TASTINGS, Change, as_kept, changing
-from .fields import given, refuse_bought_before_the_vintage, split
+from .fields import refuse_bought_before_the_vintage, split
 from .wines import Facts
 
 _ORDER_IDS = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/jtouley/wine-registry/orders")

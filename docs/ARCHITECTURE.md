@@ -458,8 +458,11 @@ for all of them.
 - **A page counts only as long as it speaks of this producer's wine.** When the owner or a label names another one later, nothing of
   the page is used any more, and `mart_review_queue` says so. While nobody has named one, two pages that name two producers cannot
   both be right, and neither counts. Two names are taken for one producer when they share a word that isn't common to many.
-  The same goes for a page that gives another place or another colour than the owner or the label (`int_page_fit`): a house can have a
+  The same goes for a page that gives another name, place or colour than the owner or the label (`int_page_fit`): a house can have a
   red and a white of one name. A place inside the one on record, or around it, is no other place.
+- **The rules for a line hold for old lines too.** `ingest/page_rules.py` has them once: `save_web_pages` asks them before it writes, and
+  every build asks them again of what is on record. So a page that was kept before there was a rule counts for nothing once there is
+  one. Its line stays as it is, and `mart_review_queue` has the reason until the page is read again.
 - **How a wine tastes** is kept in the page's exact words (`taste_words`), never summed up and never a comparison with another wine.
   `mart_wine_descriptions` has them with the page and its publisher, so that a wine that is described as crisp can go before one
   nobody described. `ontology.text_axes` reads the words, without counting a bare mention of the acidity: on a page, saying
