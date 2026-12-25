@@ -324,7 +324,7 @@ def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model
 
 
 @pytest.mark.dbt
-def test_a_bottle_without_a_vintage_asks_for_a_photo(lake, capsys):
+def test_a_bottle_without_a_vintage_asks_for_a_photo(lake, no_text_model, capsys):
     assert cli.main(["seed", "seeds/example.yaml"]) == 0 and cli.main(["build"]) == 0
     capsys.readouterr()
     assert cli.main(["reminders"]) == 0
