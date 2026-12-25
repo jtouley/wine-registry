@@ -10,7 +10,7 @@ import pytest
 from PIL import ExifTags, Image
 
 from wine_registry import connections, finished, pages, provenance, settings
-from wine_registry.ingest import cellar, drinking, mistakes
+from wine_registry.ingest import cellar, drinking, mistakes, web
 from wine_registry.recs import cellar as at_home
 from wine_registry.recs import shelf
 
@@ -163,6 +163,18 @@ def test_a_day_that_has_not_begun_for_them_is_refused(lake, today):
     cellar.add_bottle(lake, **WINE, purchase_date=today)
     with pytest.raises(ValueError, match="purchase_date is in the future"):
         cellar.add_bottle(lake, **WINE, purchase_date=today + timedelta(days=1))
+
+
+def test_a_page_was_read_on_their_day(lake, today):
+    cellar.add_bottle(lake, **WINE)
+    [wine_id] = {bottle["wine_id"] for bottle in cellar.bottles(lake).values()}
+    page = {"url": "https://example.org/wine", "publisher": "Example", "publisher_kind": "other"}
+    page |= {"wine_id": wine_id, "read_as": "page", "about": "any_vintage", "quote": "Chalk and lemon."}
+    web.add_pages(lake, [page])
+    web.add_nothing_found(lake, wine_id, ["abv"], "Domaine Imaginaire 2015")
+    assert [line["read_on"] for line in lake.rows(web.TABLE)] == [str(today)] * 2
+    with pytest.raises(ValueError, match="read_on is in the future"):
+        web.add_pages(lake, [page | {"read_on": today + timedelta(days=1)}])
 
 
 def test_tables_say_when_they_were_made_on_the_owners_clock(lake, tables, today):
