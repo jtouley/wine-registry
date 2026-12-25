@@ -2,7 +2,8 @@
 """Measure how often the search is right, on the questions of scripts/search_questions.py.
 
 Of the questions whose wine is in the data: how often it comes first, and among the first five. Of those whose wine or whole
-producer was taken out of the data: how often a wine is given as found all the same. Each with its Wilson interval at 95%.
+producer was taken out of the data: how often a wine is given as found all the same. And how often the first is given as the
+same wine, not as one that is only alike, and is another. Each with its Wilson interval at 95%.
 Choose settings with `tune` only; `test` is for the numbers that are reported.
 
 Usage: measure_search.py <lake folder> <questions.json> <tune|test> [--show N]
@@ -71,6 +72,7 @@ def measured(
             start = time.perf_counter()
             found = search.hits(search.outside(con, search.understood(question["query"], known), known))
             right = [bool(set(f.wine["reference_ids"]) & set(question["ids"])) for f in found]
+            sure = bool(found) and not search.doubts(found[0], found)
             rows.append(
                 {
                     "kind": kind,
@@ -78,6 +80,8 @@ def measured(
                     "found": bool(found),
                     "first": right[:1] == [True],
                     "among the first five": any(right[:FIRST]),
+                    "as the same wine": sure,
+                    "wrongly as the same wine": sure and not right[0],
                     "best": f"{found[0].wine['producer']} | {found[0].wine['name']}" if found else None,
                 }
                 | question
@@ -96,10 +100,11 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
     for row in rows:
         by_kind[row["kind"]].append(row)
         by_form[row["kind"], row["form"]].append(row)
-    for what in ("first", "among the first five", "found"):
-        print(f"present, {what:22}", share(by_kind["present"], what))
+    for what in ("first", "among the first five", "found", "as the same wine", "wrongly as the same wine"):
+        print(f"{'present, ' + what:42}", share(by_kind["present"], what))
     for kind in ("absent_producer", "absent_wine"):
-        print(f"{kind + ', found all the same':32}", share(by_kind[kind], "found"))
+        for what in ("found", "wrongly as the same wine"):
+            print(f"{kind + ', ' + what:42}", share(by_kind[kind], what))
     for (kind, form), some in sorted(by_form.items()):
         print(f"  {kind}, {form}: {share(some, 'first' if kind == 'present' else 'found')}")
     seconds = sorted(row["seconds"] for row in rows)

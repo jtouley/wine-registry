@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
+from functools import partial
 from types import ModuleType
 from typing import Any
 
@@ -11,7 +11,6 @@ import duckdb
 import pytest
 
 from wine_registry import ontology, search, settings
-from wine_registry.lake import Lake
 
 Row = dict[str, Any]
 Find = Callable[..., Row]
@@ -53,6 +52,7 @@ OUTSIDE += [
     outside(house, 2013, "Cabernet Sauvignon", "Alder Valley", "Cabernet Sauvignon", "red")
     for house in ("Ashdown", "Birchall", "Corvane", "Dunmarsh", "Eskrigg", "Fenwold", "Garrowby")
 ]
+OUTSIDE.append(outside("Eskrigg", 2013, "Cabernet Sauvignon", "Sorrel Valley", "Cabernet Sauvignon", "red"))
 # Words that so many houses use that they tell little; in these few wines they would tell much.
 COMMON = [
     "blend",
@@ -67,22 +67,7 @@ COMMON = [
     "sous",
     "la",
 ]
-OWN: list[Row] = [
-    {
-        "wine_id": "tolm-2019",
-        "producer": "Bodega Tolmes",
-        "cuvee": "Altozano",
-        "vintage": 2019,
-        "colour": "red",
-    },
-    {
-        "wine_id": "tolm-2020",
-        "producer": "Bodega Tolmes",
-        "cuvee": "Altozano",
-        "vintage": 2020,
-        "colour": "red",
-    },
-]
+OWN: Row = {"producer": "Bodega Tolmes", "cuvee": "Altozano", "colour": "red", "grapes": ["tempranillo"]}
 
 
 @pytest.fixture
@@ -93,6 +78,13 @@ def names(
     bought in two vintages."""
     con = tables(
         dim_reference_wines=[w | {"reference_id": f"{w['corpus']}:{i}"} for i, w in enumerate(OUTSIDE)],
+        dim_appellations=[{"appellation_id": "alder", "hierarchy": "Testland → Upper Osmond → Alder Valley"}],
+        dim_wines=[
+            OWN | {"wine_id": f"tolm-{year}", "vintage": year, "appellation_id": "alder"}
+            for year in (2019, 2020)
+        ]
+        + [{"wine_id": "unread", "producer": "Unknown producer", "cuvee": "Nº 5", "is_nv": True}],
+        mart_cellar_current=[OWN | {"wine_id": "nowhere", "cuvee": "Risco", "appellation": "Peña Alta"}] * 2,
         fct_cellar_inventory=[
             {"bottle_id": "a", "wine_id": "tolm-2019", "status": "consumed", "is_current": True},
             {"bottle_id": "b", "wine_id": "tolm-2020", "status": "in_cellar", "is_current": True},
@@ -114,10 +106,8 @@ def names(
 
 
 @pytest.fixture
-def find(names: duckdb.DuckDBPyConnection, lake: Lake) -> Find:
-    said = {"source": "owner", "recorded_at": datetime(2026, 6, 1, 12)}
-    lake.append("raw_wine_records", [w | said | {"record_id": f"r{i}"} for i, w in enumerate(OWN)])
-    return lambda text, **more: search.find(names, lake, text, **more)
+def find(names: duckdb.DuckDBPyConnection) -> Find:
+    return partial(search.find, names)
 
 
 def found(answer: Row) -> list[tuple[str, str]]:
@@ -174,9 +164,8 @@ def test_accents_and_apostrophes_do_not_matter(find: Find):
 def test_the_answer_says_what_each_source_knows_and_how_old_it_is(find: Find):
     answer = find("parallax 2016")
     [wine] = answer["wines"]
-    assert answer["said"].startswith("One wine fits. The question does not name its producer")
     assert answer["asked"]["vintage"] == 2016
-    assert (wine["vintages"], wine["knows_this_vintage"], wine["fit"]) == ("2011-2012, 2014-2016", True, 1.0)
+    assert (wine["vintages"], wine["fit"]) == ("2011-2012, 2014-2016", 1.0)
     reviews, ratings = wine["sources"]
     assert (reviews["source"], reviews["collected"], reviews["price_usd_then"]) == (
         "winemag",
@@ -185,18 +174,50 @@ def test_the_answer_says_what_each_source_knows_and_how_old_it_is(find: Find):
     )
     assert (ratings["source"], ratings["grapes"], ratings["abv"]) == ("xwines", ["Merlot", "Malbec"], "14.5")
     assert reviews["price_usd_then_of_this_vintage"] is None
-    assert find("parallax 2009")["wines"][0]["knows_this_vintage"] is False
     assert find("parallax", vintage=2012)["wines"][0]["sources"][0]["price_usd_then_of_this_vintage"] == "60"
 
 
-def test_a_hit_whose_producer_was_not_asked_for_says_so(find: Find):
-    [wine] = find("parallax")["wines"]
-    assert (
-        wine["check"]
-        == "Its producer is Rodell Stone, which the question does not say in full: compare it with the label."
-    )
-    assert find("rodell stone parallax")["wines"][0]["check"] is None
-    assert find("rodel stone paralax")["wines"][0]["read_as"] == {"rodel": "rodell", "paralax": "parallax"}
+@pytest.mark.parametrize(
+    "text, sure",
+    [
+        ("rodell stone parallax meritage 2016", "same wine and year"),
+        ("rodell stone parallax meritage 2009", "same wine, other years"),
+        ("rodell stone parallax meritage", "same wine, no year asked"),
+    ],
+)
+def test_the_answer_says_whether_it_is_the_same_wine_and_year(find: Find, text: str, sure: str):
+    answer = find(text)
+    assert (answer["wines"][0]["how_sure"], answer["wines"][0]["check"]) == (sure, None)
+    assert answer["said"].startswith("A wine here has the maker and the name asked for")
+
+
+@pytest.mark.parametrize(
+    "text, check",
+    [
+        ("parallax meritage 2016", "its producer is Rodell Stone, which the question does not say in full"),
+        (
+            "rodell stone parallax 2016",
+            "its name is Parallax Red Meritage, which the question does not say in full",
+        ),
+        ("rodel stone parallax meritage 2016", "rodel was read as rodell"),
+    ],
+)
+def test_a_wine_that_is_only_alike_comes_with_what_to_ask(find: Find, text: str, check: str):
+    answer = find(text)
+    assert answer["wines"][0]["how_sure"] == "only alike"
+    assert answer["wines"][0]["check"] == f"Compare with the label, or ask the person: {check}."
+    assert answer["said"].startswith("Only wines that are alike")
+
+
+def test_two_wines_of_one_name_are_told_apart_by_the_person(find: Find):
+    answer = find("Eskrigg Cabernet Sauvignon 2013")
+    assert {(w["place"], w["how_sure"]) for w in answer["wines"]} == {
+        ("Alder Valley", "only alike"),
+        ("Sorrel Valley", "only alike"),
+    }
+    assert "from another place or in another colour" in answer["wines"][0]["check"]
+    first = find("Eskrigg Cabernet Sauvignon Sorrel Valley 2013")["wines"][0]
+    assert (first["place"], first["how_sure"]) == ("Sorrel Valley", "same wine and year")
 
 
 # --- not finding ----------------------------------------------------------------------------------------------------
@@ -236,10 +257,7 @@ def test_a_house_of_nearly_the_same_name_is_asked_about_and_not_taken_for_it(fin
     assert "ask whether that is one house" in answer["other_wines_like_it"][0]["why_not"]
     # Said without the rest of the name it may be the house, and the answer says what to compare.
     [red] = find("quillon val-tessin sous la tour rouge")["wines"]
-    assert (
-        red["check"]
-        == "Its producer is Domaine Arsène Quillon, which the question does not say in full: compare it with the label."
-    )
+    assert red["how_sure"] == "only alike" and "its producer is Domaine Arsène Quillon" in red["check"]
 
 
 def test_another_wine_of_the_house_is_not_the_wine(find: Find):
@@ -274,12 +292,21 @@ def test_words_that_fit_many_houses_name_no_wine(find: Find):
 
 
 def test_the_wines_of_the_cellar_are_found_with_what_is_left_of_them(find: Find):
-    answer = find("tolmes altozano 2020")
-    assert [(w["wine_id"], w["is_this_vintage"], w["bottles_here"]) for w in answer["in_the_cellar"]] == [
-        ("tolm-2019", False, 0),
-        ("tolm-2020", True, 1),
+    answer = find("bodega tolmes altozano 2020")
+    assert [(w["wine_id"], w["how_sure"], w["bottles_here"]) for w in answer["in_the_cellar"]] == [
+        ("tolm-2019", "same wine, other years", 0),
+        ("tolm-2020", "same wine and year", 1),
     ]
-    assert answer["wines"] == [] and answer["said"] == "One wine fits."
+    assert answer["wines"] == []
+
+
+def test_a_wine_of_the_cellar_is_found_once_also_when_its_place_is_unknown(find: Find):
+    [wine] = find("tolmes risco peña alta")["in_the_cellar"]
+    assert (wine["wine_id"], wine["place"], wine["vintage"]) == ("nowhere", "Peña Alta", "undated")
+
+
+def test_a_wine_whose_producer_nobody_knows_has_none(find: Find):
+    assert find("unknown producer")["in_the_cellar"] == []
 
 
 # --- the measuring --------------------------------------------------------------------------------------------------
@@ -287,7 +314,6 @@ def test_the_wines_of_the_cellar_are_found_with_what_is_left_of_them(find: Find)
 
 def test_what_is_measured_leaves_out_the_wines_that_are_taken_away(
     names: duckdb.DuckDBPyConnection,
-    lake: Lake,
     script: Callable[[str], ModuleType],
     monkeypatch: pytest.MonkeyPatch,
 ):
@@ -304,10 +330,11 @@ def test_what_is_measured_leaves_out_the_wines_that_are_taken_away(
     ]
     asked = {"query": "ashdown cabernet", "form": "producer, grape", "ids": gone}
     there = {"query": "parallax", "form": "name", "ids": ["winemag:0"]}
-    con = measure.without(lake, gone)
+    con = measure.without(None, gone)
     assert "ashdown" not in search.known_words(con)
     absent, present = measure.measured(con, {"absent_producer": [asked], "present": [there]})
     assert (absent["found"], present["first"], present["among the first five"]) == (False, True, True)
+    assert (present["as the same wine"], present["wrongly as the same wine"]) == (False, False)
 
 
 def test_the_interval_of_a_share(script: Callable[[str], ModuleType]):

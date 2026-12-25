@@ -24,7 +24,6 @@ from rapidfuzz.distance import OSA
 
 from . import ontology, queries, settings
 from .ingest import wines
-from .lake import Lake
 
 Wine = Mapping[str, Any]  # a row of mart_wine_names, or a wine of the cellar in its shape
 _YEAR = re.compile(r"\b(?:19[5-9]\d|20\d\d)\b")
@@ -63,6 +62,9 @@ class Fit:
     read_as: Mapping[str, str]
     unexplained: tuple[str, ...]  # words of the question that name something, and that the wine does not have
     unstated: tuple[str, ...]  # telling words of its producer that the question does not have
+    unstated_name: tuple[
+        str, ...
+    ]  # words of its name that the question does not have, and that may tell two wines apart
     against: tuple[str, ...]  # what the question says that the wine is not
     shares_producer: bool  # the question has a telling word of its producer
 
@@ -74,6 +76,11 @@ class Fit:
     def names_house(self) -> bool:
         """Whether the question says who made the wine, as far as the producer's name tells that."""
         return self.shares_producer and not self.unstated
+
+    @property
+    def is_in_full(self) -> bool:
+        """Whether the question has the producer's name and the wine's, written alike, and nothing else that names a wine."""
+        return self.names_house and not (self.unstated_name or self.unexplained or self.read_as)
 
 
 def _rules() -> dict[str, Any]:
@@ -257,6 +264,7 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
         read_as,
         tuple(unexplained),
         tuple(sorted(w for w in telling if not _is_used(w, used))),
+        tuple(w for w in name - {*_rules()["same_wine_without"]} if not _is_used(w, used)),
         tuple(_against(question, wine, every)),
         any(_is_used(w, used) for w in telling),
     )
@@ -304,7 +312,6 @@ def _is_blend(grape: str) -> bool:
 
 def find(
     con: duckdb.DuckDBPyConnection,
-    lake: Lake,
     text: str,
     *,
     vintage: int | None = None,
@@ -316,7 +323,7 @@ def find(
     `wines` and `in_the_cellar` hold what fits. `other_wines_like_it` has names alone, each with why it is not the wine
     asked for, or what to ask the person first.
     """
-    own = _own_wines(con, lake)
+    own = _own_wines(con)
     known = {w: 1 for wine in own for w in _every(wine)} | known_words(con)
     asked = understood(text, known, vintage, colour)
     others = outside(con, asked, known)
@@ -330,17 +337,17 @@ def find(
             "colour": asked.colour,
         },
         "said": _said(found, found_mine, near, general=not found and any(map(is_it, others))),
-        "in_the_cellar": [_described_own(f, asked) for f in found_mine[:limit]],
-        "wines": _described(con, found[:limit], asked),
+        "in_the_cellar": [_described_own(f, found_mine, asked) for f in found_mine[:limit]],
+        "wines": _described(con, found, asked, limit),
         "more_wines_fit": max(len(found) - limit, 0),
         "other_wines_like_it": [_told_apart(f) for f in near[:limit]],
     }
 
 
 def hits(fits: Sequence[Fit]) -> list[Fit]:
-    """The wines that count as found, of those that `outside` gives. None, when the question names no house and the wines of
-    many fit it alike: then its words are no name."""
-    found = [f for f in fits if is_it(f)]
+    """The wines that count as found, of those that `outside` gives, one named in full first. None, when the question names no
+    house and the wines of many fit it alike: then its words are no name."""
+    found = sorted((f for f in fits if is_it(f)), key=lambda f: not f.is_in_full)
     alike = {tuple(f.wine["producer_words"]) for f in found if f.explained == found[0].explained}
     named = any(f.names_house for f in found)
     return found if named or len(alike) <= _rules()["too_many_producers"] else []
@@ -364,26 +371,20 @@ def is_near(fit: Fit) -> bool:
 def _said(found: Sequence[Fit], mine: Sequence[Fit], near: Sequence[Fit], general: bool) -> str:
     if general and not mine:
         return "These words fit wines of many producers, so they name none: ask for the producer or the wine's name."
+    if any(not doubts(f, fits) for fits in (found, mine) for f in fits):
+        return "A wine here has the maker and the name asked for: `how_sure` says which, and whether its year is here too."
     if found or mine:
-        names = {(tuple(f.wine["producer_words"]), tuple(f.wine["name_words"])) for f in found}
-        fits = (
-            "Several wines fit: compare them with the label, or ask which it is."
-            if len(names) > 1
-            else "One wine fits."
-        )
-        by_name_only = not any(f.names_house for f in (*found, *mine))
-        return (
-            f"{fits} The question does not name its producer in full: see `check` first."
-            if by_name_only
-            else fits
-        )
+        return "Only wines that are alike, and it may be another one: do what `check` says before taking their facts."
     nothing = "No stored wine fits. The stored data has gaps, so that says nothing about the wine itself."
     warning = " What is in other_wines_like_it is not this wine: don't take its facts."
     return nothing + warning if near else nothing
 
 
-def _described(con: duckdb.DuckDBPyConnection, fits: Sequence[Fit], asked: Question) -> list[dict[str, Any]]:
+def _described(
+    con: duckdb.DuckDBPyConnection, found: Sequence[Fit], asked: Question, limit: int
+) -> list[dict[str, Any]]:
     """What the sources know of each wine, source by source."""
+    fits = found[:limit]
     ids = [i for f in fits for i in f.wine["reference_ids"]]
     said = queries.rows(con, "SELECT * FROM dim_reference_wines WHERE list_contains(?, reference_id)", [ids])
     rows = {row["reference_id"]: row for row in said}
@@ -393,24 +394,49 @@ def _described(con: duckdb.DuckDBPyConnection, fits: Sequence[Fit], asked: Quest
             "name": f.wine["name"],
             "colour": f.wine["colour"],
             "place": f.wine["place"],
-            **_how_well(f),
+            **_how_well(f, found, asked),
             "vintages": _spans(f.wine["vintages"]),
-            "knows_this_vintage": asked.vintage in f.wine["vintages"] if asked.vintage else None,
             "sources": _sources([rows[i] for i in f.wine["reference_ids"]], asked.vintage),
         }
         for f in fits
     ]
 
 
-def _how_well(fit: Fit) -> dict[str, Any]:
-    """How it was matched, with what to compare with the label before its facts are taken."""
-    check = f"Its producer is {fit.wine['producer']}, which the question does not say in full: compare it with the label."
+def _how_well(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]:
+    """How sure it is that this is the wine, with what to compare with the label before its facts are taken."""
+    ask = doubts(fit, found)
+    if ask:
+        sure = "only alike"
+    elif asked.vintage is None:
+        sure = "same wine, no year asked"
+    else:
+        sure = "same wine and year" if asked.vintage in fit.wine["vintages"] else "same wine, other years"
     return {
+        "how_sure": sure,
+        "check": f"Compare with the label, or ask the person: {'; '.join(ask)}." if ask else None,
         "fit": round(fit.explained, 2),
-        "read_as": dict(fit.read_as),
-        "not_in_its_name": list(fit.unexplained),
-        "check": None if fit.names_house else check,
     }
+
+
+def doubts(fit: Fit, found: Sequence[Fit]) -> list[str]:
+    """Why a wine that fits may be another one all the same. Without any, the question has its producer and name in full, as
+    they are written, and those of no other wine here."""
+    producer, name = fit.wine["producer"], fit.wine["name"]
+    why = []
+    if not fit.names_house:
+        why.append(f"its producer is {producer}, which the question does not say in full")
+    if fit.unstated_name:
+        why.append(f"its name is {name}, which the question does not say in full")
+    if fit.unexplained:
+        why.append(f"it does not have {' '.join(fit.unexplained)} in its name")
+    why += [f"{word} was read as {other}" for word, other in fit.read_as.items()]
+    if not why and any(_which(f) != _which(fit) and f.is_in_full for f in found):
+        why.append("another wine here has the same name, from another place or in another colour")
+    return why
+
+
+def _which(fit: Fit) -> tuple[Any, ...]:
+    return tuple(fit.wine[k] for k in ("producer_words", "name_words", "place", "colour"))
 
 
 def _sources(rows: Sequence[Mapping[str, Any]], vintage: int | None) -> list[dict[str, Any]]:
@@ -476,48 +502,48 @@ def _told_apart(fit: Fit) -> dict[str, Any]:
 # --- the cellar's own wines -----------------------------------------------------------------------------------------
 
 
-def _own_wines(con: duckdb.DuckDBPyConnection, lake: Lake) -> list[Wine]:
-    """Every wine on record, also those that are drunk and those whose place the ontology does not know."""
-    described = {
-        r[0]: r[1:]
-        for r in con.execute("SELECT wine_id, colour, region, country, grapes FROM dim_wines").fetchall()
-    }
-    bottles = con.execute(
-        "SELECT wine_id, count(*) FILTER (status = 'in_cellar'), count(*) FROM fct_cellar_inventory WHERE is_current"
-        " GROUP BY wine_id"
-    ).fetchall()
-    counts = {wine_id: (here, ever) for wine_id, here, ever in bottles}
-    found: list[Wine] = []
-    for wine_id, facts in wines.on_record(lake).items():
-        colour, region, country, grapes = described.get(wine_id, (facts.get("colour"), None, None, None))
-        stated = [facts.get(f) or "" for f in ("appellation_label", "region_label", "country_label")]
-        grape_ids = grapes or [g for g in map(ontology.grape_id, facts.get("grapes", [])) if g]
-        found.append(
-            {
-                "wine_id": wine_id,
-                "producer": facts.get("producer"),
-                "name": " ".join(facts[f] for f in ("cuvee", "classification") if facts.get(f)) or None,
-                "place": facts.get("appellation_label"),
-                "vintage": wines.when(facts),
-                "colour": colour,
-                "grape_ids": list(grape_ids),
-                "producer_words": words_of(facts.get("producer") or ""),
-                "name_words": words_of(" ".join(facts.get(f) or "" for f in ("cuvee", "classification"))),
-                "other_words": words_of(
-                    " ".join([*stated, region or "", country or "", *facts.get("grapes", [])])
-                ),
-                "bottles_here": counts.get(wine_id, (0, 0))[0],
-                "bottles_ever": counts.get(wine_id, (0, 0))[1],
-            }
-        )
-    return found
+# dim_wines has every wine ever recorded whose place is known; mart_cellar_current also those still here whose place is not.
+_ON_RECORD = """
+WITH wines AS (
+    SELECT wine_id, nullif(producer, 'Unknown producer') AS producer, concat_ws(' ', cuvee, classification) AS name,
+        appellation_label AS place, vintage, is_nv, colour, w.grapes, w.country, w.region, a.hierarchy
+    FROM dim_wines AS w LEFT JOIN dim_appellations AS a USING (appellation_id)
+    UNION ALL
+    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, country, region, hierarchy
+    FROM mart_cellar_current WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines)
+),
+bottles AS (
+    SELECT wine_id, count(*) FILTER (status = 'in_cellar') AS bottles_here, count(*) AS bottles_ever
+    FROM fct_cellar_inventory WHERE is_current GROUP BY wine_id
+)
+SELECT wines.* REPLACE (nullif(name, '') AS name),
+    coalesce(bottles_here, 0) AS bottles_here, coalesce(bottles_ever, 0) AS bottles_ever
+FROM wines LEFT JOIN bottles USING (wine_id) ORDER BY wine_id
+"""
+
+
+def _own_wines(con: duckdb.DuckDBPyConnection) -> list[Wine]:
+    """The wines on record, also those that are drunk."""
+    return [
+        wine
+        | {
+            "vintage": wines.when(wine),
+            "vintages": [wine["vintage"]],
+            "grape_ids": wine["grapes"] or [],
+            "producer_words": words_of(wine["producer"] or ""),
+            "name_words": words_of(wine["name"] or ""),
+            "other_words": words_of(
+                " ".join(wine[c] or "" for c in ("place", "region", "country", "hierarchy"))
+            ),
+        }
+        for wine in queries.rows(con, _ON_RECORD)
+    ]
 
 
 def _every(wine: Wine) -> Iterable[str]:
     return (*wine["producer_words"], *wine["name_words"], *wine["other_words"])
 
 
-def _described_own(fit: Fit, asked: Question) -> dict[str, Any]:
+def _described_own(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]:
     shown = ("wine_id", "producer", "name", "place", "vintage", "colour", "bottles_here", "bottles_ever")
-    same = None if asked.vintage is None else fit.wine["vintage"] == str(asked.vintage)
-    return {k: fit.wine[k] for k in shown} | _how_well(fit) | {"is_this_vintage": same}
+    return {k: fit.wine[k] for k in shown} | _how_well(fit, found, asked)

@@ -123,9 +123,10 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 - **Search** (`search.py`) finds a wine by the words a person types or a label shows, among the outside wines and all that were
   ever in the cellar. `mart_wine_names` holds each outside wine once, with the years and sources of all its rows, and
   `mart_wine_words` says which wines have a word. A word is worth more the fewer houses use it. A wine is given as found only when
-  no word that names something is left over and neither the colour nor the grape contradicts it. A hit on a wine whose house the
-  question did not name asks for that house to be checked. The nearest other wines are named as what they are, with the reason,
-  and without their facts. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
+  no word that names something is left over and neither the colour nor the grape contradicts it. Each says how sure it is: the
+  same wine and year, the same wine in other years, or only alike, with what to ask the person first. The nearest other wines are
+  named as what they are, with the reason, and without their facts. It reads the finished tables through the connection it is
+  given, and nothing else. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) reads the labels, compares each with the palate profile, and its price with what the wine or its
   appellation usually costs.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well. Until there is one, it is the mean of everything bought,
