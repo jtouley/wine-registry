@@ -190,7 +190,9 @@ def test_what_the_owner_likes_is_the_seed_when_nothing_is_given_but_never_what_t
 
 
 def test_without_a_profile_or_a_corpus_it_abstains(similar_cellar, tables):
-    assert "What you like is not on record yet" in recommend(tables(), embed=words)["remarks"][0]
+    nothing = recommend(tables(), embed=words)
+    assert "What you like is not on record yet" in nothing["remarks"][0]
+    assert nothing["limits"] == [], "nothing was looked up, so nothing was kept to"
     answer = recommend(similar_cellar([]), seed_wine_id="seed", embed=words)
     assert answer["recommendations"] == [] and "no corpus" in " ".join(answer["remarks"])
 

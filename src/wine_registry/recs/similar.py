@@ -104,7 +104,7 @@ def recommend(
         "remarks": seed.remarks,
     }
     if seed.structure is None and seed.notes is None:
-        return answer
+        return answer | {"limits": []}  # nothing was looked up, so nothing was kept to
     atlas = Atlas(con, limits)
     if atlas.unknown:
         names = ", ".join(clean(n, 40) for n in atlas.unknown)

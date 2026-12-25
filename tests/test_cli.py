@@ -332,9 +332,8 @@ def test_a_bottle_without_a_vintage_asks_for_a_photo(lake, capsys):
     assert "neck label" in asked["text"]
     assert cli.main(["drink-now"]) == 0
     answer = json.loads(capsys.readouterr().out)
-    assert (
-        [r["wine_id"] for r in answer["reminders"]] == [asked["wine_id"]] == [answer["queue"][-1]["wine_id"]]
-    )
+    [undated] = answer["without_a_window"]
+    assert [r["wine_id"] for r in answer["reminders"]] == [asked["wine_id"]] == [undated["wine_id"]]
 
 
 def test_a_day_is_written_year_first(lake, capsys):
