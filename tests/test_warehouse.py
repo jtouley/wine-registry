@@ -27,7 +27,7 @@ from PIL import Image
 
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
-from wine_registry.ingest import cellar, change, mistakes, units
+from wine_registry.ingest import cellar, change, mistakes, units, wines
 from wine_registry.lake import Lake
 from wine_registry.recs import pairing, reminders
 
@@ -916,10 +916,26 @@ SHARES: dict[str, tuple[Row, Row, str | None]] = {
         {"grapes": ["bonarda", "merlot"], "grape_shares": [60, None]},
         None,
     ),
-    # The shares belong to the names beside them, not to those of a later line.
+    # What a stronger or a weaker line says as well (SAID_TOO). The same grapes once more take no share away, and a label adds
+    # the shares to what the owner said; but whoever names fewer grapes, or others, doesn't get the longer list back.
     "said-anew": (
         {"grapes": ["Charbono", "Merlot"], "grape_shares": [38, 20]},
-        {"grapes": ["merlot", "bonarda"], "grape_shares": None},
+        {"grapes": ["bonarda", "merlot"], "grape_shares": [38, 20]},
+        "The years are those of Charbono, 38 % of the wine.",
+    ),
+    "label-adds": (
+        {"grapes": ["Merlot"]},
+        {"grapes": ["syrah", "merlot"], "grape_shares": [60, 40]},
+        None,
+    ),
+    "shortened": (
+        {"grapes": ["Syrah", "Merlot"], "grape_shares": [60, 40]},
+        {"grapes": ["merlot"], "grape_shares": None},
+        None,
+    ),
+    "said-otherwise": (
+        {"grapes": ["Merlot", "Syrah"]},
+        {"grapes": ["merlot", "syrah"], "grape_shares": None},
         None,
     ),
     "unknown-first": (
@@ -937,6 +953,13 @@ SHARES: dict[str, tuple[Row, Row, str | None]] = {
         {"grapes": ["bonarda"], "grape_shares": [80]},
         None,
     ),
+}
+SAID_TOO: dict[str, tuple[str, Row]] = {
+    "half-and-half": ("extraction", {"grapes": ["Zinfandel"], "grape_shares": [99.0]}),
+    "said-anew": ("owner", {"grapes": ["Merlot", "Bonarda"]}),
+    "label-adds": ("extraction", {"grapes": ["Shiraz", "Merlot"], "grape_shares": [60, 40]}),
+    "shortened": ("owner", {"grapes": ["Merlot"]}),
+    "said-otherwise": ("extraction", {"grapes": ["Merlot", "Malbec"], "grape_shares": [90, 10]}),
 }
 PEAKS: dict[str, tuple[Row, Row, tuple[int, int, int, int]]] = {
     # Two sound lines that cross: the later and stronger one stands, and the curve gives the other year.
@@ -1201,8 +1224,7 @@ def odd_claims() -> list[Row]:
     found = [says(wine, **({"producer": "Mas Essai"} | said)) for wine, said in told.items()]
     for wine, (made_of, _, _) in SHARES.items():
         found.append(says(wine, producer="Mas Essai", **MIXED | made_of))
-    found.append(says("half-and-half", "extraction", 5, grapes=["Zinfandel"], grape_shares=[99.0]))
-    found.append(says("said-anew", "owner", 5, grapes=["Merlot", "Charbono"]))
+    found += [says(wine, source, 5, **said) for wine, (source, said) in SAID_TOO.items()]
     for wine, (said, corrected, _) in PEAKS.items():
         found.append(says(wine, producer="Mas Essai", appellation_label="Barolo", **said))
         found.append(says(wine, "owner", 5, **corrected))
@@ -1365,6 +1387,19 @@ def test_the_largest_grape_gives_the_years_and_is_named_when_it_is_not_the_main_
         i["detail"] for i in odd_cellar.built.all("mart_review_queue", wine_id=wine, kind="unknown_grape")
     ]
     assert any(f" {note} " in detail for detail in asked) == ("not known" in (note or ""))
+
+
+@dbt
+@pytest.mark.parametrize("wine", SHARES)
+def test_the_shares_beside_the_grapes_are_the_same_in_python_and_in_sql(odd_cellar: OddCellar, wine: str):
+    told = wines.merged(wines.latest(odd_cellar.lake, "raw_wine_records").values())[wine]
+    shares: dict[str, float | None] = {}
+    for name, share in zip(told["grapes"], told.get("grape_shares") or [None] * 9, strict=False):
+        key = ontology.grape_key(name)
+        shares[key] = (shares.get(key) or 0) + share if share else shares.get(key)
+    row = odd_cellar.built.one("dim_wines", wine_id=wine)
+    found = dict(zip(row["grapes"], row["grape_shares"] or [None] * len(row["grapes"]), strict=True))
+    assert found == {key: share for key, share in shares.items() if key in found}
 
 
 @dbt
@@ -1977,7 +2012,10 @@ def test_an_unknown_grape_is_named_with_what_is_missing_because_of_it(built_cell
         f'"Mystery Grape" (2021 Mere House Mere of Test Mystery Grape) {unread}, so the wine has no structure and no'
         f" drinking window{settle}"
     )
-    assert detail("half-read") == f'"Mystery Grape" (2021 Mere House Mere of Test) {unread}{settle}'
+    assert detail("half-read") == (
+        f'"Mystery Grape" (2021 Mere House Mere of Test) {unread}. The years are those of Testtwo, because its main'
+        f' grape, "Mystery Grape", is not known{settle}'
+    )
 
 
 @dbt
@@ -2575,7 +2613,12 @@ def rendered(sql: str) -> str:
     """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
     macros = (settings.DBT / "macros" / "text.sql").read_text()
     steps = settings.ontology("name_normalisation")["steps"]
-    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": lambda _: steps}
+    names = {
+        "ref": str,
+        "staged": str,
+        "axes": lambda: list(ontology.axes()),
+        "var": {"name_steps": steps, "main_grape_from": 50}.get,
+    }
     return jinja2.Environment().from_string(macros + sql).render(names)
 
 
@@ -2654,7 +2697,10 @@ def styled(lake: Lake, folder: Path, styles: list[Row], *wines: Row) -> dict[str
     con.execute(
         "CREATE TABLE int_wine_traits (wine_id VARCHAR, appellation_id VARCHAR, colour VARCHAR DEFAULT 'white',"
         " grapes VARCHAR[] DEFAULT [], grapes_basis VARCHAR DEFAULT 'appellation', label_blend VARCHAR,"
-        " unknown_grapes VARCHAR[] DEFAULT [], told_sparkling BOOLEAN, is_sparkling BOOLEAN DEFAULT false)"
+        " unknown_grapes VARCHAR[] DEFAULT [], told_sparkling BOOLEAN, is_sparkling BOOLEAN DEFAULT false);"
+        # What it is made of is another test's.
+        "CREATE TABLE int_wine_grapes (wine_id VARCHAR, grape_ids VARCHAR[], names VARCHAR[], shares DOUBLE[],"
+        " unknown_main VARCHAR)"
     )
     for wine in wines:
         con.execute(

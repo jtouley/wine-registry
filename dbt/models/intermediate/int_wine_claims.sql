@@ -34,6 +34,31 @@ ranked as (
     where wine_id not in (select wine_id from mistaken)
 ),
 
+-- The grapes that each line names, by id in the ontology, else by normalised name.
+blends as (
+    select
+        r.wine_id, r.strength, r.recorded_at, any_value(r.grapes) as grapes, any_value(r.grape_shares) as grape_shares,
+        list(distinct coalesce(g.grape_id, {{ normalise("r.name") }})) as named
+    from (select *, unnest(grapes) as name from ranked) as r
+    left join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("r.name") }}
+    group by r.wine_id, r.strength, r.recorded_at
+),
+
+-- The strongest line counts, with its shares. When it states none, names and shares are those of the strongest line that
+-- does and names all of its grapes: one written later, or one that names no other grape. Never shares alone: they belong
+-- to the names beside them. wines.merged in Python has the same rule.
+made_of as (
+    select
+        b.wine_id,
+        coalesce(arg_min(s.grapes, s.strength), any_value(b.grapes)) as grapes,
+        coalesce(arg_min(s.grape_shares, s.strength), any_value(b.grape_shares)) as grape_shares
+    from (select * from blends qualify strength = min(strength) over (partition by wine_id)) as b
+    left join blends as s
+        on s.wine_id = b.wine_id and b.grape_shares is null and s.grape_shares is not null and list_has_all(s.named, b.named)
+        and (s.recorded_at > b.recorded_at or len(s.named) = len(b.named))
+    group by b.wine_id
+),
+
 merged as (
     select
         wine_id,
@@ -43,8 +68,6 @@ merged as (
         {% for field in fields %}
         arg_min({{ field }}, strength) as {{ field }},
         {% endfor %}
-        -- The shares are those of the line whose grapes count.
-        arg_min({'names': grapes, 'shares': grape_shares}, strength) filter (where grapes <> []) as made_of,
         arg_min(vintage, strength) as stated_vintage,
         min(strength) filter (where vintage is not null) as vintage_strength,
         case when arg_min(is_nv, strength) then min(strength) filter (where is_nv is not null) end as nv_strength,
@@ -84,12 +107,13 @@ possible as (
 
 settled as (
     select
-        * exclude (start_strength, end_strength, possible_start, possible_end, made_of),
-        made_of.names as grapes,
-        made_of.shares as grape_shares,
+        p.* exclude (start_strength, end_strength, possible_start, possible_end),
+        m.grapes,
+        m.grape_shares,
         case when possible_start > possible_end and start_strength > end_strength then null else possible_start end as peak_start,
         case when possible_start > possible_end and end_strength > start_strength then null else possible_end end as peak_end
-    from possible
+    from possible as p
+    left join made_of as m on m.wine_id = p.wine_id
 )
 
 select * from settled
