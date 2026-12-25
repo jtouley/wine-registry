@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import duckdb
 import httpx2
+import huggingface_hub
 import jinja2
 import pytest
 import yaml
@@ -52,6 +53,27 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(socket, "getaddrinfo", here_only)
     yield
     assert not tried, "a test tried to reach another computer"
+
+
+@pytest.fixture(autouse=True)
+def model_only_when_said(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A test that builds the tables says `no_text_model`, or has a hub of its own. Otherwise the build gets the model from
+    the cache of this computer, or from the module that was tested before, and fails where neither has it."""
+
+    def hub() -> tuple[Any, ...]:
+        return embeddings._snapshot, huggingface_hub.snapshot_download, huggingface_hub.constants.HF_HUB_CACHE
+
+    get, real, went = embeddings.fetch, hub(), []
+
+    def fetch() -> str:
+        if hub() == real:
+            went.append(True)
+            raise embeddings.ModelMissing("a test went for the text model")
+        return get()
+
+    monkeypatch.setattr(embeddings, "fetch", fetch)
+    yield
+    assert not went, "a test went for the text model: give it `no_text_model`"
 
 
 @pytest.fixture
