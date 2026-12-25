@@ -187,7 +187,7 @@ def of_a_wine(
     read from. Returns the id of the note."""
     occurred = tasting.at(change.now)
     for note in _notes_on(change, wine_id):
-        if str(note["opened_at"])[:10] == str(occurred)[:10]:
+        if _day(note["opened_at"]) == _day(occurred):
             on = "on that day" if occurred else "on a day nobody named"
             change.say(
                 f"{wine_id} is on record as drunk {on} already (note {note['note_id']}), so it is there twice now. Ask"
@@ -213,7 +213,7 @@ def known_already(change: Change, wine_id: str, tasting: Tasting) -> str | None:
     said = {**tasting.taste, **tasting.served}
     for note in notes:
         same = all(note[column] == value for column, value in said.items())
-        when = str(note["opened_at"])[:10] == str(tasting.at(change.now))[:10]
+        when = _day(note["opened_at"]) == _day(tasting.at(change.now))
         if (
             (tasting.taste or tasting.occurred_at)
             and same
@@ -229,6 +229,10 @@ def known_already(change: Change, wine_id: str, tasting: Tasting) -> str | None:
         return f"in note {had[0]}"
     gone = (b for b in change.bottles.values() if b["wine_id"] == wine_id and b["status"] in LEAVES)
     return next((f"as bottle {b['bottle_id']}, {ended(b)}" for b in gone), None)
+
+
+def _day(moment: datetime | str | None) -> date | None:
+    return settings.day_of(moment) if moment else None
 
 
 def _notes_on(change: Change, wine_id: str) -> list[Mapping[str, Any]]:

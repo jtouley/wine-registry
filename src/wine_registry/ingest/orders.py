@@ -13,7 +13,7 @@ import uuid
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -722,8 +722,7 @@ def _day(said: date | str | None, name: str) -> date | None:
         return None
     if type(said) is not date:
         raise ValueError(f"{name} is a day: YYYY-MM-DD.")
-    # When nobody said where the owner is, their day may already be the next one.
-    if said > settings.day_of(settings.utcnow()) + timedelta(days=0 if settings.time_zone() else 1):
+    if said > settings.latest_day():
         raise ValueError(f"{name} is in the future")
     return said
 

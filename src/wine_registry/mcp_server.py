@@ -1149,7 +1149,7 @@ async def log_tasting_event(
         return {
             "already_recorded": STATUS[bottle["status"]]
             + (
-                f" since {bottle['status_since'][:10]}"
+                f" since {settings.day_of(bottle['status_since'])}"
                 if bottle["status_since"]
                 else ", nobody said since when"
             ),

@@ -200,7 +200,7 @@ def test_a_bottle_recorded_today_may_have_been_drunk_before(lake, days):
     day = settings.today() - timedelta(days=days)
     cellar.log_tasting(lake, bottle, "consumed", occurred_at=day)
     state = cellar.bottles(lake)[bottle]
-    assert state["status"] == "consumed" and state["status_since"][:10] == day.isoformat()
+    assert state["status"] == "consumed" and settings.day_of(state["status_since"]) == day
 
 
 def test_a_bottle_is_not_drunk_before_the_day_it_was_bought(lake):
