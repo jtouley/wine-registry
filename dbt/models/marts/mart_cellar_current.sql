@@ -19,6 +19,8 @@ select
     b.storage_temp_c,
     b.merchant,
     b.purchase_price_usd,
+    b.shipping_usd,
+    b.duties_usd,
     b.purchase_date,
     v.price_usd as market_price_usd,
     v.rating as vivino_rating,

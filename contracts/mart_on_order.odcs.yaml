@@ -1,0 +1,54 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_on_order
+name: "Bottles on order"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "One row per bottle that was ordered and is not here yet, with its wine, since when, and what it cost."
+  usage: "Whoever advises what to buy reads it beside mart_cellar_current: these bottles are bought, but there are none to drink. Group by order_id and wine_id for the orders."
+  limitations: "Private. The shares of shipping and duties are even ones, whatever each bottle cost."
+schema:
+  - name: mart_on_order
+    physicalName: mart_on_order
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle whose status is on_order. None of them is in mart_cellar_current or mart_drink_now."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the bottle, which it keeps when it arrives.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: order_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The order it is to come with, an id of our own."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation and cuvée, as far as the order says."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage. Null when the order names none, or the wine has none."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour; null when nothing tells it."}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region."}
+      - {name: appellation, logicalType: string, physicalType: VARCHAR, description: "Resolved appellation name, else as stated."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids. May be empty.", items: {logicalType: string}}
+      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was ordered from."}
+      - {name: ordered_on, logicalType: date, physicalType: DATE, description: "Since when it is on order. Null when nobody said."}
+      - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When it is to arrive, as it was said: a year, a month or a day. Null when nobody said."}
+      - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price of this bottle, US dollars, without shipping and duties."}
+      - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars."}
+      - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars."}
+      - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day the tables were built for."}
+    quality:
+      - id: every_bottle_on_order_is_listed
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Every bottle the event log has on order is here."
+        query: "SELECT COUNT(*) FROM fct_cellar_inventory AS f WHERE f.is_current AND f.status = 'on_order' AND NOT EXISTS (SELECT 1 FROM {object} AS o WHERE o.bottle_id = f.bottle_id)"
+        mustBe: 0
+      - id: only_bottles_on_order
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A bottle that arrived, was cancelled or came broken is not on order any more."
+        query: "SELECT COUNT(*) FROM {object} AS o WHERE NOT EXISTS (SELECT 1 FROM fct_cellar_inventory AS f WHERE f.bottle_id = o.bottle_id AND f.is_current AND f.status = 'on_order')"
+        mustBe: 0

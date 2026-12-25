@@ -34,6 +34,7 @@ from .change import (
     bottle_state,
     bottles,
     changing,
+    refuse_unless_it_arrived,
 )
 from .extract import Extractor, Reading
 from .fields import (
@@ -53,6 +54,7 @@ __all__ = [
     "add_bottle",
     "add_past_wines",
     "add_to_tasting",
+    "another_wine",
     "bottle_state",
     "bottles",
     "correct_from_photo",
@@ -60,6 +62,7 @@ __all__ = [
     "ingest_photos",
     "log_drunk_elsewhere",
     "log_tasting",
+    "may_hold",
     "move_to_wine",
     "seed",
     "state_no_year",
@@ -81,12 +84,21 @@ _ADDS_NOTHING = {
     "shelf_scan": "A shelf_scan adds no bottle. For bottles you bought, send the photo as haul_group.",
 }
 _DRUNK = ("drinking", "elsewhere", "past")  # purposes of a wine that adds no bottle to the cellar
+_NOT_FROM_A_PHOTO = {
+    "looking": "looked_at",
+    "ordered": "ordered",
+}  # purposes for which nothing is recorded here
 _READ_AGAIN = ("failed", "skipped")
 _THE_OWNER = ("owner", "seed")  # sources that are the owner's own word
 _OWNERS_ONLY = wines.OF_THE_YEAR  # what makes a bottle another wine is not corrected from a photo
 _PER_BOTTLE = ("purchase_price_usd", "rack_slot")  # what cannot hold for several bottles at once
 _TELLS_APART = (*wines.NAMES, "vintage", "is_nv", "colour", "grapes")  # of a bottle in a question
 _SAY_WHO_MADE_IT = "If the person knows who made it, send the photo again with producer or producer_by_label. If not, a clearer photo."
+_HAND_OVER = (
+    "Give add_order what the order says and nothing else: each wine with its number of bottles and its price, the shop, the"
+    " day of the order, shipping and duties, and when it is to arrive. Leave out what it does not say, and any order"
+    " number, address or payment detail."
+)
 _SHORT = {column: short for short, column in ALSO_CALLED.items()}
 # The peak years were stated for one vintage and do not follow a bottle to another.
 _OF_ONE_VINTAGE = ("peak_start", "peak_end", "window_override_reason")
@@ -180,9 +192,19 @@ def _maybe_here(change: Change, facts: Facts, taken: str | None = None) -> list[
     return [
         bottle
         for bottle in change.bottles.values()
-        if (bottle["status"] in HERE or (taken and _left_at(bottle) > taken))
-        and any(_may_be_the_wine(facts, called) for called in change.called(bottle["wine_id"]))
+        if (bottle["status"] in HERE or (taken and bottle["status"] in LEAVES and _left_at(bottle) > taken))
+        and may_hold(change, facts, bottle)
     ]
+
+
+def _maybe_ordered(change: Change, facts: Facts) -> list[dict[str, Any]]:
+    """The bottles on order that this may be, now that it has come."""
+    return [b for b in change.bottles.values() if b["status"] == "on_order" and may_hold(change, facts, b)]
+
+
+def may_hold(change: Change, facts: Facts, bottle: Mapping[str, Any]) -> bool:
+    """Whether to ask if a bottle is of the wine described, by any name it has or had."""
+    return any(_may_be_the_wine(facts, called) for called in change.called(bottle["wine_id"]))
 
 
 def _left_at(bottle: Mapping[str, Any]) -> str:
@@ -200,6 +222,11 @@ def _say_what_is_here(change: Change, facts: Facts) -> None:
     if here := [bottle["bottle_id"] for bottle in _maybe_here(change, facts)]:
         change.say(
             f"A bottle was added beside {len(here)} here that may be of the same wine ({', '.join(here)})."
+        )
+    if ordered := [bottle["bottle_id"] for bottle in _maybe_ordered(change, facts)]:
+        change.say(
+            f"{len(ordered)} that may be of the same wine are on order ({', '.join(ordered)}). If this is one of them,"
+            " record that it arrived with record_arrival, and take this entry back with take_back_bottle."
         )
 
 
@@ -266,7 +293,7 @@ class _Said:
         return replace(self.tasting, own_bottle=False) if purpose == "elsewhere" else None
 
     def only_looking(self) -> bool:
-        return {self.purpose, *self.by_label.values()} == {"looking"}
+        return {self.purpose, *self.by_label.values()} <= _NOT_FROM_A_PHOTO.keys()
 
 
 @dataclass(frozen=True)
@@ -307,7 +334,8 @@ def ingest_photo(
     """Store a photo with what was read on it, and record what follows from what the wine is to the person.
 
     `purpose` is one of config extraction `purpose`, as the person said it, and `purpose_by_label` names the labels it
-    does not hold for. While they have not said, pass None: nothing is written, and the answer holds the `question`. A
+    does not hold for. While they have not said, pass None: nothing is written, and the answer holds the `question`. For
+    "ordered" nothing is written either: the answer says what orders.add_order takes. A
     `bottle_id` says as much as "cellar". `tasting` goes with a wine that was drunk: the fields of `log_tasting`, venue,
     menu_price and menu_price_for (glass or bottle) of a wine drunk elsewhere, occurred_at, and finished when the bottle
     is empty.
@@ -344,10 +372,12 @@ def ingest_photo(
     )
     _refuse_what_does_not_go_together(role, bottle_id, answers, reading, extractor, dry_run)
     if bottle_id is not None:
-        bottle_among(bottles(lake), bottle_id)
+        refuse_unless_it_arrived(bottle_among(bottles(lake), bottle_id))
     sent = _sent(lake, source, role, reading, prompt_version, photo_sha256, replace_reading)
     if purpose is None and bottle_id is None:
         return _question(role, sent.reading)
+    if purpose == "ordered" and not (bottle_id or purpose_by_label):
+        return _to_add_order(role, sent.reading)
     said = _Said(
         purpose or "cellar",
         purpose_by_label or {},
@@ -487,6 +517,17 @@ def _question(role: str, found: Reading | None) -> dict[str, Any]:
     }
 
 
+def _to_add_order(role: str, found: Reading | None) -> dict[str, Any]:
+    """The answer for a wine that is on order: who records it. Nothing is kept of what came, which may be the order."""
+    return {
+        "question": None,
+        "recorded": False,
+        "photo_role": role,
+        "read": found.data if found else None,
+        "messages": [f"Nothing was recorded, and no photo was kept. {_HAND_OVER}"],
+    }
+
+
 def _producers(
     producer: str | None, by_label: Mapping[int, str] | None, bottle_id: str | None
 ) -> tuple[str | None, dict[int, str]]:
@@ -515,7 +556,7 @@ def _refuse_what_a_purpose_rules_out(role: str, said: _Said, drunk: bool) -> Non
         raise ValueError(
             "A shelf_scan is only looked at: send wines that were drunk as haul_group or front_label."
         )
-    if said.bottle_id is not None and purposes & {"elsewhere", "looking"}:
+    if said.bottle_id is not None and purposes & {"elsewhere", *_NOT_FROM_A_PHOTO}:
         raise ValueError(
             f"bottle_id is for a bottle of the cellar, whose purpose is cellar, drinking or past, not {said.purpose}."
         )
@@ -799,8 +840,10 @@ def _follow(change: Change, role: str, row: Mapping[str, Any], was_here: bool, s
     outcome = _Outcome(list(linked))
     labels = _wines_on(change, row, outcome)
     _refuse_exceptions_for_no_label(row, said)
-    for number in [n for n in labels if said.of(n) == "looking"]:
-        outcome.note(number, labels.pop(number), "looked_at")
+    for number in [n for n in labels if said.of(n) in _NOT_FROM_A_PHOTO]:
+        outcome.note(number, labels.pop(number), _NOT_FROM_A_PHOTO[said.of(number)])
+    if ordered := [str(entry["label"]) for entry in outcome.labels if entry["result"] == "ordered"]:
+        change.say(f"Nothing was recorded for label {', '.join(ordered)}, which is on order. {_HAND_OVER}")
     for number, label in labels.items():
         stated = said.producer_by_label.get(number, said.producer)
         if stated and not label.get("producer"):
@@ -847,6 +890,7 @@ def _of_one_bottle(
     was_here: bool,
     said: _Said,
 ) -> None:
+    refuse_unless_it_arrived(change.bottles[bottle_id])
     labels = {n: outcome.read_on(n, label) for n, label in labels.items()}
     if bottle_id not in linked or not was_here:
         _attach(change, outcome, bottle_id, labels, row, bottle_id not in linked)
@@ -929,10 +973,7 @@ def _label_by_label(
         said = _for_each(change, said, labels, seen, bool(was_here and answers))
     left = _still_open(change, outcome, row, labels, settled, said)
     taken = {*settled.values(), *answers.values()}
-    maybe = {
-        n: [] if said.of(n) == "elsewhere" else _may_be_of(change, row, label, linked, taken)
-        for n, label in left.items()
-    }
+    maybe = {n: _may_be_of(change, row, label, linked, taken, said.of(n)) for n, label in left.items()}
     disputed = _ask_who_made_it(change, outcome, row, left, said)
     asked = {
         n: label
@@ -1016,7 +1057,8 @@ def _is_open(
     said: _Said, number: int, label: Facts, maybe: list[dict[str, Any]], change: Change, was_here: bool
 ) -> bool:
     """Is it for the person to say which bottle a label is of? Not when a bottle being drunk can only be the one."""
-    if said.of(number) == "drinking" and len(maybe) == 1 and _fits(change, label, maybe[0]):
+    sure = len(maybe) == 1 and maybe[0]["status"] != "on_order" and _fits(change, label, maybe[0])
+    if said.of(number) == "drinking" and sure:
         return False
     return bool(maybe) or bool(said.answers and was_here and said.of(number) != "elsewhere")
 
@@ -1027,13 +1069,18 @@ def _may_be_of(
     label: Facts,
     linked: list[str],
     taken: set[str],
+    purpose: str,
 ) -> list[dict[str, Any]]:
-    """The bottles a label may be of: those that fit it, and those the photo was linked to without saying which label."""
+    """The bottles a label may be of: those that fit it, those the photo was linked to without saying which label, and
+    those on order, which may have come."""
+    if purpose == "elsewhere":
+        return []
     fitting = [
         b for b in _maybe_here(change, label, as_kept(row["captured_at"])) if b["bottle_id"] not in taken
     ]
     known = {b["bottle_id"] for b in fitting} | taken
-    return fitting + [change.bottles[b] for b in linked if b not in known]
+    fitting += [change.bottles[b] for b in linked if b not in known]
+    return fitting + (_maybe_ordered(change, label) if purpose in ("cellar", "drinking") else [])
 
 
 def _ask(
@@ -1059,6 +1106,11 @@ def _ask(
         f" {again} with the same purpose{' and producer' if outcome.producers else ''}, and with answers: the label's"
         f" number with the bottle_id, or with {ANOTHER!r}." + _until_answered(change, row, details)
     )
+    if ordered := {b["bottle_id"] for n in asked for b in maybe[n] if b["status"] == "on_order"}:
+        change.say(
+            f"{len(ordered)} of the candidates are on order. If it is one of those, it has arrived: record that with"
+            " record_arrival first, for all that came, then answer with its bottle_id."
+        )
 
 
 def _until_answered(change: Change, row: Mapping[str, Any], details: Mapping[str, Any]) -> str:
@@ -1246,7 +1298,7 @@ def _refuse_wrong_answers(
                 f"The wine on label {number} was drunk elsewhere, so it is no bottle of the cellar."
             )
         if answer != ANOTHER:
-            change.bottle(answer)
+            refuse_unless_it_arrived(change.bottle(answer))
     named = [*settled.values(), *(a for a in answers.values() if a != ANOTHER)]
     if twice := {b for b in named if named.count(b) > 1}:
         raise ValueError(f"Two labels of this photo cannot both be bottle {', '.join(twice)}.")
@@ -1405,7 +1457,9 @@ def _speaks_against(label: Facts, wine: Facts, bottle: Mapping[str, Any]) -> str
 
 
 def _bought(bottle: Mapping[str, Any]) -> date | None:
-    return date.fromisoformat(bottle["purchase_date"]) if bottle["purchase_date"] else None
+    """The day a bottle was bought, when that tells something of its vintage. What was ordered can come as a later one."""
+    known = bottle["purchase_date"] and not bottle["order_id"]
+    return date.fromisoformat(bottle["purchase_date"]) if known else None
 
 
 def _bottle_of(
@@ -1692,6 +1746,14 @@ def _wine_of_its_own(change: Change, old_id: str, facts: Facts) -> str:
     return wine_id
 
 
+def another_wine(change: Change, bottle: Mapping[str, Any], facts: Facts) -> str:
+    """The wine that came in place of the one in the record of a bottle: of another year it is the same but for that,
+    and by another name one of its own."""
+    if facts.keys() <= {*wines.OF_THE_YEAR}:
+        return _reidentify(change, bottle, facts, "owner").wine_id
+    return _wine_of_its_own(change, bottle["wine_id"], facts)
+
+
 def _excluded_by(facts: Facts) -> tuple[str, ...]:
     """What is said of the year excludes what was said of it before."""
     return wines.OF_THE_YEAR if {*wines.OF_THE_YEAR} & facts.keys() else ()
@@ -1729,7 +1791,10 @@ def _correct_wine(
 
 
 def _refuse_to_place_a_gone_bottle(bottle: Mapping[str, Any], details: Mapping[str, Any]) -> None:
-    if bottle["status"] in LEAVES and any(k in details for k in PLACE):
+    if not any(k in details for k in PLACE):
+        return
+    refuse_unless_it_arrived(bottle)
+    if bottle["status"] in LEAVES:
         raise ValueError(f"The bottle is gone ({bottle['status']}), so it has no place in the cellar.")
 
 

@@ -28,7 +28,7 @@ flowchart TD
 | `blobs/images/<first two hex digits>/<sha256>.<ext>` | Photos, byte for byte |
 | `raw/extractions/dt=<day>/` | One line per photo: hashes, role, what was read, by whom and with which prompt version |
 | `raw/wine_records/` | Statements about wines, and who made them |
-| `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty, entered by mistake |
+| `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty, entered by mistake; ordered, cancelled, arrived broken |
 | `raw/tasting_notes/` | Scores and notes |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/external_snapshots/` | Pinned open datasets |
@@ -88,6 +88,7 @@ A photo of a label does not say it, so the person is asked, and until they said,
 | `elsewhere` | The wine and the tasting, with where it was drunk and the price on the menu if they said so. No bottle |
 | `past` | A bottle of theirs that they had once: the wine, and that it was theirs. No bottle, no day, no opinion unless they say one |
 | `looking` | Nothing |
+| `ordered` | Nothing from the photo, which is not kept either: `add_order` takes what the order says (next section) |
 
 A wine that was never in the cellar has its `wine_id` in `raw_tasting_notes` in place of a `bottle_id`. With a score it counts for
 the palate. It is not in the inventory, the drinking queue, the counts or the review queue. One drunk elsewhere may still be
@@ -99,6 +100,26 @@ that is dated and an end after it, so neither contradicts a date on record. The 
 the day it was bought: it may have been drunk before that.
 
 `ingest_photos` takes several photos with one answer, and `add_past_wines` wines without a photo.
+
+## Wine on order
+
+What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `ordered` event, and the bottles of one order share an
+`order_id` of our own. It follows from what was handed in, so the same order entered on two computers is one.
+
+- **What is kept** is the wines, the shop, the day, the prices, shipping and duties, and when it is to arrive, as exactly as that was
+  said. There is no field for the shop's order number, an address or a payment detail, and an unknown field is refused by name.
+- **Shipping and duties** are for the whole order. They are shared out evenly in whole cents, and the cents left over go to the first
+  bottles, so the shares add up to the amount. They stay apart from the price, on each bottle, also when it is cancelled.
+- **It arrives** bottle by bottle, as `acquired`, on the day the person names or on none. What came otherwise than ordered, such as
+  another vintage, is a `corrected` event beside it. A bottle that nobody names stays on order.
+- **On order is not owned.** Such a bottle is in `mart_on_order` and in no count, drinking queue or palate, and nobody is asked for its
+  place, photo, price or year. It cannot be opened, placed or photographed. Recommendations take it for bought, so they do not
+  offer it again. A cancelled bottle and one that came broken are only in the history (`fct_cellar_inventory`).
+- **A label of a wine that is on order** asks whether it is one of those, instead of adding a bottle.
+- **What was wrong** is taken back step by step (`take_back`, after the person confirmed it), by writing the event again as one that
+  states nothing. `correct_order` puts right the shop, the day or the costs.
+- **Two computers** can disagree. An arrival counts before a cancellation, whatever the dates: somebody had the bottle in hand. The
+  other event is left out, and `mart_review_queue` asks whether the bottle came.
 
 ## Which wine, which bottle
 
@@ -130,7 +151,7 @@ the day it was bought: it may have been drunk before that.
 
 ## From a label to a drinking window
 
-1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, Open Food Facts), then the latest.
+1. **Statements are merged.** For each field the strongest source wins (owner, seed file, label, order, Open Food Facts), then the latest.
 2. **The appellation is resolved** by exact match on a normalised name, including the vineyard. There is no fuzzy matching: a name
    the ontology does not know goes to `mart_review_queue`, and the bottle stays visible in the cellar.
 3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the

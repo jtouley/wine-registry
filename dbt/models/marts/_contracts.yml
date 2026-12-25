@@ -385,14 +385,18 @@ models:
     description: UUID of the physical bottle.
   - name: event_seq
     data_type: INTEGER
-    description: 1 for the bottle's first event, which is acquired even when another one has an earlier date.
+    description: 1 for the bottle's first event, which is ordered or acquired even when another one has an earlier
+      date. Of a bottle that was ordered, what became of the order comes second.
   - name: event_type
     data_type: VARCHAR
     description: What happened.
   - name: occurred_at
     data_type: TIMESTAMP
-    description: When it happened, UTC. Null when nobody said when the bottle was opened or gone; of acquired without
-      a purchase date it is the time that was recorded.
+    description: When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived;
+      of acquired without a purchase date or an order it is the time that was recorded.
+  - name: order_id
+    data_type: VARCHAR
+    description: The order it came with, or is to come with; null for a bottle that was not ordered.
   - name: wine_id
     data_type: VARCHAR
     description: 'The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved.
@@ -405,7 +409,8 @@ models:
     description: Where it is kept; null until it has been placed.
   - name: storage_temp_c
     data_type: DOUBLE
-    description: Temperature it is kept at, °C (11.0 unless stated for this unit).
+    description: Temperature it is kept at, °C (11.0 unless stated for this unit). Null for a bottle that never
+      arrived.
   - name: rack_slot
     data_type: VARCHAR
     description: Place inside the unit; null after a move to another until it is stated.
@@ -415,9 +420,18 @@ models:
   - name: purchase_price_usd
     data_type: DOUBLE
     description: Price paid, US dollars.
+  - name: shipping_usd
+    data_type: DOUBLE
+    description: This bottle's share of the shipping, US dollars; not part of the price.
+  - name: duties_usd
+    data_type: DOUBLE
+    description: This bottle's share of duties and taxes, US dollars; not part of the price.
   - name: purchase_date
     data_type: DATE
-    description: Day it was bought.
+    description: Day it was bought, or ordered.
+  - name: expected_arrival
+    data_type: VARCHAR
+    description: 'When its order was to arrive, as it was said: a year, a month or a day.'
   - name: provenance_risk
     data_type: VARCHAR
     description: Known risk in how it was kept before purchase. Null when nobody stated it.
@@ -559,9 +573,15 @@ models:
   - name: purchase_price_usd
     data_type: DOUBLE
     description: Price paid, US dollars.
+  - name: shipping_usd
+    data_type: DOUBLE
+    description: This bottle's share of the shipping, US dollars; not part of the price.
+  - name: duties_usd
+    data_type: DOUBLE
+    description: This bottle's share of duties and taxes, US dollars; not part of the price.
   - name: purchase_date
     data_type: DATE
-    description: Day it was bought.
+    description: Day it was bought, or ordered.
   - name: market_price_usd
     data_type: DOUBLE
     description: Latest US offer price seen on Vivino.
@@ -715,6 +735,69 @@ models:
     data_type: DATE
     description: 'The day it is worked out for: today on the clock of the computer that builds the tables, in its
       own time zone.'
+- name: mart_on_order
+  description: One row per bottle that was ordered and is not here yet, with its wine, since when, and what it cost.
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: bottle_id
+    data_type: VARCHAR
+    description: UUID of the bottle, which it keeps when it arrives.
+  - name: order_id
+    data_type: VARCHAR
+    description: The order it is to come with, an id of our own.
+  - name: wine_id
+    data_type: VARCHAR
+    description: The wine.
+  - name: display_name
+    data_type: VARCHAR
+    description: Vintage, producer, appellation and cuvée, as far as the order says.
+  - name: producer
+    data_type: VARCHAR
+    description: Producer.
+  - name: cuvee
+    data_type: VARCHAR
+    description: Cuvée.
+  - name: vintage
+    data_type: INTEGER
+    description: Vintage. Null when the order names none, or the wine has none.
+  - name: colour
+    data_type: VARCHAR
+    description: Colour; null when nothing tells it.
+  - name: country
+    data_type: VARCHAR
+    description: Country.
+  - name: region
+    data_type: VARCHAR
+    description: Region.
+  - name: appellation
+    data_type: VARCHAR
+    description: Resolved appellation name, else as stated.
+  - name: grapes
+    data_type: VARCHAR[]
+    description: Grape ids. May be empty.
+  - name: merchant
+    data_type: VARCHAR
+    description: Shop it was ordered from.
+  - name: ordered_on
+    data_type: DATE
+    description: Since when it is on order. Null when nobody said.
+  - name: expected_arrival
+    data_type: VARCHAR
+    description: 'When it is to arrive, as it was said: a year, a month or a day. Null when nobody said.'
+  - name: purchase_price_usd
+    data_type: DOUBLE
+    description: Price of this bottle, US dollars, without shipping and duties.
+  - name: shipping_usd
+    data_type: DOUBLE
+    description: This bottle's share of the shipping, US dollars.
+  - name: duties_usd
+    data_type: DOUBLE
+    description: This bottle's share of duties and taxes, US dollars.
+  - name: as_of
+    data_type: DATE
+    description: The day the tables were built for.
 - name: mart_palate
   description: What the owner likes, as a structure vector and the centre of the notes on the wines they liked.
   config:

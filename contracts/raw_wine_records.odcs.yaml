@@ -32,6 +32,7 @@ schema:
           - {value: owner, description: "The cellar's owner."}
           - {value: seed, description: "The owner's seed file."}
           - {value: extraction, description: "Read from a photo, by the assistant the owner was talking to or by a vision model."}
+          - {value: order, description: "What an order called the wine, as the owner or their assistant handed it over. A label counts more: shops shorten names."}
           - {value: openfoodfacts, description: "Looked up by barcode in Open Food Facts (ODbL)."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo it was read from, for source extraction. Null when only the reading was handed in and the photo is not stored.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}

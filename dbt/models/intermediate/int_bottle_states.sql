@@ -1,11 +1,12 @@
 -- The event log replayed: the state of each bottle after each of its events. A field an event leaves out keeps its
 -- value, except that the slot and the temperature of one storage unit do not follow the bottle to another.
--- Events that cannot have happened are left out (int_bottle_events).
+-- Events that cannot have happened are left out (int_bottle_events). A bottle that never arrived has no place.
 with ordered as (
     select
         *,
         row_number() over (partition by bottle_id order by place)::integer as event_seq,
         case
+            when event_type = 'ordered' then 'on_order'
             when event_type = 'acquired' then 'in_cellar'
             when event_type not in ('moved', 'corrected') then event_type
         end as new_status
@@ -16,7 +17,10 @@ with ordered as (
 carried as (
     select
         * replace (
-            {% for field in ["wine_id", "photo_sha256", "storage_unit", "merchant", "purchase_price_usd", "purchase_date", "provenance_risk"] %}
+            {% for field in [
+                "wine_id", "order_id", "photo_sha256", "storage_unit", "merchant", "purchase_price_usd", "shipping_usd", "duties_usd",
+                "purchase_date", "expected_arrival", "provenance_risk",
+            ] %}
             last_value({{ field }} ignore nulls) over so_far as {{ field }}{{ "," if not loop.last }}
             {% endfor %}
         ),
@@ -48,14 +52,21 @@ select
     event_seq,
     event_type,
     occurred_at,
+    order_id,
     wine_id,
     photo_sha256,
-    storage_unit,
-    coalesce(last_value(storage_temp_c ignore nulls) over this_stay, {{ var("default_storage_temp_c") }})::double as storage_temp_c,
-    last_value(rack_slot ignore nulls) over this_stay as rack_slot,
+    case when not {{ never_here("status") }} then storage_unit end as storage_unit,
+    case
+        when not {{ never_here("status") }}
+            then coalesce(last_value(storage_temp_c ignore nulls) over this_stay, {{ var("default_storage_temp_c") }})
+    end::double as storage_temp_c,
+    case when not {{ never_here("status") }} then last_value(rack_slot ignore nulls) over this_stay end as rack_slot,
     merchant,
     purchase_price_usd,
+    shipping_usd,
+    duties_usd,
     purchase_date,
+    expected_arrival,
     provenance_risk,
     prior_status,
     status,

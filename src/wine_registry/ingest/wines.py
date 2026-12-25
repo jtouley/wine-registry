@@ -76,10 +76,10 @@ def overlay(wine: Facts, stated: Mapping[str, Any]) -> None:
 
 
 def names_before(records: Iterable[Mapping[str, Any]]) -> dict[str, list[Facts]]:
-    """The names that were read on one photo and corrected from a later one, by wine_id. A label can show only a part of
-    a name, and another photo of it still shows that part."""
+    """The names that were read on one photo or on an order and corrected from a later photo, by wine_id. A label can
+    show only a part of a name, and another photo of it still shows that part; so does the next order of the shop."""
     records = sorted(records, key=lambda r: r["recorded_at"])
-    now, read = merged(records), [r for r in records if r["source"] == "extraction"]
+    now, read = merged(records), [r for r in records if r["source"] in ("extraction", "order")]
     found: dict[str, list[Facts]] = {}
     for n, line in enumerate(read):
         later = [r for r in read[n + 1 :] if r["wine_id"] == line["wine_id"]]

@@ -8,7 +8,7 @@ from typing import Any
 
 from ..lake import Lake
 from . import wines
-from .change import LEAVES, MISTAKE, NOTES, Change, bottle_state, changing, ended
+from .change import LEAVES, MISTAKE, NEVER_HERE, NOTES, Change, bottle_state, changing, ended
 
 # What the real one of two entries is likely to have on record.
 _TELLS = {
@@ -33,7 +33,10 @@ def take_back_bottle(lake: Lake, bottle_id: str, *, confirmed: bool = False) -> 
         same = [b for b in change.bottles.values() if b["wine_id"] == bottle["wine_id"]]
         about = {b["bottle_id"]: _on_record(b, {n["bottle_id"] for n in notes}) for b in same}
         if not confirmed:
-            return _to_confirm(change, bottle, same, about)
+            # A bottle that stands in the cellar is no second entry of one that is on order.
+            ordered = bottle["status"] in NEVER_HERE
+            alike = [b for b in same if (b["status"] in NEVER_HERE) == ordered]
+            return _to_confirm(change, bottle, alike, about)
         event = change.event(bottle_id, MISTAKE)
         change.say(f"The bottle {bottle_id} was taken back. If that was wrong, bring_back_bottle undoes it.")
         if len(same) == 1 and not any(n["wine_id"] == bottle["wine_id"] for n in notes):
@@ -93,6 +96,11 @@ def _to_confirm(
         f"Was this bottle entered by mistake? On record of it: {kept}. It would no longer count anywhere. If it was"
         " drunk, given away or faulty, that is logged with log_tasting instead."
     )
+    if state["status"] in NEVER_HERE:
+        question = (
+            f"Was this bottle never ordered? On record of it: {kept}. It would no longer be listed. If the order was"
+            " cancelled, that is recorded with cancel_order instead."
+        )
     if state["status"] in LEAVES:
         question = (
             f"This bottle is on record as {ended(state)}. Was there never such a bottle all the same? It would no"

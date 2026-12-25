@@ -2,14 +2,17 @@ with bottles as (
     select * from {{ ref('mart_cellar_current') }}
 ),
 
--- Wines a bottle is known to be now, or was to the last: one the owner re-identified is not asked about again.
+-- Wines a bottle is known to be now, or was to the last: one the owner re-identified is not asked about again. One on
+-- order is among them; one whose order came to nothing is not.
 known as (
     select *
     from {{ ref('int_wine_enriched') }}
-    where wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+    where wine_id in (
+        select wine_id from {{ ref('int_bottle_states') }} where is_current and status not in ('cancelled', 'arrived_broken')
+    )
 ),
 
--- Those with a bottle left. Nobody can look at the label of the others any more.
+-- Those with a bottle left in the cellar. Nobody can look at the label of the others any more.
 wines as (
     select * from known where wine_id in (select wine_id from bottles)
 ),
@@ -97,6 +100,8 @@ contradictions as (
         e.bottle_id,
         any_value(coalesce(b.wine_id, e.wine_id)) as wine_id,
         bool_or(e.contradiction = 'never_acquired') as was_never_acquired,
+        any_value(e.settled_type) filter (where e.contradiction = 'settled_otherwise') as disputed,
+        bool_or(e.contradiction = 'before_it_arrived') as has_not_arrived,
         bool_and(e.is_possible) as counts,
         string_agg(
             replace(e.event_type, '_', ' ') || ' on ' || coalesce({{ minute('e.occurred_at') }}, 'a day nobody named')
@@ -104,6 +109,12 @@ contradictions as (
                 when 'after_the_end' then ', after it was ' || replace(e.end_type, '_', ' ') || ' on '
                     || coalesce({{ minute('e.end_at') }}, 'a day nobody named')
                 when 'acquired_again' then ', though it was acquired before'
+                when 'ordered_again' then ', though it was ordered before'
+                when 'never_ordered' then ', though it was never on order'
+                when 'before_it_arrived' then ', though it has not arrived'
+                when 'settled_otherwise' then ', though it ' || {{ order_came_to('e.settled_type') }} || ' on '
+                    || coalesce({{ minute('e.settled_at') }}, 'a day nobody named')
+                when 'before_it_was_ordered' then ', before it was ordered on ' || {{ minute('e.ordered_at') }}
                 when 'before_it_was_acquired' then ', before it was acquired on ' || {{ minute('e.acquired_at') }}
                 else ''
             end
@@ -215,6 +226,11 @@ items as (
         || case
             when c.was_never_acquired
                 then 'It was never acquired, so it is left out of the cellar. Add its acquired event, or add these again with the right bottle_id'
+            when c.disputed is not null
+                then 'Did the bottle come? Until somebody says otherwise it ' || {{ order_came_to('c.disputed') }}
+                    || ', and the rest is left out. Add the wrong event again as corrected to take it back'
+            when c.has_not_arrived
+                then 'What happens to a bottle that is not here is left out. Record that it arrived, or add these again with the right bottle_id'
             when c.counts then 'It counts all the same, but one of the dates is wrong. Add that event again with the right one'
             else 'What cannot have happened is left out. Add the wrong event again as it should have been, or as corrected to take it back'
         end

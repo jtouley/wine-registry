@@ -14,20 +14,21 @@ schema:
     physicalName: fct_cellar_inventory
     physicalType: table
     logicalType: object
-    description: "One row per bottle event that can have happened, in order; mart_review_queue names the others (contradictory_event). Each row carries each field forward until a later event changes it. The slot and the temperature are those of the storage unit and do not follow the bottle to another."
+    description: "One row per bottle event that can have happened, in order; mart_review_queue names the others (contradictory_event). Each row carries each field forward until a later event changes it. The slot and the temperature are those of the storage unit and do not follow the bottle to another. A bottle that is on order, was cancelled or came broken is here too, by its status; it has no place."
     dataGranularityDescription: "One row per event_id."
     customProperties: [{property: layer, value: mart}]
     properties:
       - {name: event_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
-      - {name: event_seq, logicalType: integer, physicalType: INTEGER, required: true, description: "1 for the bottle's first event, which is acquired even when another one has an earlier date.", logicalTypeOptions: {minimum: 1}}
+      - {name: event_seq, logicalType: integer, physicalType: INTEGER, required: true, description: "1 for the bottle's first event, which is ordered or acquired even when another one has an earlier date. Of a bottle that was ordered, what became of the order comes second.", logicalTypeOptions: {minimum: 1}}
       - name: event_type
         logicalType: string
         physicalType: VARCHAR
         required: true
         description: "What happened."
-        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}]
-      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone; of acquired without a purchase date it is the time that was recorded."}
+        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
+      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived; of acquired without a purchase date or an order it is the time that was recorded."}
+      - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved. An earlier row may name an unresolved wine the bottle was corrected away from, which is no longer asked about."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo linked to the bottle.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
       - name: storage_unit
@@ -35,11 +36,14 @@ schema:
         physicalType: VARCHAR
         description: "Where it is kept; null until it has been placed."
         enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}]
-      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C (11.0 unless stated for this unit)."}
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, °C (11.0 unless stated for this unit). Null for a bottle that never arrived."}
       - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after a move to another until it is stated."}
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
-      - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought."}
+      - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars; not part of the price."}
+      - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars; not part of the price."}
+      - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought, or ordered."}
+      - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When its order was to arrive, as it was said: a year, a month or a day."}
       - name: provenance_risk
         logicalType: string
         physicalType: VARCHAR
@@ -49,13 +53,13 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Status before the event; null for the first."
-        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}]
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
       - name: status
         logicalType: string
         physicalType: VARCHAR
         required: true
         description: "Status after the event."
-        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}]
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
       - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for the bottle's latest event."}
     quality:
       - id: inventory_conservation
@@ -65,12 +69,40 @@ schema:
         description: "A bottle can only be opened, drunk, given away or found faulty when it is in the cellar or already open."
         query: "SELECT COUNT(*) FROM {object} WHERE event_type IN ('opened', 'consumed', 'gifted', 'flawed_premox') AND COALESCE(prior_status, 'absent') NOT IN ('in_cellar', 'opened')"
         mustBe: 0
-      - id: first_event_is_acquired
+      - id: first_event_is_ordered_or_acquired
         dimension: consistency
         severity: error
         type: sql
-        description: "Every bottle starts with acquired, and is acquired once."
-        query: "SELECT COUNT(*) FROM {object} WHERE (event_seq = 1) <> (event_type = 'acquired')"
+        description: "Every bottle starts with ordered or acquired, and is ordered at most once."
+        query: "SELECT COUNT(*) FROM {object} WHERE (event_seq = 1 AND event_type NOT IN ('ordered', 'acquired')) OR (event_seq > 1 AND event_type = 'ordered')"
+        mustBe: 0
+      - id: acquired_first_or_after_ordered
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A bottle is acquired once: as its first event, or while it is on order."
+        query: "SELECT COUNT(*) FROM {object} WHERE event_type = 'acquired' AND COALESCE(prior_status, 'on_order') <> 'on_order'"
+        mustBe: 0
+      - id: an_order_ends_once
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "Only a bottle that is on order can be cancelled or come broken."
+        query: "SELECT COUNT(*) FROM {object} WHERE event_type IN ('cancelled', 'arrived_broken') AND COALESCE(prior_status, 'absent') <> 'on_order'"
+        mustBe: 0
+      - id: only_what_arrived_is_moved
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A bottle that is on order, was cancelled or came broken cannot be put anywhere."
+        query: "SELECT COUNT(*) FROM {object} WHERE event_type = 'moved' AND prior_status IN ('on_order', 'cancelled', 'arrived_broken')"
+        mustBe: 0
+      - id: only_what_arrived_has_a_place
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A bottle that is on order, was cancelled or came broken has no place, and any other a temperature."
+        query: "SELECT COUNT(*) FROM {object} WHERE CASE WHEN status IN ('on_order', 'cancelled', 'arrived_broken') THEN COALESCE(storage_unit, rack_slot, storage_temp_c::VARCHAR) IS NOT NULL ELSE storage_temp_c IS NULL END"
         mustBe: 0
       - id: one_current_row_per_bottle
         dimension: uniqueness

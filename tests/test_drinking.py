@@ -106,7 +106,7 @@ def test_naming_the_bottle_is_an_answer(lake):
     [
         (
             {"purpose": "a gift"},
-            "purpose must be one of cellar, drinking, elsewhere, past, looking, not a gift",
+            "purpose must be one of cellar, drinking, elsewhere, past, looking, ordered, not a gift",
         ),
         ({"purpose": "cellar", "purpose_by_label": {2: "sold"}, "role": "haul_group"}, "not sold"),
         ({"purpose": "cellar", "purpose_by_label": {1: "drinking"}}, "for a photo of several bottles"),

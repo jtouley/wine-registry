@@ -12,7 +12,7 @@ from typing import Any
 
 from .. import contracts, settings
 from . import wines
-from .change import LEAVES, NOTES, Change, ended
+from .change import LEAVES, NOTES, Change, ended, refuse_unless_it_arrived
 from .fields import given
 
 # What a caller says, and the column that holds it.
@@ -98,9 +98,11 @@ def of_a_bottle(
     """Give a bottle of the cellar its new status, and note what was thought of it: the ids of the event and the note."""
     if bottle["status"] in LEAVES:
         raise ValueError(f"The bottle is already gone: {ended(bottle)}.")
+    refuse_unless_it_arrived(bottle)
     since = known_since(bottle)
     occurred = tasting.at(change.now, since)
-    refuse_before(since, occurred, "opened" if bottle["opened_at"] else "bought")
+    arrived = bottle["order_id"] and bottle["acquired_at"]
+    refuse_before(since, occurred, "opened" if bottle["opened_at"] else "here" if arrived else "bought")
     event_id = None
     if bottle["status"] != status:
         event_id = change.event(bottle["bottle_id"], status, occurred_at=occurred)["event_id"]
@@ -179,10 +181,10 @@ def completed(change: Change, note_id: str, tasting: Tasting) -> dict[str, Any]:
 
 
 def known_since(bottle: Mapping[str, Any]) -> datetime | None:
-    """The last day on record before the bottle is opened or gone: when it was opened, or else bought. The time at
-    which it was entered here is none: it may have been drunk before that."""
-    if bottle["opened_at"]:
-        return datetime.fromisoformat(bottle["opened_at"])
+    """The last day on record before the bottle is opened or gone: when it was opened, or else arrived with an order, or
+    else was bought. The time at which it was entered here is none: it may have been drunk before that."""
+    if last := bottle["opened_at"] or (bottle["order_id"] and bottle["acquired_at"]):
+        return datetime.fromisoformat(last)
     return settings.start_of(date.fromisoformat(bottle["purchase_date"])) if bottle["purchase_date"] else None
 
 

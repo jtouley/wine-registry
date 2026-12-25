@@ -26,9 +26,17 @@ PHOTOS, WINES, EVENTS, NOTES = (
     "raw_tasting_notes",
 )
 HERE = ("in_cellar", "opened")
+NEVER_HERE = ("on_order", "cancelled", "arrived_broken")  # that were ordered: dbt's never_here has the same
 LEAVES = ("consumed", "gifted", "flawed_premox")  # events after which the bottle is gone
 TASTINGS = ("opened", *LEAVES)
 MISTAKE = "entered_by_mistake"  # the event of a bottle that never was
+# What comes first in the life of a bottle, whatever the dates say. Of what became of an order an arrival counts before
+# a cancellation: a bottle that somebody had in hand did come.
+_FIRST = ("ordered", "acquired", "arrived_broken", "cancelled")
+_STATUS_AFTER = {
+    "ordered": "on_order",
+    "acquired": "in_cellar",
+}  # of another event it is the name of the event
 
 
 def bottles(lake: Lake) -> dict[str, dict[str, Any]]:
@@ -44,15 +52,23 @@ def replayed(events: Iterable[Mapping[str, Any]]) -> tuple[dict[str, dict[str, A
     events = sorted(events, key=_event_order)
     mistakes = {event["bottle_id"] for event in events if event["event_type"] == MISTAKE}
     for event in (event for event in events if event["bottle_id"] not in mistakes):
-        state = found.get(event["bottle_id"])
-        if (event["event_type"] == "acquired") != (state is None):
-            left_out.add(event["event_id"])  # of a bottle that was never acquired, or acquired a second time
-        elif state and state["status"] in LEAVES and event["event_type"] in TASTINGS:
-            left_out.add(event["event_id"])  # a bottle is opened before it is gone, and goes once
+        status = found.get(event["bottle_id"], {}).get("status")
+        if _can_follow(event["event_type"], status):
+            _apply(found.setdefault(event["bottle_id"], {"bottle_id": event["bottle_id"]}), event)
         else:
-            state = found.setdefault(event["bottle_id"], {"bottle_id": event["bottle_id"], "status": None})
-            _apply(state, event)
+            left_out.add(event["event_id"])
     return found, left_out
+
+
+def _can_follow(kind: str, status: str | None) -> bool:
+    """Whether this can happen to a bottle of that status, which is None before its first event."""
+    if kind == "acquired":  # once: at first, or when what was ordered arrives
+        return status in (None, "on_order")
+    if kind in TASTINGS:  # a bottle is opened before it is gone, and goes once
+        return status in HERE
+    if kind in ("arrived_broken", "cancelled"):
+        return status == "on_order"
+    return (status is None) == (kind == "ordered") and not (kind == "moved" and status in NEVER_HERE)
 
 
 def bottle_state(lake: Lake, bottle_id: str) -> dict[str, Any] | None:
@@ -71,6 +87,21 @@ def ended(bottle: Mapping[str, Any]) -> str:
     return f"{how} on {bottle['status_since'][:10]}" if bottle["status_since"] else f"{how}, nobody said when"
 
 
+def refuse_unless_it_arrived(bottle: Mapping[str, Any]) -> None:
+    """Nothing can be done with a bottle that is on order, was cancelled or came broken."""
+    if bottle["status"] not in NEVER_HERE:
+        return
+    since = bottle["status_since"]
+    day = (
+        f"{'since' if bottle['status'] == 'on_order' else 'on'} {since[:10]}" if since else "nobody said when"
+    )
+    then = "Record its arrival first, with record_arrival." if bottle["status"] == "on_order" else ""
+    raise ValueError(
+        f"The bottle {bottle['bottle_id']} is not here: {bottle['status'].replace('_', ' ')}, {day}."
+        f" {then or 'If that is wrong, take it back with take_back.'}"
+    )
+
+
 def as_kept(value: Any) -> Any:
     """A time or a day as the lake keeps it, so that a new line can be compared with those on record."""
     if isinstance(value, datetime):
@@ -79,12 +110,13 @@ def as_kept(value: Any) -> Any:
 
 
 def _event_order(event: Mapping[str, Any]) -> tuple[Any, ...]:
-    """Acquired first, whatever the dates say, then in time, and drunk last of what happened at one time. Without a
-    date an opening comes first and an end last. dbt's int_bottle_events orders alike."""
+    """Ordered and acquired first, whatever the dates say, then in time, and drunk last of what happened at one time.
+    Without a date an opening comes first and an end last. dbt's int_bottle_events orders alike."""
     kind, at = event["event_type"], event["occurred_at"]
     rank = {"moved": 1, "corrected": 1, "opened": 2}.get(kind, 3)
     ends_some_day = kind in LEAVES and at is None
-    return kind != "acquired", ends_some_day, at or "", rank, event["recorded_at"], event["event_id"]
+    first = _FIRST.index(kind) if kind in _FIRST else len(_FIRST)
+    return first, ends_some_day, at or "", rank, event["recorded_at"], event["event_id"]
 
 
 def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
@@ -92,14 +124,16 @@ def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
     if unit and event["storage_unit"] not in (None, unit):
         # The slot and the temperature are those of the unit the bottle leaves.
         state |= {"rack_slot": None, "storage_temp_c": None}
-    for column in ("wine_id", "photo_sha256", *PLACE, *BOUGHT):
+    for column in ("wine_id", "order_id", "expected_arrival", "photo_sha256", *PLACE, *BOUGHT):
         state[column] = event[column] if event[column] is not None else state.get(column)
-    if state["storage_temp_c"] is None:
-        state["storage_temp_c"] = contracts.load(EVENTS).custom("default", "storage_temp_c")
-    if kind in ("acquired", *TASTINGS):
-        state["status"] = "in_cellar" if kind == "acquired" else kind
+    if kind not in ("moved", "corrected"):
+        state["status"] = _STATUS_AFTER.get(kind, kind)
         state["status_since"] = event["occurred_at"]
         state["status_recorded_at"] = event["recorded_at"]
+    if state["status"] in NEVER_HERE:
+        state |= dict.fromkeys(PLACE)
+    elif state["storage_temp_c"] is None:
+        state["storage_temp_c"] = contracts.load(EVENTS).custom("default", "storage_temp_c")
     state["acquired_at"] = event["occurred_at"] if kind == "acquired" else state.get("acquired_at")
     state["opened_at"] = event["occurred_at"] if kind == "opened" else state.get("opened_at")
 

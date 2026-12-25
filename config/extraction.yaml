@@ -48,6 +48,8 @@ purpose:
     elsewhere: Drunk in a restaurant, in a bar or at friends'. The wine and the tasting are recorded, no bottle.
     past: A bottle of theirs that they had once. It is noted as drunk, with a day only if they know it, and never added.
     looking: Only looked at, in a shop or on a list. Nothing is recorded.
+    ordered: Bought and not here yet. The photo is not kept, since an order shows its number and an address; what it
+      says of the wines goes to add_order.
 
 max_text_characters: 200 # a longer string is not a name on a label, and is dropped
 

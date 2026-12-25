@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "Everything the pipeline could not settle, for the owner to settle: nothing is dropped or guessed in silence."
   usage: "audit_cellar_health reads it. Settle an item with update_bottle, or by adding the appellation to the ontology."
-  limitations: "It lists what is missing or contradictory in the records, not what is wrong with a wine. What takes a look at a bottle is no longer asked once the last bottle of the wine has left the cellar."
+  limitations: "It lists what is missing or contradictory in the records, not what is wrong with a wine. What takes a look at a bottle is no longer asked once the last bottle of the wine has left the cellar, and not yet while it is on order."
 schema:
   - name: mart_review_queue
     physicalName: mart_review_queue
@@ -31,7 +31,7 @@ schema:
           - {value: no_ageing_curve, description: "Appellation, colour and vintage are known, but no ageing curve covers the wine, for example a sparkling wine from a place known for still ones. It has no drinking window until the owner states one."}
           - {value: missing_peak_year, description: "The owner stated only the first or only the last peak year, and no curve gives the other, so the wine has no drinking window."}
           - {value: contradictory_peak, description: "The peak years stated in several lines lie before the vintage or cross. The stronger one stands, the other was left out."}
-          - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, or never acquired. What cannot have happened was left out of its history."}
+          - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, never acquired, both arrived and cancelled, or moved while it was on order. What cannot have happened was left out of its history."}
           - {value: note_without_bottle, description: "A tasting note about a bottle that is not on record. It was left out of fct_tasting_notes."}
           - {value: grape_not_authorised, description: "A stated grape is not among the appellation's authorised main varieties: a misread label, or a gap in the ontology."}
           - {value: unplaced_bottle, description: "No storage unit recorded."}
