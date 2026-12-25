@@ -52,7 +52,7 @@ uv run wine-registry init --remote <you>/wine-registry-data --create
 uv run wine-registry sync
 ```
 
-@@SIZE@@
+With the open datasets the first sync is about 290 MB, without them under 1 MB.
 
 On another computer, or in a cloud session that starts empty, get what is there **before you add anything**:
 
