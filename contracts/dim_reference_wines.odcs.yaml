@@ -36,7 +36,7 @@ schema:
       - name: colour
         logicalType: string
         physicalType: VARCHAR
-        description: "Colour, as the source states it, else from the grape."
+        description: "Colour, as the source states it, else as the title plainly states it, else from the grape."
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
       - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}
@@ -63,4 +63,4 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "Where the axes come from; the words of the review move those that come from the grape."
-        enum: [{value: source, description: "Acidity, body or tannin given by the corpus itself; the rest from the grape."}, {value: grape}, {value: unknown, description: "Grape not in the ontology; the axes are null and it is never recommended on structure."}]
+        enum: [{value: source, description: "Acidity, body or tannin given by the corpus itself; the rest from the grape."}, {value: grape}, {value: unknown, description: "The ontology has no style for the grape in the wine's colour; the axes are null and it is never recommended on structure."}]

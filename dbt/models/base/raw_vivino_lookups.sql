@@ -9,5 +9,5 @@ select
     cast(wine_id as VARCHAR) as wine_id,
     cast(credits_used as DOUBLE) as credits_used,
     cast(fetched_at as TIMESTAMP) as fetched_at
-from read_parquet('{{ var("staged") }}/raw_vivino_lookups.parquet')
+from {{ staged('raw_vivino_lookups') }}
 qualify row_number() over (partition by lookup_id order by fetched_at desc) = 1

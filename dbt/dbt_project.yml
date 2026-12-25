@@ -1,0 +1,26 @@
+# Run by src/wine_registry/warehouse.py, which stages the lake as Parquet and passes the vars:
+#   staged                 folder of the staged files, seen from the one dbt runs in
+#   as_of                  the day drink_status is worked out for, YYYY-MM-DD
+#   time_zone              the zone of the clock that day is read from; the lake's times are UTC
+#   name_steps             ontology/name_normalisation.yaml, for the normalise macro
+#   title_colours          titles in ontology/colour_words.yaml, for the colour_in_title macro
+#   recommendations        config/recommendations.yaml with the owner's profile laid over it
+#   sources                sources of a wine record, strongest first (contracts/raw_wine_records)
+#   default_storage_temp_c assumed until the owner states another (contracts/raw_bottle_events)
+name: wine_registry
+version: "0.1.0"
+config-version: 2
+profile: wine_registry
+
+model-paths: [models]
+macro-paths: [macros]
+test-paths: [tests]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  wine_registry:
+    +materialized: table
+    staging:
+      +materialized: view

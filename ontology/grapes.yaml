@@ -5,6 +5,7 @@
 # window       years after the vintage: [drink_from, peak_start, peak_end, drink_by].
 # structure    0 to 5 on the axes of tasting_taxonomy.yaml.
 # serve_c      serving temperature, [low, high] in °C.
+# sparkling    true for the style of a sparkling wine that is not drunk from the tulip.
 #
 # The windows, structures, temperatures and tasting words are this project's estimates of a typical wine of the grape,
 # made to be compared with one another. They are not measurements and come from no single source. A grape without them
@@ -45,9 +46,9 @@ grapes:
   - {id: braquet, name: Braquet, colour: red, aliases: [Brachet]}
   - {id: fuella, name: Fuella, colour: red, aliases: [Fuella Nera, Folle Noire]}
   - {id: negrette, name: Négrette, colour: red, window: [0, 1, 5, 8], structure: {acidity: 3, minerality: 2.5, body: 3, tannin: 2.5, oak_level: 1, fruit_ripeness: 3, aromatic_spice: 4}, serve_c: [15, 17], decant_minutes: 0, glass: universal, style_text: 'violet, black cherry, licorice, pepper and smoke, supple tannins'}
-  - {id: brachetto, name: Brachetto, colour: red, aliases: [Brachetto d'Acqui], window: [0, 0, 1, 2], structure: {acidity: 3, minerality: 1.5, body: 1.5, tannin: 1, oak_level: 0, fruit_ripeness: 4, aromatic_spice: 4}, serve_c: [8, 10], decant_minutes: 0, glass: ap_white, style_text: 'sweet strawberry, raspberry and rose petal, lightly sparkling, low alcohol'}
+  - {id: brachetto, name: Brachetto, colour: red, aliases: [Brachetto d'Acqui], window: [0, 0, 1, 2], structure: {acidity: 3, minerality: 1.5, body: 1.5, tannin: 1, oak_level: 0, fruit_ripeness: 4, aromatic_spice: 4}, serve_c: [8, 10], decant_minutes: 0, glass: ap_white, sparkling: true, style_text: 'sweet strawberry, raspberry and rose petal, lightly sparkling, low alcohol'}
   - {id: freisa, name: Freisa, colour: red, window: [1, 2, 6, 9], structure: {acidity: 4.5, minerality: 2.5, body: 2.5, tannin: 3.5, oak_level: 0.5, fruit_ripeness: 2.5, aromatic_spice: 3}, serve_c: [14, 16], decant_minutes: 15, glass: burgundy_bowl, style_text: 'raspberry, strawberry, rose and bitter almond, tart acidity, firm tannins'}
-  - {id: lambrusco, name: Lambrusco, colour: red, aliases: [Lambrusco di Sorbara, Lambrusco Salamino, Lambrusco Grasparossa, Lambrusco Maestri, Lambrusco Marani, Lambrusco A Foglia Frastagliata], window: [0, 0, 1, 2], structure: {acidity: 4.5, minerality: 2, body: 2.5, tannin: 2, oak_level: 0, fruit_ripeness: 3.5, aromatic_spice: 2.5}, serve_c: [10, 12], decant_minutes: 0, glass: ap_white, style_text: 'sparkling red, blackberry, cherry, violet and plum, frothy, tart, refreshing'}
+  - {id: lambrusco, name: Lambrusco, colour: red, aliases: [Lambrusco di Sorbara, Lambrusco Salamino, Lambrusco Grasparossa, Lambrusco Maestri, Lambrusco Marani, Lambrusco A Foglia Frastagliata], window: [0, 0, 1, 2], structure: {acidity: 4.5, minerality: 2, body: 2.5, tannin: 2, oak_level: 0, fruit_ripeness: 3.5, aromatic_spice: 2.5}, serve_c: [10, 12], decant_minutes: 0, glass: ap_white, sparkling: true, style_text: 'sparkling red, blackberry, cherry, violet and plum, frothy, tart, refreshing'}
   - {id: ancellotta, name: Ancellotta, colour: red, aliases: [Lancellotta]}
   - {id: sciaccarello, name: Sciaccarello, colour: red, aliases: [Sciacarello], window: [1, 2, 6, 8], structure: {acidity: 3.5, minerality: 3, body: 2, tannin: 2, oak_level: 0.5, fruit_ripeness: 2.5, aromatic_spice: 4}, serve_c: [14, 16], decant_minutes: 0, glass: burgundy_bowl, style_text: 'pale red, red berries, pepper, herbs and smoke, light bodied, fine tannins'}
   # Red grapes: medium to full bodied

@@ -179,6 +179,19 @@ def test_the_rules_find_broken_rows():
         assert f"raw_bottle_photos.{rule}" in broken
 
 
+def test_a_broken_rule_names_the_first_rows_that_break_it():
+    con = duckdb.connect()
+    for table in ("raw_wine_records", "raw_bottle_photos"):
+        columns = contracts.load(table).columns
+        con.execute(f"CREATE TABLE {table} ({', '.join(f'{c} {t}' for c, t in columns.items())})")
+    con.execute(
+        "INSERT INTO raw_wine_records (record_id, wine_id, peak_start, peak_end)"
+        " SELECT 'r' || i, 'w' || i, 2030, 2020 FROM range(5) AS r (i)"
+    )
+    [broken] = [b for b in contracts.broken_rules(con, ["raw_wine_records"]) if "peak_in_order" in b]
+    assert "5 rows break it" in broken and "record_id 'r2', wine_id 'w2'" in broken and "'r3'" not in broken
+
+
 def test_a_changed_column_is_a_broken_contract():
     con = duckdb.connect()
     con.execute("CREATE TABLE raw_tasting_notes (note_id VARCHAR)")

@@ -1,0 +1,66 @@
+# The words of a description that state the colour of the wine, and those that only look as if they did: "light red" does,
+# white pepper, red cherries and the white fish it goes with do not. Used by recs/colour.py to keep to the colour a person
+# asks for. Wherever it isn't clear, nothing is stated: a list with a wrong colour in it is better than one that leaves
+# out what was wanted. Which colours a label may add to a name is in name_normalisation.yaml.
+
+# How each colour is called in an answer. The keys are the colours of contracts/dim_reference_wines.
+names: {red: red, white: white, rose: rosé, orange: orange}
+
+# These state it only in the right place: at the end of a clause, or before one of the words of `followed_by`, a region
+# or a grape ("a white Burgundy").
+words:
+  red: [red, reds]
+  white: [white, whites]
+followed_by: [
+  wine, wines, blend, blends, colour, color, hue, with, without, from, for, that, which, to, but, like, made, in, "on", of, at,
+  please, as, has, is, style, instead, rather, not, under,
+]
+
+# These state it whatever comes next. With the accent, rosé is a wine; without it, a flower.
+phrases:
+  red: [vin rouge, vino rosso, vino tinto, vinho tinto]
+  white: [vin blanc, vino bianco, vino blanco, vinho branco]
+  rose: [rosé, rosés, rosato, rosado, rose wine, rose wines, pink wine, pink wines, blush wine, white zinfandel, white zin]
+  orange: [orange wine, orange wines, amber wine, amber wines, skin contact white, skin contact whites]
+
+# These never do: food, and wine as an ingredient.
+never: [
+  egg white, egg whites, rosé petal, rosé petals, in red wine, in white wine, red wine sauce, white wine sauce,
+  red wine vinegar, white wine vinegar, red wine jus, red wine reduction,
+]
+
+# In a dish, "white wine" is an ingredient ("mussels, white wine, garlic") unless an article makes it a wish ("a white wine").
+cooked_with: '(?<!\ba )(?<!\bany )\b(red|white) wines?\b|\b(vin|vino) (rouge|blanc|rosso|bianco|tinto|blanco)\b'
+
+# Other words for the colour of a thing. In "red and black fruit" the red is the fruit's. What a colour is joined to that is
+# not a colour ("red and ripe", "white or a rosé") leaves it open, and nothing is stated at all.
+other_colours: [black, blue, yellow, green, purple, pink, golden, gold, orange, dark, brown, rose]
+joining: [and, or]
+
+# After one of these, up to the end of the clause, a colour is what the wine is not, is compared with, or goes with.
+doubtful_after: [
+  not, isnt, "no", never, nor, neither, nothing, dont, avoid, avoiding, hate, dislike, except, excluding, anything but,
+  instead of, rather than, other than, than, unlike, almost, nearly, could be, could pass for, tastes like, drinks like,
+  feels like, reminds me of,
+  goes with, go with, going with, pairs with, pair with, paired with, served with, serve with, serving with, alongside,
+]
+# A clause ends at these and at punctuation.
+new_clause: [but]
+
+# The title of a reference wine, which outranks the colour of its grape (dbt/macros/text.sql). A colour alone in a title is
+# mostly part of a name (a vineyard, a label, a hill), so it only counts in a phrase; rosé with its accent and its Italian
+# and Spanish words count alone. The maker's name in front is left out. The first list that matches decides: a rosé called
+# blanc de noirs is a rosé. Bordeaux clairet, between red and rosé, is left to the grape.
+# Written in lower case with a space for any other mark; {grape} is the wine's own grape or blend.
+titles:
+  rose: [
+    rosé, rosè, rosato, rosado, cruasé, blush, vin gris, oeil de perdrix, white zinfandel, white merlot,
+    bardolino chiaretto, cerasuolo d abruzzo,
+    "rose of {grape}", "rose de {grape}", brut rose, rose brut, sparkling rose, rose sparkling, espumante rose,
+    pink sparkling, pink brut, pink bubbly, pink moscato, pink port,
+  ]
+  white: [
+    blanc de noir, blanc de noirs, blanc de rouges, "blanc de {grape}", "blanco de {grape}", white pinot noir,
+    white barbera, white meritage, white port, white dry port, white reserva port, porto branco,
+  ]
+  red: [sparkling red, rouge sparkling, red spumante]

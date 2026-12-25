@@ -38,7 +38,7 @@ FILES = (
 # The ends of an ageing curve, in the order of a `window`.
 _CURVE = ("drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years")
 _SERVE = ("serve_temp_min_c", "serve_temp_max_c")
-_STYLE_FIELDS = {"structure", "window", "serve_c", "decant_minutes", "glass", "style_text"}
+_STYLE_FIELDS = {"structure", "window", "serve_c", "decant_minutes", "glass", "sparkling", "style_text"}
 _LEVELS_WITHIN = ("cru_tier", "climat")  # parts of one appellation: what it is made of, they are made of
 _LOW, _MIDDLE, _HIGH = 0.0, 2.5, 5.0  # every axis runs from 0 to 5
 
@@ -90,6 +90,7 @@ class _Graph:
     grapes: dict[str, dict[str, Any]]  # id to its entry in grapes.yaml
     grape_names: dict[str, str]
     styles: dict[tuple[str, str, str], dict[str, Any]]  # (scope, id, colour) to its row
+    rose_places: frozenset[str]  # ids of the places where black grapes do not tell the colour
 
 
 def _current(lake: Lake | None = None) -> _Graph:
@@ -121,7 +122,9 @@ def _graph(folder: Path, snapshot: Path | None) -> _Graph:
         | _empty_styles(regions["unlike_their_grape"], rows)
         | _grape_styles(grapes, grape_file["made_as"])
     )
-    return _Graph(rows, paths, names, grapes, grape_names, styles)
+    rose = set(regions["rose_of_black_grapes"])
+    rose_places = frozenset(i for i, path in paths.items() if rose & set(path))
+    return _Graph(rows, paths, names, grapes, grape_names, styles, rose_places)
 
 
 def _paths(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, ...]]:
@@ -417,13 +420,16 @@ def _style(entry: Mapping[str, Any]) -> dict[str, Any]:
     out |= dict(zip(_CURVE, entry.get("window", ()), strict=False))
     out |= dict(zip(_SERVE, entry.get("serve_c", ()), strict=False))
     out |= {field: entry[field] for field in ("decant_minutes", "glass", "style_text") if field in entry}
+    if "glass" in entry:
+        out["is_sparkling"] = entry.get("sparkling", entry["glass"] == "tulip")
     if "style_text" in out:
         out["text_sha"] = hashlib.sha256(out["style_text"].encode()).hexdigest()
     return out
 
 
 def _style_row(scope: str, scope_id: str, colour: str, found: Mapping[str, Any]) -> dict[str, Any]:
-    empty = dict.fromkeys(_staged_columns()["ontology_styles"]) | {"unlike_grape": False}
+    empty = dict.fromkeys(_staged_columns()["ontology_styles"])
+    empty |= {"is_sparkling": False, "unlike_grape": False}
     return empty | {"scope": scope, "scope_id": scope_id, "colour": colour} | dict(found)
 
 
@@ -519,18 +525,29 @@ def grape_id(name: str | None) -> str | None:
     return _current().grape_names.get(normalise(name)) if name else None
 
 
+def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
+    """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
+    made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
+    colours = {graph.grapes[g]["colour"] for g in grape_ids if g in graph.grapes}
+    shared = colours.pop() if len(colours) == 1 else None
+    if len(made) == 1:  # grapes of another colour mean that the place or the grapes are not right
+        return made[0] if shared in (None, made[0]) or made[0] == "rose" else None
+    if shared == "red" and appellation_id in graph.rose_places:
+        return None
+    return shared if not made or shared in made else None
+
+
 def style(appellation_id: str | None, grape_ids: Sequence[str], colour: str | None) -> dict[str, Any] | None:
     """What an appellation implies about a wine of a colour, with the gaps filled from its main grape.
 
     The main grape is the first with a style in that colour. Without a colour, it is the only one the appellation
-    makes, else that of the first grape. Returns a row of ontology_styles, or None when nothing is known, or when the
-    appellation makes another kind of wine than its grapes suggest.
+    makes, else that of the grapes, if they share one and the appellation makes it: a Champagne of Pinot Noir is no
+    red wine.
+    Returns a row of ontology_styles, or None when nothing is known, or when the appellation makes another kind of
+    wine than its grapes suggest.
     """
     graph = _current()
-    if colour is None:
-        made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
-        first = next((graph.grapes[g]["colour"] for g in grape_ids if g in graph.grapes), None)
-        colour = made[0] if len(made) == 1 else first
+    colour = colour or _likely_colour(graph, appellation_id, grape_ids)
     if colour is None:
         return None
     grape = next((s for g in grape_ids if (s := graph.styles.get(("grape", g, colour)))), None)
@@ -586,14 +603,15 @@ def _staged_columns() -> dict[str, dict[str, str]]:
     return {
         "ontology_appellations": contracts.load("dim_appellations").columns,
         "ontology_names": columns("VARCHAR", "name_norm", "appellation_id") | columns("INTEGER", "depth"),
-        # The role is tier or added.
-        "ontology_label_words": columns("VARCHAR", "word", "role"),
+        # The role is tier, added, colour (with the colour) or sparkling.
+        "ontology_label_words": columns("VARCHAR", "word", "role", "colour"),
+        "ontology_rose_places": columns("VARCHAR", "appellation_id"),
         "ontology_styles": columns("VARCHAR", "scope", "scope_id", "colour")
         | columns("INTEGER", *_CURVE)
         | columns("DOUBLE", *axes(), *_SERVE)
         | columns("INTEGER", "decant_minutes")
         | columns("VARCHAR", "glass", "style_text", "text_sha")
-        | columns("BOOLEAN", "unlike_grape"),
+        | columns("BOOLEAN", "is_sparkling", "unlike_grape"),
         "ontology_grapes": columns("VARCHAR", "grape_id", "name", "colour") | columns("BOOLEAN", "is_blend"),
         "ontology_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
         "vintage_shifts": columns("VARCHAR", "appellation_id", "colour")
@@ -624,7 +642,9 @@ def stage(lake: Lake, staged: Path) -> None:
         "ontology_label_words": [
             *({"word": w, "role": "tier"} for w in tiers),
             *({"word": w, "role": "added"} for w in sorted(added)),
+            *_telling_words(),
         ],
+        "ontology_rose_places": [{"appellation_id": i} for i in sorted(graph.rose_places)],
         "ontology_styles": list(graph.styles.values()),
         "ontology_grapes": [
             {"grape_id": i, "name": g["name"], "colour": g["colour"], "is_blend": g.get("is_blend", False)}
@@ -640,6 +660,21 @@ def stage(lake: Lake, staged: Path) -> None:
     for table, columns in _staged_columns().items():
         schema = pa.schema([(column, _ARROW[kind]) for column, kind in columns.items()])
         pq.write_table(pa.Table.from_pylist(rows[table], schema), staged / f"{table}.parquet")
+
+
+def _telling_words() -> list[dict[str, Any]]:
+    """The words of a label that tell the colour of the wine or that it is sparkling, whatever its country."""
+    words = settings.ontology("name_normalisation")
+    colours = {
+        (normalise(w), colour)
+        for by_colour in words["colour_words"].values()
+        for colour, written in by_colour.items()
+        for w in written
+    }
+    return [
+        *({"word": w, "role": "colour", "colour": colour} for w, colour in sorted(colours)),
+        *({"word": normalise(w), "role": "sparkling"} for w in words["sparkling_words"]),
+    ]
 
 
 def _shifts(graph: _Graph) -> list[dict[str, Any]]:
@@ -778,6 +813,9 @@ def _style_problems(regions: Mapping[str, Any], graph: _Graph) -> Iterator[str]:
     for pdo_id in regions["unlike_their_grape"]:
         if pdo_id in held or not re.fullmatch("PDO-[A-Z]{2}-[A-Z]?[0-9]+", pdo_id):
             yield f"unlike_their_grape: {pdo_id} is not a file of the register without a node here"
+    for node in regions["rose_of_black_grapes"]:
+        if "rose" not in graph.nodes.get(node, {}).get("colours", []):
+            yield f"rose_of_black_grapes: {node} is no node that makes rosé"
     entries = regions["styles"]
     for entry in entries:
         for node in entry["nodes"]:
@@ -802,6 +840,8 @@ def _value_problems(where: str, entry: Mapping[str, Any], others: set[str]) -> I
         values = entry.get(field, [0] * length)
         if len(values) != length or list(values) != sorted(values) or values[0] < 0:
             yield f"{where}: {field} {values} is not {length} numbers in order"
+    if "sparkling" in entry and "glass" not in entry:
+        yield f"{where}: whether it is sparkling goes with a glass"
     if entry.get("glass", "universal") not in contracts.enum("dim_wines", "glass"):
         yield f"{where}: unknown glass {entry['glass']}"
     if unknown := entry.keys() - _STYLE_FIELDS - others:

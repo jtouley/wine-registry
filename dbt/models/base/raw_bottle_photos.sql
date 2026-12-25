@@ -13,5 +13,5 @@ select
     cast(captured_at as TIMESTAMP) as captured_at,
     cast(captured_at_source as VARCHAR) as captured_at_source,
     cast(ingested_at as TIMESTAMP) as ingested_at
-from read_parquet('{{ var("staged") }}/raw_bottle_photos.parquet')
+from {{ staged('raw_bottle_photos') }}
 qualify row_number() over (partition by photo_sha256 order by ingested_at desc) = 1
