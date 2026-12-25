@@ -131,9 +131,9 @@ out, and `mart_review_queue` names it and says how to correct it.
 
 ## How a bottle is found
 
-`query_cellar`, `get_drink_now_queue` and `look_up_wine` read what was asked in one way (`asked.py`). Case, accents, hyphens and
-apostrophes are no difference, and small words between names are passed over. A colour is understood as one, and a place by any
-of its names, with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
+`query_cellar` and `get_drink_now_queue` read what was asked in one way (`asked.py`). Case, accents, hyphens and apostrophes are
+no difference, and small words between names are passed over. A colour is understood as one, and a place by any of its names,
+with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
 `ontology/regions_hierarchy.yaml`. A wine of which only the region is on record is in that region's country.
 
 When nothing is found, the answer says what was searched and how many bottles there are, which part of the question found nothing,
@@ -404,6 +404,15 @@ is not what they like, so the cellar itself is never read as a taste.
   and repeats every limit. A place or a grape in the words is where the search starts, and the region of that place is where it looks.
   Kinds of wine that the ontology describes alike come beside it; they are no bottles. Only a taste put in words needs the text model;
   without it, the words are looked for as they are, and the answer says so.
+- **Search** (`search.py`) finds a wine by the words a person types or a label shows, among the outside wines and all that were
+  ever in the cellar. `mart_wine_names` holds each outside wine once, with the years and sources of all its rows, and
+  `mart_wine_words` says which wines have a word. A word is worth more the fewer houses use it. A wine is given as found only when
+  no word that names something is left over and neither the colour nor the grape contradicts it. Each says how sure it is: the
+  same wine and year, the same wine in other years, or only alike, with what to ask the person first. "Bin 7" is not "Bin 9",
+  "Grenache" no "Grenache Blanc", and the house alone names no wine: such answers are only alike. The nearest other wines are
+  named as what they are, with the reason, and without their facts. It reads the finished tables through the connection it is
+  given, and nothing else; on a computer that has built none, the first search fetches about 46 MB from the dataset. The tool is
+  `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
   before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same

@@ -79,6 +79,8 @@ asked again for some days.
 - X-Wines has labels for body and acidity, which are not used: 91 % of the wines carry the value most common for their type, grape
   and region, and Chablis, Schiava and Grignolino are all "Full-bodied".
 - Sparkling, sweet and fortified wines of X-Wines are left out, because the reference table cannot tell them from still ones.
+- The years X-Wines gives a wine are those its users rated, right or not. A year the search does not know is no sign that the
+  wine was not made.
 - X-Wines names some regions by village and others by a wide area, so a region is a hint, not an appellation.
 - The matching of cellar wines with Vivino was measured on X-Wines, not on Vivino's own answers.
 
