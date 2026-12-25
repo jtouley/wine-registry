@@ -23,7 +23,7 @@ import pyarrow.parquet as pq
 import yaml
 
 from . import contracts, settings
-from .enrichment import pdo, stored_snapshot
+from .enrichment import outside
 from .lake import Lake
 
 FILES = (
@@ -99,7 +99,7 @@ class _Graph:
 
 
 def _current(lake: Lake | None = None) -> _Graph:
-    return _graph(settings.ONTOLOGY, stored_snapshot(lake or Lake(settings.lake_dir()), pdo.SNAPSHOT))
+    return _graph(settings.ONTOLOGY, outside.table(lake or Lake(settings.lake_dir()), "eambrosia_pdo"))
 
 
 @lru_cache(maxsize=4)
@@ -662,6 +662,13 @@ def grape_id(name: str | None) -> str | None:
     A name the photo cut inside a word, "Sauvignon Bl", counts when it can only be one grape."""
     graph, wanted = _current(), normalise(name or "")
     return graph.grape_names.get(wanted) or graph.cut_grape_names.get(wanted)
+
+
+def grape_key(name: str) -> str:
+    """What two spellings of one grape have in common: its id, else the normalised name. A name that was cut off has one
+    of its own."""
+    wanted = normalise(name)
+    return _current().grape_names.get(wanted, wanted)
 
 
 def settled_grape(name: str) -> str | None:

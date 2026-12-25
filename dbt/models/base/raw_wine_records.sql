@@ -5,6 +5,7 @@ select
     cast(wine_id as VARCHAR) as wine_id,
     cast(source as VARCHAR) as source,
     cast(photo_sha256 as VARCHAR) as photo_sha256,
+    cast(photo_label as INTEGER) as photo_label,
     cast(recorded_at as TIMESTAMP) as recorded_at,
     cast(producer as VARCHAR) as producer,
     cast(cuvee as VARCHAR) as cuvee,

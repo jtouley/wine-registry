@@ -356,7 +356,7 @@ def test_a_label_of_a_bottle_that_is_here_adds_nothing_and_is_asked_about(lake):
         "name": "2020 Domaine Imaginaire Meursault Les Tests",
     } | dict.fromkeys(("classification", "colour", "grapes")) | WINE | {"is_nv": False}
     assert len(result["bottle_ids"]) == 1 and len(cellar.bottles(lake)) == 3, "the other label is new"
-    assert "one of the candidates or another bottle" in " ".join(result["messages"])
+    assert "one of those named there, or another bottle" in " ".join(result["messages"])
     before = lines(lake)
     again = send(lake, OTHER, WINE)
     assert again["open_labels"] == result["open_labels"] and lines(lake) == before
