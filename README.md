@@ -20,10 +20,14 @@ git clone https://github.com/jtouley/wine-registry && cd wine-registry
 make setup
 uv run wine-registry init      # a lake in ./lake, on this computer only
 uv run wine-registry fetch     # open datasets, and the small model that compares tasting notes
-uv run wine-registry seed seeds/mine.yaml    # optional: bottles you have; write the file like seeds/example.yaml
+uv run wine-registry seed --check seeds/mine.yaml    # optional: bottles you have, in a file like seeds/example.yaml
+uv run wine-registry seed seeds/mine.yaml            # the same, recorded
 uv run wine-registry build
 uv run wine-registry drink-now
 ```
+
+`seed --check` shows the bottles as they would be recorded, and what to look at. Once they are recorded, a change in the file
+changes nothing: `wine-registry correct <bottle_id> vintage=2022` does, with any field of the file.
 
 `wine-registry ingest` only stores photos. With `--read-with-api` it sends them to the Claude API to read their labels, on a
 key of your own:
@@ -35,7 +39,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 What is sent is a smaller copy, without location or other metadata. The API may keep it for up to 30 days, and longer if it is
 flagged as a breach of the usage policy. A barcode read from a label is looked up at Open Food Facts, which gets the number only.
 
-To keep a private copy on Hugging Face (`hf auth login` first). It refuses a dataset that is not private. Photos go there as they
+To keep a private copy on Hugging Face (`uv run hf auth login` first). It refuses a dataset that is not private. Photos go there as they
 were taken, with the location if your camera stores one:
 
 ```sh
@@ -43,7 +47,21 @@ uv run wine-registry init --remote <you>/wine-registry-data --create
 uv run wine-registry sync
 ```
 
+After `fetch` the first sync is about 240 MB, since the open datasets go along; without them it is under 1 MB.
+
+On another computer, or in a cloud session that starts empty, get what is there **before you add anything**:
+
+```sh
+uv run wine-registry init --remote <you>/wine-registry-data
+uv run wine-registry sync --pull
+```
+
+A computer that lacks files of the dataset can still send its own. It replaces neither the tables nor the settings there, and
+says so.
+
 ### Connect it to Claude
+
+*The server and its tools are not in the repository yet: they come with the next changes, and this is how they will be used.*
 
 ```sh
 claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp

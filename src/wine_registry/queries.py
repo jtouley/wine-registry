@@ -14,6 +14,7 @@ from .lake import Lake
 
 FILTER_SECONDS = 5.0
 _PLACES = "country, region, appellation, hierarchy"
+_MOST = 10_000  # bottles in one answer
 
 
 class FilterError(ValueError):
@@ -81,8 +82,8 @@ def query_cellar(
 def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str]:
     """Bottle ids for which a caller's own SQL condition holds.
 
-    The condition runs in a database of its own that holds one copy of the cellar table and nothing else, cannot
-    reach files, the network or extensions, and is stopped after a few seconds.
+    The condition runs in a database of its own that holds one copy of the cellar table and nothing else, and cannot
+    reach files, the network or extensions. It is told to stop after a few seconds, which one long step does not heed.
     """
     cellar = con.sql("SELECT * FROM mart_cellar_current").to_arrow_table()
     sandbox = duckdb.connect(config={"memory_limit": "512MB", "threads": "2"})
@@ -119,8 +120,8 @@ def drink_now(
 
     Beside drink_by it says whether that year is an estimate: it can be one when the owner stated the peak.
     """
-    if limit < 1:
-        raise FilterError("limit must be at least 1")
+    if not 1 <= limit <= _MOST:
+        raise FilterError(f"limit must be from 1 to {_MOST}")
     where, params = "TRUE", []
     if style and style.strip():
         wanted, colour = style.strip().lower(), ontology.normalise(style)
@@ -140,6 +141,16 @@ def drink_now(
         "SELECT q.*, c.drink_by_is_estimate FROM mart_drink_now AS q JOIN mart_cellar_current AS c USING (bottle_id)"
         f" WHERE {where} ORDER BY q.queue_position LIMIT ?",
         [*params, limit],
+    )
+
+
+def to_review(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
+    """What is not known or looks wrong, by kind, with the first ten of each; what most rests on comes first."""
+    return rows(
+        con,
+        "SELECT kind, severity, count(*) AS items, list(detail ORDER BY item_id)[:10] AS first_details"
+        " FROM mart_review_queue GROUP BY kind, severity"
+        " ORDER BY array_position(['blocks_enrichment', 'check', 'missing_detail'], severity), items DESC, kind",
     )
 
 
@@ -173,12 +184,6 @@ def audit(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
         " FROM mart_drink_now"
         " WHERE urgency_tier = 'DRINK_IMMEDIATELY' ORDER BY queue_position",
     )
-    open_items = rows(
-        con,
-        "SELECT kind, severity, count(*) AS items, list(detail ORDER BY item_id)[:10] AS first_details"
-        " FROM mart_review_queue GROUP BY kind, severity"
-        " ORDER BY array_position(['blocks_enrichment', 'check', 'missing_detail'], severity), items DESC, kind",
-    )
     palate = rows(con, "SELECT basis, wines_used FROM mart_palate")
     return {
         "totals": total,
@@ -186,6 +191,6 @@ def audit(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
         "by_region": by_region,
         "by_drink_status": by_status,
         "drink_immediately": alerts,
-        "to_review": open_items,
+        "to_review": to_review(con),
         "palate": palate[0] if palate else None,
     }

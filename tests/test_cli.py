@@ -4,16 +4,23 @@ import duckdb
 import pytest
 
 from wine_registry import cli, warehouse
-from wine_registry.enrichment import corpora, embeddings, pdo
-from wine_registry.ingest import cellar, extract
-from wine_registry.lake import Lake, Sync
+from wine_registry.enrichment import corpora, embeddings, pdo, vivino
+from wine_registry.ingest import cellar, extract, wines
+from wine_registry.lake import Lake, Pull, Sync
 
 
 @pytest.fixture
-def builds(monkeypatch):
+def builds(monkeypatch, tables):
+    """What was built, or asked to be fresh, in order. The tables are empty."""
     done = []
     monkeypatch.setattr(warehouse, "build", lambda lake: done.append(lake.root) or "tables")
+    monkeypatch.setattr(warehouse, "ensure_fresh", lambda lake: done.append(lake.root))
+    monkeypatch.setattr(warehouse, "connect", lambda lake: tables())
     return done
+
+
+def tie(lake: Lake, dataset: str = "someone/cellar") -> None:
+    (lake.root / ".remote.json").write_text(json.dumps({"dataset": dataset}))
 
 
 def test_one_bad_photo_does_not_stop_the_others_and_the_rest_is_built(lake, builds, monkeypatch, capsys):
@@ -37,11 +44,24 @@ def test_one_bad_photo_does_not_stop_the_others_and_the_rest_is_built(lake, buil
 def test_a_photo_is_sent_off_only_when_that_is_asked_for(lake, builds, monkeypatch, capsys, asked):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-FAKE")
     monkeypatch.setattr(extract, "default", lambda: "reader")
-    monkeypatch.setattr(cellar, "ingest_photo", lambda *args, extractor, **details: {"reader": extractor})
+    answer = {"extraction_status": "ok", "messages": []}
+    monkeypatch.setattr(
+        cellar, "ingest_photo", lambda *args, extractor, **details: answer | {"reader": extractor}
+    )
     option = ["--read-with-api"] if asked else []
     assert cli.main(["ingest", "a.jpg", "--role", "front_label", *option]) == 0
     out = capsys.readouterr().out
     assert json.loads(out[: out.index("built:")])["reader"] == ("reader" if asked else None)
+
+
+@pytest.mark.parametrize("status", ["failed", "skipped"])
+def test_a_photo_that_was_to_be_read_and_was_not_is_a_failure(lake, builds, monkeypatch, capsys, status):
+    answer = {"extraction_status": status, "messages": ["The photo is stored but was not read (no answer)."]}
+    monkeypatch.setattr(extract, "default", lambda: "reader")
+    monkeypatch.setattr(cellar, "ingest_photo", lambda *args, **details: answer)
+    assert cli.main(["ingest", "a.jpg", "--role", "front_label", "--read-with-api"]) == 1
+    assert "a.jpg: The photo is stored but was not read" in capsys.readouterr().err and builds
+    assert cli.main(["ingest", "a.jpg", "--role", "front_label"]) == 0, "nobody asked for a reading"
 
 
 def test_the_labels_of_one_photo_are_answered_by_number(lake, builds, monkeypatch, capsys):
@@ -52,6 +72,9 @@ def test_the_labels_of_one_photo_are_answered_by_number(lake, builds, monkeypatc
     assert json.loads(out[: out.index("built:")])["answers"] == {"1": "new", "3": "some-bottle"}
     assert cli.main(["ingest", "a.jpg", "b.jpg", "--role", "haul_group", *answers]) == 1
     assert "one photo" in capsys.readouterr().err
+    twice = ["--answer", "1=new", "--answer", "1=some-bottle"]
+    assert cli.main(["ingest", "a.jpg", "--role", "haul_group", *twice]) == 1
+    assert "one label twice" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cli.main(["ingest", "a.jpg", "--role", "haul_group", "--answer", "new"])
 
@@ -86,20 +109,57 @@ def test_nothing_is_built_when_no_photo_was_taken_in(lake, builds, capsys):
 @pytest.mark.parametrize(
     ("sync", "code"),
     [
-        (Sync("https://hub.test/commit/1", "3 new files"), 0),
-        (Sync(None, "nothing to sync"), 0),
+        (Sync("https://hub.test/commit/1", "3 new files", complete=True), 0),
+        (Sync(None, "nothing to sync; left out, not files of the lake: raw/.DS_Store", complete=True), 0),
+        (
+            Sync("https://hub.test/commit/1", "1 new files; 3 files of the dataset are not on this computer"),
+            1,
+        ),
         (Sync(None, "not synced (someone/cellar: down)"), 1),
     ],
 )
-def test_a_sync_that_did_not_happen_is_a_failure(lake, monkeypatch, capsys, sync, code):
-    monkeypatch.setattr(Lake, "push", lambda self, message: sync)
+def test_a_sync_that_left_something_to_do_is_a_failure(lake, builds, monkeypatch, capsys, sync, code):
+    asked = []
+    monkeypatch.setattr(
+        Lake, "push", lambda self, message, **options: asked.append((message, options)) or sync
+    )
+    tie(lake)
     assert cli.main(["sync"]) == code
-    assert sync.detail in capsys.readouterr().out
+    assert sync.detail in capsys.readouterr().out and builds == [lake.root], "with tables as new as the lines"
+    cli.main(["sync", "--message", "Christmas", "--replace-settings"])
+    assert asked == [("Sync", {"replace_settings": False}), ("Christmas", {"replace_settings": True})]
 
 
-def test_a_pull_rebuilds_the_tables(lake, builds, monkeypatch):
-    monkeypatch.setattr(Lake, "pull", lambda self: 2)
+def test_new_files_are_sent_even_when_the_tables_cannot_be_built(lake, monkeypatch, capsys):
+    def broken(lake):
+        raise warehouse.WarehouseError("a rule broke")
+
+    monkeypatch.setattr(warehouse, "ensure_fresh", broken)
+    monkeypatch.setattr(Lake, "push", lambda self, message, **options: Sync("https://hub.test/1", "sent"))
+    tie(lake)
+    assert cli.main(["sync"]) == 1
+    said = capsys.readouterr()
+    assert "https://hub.test/1: sent" in said.out and "could not be rebuilt: a rule broke" in said.err
+
+
+def test_a_pull_rebuilds_the_tables_and_passes_on_what_to_know(lake, builds, monkeypatch, capsys):
+    monkeypatch.setattr(Lake, "pull", lambda self: Pull(2, ["someone/cellar is public"]))
     assert cli.main(["sync", "--pull"]) == 0 and builds == [lake.root]
+    said = capsys.readouterr()
+    assert "2 new raw files" in said.out and said.err == "someone/cellar is public\n"
+
+
+def test_a_build_names_what_blocks_something_or_looks_wrong(lake, builds, monkeypatch, capsys, tables):
+    def item(kind, severity, detail, n):
+        return {"item_id": f"{kind}-{n:02}", "kind": kind, "severity": severity, "detail": detail}
+
+    items = [item("missing_price", "missing_detail", "no price", 0)]
+    items += [item("unknown_vintage", "blocks_enrichment", f"wine {n}", n) for n in range(12)]
+    monkeypatch.setattr(warehouse, "connect", lambda lake: tables(mart_review_queue=items))
+    assert cli.main(["build"]) == 0
+    out = capsys.readouterr().out
+    assert "to look at, unknown_vintage:\n  - wine 0\n" in out and out.endswith("  - and 2 more\n")
+    assert "missing_price" not in out
 
 
 def test_what_went_wrong_is_said_in_one_line(lake, monkeypatch, capsys):
@@ -110,13 +170,57 @@ def test_what_went_wrong_is_said_in_one_line(lake, monkeypatch, capsys):
     assert cli.main(["build"]) == 1
     assert capsys.readouterr().err == "wine-registry build: dim_wines.window_monotonicity: 1 rows break it\n"
 
+    def interrupted(lake):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(warehouse, "build", interrupted)
+    assert cli.main(["build"]) == 130 and capsys.readouterr().err == "wine-registry build: stopped\n"
+
+
+def test_the_queue_is_as_new_as_the_lines_and_an_empty_one_says_so(lake, builds, capsys):
+    (lake.root / "manifest.json").write_text('{"warnings": []}')
+    assert cli.main(["drink-now"]) == 0 and builds == [lake.root]
+    assert "no bottle here yet" in capsys.readouterr().err
+    assert cli.main(["drink-now", "--style", "Purple"]) == 0
+    assert "no bottle here goes by 'Purple'" in capsys.readouterr().err
+    assert cli.main(["drink-now", "--limit", "9" * 20]) == 1
+    assert "limit must be from 1 to" in capsys.readouterr().err
+
+
+def test_the_most_credits_to_spend_are_passed_on(lake, monkeypatch, capsys):
+    monkeypatch.setattr(vivino, "fill", lambda lake, max_credits: {"most": max_credits})
+    assert cli.main(["vivino-fill", "--max-credits", "7"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"most": 7}
+    with pytest.raises(SystemExit):
+        cli.main(["vivino-fill"])
+
 
 def test_a_cellar_file_is_named(lake, capsys):
     with pytest.raises(SystemExit):
         cli.main(["seed"])
     assert "required: file" in capsys.readouterr().err
+    assert cli.main(["seed", "seeds/example.yaml", "--check"]) == 0
+    seen = json.loads(capsys.readouterr().out)
+    assert [b["name"] for b in seen["bottles"]][1:] == [
+        "Bodega Inventada Rioja Reserva 2016",
+        "Casa Fittizia Prosecco",
+    ]
+    assert not lake.files("raw_bottle_events") and not lake.files("raw_wine_records")
     assert cli.main(["seed", "seeds/example.yaml"]) == 0
-    assert json.loads(capsys.readouterr().out)["added"] == 3
+    loaded = json.loads(capsys.readouterr().out)
+    assert loaded["added"] == 3 and loaded["bottles"] == seen["bottles"]
+
+
+def test_a_bottle_is_corrected_with_the_words_of_a_cellar_file(lake, capsys):
+    bottle_id = cellar.add_bottle(lake, producer="Maison Inventée", vintage=2023)["bottle_id"]
+    changed = ["vintage=2022", "grapes=[Merlot]", "purchase_date=2025-01-15", "merchant=The Example Shop"]
+    assert cli.main(["correct", bottle_id, *changed]) == 0
+    state = json.loads(capsys.readouterr().out)["state"]
+    assert (state["purchase_date"], state["merchant"]) == ("2025-01-15", "The Example Shop")
+    assert wines.on_record(lake)[state["wine_id"]]["vintage"] == 2022
+    for wrong in ("vintage", "=2022", "grapes=[Merlot"):
+        with pytest.raises(SystemExit):
+            cli.main(["correct", bottle_id, wrong])
 
 
 @pytest.fixture
@@ -156,6 +260,26 @@ def test_a_day_is_written_year_first(lake, capsys):
     assert "'24/12/2026' is not a day written YYYY-MM-DD" in capsys.readouterr().err
 
 
-def test_a_lake_is_set_up_on_this_computer_only_unless_a_dataset_is_named(lake, capsys):
+def test_setting_up_says_what_the_lake_syncs_with(lake, monkeypatch, capsys):
+    asked, missing = [], 0
+
+    def connect(self, dataset, *, create):
+        asked.append((dataset, create))
+        tie(self, dataset)
+        return missing
+
+    monkeypatch.setattr(Lake, "connect_remote", connect)
     assert cli.main(["init"]) == 0
     assert lake.remote is None and "this computer only" in capsys.readouterr().out
+    assert cli.main(["init", "--create"]) == 1 and "--remote" in capsys.readouterr().err
+    assert cli.main(["init", "--remote", "someone/first", "--create"]) == 0
+    assert capsys.readouterr().out == f"{lake.root} syncs with someone/first\n"
+    assert cli.main(["init"]) == 0 and "syncs with someone/first" in capsys.readouterr().out
+    missing = 3
+    assert cli.main(["init", "--remote", "someone/second"]) == 0
+    said = capsys.readouterr().out
+    assert "until now it synced with someone/first" in said and "3 files" in said and "sync --pull" in said
+    assert asked == [("someone/first", True), ("someone/second", False)]
+    (lake.root / ".remote.json").write_text("{")
+    assert cli.main(["init"]) == 1 and "damaged" in capsys.readouterr().err
+    assert cli.main(["init", "--remote", "someone/second"]) == 0

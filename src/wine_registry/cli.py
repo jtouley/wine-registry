@@ -7,13 +7,15 @@ import json
 import sys
 import tempfile
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import duckdb
+import yaml
 
-from . import contracts
+from . import contracts, settings
 from .lake import Lake, LakeError
 
 DEFAULT_REMOTE = "jtouley/wine-registry-data"
@@ -24,20 +26,38 @@ def _print(value: Any) -> None:
 
 
 def _init(args: argparse.Namespace) -> int:
+    if args.create and not args.remote:
+        raise ValueError("--create makes a dataset: name it with --remote <owner>/<dataset>")
     lake = Lake()
     lake.root.mkdir(parents=True, exist_ok=True)
     if args.remote:
-        lake.connect_remote(args.remote, create=args.create)
-        print(f"{lake.root} syncs with the private dataset {args.remote}")
-    else:
-        print(f"{lake.root} is ready, on this computer only")
+        before = None
+        with suppress(LakeError):  # a damaged setting, which this command repairs
+            before = lake.remote
+        missing = lake.connect_remote(args.remote, create=args.create)
+        if before not in (None, args.remote):
+            print(f"until now it synced with {before}")
+        if missing:
+            print(
+                f"{missing} files there are not here yet: `wine-registry sync --pull`, before you add anything"
+            )
+    print(f"{lake.root} {f'syncs with {lake.remote}' if lake.remote else 'is ready, on this computer only'}")
     return 0
 
 
 def _seed(args: argparse.Namespace) -> int:
     from .ingest import cellar
 
-    _print(cellar.seed(Lake(), args.file))
+    _print(cellar.seed(Lake(), args.file, check=args.check))
+    if args.check:
+        print("nothing was written", file=sys.stderr)
+    return 0
+
+
+def _correct(args: argparse.Namespace) -> int:
+    from .ingest import cellar
+
+    _print(cellar.update_bottle(Lake(), args.bottle_id, **dict(args.fields)))
     return 0
 
 
@@ -45,9 +65,13 @@ def _ingest(args: argparse.Namespace) -> int:
     """Each photo is stored, and read when asked for, by itself: one bad file does not stop the others."""
     from .ingest import cellar, extract
 
-    if args.answer and len(args.photos) > 1:
+    answers = dict(args.answer)
+    if answers and len(args.photos) > 1:
         raise ValueError("--answer is about the labels of one photo: give that photo alone.")
-    lake, extractor, failed = Lake(), extract.default() if args.read_with_api else None, 0
+    if len(answers) < len(args.answer):
+        raise ValueError("--answer names one label twice: give one answer for each.")
+    lake, extractor = Lake(), extract.default() if args.read_with_api else None
+    refused = unread = 0
     for path in args.photos:
         try:
             result = cellar.ingest_photo(
@@ -59,35 +83,57 @@ def _ingest(args: argparse.Namespace) -> int:
                 merchant=args.merchant,
                 purchase_date=args.purchase_date,
                 bottle_id=args.bottle_id,
-                answers=dict(args.answer),
+                answers=answers,
                 extractor=extractor,
             )
         except (ValueError, OSError) as e:
-            failed += 1
+            refused += 1
             print(f"{path}: {e}", file=sys.stderr)
-        else:
-            _print({"photo": str(path)} | result)
-    if failed < len(args.photos):
+            continue
+        _print({"photo": str(path)} | result)
+        if args.read_with_api and result["extraction_status"] in ("failed", "skipped"):
+            unread += 1
+            print(f"{path}: {' '.join(result['messages'])}", file=sys.stderr)
+    if refused < len(args.photos):
         _build(args)
-    return 1 if failed else 0
+    return 1 if refused or unread else 0
 
 
 def _build(args: argparse.Namespace) -> int:
-    from . import warehouse
+    """Then what blocks something or looks wrong is named. A price or shop nobody noted is not: `audit` has it all."""
+    from . import queries, warehouse
 
-    result = warehouse.build(Lake())
-    print(f"built: {result}")
+    lake = Lake()
+    print(f"built: {warehouse.build(lake)}")
+    with warehouse.connect(lake) as con:
+        for item in queries.to_review(con):
+            if item["severity"] != "missing_detail":
+                lines = [f"to look at, {item['kind']}:", *item["first_details"]]
+                if more := item["items"] - len(item["first_details"]):
+                    lines.append(f"and {more} more")
+                print("\n  - ".join(lines))
     return 0
 
 
 def _sync(args: argparse.Namespace) -> int:
+    from . import warehouse
+
     lake = Lake()
     if args.pull:
-        print(f"{lake.pull()} new raw files")
+        pulled = lake.pull()
+        print(f"{pulled.new_raw_files} new raw files")
+        for note in pulled.notes:
+            print(note, file=sys.stderr)
         return _build(args)
-    sync = lake.push(args.message)
+    if lake.remote:
+        # The new files go all the same: they are the cellar, and the tables can wait.
+        try:
+            warehouse.ensure_fresh(lake)
+        except (ValueError, OSError, warehouse.WarehouseError, duckdb.Error) as e:
+            print(f"the tables could not be rebuilt: {e}", file=sys.stderr)
+    sync = lake.push(args.message, replace_settings=args.replace_settings)
     print(f"{sync.commit_url}: {sync.detail}" if sync.commit_url else sync.detail)
-    return 0 if sync.commit_url or sync.detail == "nothing to sync" else 1
+    return 0 if sync.complete else 1
 
 
 def _fetch(args: argparse.Namespace) -> int:
@@ -151,7 +197,12 @@ def _drink_now(args: argparse.Namespace) -> int:
     warehouse.ensure_fresh(lake)
     for warning in queries.build_warnings(lake):
         print(f"left out: {warning}", file=sys.stderr)
-    _print(queries.drink_now(warehouse.connect(lake), limit=args.limit, style=args.style))
+    found = queries.drink_now(warehouse.connect(lake), limit=args.limit, style=args.style)
+    _print(found)
+    if not found:
+        print(
+            f"no bottle here goes by {args.style!r}" if args.style else "no bottle here yet", file=sys.stderr
+        )
     return 0
 
 
@@ -160,6 +211,17 @@ def _answer(text: str) -> tuple[int, str]:
     if not (label.strip().isdecimal() and bottle.strip()):
         raise argparse.ArgumentTypeError(f"{text!r} is not LABEL=BOTTLE, such as 1=new")
     return int(label), bottle.strip()
+
+
+def _field(text: str) -> tuple[str, Any]:
+    """A field with its value as a cellar file would hold it: 2022 is a number, 2026-01-15 a day, [Merlot] a list."""
+    name, equals, value = text.partition("=")
+    try:
+        if not (name.strip() and equals):
+            raise ValueError
+        return name.strip(), yaml.load(value, Loader=settings.YAML_LOADER)
+    except (ValueError, yaml.YAMLError) as e:
+        raise argparse.ArgumentTypeError(f"{text!r} is not FIELD=VALUE, such as vintage=2022") from e
 
 
 def _day(text: str) -> date:
@@ -183,6 +245,16 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--create", action="store_true", help="create the dataset, private, if it does not exist")
     p = command("seed", _seed, "Add the bottles of a file like seeds/example.yaml; again adds nothing.")
     p.add_argument("file", type=Path)
+    p.add_argument(
+        "--check", action="store_true", help="show the bottles as they would be recorded; write nothing"
+    )
+    p = command(
+        "correct", _correct, "Correct a bottle or its wine, or place the bottle: what is given changes."
+    )
+    p.add_argument("bottle_id")
+    p.add_argument(
+        "fields", nargs="+", type=_field, metavar="FIELD=VALUE", help="as in a cellar file: vintage=2022"
+    )
     p = command("ingest", _ingest, "Store photos and, with --read-with-api, read their labels.")
     p.add_argument("photos", nargs="+", type=Path)
     p.add_argument("--role", required=True, choices=contracts.enum("raw_bottle_photos", "photo_role"))
@@ -208,6 +280,9 @@ def _parser() -> argparse.ArgumentParser:
     p = command("sync", _sync, "Send new files to the private dataset, or fetch them with --pull.")
     p.add_argument("--pull", action="store_true")
     p.add_argument("--message", default="Sync")
+    p.add_argument(
+        "--replace-settings", action="store_true", help="send profile.yaml although the dataset holds another"
+    )
     p = command("fetch", _fetch, "Download the pinned open datasets into the lake, and the text model.")
     p.add_argument("what", nargs="?", default="all", choices=("all", "pdo", "corpora", "model"))
     p = command(
@@ -234,6 +309,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ValueError, LakeError, WarehouseError, OSError, duckdb.Error) as e:
         print(f"wine-registry {args.command}: {e}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print(f"wine-registry {args.command}: stopped", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":

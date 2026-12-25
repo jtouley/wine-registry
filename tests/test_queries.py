@@ -83,6 +83,7 @@ def test_a_condition_may_be_any_expression_over_the_cellar(con):
         "EXISTS (SELECT 1 FROM read_text('/etc/hostname'))",
         "EXISTS (SELECT 1 FROM read_csv('https://example.com/x.csv'))",
         "EXISTS (SELECT 1 FROM mart_review_queue)",
+        "EXISTS (FROM enable_logging(storage_path = '/tmp/stolen', storage = 'file'))",
         "no_such_column = 1",
         "((",
     ],
@@ -100,6 +101,10 @@ def test_a_condition_that_never_ends_is_stopped(con, monkeypatch):
         queries.query_cellar(con, sql_filter=endless)
 
 
+def test_a_condition_gets_a_share_of_the_memory(con):
+    assert queries.query_cellar(con, sql_filter="current_setting('memory_limit') = '488.2 MiB'")
+
+
 def test_the_queue_keeps_its_order_and_takes_a_style(con):
     assert ids(queries.drink_now(con)) == ["bottle-3", "bottle-2", "bottle-1"]
     assert [r["drink_by_is_estimate"] for r in queries.drink_now(con)] == [None, True, False]
@@ -108,6 +113,9 @@ def test_the_queue_keeps_its_order_and_takes_a_style(con):
     assert ids(queries.drink_now(con, style="Nebbiolo")) == ["bottle-2"]
     assert ids(queries.drink_now(con, style="France")) == ["bottle-3", "bottle-1"]
     assert queries.drink_now(con, style="sparkling") == []
+    for limit in (0, -1, 10**20):
+        with pytest.raises(queries.FilterError, match="limit must be from 1"):
+            queries.drink_now(con, limit=limit)
 
 
 def test_the_audit_counts_what_is_there_and_what_is_not(con):
@@ -115,7 +123,7 @@ def test_the_audit_counts_what_is_there_and_what_is_not(con):
     assert found["totals"]["bottles"] == 3 and found["totals"]["paid_usd"] == 100.0
     assert {"storage_unit": "not placed yet", "bottles": 2} in found["by_storage_unit"]
     assert sum(r["share"] for r in found["by_region"]) == pytest.approx(1, abs=0.01)
-    assert found["palate"] is None
+    assert found["palate"] is None and found["drink_immediately"] == [], "none of the queue is urgent"
     json.dumps(found)
 
 
