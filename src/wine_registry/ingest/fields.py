@@ -13,12 +13,14 @@ from uuid import UUID
 
 from .. import contracts, settings
 from . import wines
+from .temperature import celsius
 from .wines import Facts
 
 PLACE = ("storage_unit", "rack_slot", "storage_temp_c")
 BOUGHT = ("merchant", "purchase_price_usd", "purchase_date", "provenance_risk")
 OF_A_BOTTLE = (*PLACE, *BOUGHT, "note")
 ALSO_CALLED = {"price": "purchase_price_usd"}
+_DEGREES = ("storage_temp_c", "serve_temp_min_c", "serve_temp_max_c")
 
 
 def given(fields: Mapping[str, Any]) -> dict[str, Any]:
@@ -35,6 +37,11 @@ def split(fields: Mapping[str, Any]) -> tuple[Facts, dict[str, Any]]:
             raise ValueError(f"{short} and {column} are the same: give one of them.")
         if short in stated:
             stated[column] = stated.pop(short)
+    for column in stated.keys() & {*_DEGREES}:
+        try:
+            stated[column] = celsius(stated[column])
+        except ValueError as e:
+            raise ValueError(f"{column}: {e}") from e
     unknown = [str(k) for k in stated if k not in (*wines.FIELDS, *OF_A_BOTTLE)]
     if unknown:
         raise ValueError(

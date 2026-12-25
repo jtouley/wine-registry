@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -11,7 +12,7 @@ import sys
 import unicodedata
 import uuid
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from itertools import cycle
@@ -22,10 +23,11 @@ import duckdb
 import jinja2
 import numpy as np
 import pytest
+from PIL import Image
 
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
-from wine_registry.ingest import cellar, change, units
+from wine_registry.ingest import cellar, change, mistakes, units
 from wine_registry.lake import Lake
 
 dbt = pytest.mark.dbt
@@ -727,6 +729,8 @@ HISTORIES: dict[str, tuple[list[tuple[str, float]], str]] = {
 }
 # Bottles entered by mistake, one of them of a wine that has no other. The last was brought back.
 MISTAKES = {"mistaken": "only-a-mistake", "mistaken-twin": "burgundy", "brought-back": "burgundy"}
+# Another one, of which more was written after it was taken back: by a computer that did not know of that yet.
+IN_DOUBT = "mistaken-and-opened"
 # What is said of a wine, and the name it is shown by. Its maker is Mas Essai unless said otherwise.
 SHOWN_AS: dict[str, tuple[Row, str]] = {
     # One maker, and only the grape, the year or the vineyard is another.
@@ -942,6 +946,12 @@ def odd_events() -> list[Row]:
             event(name, "opened", 1),
             event(name, "entered_by_mistake", 2),
         ]
+    found += [
+        event(IN_DOUBT, "acquired", 0, "etna"),
+        event(IN_DOUBT, "entered_by_mistake", 2),
+        event(IN_DOUBT, "moved", 3, storage_unit="kitchen_fridge"),
+        event(IN_DOUBT, "opened", 1, recorded_at=NOW + timedelta(days=4)),
+    ]
     return [*found, event("never-acquired", "opened", 1), event("never-acquired", "consumed", 2)]
 
 
@@ -952,7 +962,8 @@ def odd_claims() -> list[Row]:
         found.append(says(wine, producer="Mas Essai", appellation_label="Barolo", **said))
         found.append(says(wine, "owner", 5, **corrected))
     found.append(says("undated-uncoloured", producer="Mas Essai", appellation_label="Rioja"))
-    found.append(says("only-a-mistake", producer="Mas Erreur", appellation_label="Planet of Nobody"))
+    for wine in ("only-a-mistake", "tasting-taken-back"):
+        found.append(says(wine, producer="Mas Erreur", appellation_label="Planet of Nobody"))
     found.append(says("placeless", producer="Mas Essai", colour="red", vintage=2020))
     found.append(
         says("greek", producer="Mas Essai", appellation_label="Naoussa", cuvee="Δοκιμή", vintage=2018)
@@ -1009,8 +1020,14 @@ def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyP
             [
                 note(n, b, 8, **about)
                 for n, b in (("lost", "nowhere"), ("kept", "drunk-twice"), ("no", "mistaken"))
-            ],
+            ]
+            + [note("late", IN_DOUBT, 8, recorded_at=NOW + timedelta(days=5))],
         )
+        for days, taken_back in enumerate((None, True)):
+            at = {"recorded_at": NOW + timedelta(days=days), "taken_back": taken_back}
+            of_a_wine = note("undone", None, 9, wine_id="tasting-taken-back", own_bottle=False, **at)
+            of_a_bottle = note("undone too", "unplaced", 9, **at)
+            first.append("raw_tasting_notes", [of_a_wine, of_a_bottle])
         lake = Lake(first.root.rename(root / "l'autre lake"))
         built = build(lake, AS_OF)
     with duckdb.connect(str(lake.root / ".build/registry.duckdb"), read_only=True) as con:
@@ -1139,14 +1156,28 @@ def test_what_belongs_to_no_bottle_is_in_no_table_but_asked_about(odd_cellar: Od
 
 
 @dbt
-def test_a_bottle_entered_by_mistake_is_nowhere_and_nothing_is_asked_about_it(odd_cellar: OddCellar):
+def test_what_was_entered_by_mistake_is_nowhere_and_nothing_is_asked_about_it(odd_cellar: OddCellar):
     built = odd_cellar.built
     names = {bottle("mistaken"), bottle("mistaken-twin"), "only-a-mistake", SHA["failed"]}
+    names |= {"tasting-taken-back", bottle("note undone"), bottle("note undone too")}
     for table, rows in built.tables.items():
         assert not [r for r in rows if names & {str(v) for v in r.values()}], table
     assert not [r for r in built.tables["mart_review_queue"] if "Mas Erreur" in r["detail"]]
     back = built.one("fct_cellar_inventory", bottle_id=bottle("brought-back"), is_current=True)
     assert (back["status"], back["wine_id"]) == ("opened", "burgundy")
+
+
+@dbt
+def test_what_was_written_of_a_bottle_after_it_was_taken_back_is_asked_about_and_does_not_count(
+    odd_cellar: OddCellar,
+):
+    built = odd_cellar.built
+    asked = built.one("mart_review_queue", bottle_id=bottle(IN_DOUBT))
+    assert (asked["kind"], asked["severity"]) == ("mistake_in_doubt", "check")
+    assert ": opened, a tasting. None of it counts." in asked["detail"], "and it was only moved before that"
+    assert len(built.all("mart_review_queue", kind="mistake_in_doubt")) == 1
+    for table in ("fct_cellar_inventory", "fct_tasting_notes", "mart_cellar_current", "mart_drink_now"):
+        assert not built.all(table, bottle_id=bottle(IN_DOUBT)), table
 
 
 @dbt
@@ -1903,14 +1934,49 @@ def test_an_empty_lake_builds_and_dbt_prints_nothing(
         assert empty.tables[name] == []
 
 
+def one_photo() -> bytes:
+    file = io.BytesIO()
+    Image.new("RGB", (30, 40), "teal").save(file, "PNG")
+    return file.getvalue()
+
+
+ONE_WINE: Row = {"producer": "Mas Essai", "appellation_label": "Chablis", "vintage": 2015}
+SMALLEST: dict[str, Callable[[Lake], Any]] = {
+    "a past wine": lambda lake: cellar.add_past_wines(lake, [ONE_WINE]),
+    "a wine drunk elsewhere": lambda lake: cellar.log_drunk_elsewhere(lake, **ONE_WINE),
+    "a tasting taken back": lambda lake: mistakes.take_back_tasting(
+        lake, cellar.log_drunk_elsewhere(lake, **ONE_WINE)["note_id"], confirmed=True
+    ),
+    "a bottle without a year": lambda lake: cellar.add_bottle(lake, **ONE_WINE | {"vintage": None}),
+    "a photo nobody has read": lambda lake: cellar.store_photo(lake, one_photo(), "front_label"),
+}
+
+
 @dbt
-def test_a_lake_of_past_wines_alone_builds(lake: Lake, patched: pytest.MonkeyPatch):
-    cellar.add_past_wines(lake, [{"producer": "Mas Essai", "appellation_label": "Chablis", "vintage": 2015}])
+@pytest.mark.parametrize(
+    ("only", "wines", "notes", "bottles", "asked"),
+    [
+        ("a past wine", 1, 1, 0, set()),
+        ("a wine drunk elsewhere", 1, 1, 0, set()),
+        ("a tasting taken back", 0, 0, 0, set()),
+        (
+            "a bottle without a year",
+            1,
+            0,
+            1,
+            {"unknown_vintage", "no_photo", "missing_price", "missing_merchant", "unplaced_bottle"},
+        ),
+        ("a photo nobody has read", 0, 0, 0, {"unread_photo"}),
+    ],
+)
+def test_the_smallest_lakes_build(
+    lake: Lake, patched: pytest.MonkeyPatch, only: str, wines: int, notes: int, bottles: int, asked: set[str]
+):
+    SMALLEST[only](lake)
     built = build(lake, AS_OF)
-    [wine] = built.tables["dim_wines"]
-    [note] = built.tables["fct_tasting_notes"]
-    assert note["wine_id"] == wine["wine_id"] and note["own_bottle"]
-    assert built.tables["mart_cellar_current"] == [] and built.tables["mart_review_queue"] == []
+    counted = [len(built.tables[t]) for t in ("dim_wines", "fct_tasting_notes", "mart_cellar_current")]
+    assert counted == [wines, notes, bottles]
+    assert {r["kind"] for r in built.tables["mart_review_queue"]} == asked
 
 
 def test_a_reader_without_tables_is_told_what_to_run(lake: Lake):

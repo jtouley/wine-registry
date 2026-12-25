@@ -11,6 +11,7 @@ import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from operator import itemgetter
 from typing import Any
 
 from .. import contracts, settings
@@ -19,11 +20,12 @@ from . import units, wines
 from .fields import BOUGHT, PLACE, refuse_what_cannot_be
 from .photos import Photo
 
-PHOTOS, WINES, EVENTS, NOTES = (
+PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
     "raw_bottle_photos",
     wines.RECORDS,
     "raw_bottle_events",
     "raw_tasting_notes",
+    "raw_label_purposes",
 )
 HERE = ("in_cellar", "opened")
 LEAVES = ("consumed", "gifted", "flawed_premox")  # events after which the bottle is gone
@@ -134,16 +136,27 @@ class Change:
     def __init__(self, lake: Lake, dry_run: bool = False):
         self.lake, self.now, self.count, self.dry_run = lake, settings.utcnow(), 0, dry_run
         self.said = list(wines.latest(lake, WINES).values())
-        self.events, self.units = wines.latest(lake, EVENTS), units.on_record(lake)
+        self.events, self.noted = wines.latest(lake, EVENTS), wines.latest(lake, NOTES)
+        self.units, self.purposes = units.on_record(lake), wines.latest(lake, PURPOSES)
         self.wines, self.names_before = wines.merged(self.said), wines.names_before(self.said)
         self.bottles, self.left_out = replayed(self.events.values(), self.units)
         self.lines: dict[str, list[dict[str, Any]]] = {
-            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, units.UNITS)
+            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS)
         }
         self.messages: list[str] = []
 
     def bottle(self, bottle_id: str) -> dict[str, Any]:
         return bottle_among(self.bottles, bottle_id)
+
+    def notes(self, taken_back: bool = False) -> list[dict[str, Any]]:
+        """The tastings that count, with those of this change, or the ones that were taken back."""
+        new = {line["note_id"]: _kept(NOTES, line) for line in self.lines[NOTES]}
+        notes = (self.noted | new).values()
+        return [note for note in notes if bool(note["taken_back"]) == taken_back]
+
+    def mistakes(self) -> set[str]:
+        """The bottles that were entered by mistake."""
+        return {e["bottle_id"] for e in self.events.values() if e["event_type"] == MISTAKE}
 
     def called(self, wine_id: str) -> list[wines.Facts]:
         """A wine as it is on record, and once more under each name that was corrected from a later photo."""
@@ -163,12 +176,24 @@ class Change:
         self.messages.append(message)
 
     def add(self, table: str, **fields: Any) -> dict[str, Any]:
-        """One line. Its key is a new UUID unless given; each line of a change is a microsecond after the last."""
+        """One line. Its key is a new UUID unless given; each line of a change is a microsecond after the last. A key that
+        this change has a line for already gets this one in its place."""
         contract = contracts.load(table)
+        key, latest = itemgetter(*contract.primary_key), contract.custom("latestBy")
         self.count += 1
         line = {contract.primary_key[0]: str(uuid.uuid4())} | fields
-        line[contract.custom("latestBy")] = self.now + timedelta(microseconds=self.count)
-        self.lines[table].append(line)
+        line[latest] = self.now + timedelta(microseconds=self.count)
+        on_record: dict[str, Mapping[Any, Mapping[str, Any]]] = {
+            EVENTS: self.events,
+            NOTES: self.noted,
+            PURPOSES: self.purposes,
+        }
+        if before := on_record.get(table, {}).get(key(line)):
+            # The computer that wrote that one can have a clock that is ahead of this one's.
+            line[latest] = max(
+                line[latest], datetime.fromisoformat(before[latest]) + timedelta(microseconds=1)
+            )
+        self.lines[table] = [other for other in self.lines[table] if key(other) != key(line)] + [line]
         return line
 
     def event(self, bottle_id: str, event_type: str, **fields: Any) -> dict[str, Any]:

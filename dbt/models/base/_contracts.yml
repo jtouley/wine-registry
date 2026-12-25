@@ -113,6 +113,26 @@ models:
   - name: ingested_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
+- name: raw_label_purposes
+  description: 'What the owner said that a wine on a photo is to them: to keep, being drunk, had once, drunk elsewhere
+    or only looked at. It holds when the photo comes again and nobody says it once more.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: photo_sha256
+    data_type: VARCHAR
+    description: The photo.
+  - name: photo_label
+    data_type: INTEGER
+    description: Which of its labels, counted from 1 as in extracted_json.labels. 1 for a photo of one bottle, whatever
+      could be read on it.
+  - name: purpose
+    data_type: VARCHAR
+    description: What it is to them, a choice of config/extraction.yaml.
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
 - name: raw_storage_units
   description: What the owner calls each place where bottles are kept, and how cold it is there.
   config:
@@ -160,6 +180,10 @@ models:
   - name: photo_sha256
     data_type: VARCHAR
     description: Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.
+  - name: photo_label
+    data_type: INTEGER
+    description: Which label of that photo is this wine's, counted from 1 as in extracted_json.labels. Null for
+      a photo of the glass.
   - name: acidity
     data_type: DOUBLE
     description: Perceived, 0 to 5.
@@ -201,6 +225,9 @@ models:
   - name: menu_price_for
     data_type: VARCHAR
     description: What that price buys. Null when nobody said.
+  - name: taken_back
+    data_type: BOOLEAN
+    description: 'True when the owner took it back: it was entered by mistake, and counts nowhere.'
 - name: raw_vivino_lookups
   description: Every answer from Vivino, kept as received, so that a paid lookup is never made twice and every rating
     or price traces to the call it came from.

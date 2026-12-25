@@ -300,7 +300,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--role", required=True, choices=contracts.enum("raw_bottle_photos", "photo_role"))
     purposes = [p for p in settings.config("extraction")["purpose"]["choices"] if p != "looking"]
     p.add_argument(
-        "--purpose", choices=purposes, help="what the wine is to you; without it a photo is only stored"
+        "--purpose",
+        choices=purposes,
+        help="what the wine is to you; without it a photo is only stored, for good: the lake never deletes",
     )
     p.add_argument("--producer", help="who made the wine, for labels that do not say it")
     p.add_argument("--storage-unit", choices=contracts.enum("raw_bottle_events", "storage_unit"))

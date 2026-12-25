@@ -411,7 +411,7 @@ def test_the_same_bottle_in_a_close_up_and_in_a_group_is_added_once(lake):
     ("answers", "options", "said"),
     [
         ({3: "new"}, {}, "no wine on label 3. Labels to answer for: 1"),
-        ({2: "new"}, {}, "Label 2 already is bottle"),
+        ({2: "new"}, {}, "Label 2 is on record already, as bottle"),
         ({1: "unknown"}, {}, "no bottle 'unknown'"),
         ({1: "second"}, {}, "Two labels of this photo cannot both be"),
         ({1: "here"}, {"bottle_id": "here", "role": "front_label"}, "not both"),
@@ -834,7 +834,8 @@ def test_a_label_may_be_of_a_wine_that_is_spelled_a_little_otherwise():
         ({"price": 1, "purchase_price_usd": 1}, "are the same"),
         ({"soil": "clay_limstone"}, "soil must be one of"),
         ({"serve_temp_min_c": 14, "serve_temp_max_c": 12}, "no less than 14"),
-        ({"serve_temp_max_c": 55}, "at most 30"),
+        ({"serve_temp_max_c": "55 °C"}, "at most 30"),
+        ({"storage_temp_c": 52}, "storage_temp_c: Is that 52 °C or 52 °F, which is 11.1 °C"),
         ({"peak_start": 2019}, "before the vintage"),
     ],
 )

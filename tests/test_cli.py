@@ -323,19 +323,6 @@ def test_a_bottle_is_corrected_with_the_words_of_a_cellar_file(lake, capsys):
             cli.main(["correct", bottle_id, wrong])
 
 
-@pytest.fixture
-def no_text_model(monkeypatch):
-    """A computer without the text model, whatever is in the cache of this one: a build would go and get it."""
-
-    def missing(offline):
-        raise FileNotFoundError("no model")
-
-    monkeypatch.setattr(embeddings, "_snapshot", missing)
-    embeddings._model.cache_clear()
-    yield
-    embeddings._model.cache_clear()
-
-
 @pytest.mark.dbt
 def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model, capsys):
     assert cli.main(["validate"]) == 0 and "no tables built yet" in capsys.readouterr().out

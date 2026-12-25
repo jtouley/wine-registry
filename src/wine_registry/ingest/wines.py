@@ -11,6 +11,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
+from operator import itemgetter
 from typing import Any
 
 from rapidfuzz import fuzz
@@ -96,14 +97,15 @@ def on_record(lake: Lake) -> dict[str, Facts]:
     return merged(latest(lake, RECORDS).values())
 
 
-def latest(lake: Lake, table: str) -> dict[str, dict[str, Any]]:
-    """The rows of a raw table by key, as the tables hold them: of several lines with one key, the latest."""
+def latest(lake: Lake, table: str) -> dict[Any, dict[str, Any]]:
+    """The rows of a raw table by key, as the tables hold them: of several lines with one key, the latest. A key of
+    several columns is a tuple."""
     contract = contracts.load(table)
-    [key], newest = contract.primary_key, contract.custom("latestBy")
-    rows: dict[str, dict[str, Any]] = {}
+    key, newest = itemgetter(*contract.primary_key), contract.custom("latestBy")
+    rows: dict[Any, dict[str, Any]] = {}
     for line in lake.rows(table):
-        if line[key] not in rows or line[newest] >= rows[line[key]][newest]:
-            rows[line[key]] = line
+        if key(line) not in rows or line[newest] >= rows[key(line)][newest]:
+            rows[key(line)] = line
     return rows
 
 

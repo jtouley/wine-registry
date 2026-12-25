@@ -37,10 +37,10 @@ not pass a picture dropped into the chat on to a server like this one. The bottl
 without a photo, and you can add the file later. A barcode read from a label is looked up at Open Food Facts, which gets the
 number only.
 
-`wine-registry ingest` only stores photos, until you say what the wine is to you: with `--purpose cellar` the bottles they show
-are added, and `drinking`, `elsewhere` and `past` are for wine you drank. A reading you have goes with one photo, with
-`--reading reading.json`. To read many photos without an assistant, `--read-with-api` asks the Claude API, which is paid for
-separately and never used unless you add that flag. It needs `ant auth login`
+`wine-registry ingest` stores a photo, for good since nothing is ever deleted, and does no more until you say what the wine is to
+you: with `--purpose cellar` the bottles it shows are added, and `drinking`, `elsewhere` and `past` are for wine you drank. A
+reading you have goes with one photo, with `--reading reading.json`. To read many photos without an assistant, `--read-with-api`
+asks the Claude API, which is paid for separately and never used unless you add that flag. It needs `ant auth login`
 ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)) or `ANTHROPIC_API_KEY`. The API may keep the
 copy it is sent for up to 30 days, and longer if it is flagged as a breach of the usage policy.
 

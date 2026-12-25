@@ -43,6 +43,30 @@ mistakes as (
     select bottle_id from {{ ref('raw_bottle_events') }} where event_type = 'entered_by_mistake'
 ),
 
+-- One computer took the bottle back, and what another one wrote after that says that it was drunk.
+mistakes_in_doubt as (
+    select m.bottle_id, m.wine_id, string_agg(l.what, ', ' order by l.recorded_at, l.what) as entries
+    from (
+        select
+            bottle_id,
+            max(wine_id) as wine_id,
+            max(recorded_at) filter (where event_type = 'entered_by_mistake') as taken_back_at
+        from {{ ref('raw_bottle_events') }}
+        where bottle_id in (select bottle_id from mistakes)
+        group by bottle_id
+    ) as m
+    inner join (
+        select bottle_id, recorded_at, event_type as what
+        from {{ ref('raw_bottle_events') }}
+        where event_type in ('opened', 'consumed', 'gifted', 'flawed_premox')
+        union all by name
+        select bottle_id, recorded_at, 'a tasting' as what
+        from {{ ref('raw_tasting_notes') }}
+        where taken_back is not true
+    ) as l on l.bottle_id = m.bottle_id and l.recorded_at > m.taken_back_at
+    group by m.bottle_id, m.wine_id
+),
+
 photos_of_no_bottle as (
     select photo_sha256 from {{ ref('raw_tasting_notes') }} where photo_sha256 is not null and bottle_id is null
     union
@@ -223,6 +247,14 @@ items as (
     left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
     union all by name
     select
+        'mistake_in_doubt' as kind,
+        'check' as severity,
+        bottle_id,
+        'Bottle ' || bottle_id || coalesce(' of ' || wine_id, '') || ' was taken back as entered by mistake, and this was written after that: '
+        || entries || '. None of it counts. If there was such a bottle, bring it back with bring_back_bottle.' as detail
+    from mistakes_in_doubt
+    union all by name
+    select
         'note_without_bottle' as kind,
         'check' as severity,
         bottle_id,
@@ -231,7 +263,7 @@ items as (
         || ' under the same note_id: of two lines with one id the later counts.' as detail
     from {{ ref('raw_tasting_notes') }}
     where
-        bottle_id is not null  -- a note about a wine drunk elsewhere: null is not in an empty list either
+        taken_back is not true and bottle_id is not null  -- a note about a wine drunk elsewhere: null is not in an empty list either
         and bottle_id not in (select bottle_id from {{ ref('int_bottle_states') }})
         and bottle_id not in (select bottle_id from mistakes)
     group by bottle_id

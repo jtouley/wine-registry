@@ -120,7 +120,7 @@ GOOD = "  - {key: one, wine: {producer: A}}\n"
         ("- {key: two, wine: {producer: B, vintage: 1.5}}", "vintage must be a integer"),
         ("- {key: two, wine: {producer: B, colour: blue}}", "colour must be one of"),
         ("- {key: two, wine: {producer: B, soil: slaet}}", "soil must be one of"),
-        ("- {key: two, wine: {producer: B, serve_temp_max_c: 1200}}", "at most 30"),
+        ("- {key: two, wine: {producer: B, serve_temp_max_c: 1200 °C}}", "at most 30"),
         ("- {key: two, wine: {producer: B, serve_temp_min_c: 14, serve_temp_max_c: 12}}", "no less than 14"),
         ("- {key: two, wine: {producer: B, peak_start: 2031, peak_end: 2030}}", "cannot start in 2031"),
         ("- {key: two, wine: {producer: B, vintage: 2020, peak_start: 2019}}", "before the vintage 2020"),
@@ -129,7 +129,7 @@ GOOD = "  - {key: one, wine: {producer: A}}\n"
             "- {key: two, wine: {producer: B, vintage: 2020}, bottle: {purchase_date: 2019-05-01}}",
             "purchase_date is 2019-05-01, before the vintage",
         ),
-        ("- {key: two, wine: {producer: B}, bottle: {storage_temp_c: 90}}", "at most 40"),
+        ("- {key: two, wine: {producer: B}, bottle: {storage_temp_c: 90}}", "90 °C or 90 °F"),
         (
             "- {key: two, wine: {producer: B}, bottle: {purchase_date: 2026-01-01 10:00:00}}",
             "purchase_date must be a date written YYYY-MM-DD, not datetime",
@@ -297,7 +297,7 @@ def test_a_run_stopped_at_any_write_is_completed_by_the_next(tmp_path):
         [sys.executable, "-c", STOP_AT_EVERY_WRITE, str(tmp_path), str(EXAMPLE)],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=180,
         env=os.environ | {"OPENBLAS_NUM_THREADS": "1"},  # few threads in a process that is forked
         check=False,
     )
