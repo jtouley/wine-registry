@@ -29,7 +29,7 @@ from PIL import Image
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
 from wine_registry.enrichment import outside as stored
-from wine_registry.ingest import cellar, change, mistakes, units, wines
+from wine_registry.ingest import cellar, change, mistakes, undo, units, wines
 from wine_registry.lake import Lake
 from wine_registry.recs import pairing, reminders
 
@@ -2831,8 +2831,20 @@ def test_who_made_it_is_asked_until_that_label_is_answered(lake: Lake, patched: 
     cider = nameless("Kilo") | {"not_wine": "cider"}
     settled.add(photo_of(lake, "Kilo", named("Kilo"), cider, **again))
 
+    # Said later, without the photo. What was wrong and is taken back is asked again.
+    for name, purpose in (("Lima", "past"), ("Mike", "cellar"), ("November", "elsewhere")):
+        said = photo_of(lake, name, named(name), nameless(name), purpose=purpose)
+        cellar.state_producer(lake, f"{said}/2", "Mas Essai")
+        settled.add(said)
+    for name, purpose in (("Oscar", "past"), ("Papa", "cellar")):
+        wrong = photo_of(lake, name, named(name), nameless(name), purpose=purpose)
+        cellar.state_producer(lake, f"{wrong}/2", "Mas Essai")
+        undo.take_back(lake, confirmed=True)
+        asked.add(wrong)
+
     items = build(lake, AS_OF).all("mart_review_queue", kind="missing_producer")
-    assert {item["photo_sha256"] for item in items} == asked and len(asked | settled) == 11
+    assert {item["photo_sha256"] for item in items} == asked and len(asked | settled) == 16
+    assert sorted(one["label_id"][:64] for one in cellar.without_a_producer(lake)) == sorted(asked)
     assert all("2015" in item["detail"] and ";" not in item["detail"] for item in items)
 
 

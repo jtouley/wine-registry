@@ -200,9 +200,15 @@ photos as (
 -- What was recorded of a photo, and of which of its labels. The number counts for the reading on record: an earlier one
 -- had its own. Null is a photo that was sent as one of a bottle, so all that is on it is of that bottle.
 recorded_of_photos as (
-    select photo_sha256, photo_label, recorded_at, photo_label is null as is_of_the_whole from {{ ref('raw_bottle_events') }}
+    select photo_sha256, photo_label, recorded_at, photo_label is null as is_of_the_whole
+    from {{ ref('raw_bottle_events') }}
+    where bottle_id not in (select bottle_id from mistakes)
     union all
-    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole from {{ ref('raw_wine_records') }}
+    select photo_sha256, photo_label, recorded_at, false as is_of_the_whole
+    from {{ ref('raw_wine_records') }}
+    where
+        wine_id in (select wine_id from {{ ref('raw_bottle_events') }} where bottle_id not in (select bottle_id from mistakes))
+        or wine_id in (select wine_id from {{ ref('raw_tasting_notes') }} where taken_back is not true)
 ),
 
 -- Labels without a producer, of a wine the owner has, had or drank: no wine was recorded for them. Once somebody said who
@@ -578,7 +584,7 @@ items as (
         'check' as severity,
         photo_sha256,
         'No producer could be read on the label of ' || coalesce(labels, 'a wine')
-        || ', so no wine was recorded. Who made it? Send the photo again with the producer.' as detail
+        || ', so no wine was recorded. Who made it? Once you say so, the photo on record is enough.' as detail
     from nameless
     union all by name
     select

@@ -15,7 +15,7 @@ from typing import Any
 from .. import contracts
 from ..lake import Lake
 from . import wines
-from .change import EVENTS, MISTAKE, NOTES, WEB, WINES, Change, changing
+from .change import EVENTS, MISTAKE, NOTES, REMARKS, WEB, WINES, Change, changing
 
 TABLES = (EVENTS, NOTES, WINES, WEB)
 _ONE_CHANGE = timedelta(milliseconds=1)  # its lines are a microsecond apart (Change.add)
@@ -41,6 +41,7 @@ class TakenBack:
     bottles: dict[str, Pair]
     wines: dict[str, Pair]
     notes: list[Pair]
+    remarks: list[tuple[str, bool]]  # the words that were said of a wine, and whether they are again
     pages: list[tuple[str, bool]]  # each page's wine, and whether what was read there counts again
 
 
@@ -52,7 +53,7 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
     with changing(lake, dry_run=not confirmed) as change:
         everything = _lines(lake)
         began = _began(everything, change_id)
-        taken = [(table, line) for table, line in everything if began <= _at(line) < began + _ONE_CHANGE]
+        taken = [(table, line) for table, line in everything if _is_of(line, began)]
         if not taken:
             raise ValueError("There is no such change on record.")
         _refuse_when_changed_since(change, taken)
@@ -74,6 +75,7 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
                 _never_happened(change, line)
         _refuse_contradictions(change)
         _take_back_facts(change, taken, bottles)
+        remarks = _as_they_were(change, began)
         now = wines.merged(_with_this(change).values())
         change.wines = {line["wine_id"]: {} for line in change.lines[WINES]} | now
         change.write()
@@ -90,6 +92,7 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
                 for table, line in taken
                 if table == NOTES
             ],
+            remarks,
             [
                 (line.get("wine_name") or wines.name(now.get(line["wine_id"], {})), bool(line["taken_back"]))
                 for table, line in taken
@@ -98,9 +101,27 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
         )
 
 
+def _as_they_were(change: Change, began: datetime) -> list[tuple[str, bool]]:
+    """The remarks that this change said to be about a wine, about what they were before. One that somebody changed since
+    stays as it is."""
+    lines = [(REMARKS, line) for line in change.lake.rows(REMARKS)]
+    if not any(_is_of(line, began) for _, line in lines):
+        return []
+    for line in change.remarks.values():
+        if _is_of(line, began) and (before := _said_before(lines, REMARKS, line)):
+            change.again(REMARKS, before)
+    return [(line["words"], bool(line.get("about"))) for line in change.lines[REMARKS]]
+
+
 def last(lake: Lake) -> str | None:
     """When the last change to the cellar was written, as `recorded_at` says it."""
     return max((line["recorded_at"] for _, line in _lines(lake)), default=None)
+
+
+def change_of(lake: Lake, recorded_at: str) -> str:
+    """The id of the change that wrote a line then."""
+    at = datetime.fromisoformat(recorded_at)
+    return str(min(line["recorded_at"] for _, line in _lines(lake) if at - _ONE_CHANGE < _at(line) <= at))
 
 
 def _if_it_counts(note: Row | None) -> Row | None:
@@ -113,6 +134,11 @@ def _lines(lake: Lake) -> list[tuple[str, dict[str, Any]]]:
 
 def _at(line: Row) -> datetime:
     return datetime.fromisoformat(line["recorded_at"])
+
+
+def _is_of(line: Row, began: datetime) -> bool:
+    """Was it written by the change that began then?"""
+    return began <= _at(line) < began + _ONE_CHANGE
 
 
 def _began(everything: list[tuple[str, dict[str, Any]]], change_id: str | None) -> datetime:

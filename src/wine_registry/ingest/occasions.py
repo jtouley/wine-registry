@@ -69,17 +69,22 @@ class Occasion:
 
     def is_another(self, tasting: drinking.Tasting, change: Change) -> bool:
         """Do the words say that they mean another time than this one?"""
-        moment, venue = tasting.at(change.now), tasting.served.get("venue")
-        if moment and not self._can_be_on(moment, tasting, change):
+        venue = tasting.served.get("venue")
+        if not self.can_be_on_the_day_of(tasting, change):
             return True
         if tasting.own_bottle is False and not self.elsewhere:
             return True
         there = (self.note or {}).get("venue")
         return bool(venue and there and venue.strip().casefold() != there.strip().casefold())
 
-    def _can_be_on(self, moment: datetime, tasting: drinking.Tasting, change: Change) -> bool:
+    def can_be_on_the_day_of(self, tasting: drinking.Tasting, change: Change) -> bool:
+        """Also when nobody named a day. Of a wine that they were drinking it is the evening on which they said so, which
+        need not be today."""
+        moment = tasting.at(change.now)
+        if moment is None:
+            return True
         if tasting.under_way:
-            return drinking.is_this_evening(self.day, change.now)
+            return drinking.is_this_evening(self.day, moment) or self.was_on(moment)
         if self.day:
             return self.was_on(moment)
         # A day can be remembered later, but what was noted by then did not happen after it.

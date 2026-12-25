@@ -350,6 +350,17 @@ def also_on_order(con: duckdb.DuckDBPyConnection, **asked: str | None) -> dict[s
     return {"on_order": lines[:_MOST_LINES]} if lines else {}
 
 
+def wines_by_id(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, Any]]:
+    """The wines with what is_called looks at, also those of which no bottle is left. One whose place is not known yet
+    is not there."""
+    found = rows(
+        con,
+        "SELECT w.wine_id, w.display_name, w.country, w.region, w.grapes, w.usual_grapes, w.colour, w.is_sparkling,"
+        " a.name AS appellation, a.hierarchy FROM dim_wines AS w LEFT JOIN dim_appellations AS a USING (appellation_id)",
+    )
+    return {wine["wine_id"]: wine for wine in found}
+
+
 def orders(con: duckdb.DuckDBPyConnection, *, with_costs: bool = False) -> list[dict[str, Any]]:
     """The orders with bottles that are still to come, the oldest first. What nobody said is left out; `is_late` is there
     when the time by which one was to come has passed. The costs are those of the bottles still to come."""

@@ -19,6 +19,7 @@ not_the_wine:
   - '\b(since|est(ablished|\.)?|founded( in)?|depuis|seit|dal|desde) (1[5-9]|20)\d\d\b'
 letters_that_are_words: [a, e, i, o, u, y] # "Castilla y León"; any other letter that stands alone is a mark, like a number
 passed_over: [the, of, by, and, with, bottle, bottles, wine, wines, my, from, some, nv]
+passed_over_in_talk: [that, this, those, these, our, one, ones, last, other, we, had] # beside them: "that Chablis we had"
 
 short_for: {cab: [cabernet], chard: [chardonnay], sauv: [sauvignon], sav: [sauvignon], zin: [zinfandel], gewurz: [gewurztraminer],
   mt: [mount, mont], ch: [chateau], dom: [domaine], vineyards: [vineyard], vineyard: [vineyards], usa: [us]}

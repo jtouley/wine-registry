@@ -133,6 +133,7 @@ sentence.
 | `read_photo` | Tells the assistant how to read a label |
 | `add_bottle` | Adds one bottle or several of the same wine, from the label or from what you say |
 | `ingest_bottle_photo` | Adds the bottles of one photo; on a computer it keeps the photo too |
+| `state_producer` | Notes who made a wine whose label doesn't say so, when you know it later; no new photo needed |
 | `update_bottle` | Places a bottle, or a whole case at once; corrects or fills in a detail |
 | `log_tasting_event` | Opened, drunk, given away or faulty |
 | `add_order` | Notes an order, from what you say or from a picture of it; no order number, address or payment |

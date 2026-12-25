@@ -230,13 +230,21 @@ def is_between(first: str, moment: datetime, last: str) -> bool:
     return settings.day_of(first) <= settings.day_of(moment) <= settings.day_of(last)
 
 
-def is_this_evening(began: str | None, now: datetime) -> bool:
-    """Is a wine that they are drinking now the one they began then? An evening does not end at midnight."""
+def is_this_evening(began: str | None, evening: datetime) -> bool:
+    """Is a wine that they drink on that evening, a Tasting.at, the one they began then? An evening does not end at
+    midnight."""
     if began is None:
         return False
-    evening = timedelta(hours=settings.config("extraction")["purpose"]["one_evening_hours"])
-    same_day = settings.day_of(began) == settings.day_of(now)
-    return same_day or abs(now - datetime.fromisoformat(began)) < evening
+    hours = timedelta(hours=settings.config("extraction")["purpose"]["one_evening_hours"])
+    same_day = settings.day_of(began) == settings.day_of(evening)
+    return same_day or abs(evening - datetime.fromisoformat(began)) < hours
+
+
+def was_here(bottle: Mapping[str, Any], evening: datetime) -> bool:
+    """Can they have drunk of this bottle on that evening? Not when it came or was opened later, or was empty by then."""
+    day, since, last = settings.day_of(evening), known_since(bottle), bottle["status_since"]
+    is_gone = bottle["status"] in LEAVES and last is not None and settings.day_of(last) < day
+    return not is_gone and (since is None or settings.day_of(since) <= day)
 
 
 def _is_the_day(bottle: Mapping[str, Any], tasting: Tasting) -> bool:

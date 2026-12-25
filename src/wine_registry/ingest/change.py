@@ -11,6 +11,7 @@ import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from functools import cached_property
 from operator import itemgetter
 from typing import Any
 
@@ -20,12 +21,13 @@ from . import units, wines
 from .fields import BOUGHT, PLACE, refuse_what_cannot_be
 from .photos import Photo
 
-PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
+PHOTOS, WINES, EVENTS, NOTES, PURPOSES, REMARKS = (
     "raw_bottle_photos",
     wines.RECORDS,
     "raw_bottle_events",
     "raw_tasting_notes",
     "raw_label_purposes",
+    "raw_taste_remarks",
 )
 WEB = "raw_web_facts"
 HERE = ("in_cellar", "opened")
@@ -194,9 +196,14 @@ class Change:
         self.wines, self.names_before = wines.merged(self.said), wines.names_before(self.said)
         self.bottles, self.left_out = replayed(self.events.values(), self.units)
         self.lines: dict[str, list[dict[str, Any]]] = {
-            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS, WEB)
+            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, REMARKS, units.UNITS, WEB)
         }
         self.messages: list[str] = []
+
+    @cached_property
+    def remarks(self) -> dict[str, dict[str, Any]]:
+        """Read only by a change that speaks of one: a remark of a newer version stops no other."""
+        return wines.latest(self.lake, REMARKS)
 
     def bottle(self, bottle_id: str) -> dict[str, Any]:
         return bottle_among(self.bottles, bottle_id)
@@ -242,12 +249,8 @@ class Change:
         self.count += 1
         line = {contract.primary_key[0]: str(uuid.uuid4())} | fields
         line[latest] = self.now + timedelta(microseconds=self.count)
-        on_record: dict[str, Mapping[Any, Mapping[str, Any]]] = {
-            EVENTS: self.events,
-            NOTES: self.noted,
-            PURPOSES: self.purposes,
-        }
-        if before := on_record.get(table, {}).get(key(line)):
+        on_record = {EVENTS: "events", NOTES: "noted", PURPOSES: "purposes", REMARKS: "remarks"}
+        if before := table in on_record and getattr(self, on_record[table]).get(key(line)):
             # The computer that wrote that one can have a clock that is ahead of this one's.
             line[latest] = max(
                 line[latest], datetime.fromisoformat(before[latest]) + timedelta(microseconds=1)
