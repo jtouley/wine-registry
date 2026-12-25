@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "The event log of the cellar. The state of a bottle is worked out from its events; no row is ever changed."
-  usage: "Append one line per event; of two lines with one event_id the later counts, so an event is corrected by writing it again, and taken back by writing it again as corrected with nothing else stated. A field left null leaves the bottle's earlier value as it was. Only rack_slot and storage_temp_c belong to the storage unit: an event that puts the bottle in another unit and does not state them clears the slot and sets the temperature back to the default."
+  usage: "Append one line per event; of two lines with one event_id the later counts, so an event is corrected by writing it again, and taken back by writing it again as corrected with nothing else stated. A field left null leaves the bottle's earlier value as it was. Only rack_slot and storage_temp_c belong to the place where the bottle stood when they were said: an event that puts it in a storage unit it was not in, the first one included, and does not state them clears both. The bottle is then as cold as that unit (raw_storage_units), or the default is assumed."
   limitations: "Private: it holds shops, prices and where bottles are kept."
 schema:
   - name: raw_bottle_events
@@ -46,14 +46,14 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Where the bottle is kept. Null until it has been placed."
-        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}]
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
       - name: storage_temp_c
         logicalType: number
         physicalType: DOUBLE
-        description: "Temperature it is kept at, °C. It does not follow the bottle to another unit."
+        description: "Temperature it is kept at, °C. It does not follow the bottle into a storage unit."
         logicalTypeOptions: {minimum: -5, maximum: 40}
         customProperties: [{property: default, value: 11.0, description: "Assumed until the owner states another."}]
-      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit. It does not follow the bottle to another unit."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit. It does not follow the bottle into another one."}
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from.", examples: ["Example Wine Shop", "Invented Cellars"]}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid for this bottle, US dollars.", logicalTypeOptions: {minimum: 0}}
       - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought."}

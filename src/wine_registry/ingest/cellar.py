@@ -15,7 +15,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import contracts, settings
+from .. import contracts, ontology, settings
 from ..enrichment import openfoodfacts
 from ..lake import Lake
 from . import drinking, photos, seeds, wines
@@ -1543,12 +1543,12 @@ def add_bottle(lake: Lake, **fields: Any) -> dict[str, Any]:
     }
 
 
-def update_bottle(lake: Lake, bottle_id: str, **fields: Any) -> dict[str, Any]:
+def update_bottle(lake: Lake, bottle_id: str, *, check: bool = False, **fields: Any) -> dict[str, Any]:
     """Record where a bottle is, what it cost, or a detail that was wrong or missing. Only what is given changes.
 
     Another vintage is another wine: the bottle moves to it, and the wine it was taken for stays as it was. A name is
     corrected on the wine itself, for all its bottles, unless the corrected names are those of a wine on record. For a
-    bottle that is another wine than the rest, use move_to_wine.
+    bottle that is another wine than the rest, use move_to_wine. `check` only says what it would touch.
     """
     facts, details = split(fields)
     if not facts and not details:
@@ -1569,7 +1569,7 @@ def update_bottle(lake: Lake, bottle_id: str, **fields: Any) -> dict[str, Any]:
             change.event(bottle_id, "moved", **place, **({} if corrected else note))
         if corrected or (note and not place):
             change.event(bottle_id, "corrected", **corrected, **note)
-        change.write()
+        change.check() if check else change.write()
     return _updated(change, bottle, wine_id)
 
 
@@ -1912,8 +1912,8 @@ def add_to_tasting(lake: Lake, note_id: str, **fields: Any) -> dict[str, Any]:
 # --- the seed file --------------------------------------------------------------------------------------------------
 
 
-def seed(lake: Lake, path: Path) -> dict[str, Any]:
-    """Add the bottles of a file like seeds/example.yaml that are not in the lake yet.
+def seed(lake: Lake, path: Path, *, check: bool = False) -> dict[str, Any]:
+    """Add the bottles of a file like seeds/example.yaml that are not in the lake yet. `check` only says what would be.
 
     Ids follow from each entry's key, so running it again, or on another computer, adds nothing twice, and completes
     what a run that was cut off left out. An entry that was changed after it was loaded changes nothing: it is named.
@@ -1929,7 +1929,8 @@ def seed(lake: Lake, path: Path) -> dict[str, Any]:
             if differs := _changed_since(entry, record, event):
                 changed.append(entry.key)
                 change.say(
-                    f"The entry was changed after it was loaded, which changes nothing here: {differs}."
+                    f"The entry was changed after it was loaded, which changes nothing here: {differs}. To correct the"
+                    f" bottle: wine-registry correct {ids[1]} <field>=<value>"
                 )
             try:
                 if event:
@@ -1941,14 +1942,41 @@ def seed(lake: Lake, path: Path) -> dict[str, Any]:
             change.messages[said:] = [f"{entry.key}: {message}" for message in change.messages[said:]]
         if there:
             change.say(f"Here already, so not added again: {', '.join(there)}.")
-        change.write()
+        change.replay()
+        listed = [_listed(change, *of) for of in zip(entries, found, strict=True)]
+        change.check() if check else change.write()
     return {
         "entries": len(entries),
         "added": len(entries) - len(there),
         "already_there": len(there),
         "changed": changed,
+        "bottles": listed,
         "bottle_ids": found,
         "messages": change.messages,
+    }
+
+
+def _listed(change: Change, entry: seeds.Entry, bottle_id: str) -> dict[str, Any]:
+    """One bottle of the file as it is recorded, its wine by name first, and what its owner may want to look at."""
+    # What a unit is taken to have is not on record: only a temperature that was stated is shown.
+    stated = {f: entry.details.get(f) for f in ("storage_temp_c", "note")}
+    bottle = change.bottles[bottle_id] | stated
+    wine = change.wines.get(bottle["wine_id"], {})
+    label = wine.get("appellation_label")
+    look_at = [
+        f"{name} is no grape on record" for name in wine.get("grapes") or [] if not ontology.grape_id(name)
+    ]
+    if label and not ontology.resolve(label, wine.get("cuvee")):
+        look_at.insert(0, f"{label} is no place on record")
+    if wines.lacks_a_year(wine):
+        look_at.insert(0, "no vintage, and not said to have none (is_nv, or no_year_on_label)")
+    return {
+        "key": entry.key,
+        "name": wines.name(wine),
+        "bottle_id": bottle_id,
+        "wine": {f: wine[f] for f in wines.FIELDS if wine.get(f) not in (None, [])},
+        "bottle": {f: bottle[f] for f in OF_A_BOTTLE if bottle.get(f) is not None},
+        "look_at": look_at,
     }
 
 

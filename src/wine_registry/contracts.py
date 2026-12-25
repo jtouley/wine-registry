@@ -174,7 +174,8 @@ def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
         return
     kind = prop["logicalType"]
     if not _is_a(prop, value):
-        yield f"{where} must be a {kind}, not {type(value).__name__}"
+        form = " written YYYY-MM-DD" if kind == "date" else ""
+        yield f"{where} must be a {kind}{form}, not {type(value).__name__}"
         return
     if kind == "timestamp" and value.tzinfo is not None:
         yield f"{where} must be UTC without a zone: DuckDB would drop the offset"

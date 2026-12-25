@@ -30,14 +30,19 @@ flowchart TD
 | `raw/wine_records/` | Statements about wines, and who made them |
 | `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty, entered by mistake |
 | `raw/tasting_notes/` | Scores and notes |
+| `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/external_snapshots/` | Pinned open datasets |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
 
 Two processes can write at once, because each write is a new file. Changes to the cellar and paid Vivino calls take turns all the
-same, since what they write follows from what they found: on one computer, with a lock file in `.build/`. A sync only ever adds
-raw files to the dataset, and sends nothing but the files above and the owner's `profile.yaml`; it names what else it found. A
-pull stops, with nothing changed, when a file here and the one of that name in the dataset differ.
+same, since what they write follows from what they found: on one computer, with a lock file in `.build/`.
+
+A sync only ever adds raw files to the dataset, and sends nothing but the files above and the owner's `profile.yaml`; it names
+what else it found. Tables and settings can replace better ones, so they go along only from a computer that has every raw file
+and photo of the dataset, with tables as new as those files. Of two different `profile.yaml` neither is replaced until the owner
+says which one holds. When two computers sync at once, the second is refused and has to try again. A pull stops, with nothing
+changed, when a raw file here and the one of that name in the dataset differ.
 
 ## Contracts
 
@@ -55,6 +60,21 @@ and the first rows that break it.
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
 out, and `mart_review_queue` names it and says how to correct it.
+
+## Where the bottles are
+
+The storage units are a list in the contracts, with ids that never change. What the owner calls them is in the lake only, as lines
+like any other: a newer one changes the name or the temperature it states (`ingest/naming.py`).
+
+- **A name means one unit.** One that another unit has, as its name or its id, is refused. When two computers gave one name to two
+  units, the unit that got it last has it, and the queue asks for another name for the other.
+- **A typed name** is found without regard to case, accents and signs, and an id as well. A near miss is not guessed at: the answer
+  lists the units in use with their names, and apart from them those that are possible as well.
+- **How cold a bottle is kept** is what was said of the bottle while it stood in that unit, else of the unit, else an assumed
+  11 °C. `storage_temp_basis` says which. The drinking window does not depend on it.
+- **A temperature** can be said in °C or °F. A number without its unit is taken for °C only where that is likely for a place wine
+  is kept in (`config/storage.yaml`); else the owner is asked.
+- **A bottle without a place** stays without one, and the queue lists it.
 
 ## Who reads a label
 
@@ -161,7 +181,8 @@ The tables are rebuilt when a line was added, a setting changed or the day is ne
 
 - Write tools ask the person first, in the client, with every field that will be written.
 - `query_cellar`'s SQL condition runs in a separate in-memory database that holds one copy of the cellar table, with files, network
-  and extensions switched off, and a time limit.
+  and extensions switched off. It is told to stop after five seconds, but one long step inside it does not heed that, and memory
+  that a single value takes is not limited.
 - A photo is kept byte for byte, and so with the place where it was taken, if the camera wrote that into it. A sync sends it like
   that to the owner's private dataset, and nowhere else.
 - The copy given to whoever reads a photo is made anew from the pixels: smaller, and without location or any other metadata. It

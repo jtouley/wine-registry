@@ -228,7 +228,8 @@ models:
     description: Slug of producer, cuvée, appellation, classification and vintage.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation, classification and cuvée, for people.
+    description: Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when
+      a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it.
   - name: producer
     data_type: VARCHAR
     description: Producer.
@@ -358,6 +359,10 @@ models:
   - name: window_note
     data_type: VARCHAR
     description: The owner's reason for an override, or the vintage chart's note.
+  - name: window_override_reason
+    data_type: VARCHAR
+    description: The owner's reason alone. Null when they gave none, also where window_note then holds the chart's
+      note.
   - name: serve_temp_min_c
     data_type: DOUBLE
     description: Serving temperature, lower end, °C.
@@ -405,10 +410,13 @@ models:
     description: Where it is kept; null until it has been placed.
   - name: storage_temp_c
     data_type: DOUBLE
-    description: Temperature it is kept at, °C (11.0 unless stated for this unit).
+    description: Temperature it is kept at, °C. What the owner last said of the unit holds for earlier events too.
+  - name: storage_temp_basis
+    data_type: VARCHAR
+    description: Who says so.
   - name: rack_slot
     data_type: VARCHAR
-    description: Place inside the unit; null after a move to another until it is stated.
+    description: Place inside the unit; null after the bottle was put into a unit, until it is stated.
   - name: merchant
     data_type: VARCHAR
     description: Shop it was bought from.
@@ -510,7 +518,7 @@ models:
     description: The wine.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation and cuvée.
+    description: The wine's name for people, with its vintage (dim_wines.display_name).
   - name: producer
     data_type: VARCHAR
     description: Producer.
@@ -547,12 +555,18 @@ models:
   - name: storage_unit
     data_type: VARCHAR
     description: Where it is kept; null until it has been placed.
+  - name: storage_name
+    data_type: VARCHAR
+    description: What the owner calls that unit. Null until they give it a name.
   - name: rack_slot
     data_type: VARCHAR
     description: Place inside the unit.
   - name: storage_temp_c
     data_type: DOUBLE
     description: Temperature it is kept at, °C.
+  - name: storage_temp_basis
+    data_type: VARCHAR
+    description: 'Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis).'
   - name: merchant
     data_type: VARCHAR
     description: Shop.
@@ -652,7 +666,7 @@ models:
     description: The wine.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation and cuvée.
+    description: The wine's name for people, with its vintage (dim_wines.display_name).
   - name: colour
     data_type: VARCHAR
     description: Colour.
@@ -686,6 +700,9 @@ models:
   - name: storage_temp_c
     data_type: DOUBLE
     description: Temperature it is kept at, °C.
+  - name: storage_temp_basis
+    data_type: VARCHAR
+    description: 'Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis).'
   - name: serve_temp_min_c
     data_type: DOUBLE
     description: Serving temperature, lower end, °C.
