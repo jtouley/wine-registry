@@ -19,6 +19,7 @@ _NOW = {
     "drinking": "to be the one they are drinking",
     "elsewhere": "to have been drunk elsewhere",
     "past": "to be a bottle they had once",
+    "ordered": "to be on order and not here yet",
 }
 
 
@@ -50,7 +51,7 @@ class OnRecord:
         """Does it say already what is said now?"""
         return (
             (self.counts and purpose == self.said)
-            or any(_led_to(purpose, tasting) for tasting in self.tastings)
+            or any(led_to(purpose, tasting) for tasting in self.tastings)
             or any(_says(purpose, bottle) for bottle in self.bottles)
         )
 
@@ -70,7 +71,7 @@ class OnRecord:
         """Would this bring back what was taken back?"""
         if purpose is None:
             return True
-        return bool(self.mistaken) if purpose == "cellar" else any(_led_to(purpose, t) for t in self.undone)
+        return bool(self.mistaken) if purpose == "cellar" else any(led_to(purpose, t) for t in self.undone)
 
     def refuse_unless_one_is_wrong(self, number: int) -> None:
         if len(self.maybe) > 1:
@@ -130,7 +131,7 @@ def _says(purpose: str, bottle: Mapping[str, Any]) -> bool:
     return purpose == "cellar" or (purpose == "past" and bottle["status"] in LEAVES)
 
 
-def _led_to(purpose: str, tasting: Mapping[str, Any]) -> bool:
+def led_to(purpose: str, tasting: Mapping[str, Any]) -> bool:
     """Is this the tasting of such a purpose? One they were drinking has its day, and is had once from then on."""
     if tasting["own_bottle"] is False:
         return purpose == "elsewhere"
@@ -140,7 +141,7 @@ def _led_to(purpose: str, tasting: Mapping[str, Any]) -> bool:
 def _where(bottle: Mapping[str, Any]) -> str:
     if bottle["status"] in LEAVES:
         return ended(bottle)
-    return "in the cellar" if bottle["status"] == "in_cellar" else "opened"
+    return "in the cellar" if bottle["status"] == "in_cellar" else bottle["status"].replace("_", " ")
 
 
 def on_record(change: Change, row: Mapping[str, Any], of_one_bottle: bool) -> dict[int, OnRecord]:

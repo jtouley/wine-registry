@@ -17,9 +17,9 @@ from .temperature import celsius
 from .wines import Facts
 
 PLACE = ("storage_unit", "rack_slot", "storage_temp_c")
-BOUGHT = ("merchant", "purchase_price_usd", "purchase_date", "provenance_risk")
+BOUGHT = ("merchant", "purchase_price_usd", "shipping_usd", "duties_usd", "purchase_date", "provenance_risk")
 OF_A_BOTTLE = (*PLACE, *BOUGHT, "note")
-ALSO_CALLED = {"price": "purchase_price_usd"}
+ALSO_CALLED = {"price": "purchase_price_usd", "shipping": "shipping_usd", "duties": "duties_usd"}
 _DEGREES = ("storage_temp_c", "serve_temp_min_c", "serve_temp_max_c")
 
 
