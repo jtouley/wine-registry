@@ -117,7 +117,7 @@ schema:
       - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone. Null when they gave none, also where window_note then holds the chart's note."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
-      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time before the end of its peak; 0 for none. For a bottle on a given day see mart_drink_now."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time as stated, else that of its style; 0 for none. For a red wine after its peak see mart_drink_now."}
       - name: glass
         logicalType: string
         physicalType: VARCHAR

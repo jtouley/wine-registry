@@ -23,8 +23,14 @@ bottles as (
         w.serve_temp_min_c,
         w.serve_temp_max_c,
         w.decant_minutes,
-        w.decant_is_stated,
-        coalesce(year(c.as_of) > c.peak_end and list_contains({{ after_peak["colours"] }}, c.colour), false) as is_old,
+        -- A style without a decanting time has none at any age, and what somebody stated of the wine stands.
+        coalesce(
+            year(c.as_of) > c.peak_end
+            and list_contains({{ after_peak["colours"] }}, c.colour)
+            and w.decant_minutes > 0
+            and not w.decant_is_stated,
+            false
+        ) as serve_as_old,
         w.glass
     from {{ ref('mart_cellar_current') }} as c
     left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
@@ -66,10 +72,8 @@ select
     serve_temp_max_c,
     round(serve_temp_min_c * 9 / 5 + 32, 1) as serve_temp_min_f,
     round(serve_temp_max_c * 9 / 5 + 32, 1) as serve_temp_max_f,
-    -- The time of a style is for a young wine. What somebody stated of this one stands.
     case
-        when is_old and not decant_is_stated
-            then {{ "null" if after_peak["decant_minutes"] is none else after_peak["decant_minutes"] }}
+        when serve_as_old then {{ "null" if after_peak["decant_minutes"] is none else after_peak["decant_minutes"] }}
         else decant_minutes
     end as decant_minutes,
     glass,
@@ -103,7 +107,11 @@ select
                 then 'By the estimate it may have faded: taste it before you serve it, and have a backup bottle.'
             when is_past then 'It may have faded: taste it before you serve it, and have a backup bottle.'
         end,
-        case when is_old then {{ quoted(after_peak["advice"]) }} end
+        case
+            when serve_as_old
+                then if(peak_end_is_estimate, 'By the estimate its peak', 'Its peak') || ' is over. '
+                    || {{ quoted(after_peak["advice"]) }}
+        end
     ), '') end as serving_warning,
     as_of
 from bottles

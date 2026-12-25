@@ -3,24 +3,30 @@
 #
 # after_peak  A wine later than the last year of its peak: the stage in its own window, not an age. The sources name ages,
 #             and not the same ones: "fully mature" (The Wine Society), 10 years or more (Riedel), 15 (Wine Spectator).
+#             Only where its style has a time above 0: a light or a sparkling red isn't decanted at any age. A time that
+#             somebody stated for the wine itself stands, without this advice beside it.
 #
-# They agree to stand the bottle upright from the day before or earlier, to pour gently until the sediment comes, and that
-# air can harm an old wine. They do not agree how long it may stay in the decanter, so decant_minutes is null on purpose:
+# Upright from the day before or earlier: The Wine Society (the day before), Wine Spectator (24 hours or more), Château
+# Lafite (a day or two before, https://www.lafite.com/?p=9839), The Rare Wine Co. (several days).
+#
+# How long it may stay in the decanter is where they differ, so decant_minutes is null on purpose, and the advice takes the
+# careful end:
 #   none             "Decant fully mature reds just before serving"
 #                    The Wine Society, 2021, https://www.thewinesociety.com/decanting
 #   30 minutes       "a particularly fragile or old wine (especially one 15 or more years old)"
 #                    Wine Spectator, 2019, https://www.winespectator.com/articles/how-to-serve-wine-decanting
 #                    "around 30 minutes should suffice in most cases"
 #                    Riedel, https://riedel.com/en/blog/education/decanting-for-young-and-old-wines
-#   1 to 2 hours     for the best Barolo and Barbaresco of 30 years and more; old Burgundy, some say, never
+#   an hour or two   "for top quality, well-stored, 30+ year-old Barolos and Barbarescos"; some say old Burgundy never
 #                    The Rare Wine Co., https://www.rare.wine/old-wine-how-to-care-and-serve/
 #   not said         air "may be harmful to older ones": Château Margaux, https://chateau-margaux.com/en/mon-vin/service
-# A day upright: Wine Spectator (24 hours or more), The Wine Society (the day before), Château Lafite (a day or two before,
-# https://www.lafite.com/?p=9839). Only for red wine and Port: a white one rarely has sediment (Wine Spectator).
+#
+# Only for red wine and Port. A white one rarely has sediment (Wine Spectator), and none of these gives an old white
+# another time than a young one, so it keeps that of its style.
 
 after_peak:
   colours: [red]
   decant_minutes: null
   advice: >-
-    Stand it upright from the day before. Pour it slowly, leaving the sediment in the bottle, just before you serve it: a
-    wine past its peak can fade in a decanter, and the guides do not agree how long it keeps there.
+    Stand it upright from the day before. Just before you serve it, pour it slowly into a decanter and stop when the
+    sediment comes.
