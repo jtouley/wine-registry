@@ -21,7 +21,7 @@ select 'aspect_kind_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_r
 union all
 select 'aspect_kind_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE aspect_kind NOT IN ('whole', 'axis', 'word', 'grape', 'place', 'style', 'occasion', 'dish', 'other', 'nothing')) as broken_rows
 union all
-select 'name_is_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE name_is NOT IN ('said', 'to_confirm', 'confirmed', 'not_meant')) as broken_rows
+select 'name_is_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE name_is NOT IN ('said', 'to_confirm', 'understood', 'confirmed', 'not_meant')) as broken_rows
 union all
 select 'amount_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('raw_taste_readings') }} WHERE amount NOT IN ('a_lot', 'a_little')) as broken_rows
 union all

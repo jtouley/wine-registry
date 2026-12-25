@@ -277,8 +277,8 @@ models:
     description: 'For a grape or a place: the words that name it, letter for letter, however misspelt or misheard.'
   - name: name_is
     data_type: VARCHAR
-    description: 'For a grape or a place: how it is known that they mean this one. Worked out by the program, not
-      by the reader. Only `said` and `confirmed` count for the profile.'
+    description: 'For a grape or a place: how it is known that they mean this one. Worked out by the program; only
+      for a plain slip does the assistant say it. `to_confirm` and `not_meant` count for nothing.'
   - name: amount
     data_type: VARCHAR
     description: How much of it the feeling is about; in a comparison, whether the wine has more or less of it than

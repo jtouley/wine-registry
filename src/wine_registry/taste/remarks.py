@@ -65,7 +65,7 @@ def remember(
     their taste, "another assistant" say and never a person's name: one remark for each statement, and `vouch` takes their
     yes to all that are right. `fault_ruled_out`: they speak of a corked bottle, or of a sparkling wine that was flat, and
     what they disliked is not that. `noted` in the answer is the line to say back to them; when it asks whether they meant a name, their answer
-    goes to `confirm`. With `dry_run` nothing is written. Raises ValueError, with nothing written, for a reading their words
+    goes to `confirm`, which also settles a plain slip without asking. With `dry_run` nothing is written. Raises ValueError, with nothing written, for a reading their words
     don't bear out.
     """
     words = words.strip()
@@ -107,7 +107,7 @@ def remember(
                 "messages": [again],
             }
         remark_id = _keep(lake, remark, rows, instructions, earlier, dry_run)
-        noted, messages = _noted(lake, remark, rows), [*_by_name_only(rows), *corrected]
+        noted, messages = _noted(lake, remark, rows), [*_slips(rows), *_by_name_only(rows), *corrected]
         return {"remark_id": remark_id, "noted": noted, "aspects": rows, "messages": messages}
 
 
@@ -163,19 +163,24 @@ def read_again(
         answers = {
             (r["aspect_kind"], r["term"]): r["name_is"]
             for r in before
-            if r["name_is"] in (names.CONFIRMED, names.NOT_MEANT)
+            if r["name_is"] in (names.UNDERSTOOD, names.CONFIRMED, names.NOT_MEANT)
         }
         for row in rows:
             if row["name_is"] == names.TO_CONFIRM:
                 row["name_is"] = answers.get((row["aspect_kind"], row["term"]), names.TO_CONFIRM)
         lake.append(READINGS, _lines(remark_id, rows, instructions, before))
         noted = _noted(lake, remark, rows)
-        return {"remark_id": remark_id, "noted": noted, "aspects": rows, "messages": []}
+        return {"remark_id": remark_id, "noted": noted, "aspects": rows, "messages": _slips(rows)}
 
 
-def confirm(lake: Lake, remark_id: str, asked: str, meant: str | None) -> dict[str, Any]:
+def confirm(
+    lake: Lake, remark_id: str, asked: str, meant: str | None, *, was_asked: bool = True
+) -> dict[str, Any]:
     """Their answer to "Did you mean Barolo?". `asked` is that name, `meant` the grape or the place they say they meant: the
-    same for a yes, None for a no. Only then does it count. When they don't know, nothing is to be done."""
+    same for a yes, None for a no. Only then does it count. When they don't know, nothing is to be done.
+
+    A plain slip that the rest of their words leaves no doubt about is settled by the assistant, without asking: the same
+    name twice, and `was_asked` False. What can mean something else is theirs to say."""
     with change.alone(lake):
         remark = _standing(lake, remark_id)
         before = latest_readings(lake).get(remark_id, [])
@@ -183,12 +188,16 @@ def confirm(lake: Lake, remark_id: str, asked: str, meant: str | None) -> dict[s
         open_ = [
             r
             for r in rows
-            if r["name_is"] == names.TO_CONFIRM and vocabulary.term_id(r["aspect_kind"], asked) == r["term"]
+            if r["name_is"] in (names.TO_CONFIRM, names.UNDERSTOOD)
+            and vocabulary.term_id(r["aspect_kind"], asked) == r["term"]
         ]
         if not open_:
             raise ValueError(f"Nothing was written: they were not asked about {asked[:60]!r} in that remark.")
         for row in open_:
-            row |= _as_meant(row, meant) if meant else {"name_is": names.NOT_MEANT}
+            if was_asked:
+                row |= _as_meant(row, meant) if meant else {"name_is": names.NOT_MEANT}
+            else:
+                row |= _as_understood(row, meant)
         lake.append(READINGS, _lines(remark_id, rows, before[0]["instructions"], before))
         # What was noted before the question need not be said again; the next question, if any, has to be asked.
         more = [row for row in rows if row["name_is"] == names.TO_CONFIRM]
@@ -204,6 +213,31 @@ def _as_meant(row: Mapping[str, Any], meant: str) -> dict[str, Any]:
         if key := vocabulary.term_id(one, meant):
             return {"aspect_kind": one, "term": key, "name_is": names.CONFIRMED, "sureness": "clear"}
     raise ValueError(f"Nothing was written: the ontology has no grape or place {meant[:60]!r}.")
+
+
+def _as_understood(row: Mapping[str, Any], meant: str | None) -> dict[str, Any]:
+    kind, key = row["aspect_kind"], row["term"]
+    if (
+        not meant
+        or vocabulary.term_id(kind, meant) != key
+        or not names.may_be_a_slip(kind, key, row["heard"])
+    ):
+        raise ValueError(
+            f"Nothing was written: {row['heard'][:60]!r} is no plain slip for {str(meant)[:60]!r}. Ask them what they meant."
+        )
+    return {"name_is": names.UNDERSTOOD}
+
+
+def _slips(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What the assistant can settle by itself, before it asks them."""
+    return [
+        f"If “{row['heard']}” is a plain slip for {ontology.name(row['aspect_kind'], row['term'])}, and the rest of what they"
+        " said leaves no doubt, don't ask: call confirm with was_asked=False, and say back what that answers. Ask them only"
+        " when they could have meant something else."
+        for row in rows
+        if row["name_is"] == names.TO_CONFIRM
+        and names.may_be_a_slip(row["aspect_kind"], row["term"], row["heard"])
+    ]
 
 
 def vouch(lake: Lake, remark_ids: Sequence[str], *, said_on: date | None = None) -> dict[str, Any]:

@@ -31,6 +31,7 @@ Then check: is there an entry for each wine they judged, and for each thing they
 | "It's fine. Nothing special" | whole, mixed |
 | "We still have twelve of those" | none |
 
+- `heard` keeps a slip as they typed it. Whether they have to be asked about it, the answer says.
 - `let_down` is for a wine they had hoped for more from, and for what had promised it. Say what was missing in an entry of its own.
 - `quote` is the shortest part of their words that says it, copied letter for letter.
 - `amount` only when the feeling is about much or little of a thing, or in a comparison.

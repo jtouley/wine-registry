@@ -477,6 +477,35 @@ def test_a_misheard_name_counts_only_after_a_yes(lake: Lake):
     assert again["noted"] == "Noted on “that”: you like Barolo (from “barrel oh”)."
 
 
+def test_a_plain_slip_is_settled_without_asking(lake: Lake):
+    """It counts, and doesn't pass for a yes they never gave. They can still say that it's wrong."""
+    answer = remarks.remember(lake, BAROLO, MISHEARD, about_name="that")
+    remark_id, (barolo, chablis) = answer["remark_id"], answer["messages"]
+    assert (
+        "“barrel oh” is a plain slip for Barolo" in barolo
+        and "“shabli” is a plain slip for Chablis" in chablis
+    )
+    with pytest.raises(ValueError, match="no plain slip for 'Beaune'"):
+        remarks.confirm(lake, remark_id, "Chablis", "Beaune", was_asked=False)
+    settled = remarks.confirm(lake, remark_id, "Chablis", "Chablis", was_asked=False)
+    assert settled["noted"] == "Noted on “that”: you like Chablis (from “shabli”). Did you mean Barolo?"
+    remarks.read_again(lake, remark_id, MISHEARD)
+    known = {r["term"]: r["name_is"] for r in remarks.latest_readings(lake)[remark_id]}
+    assert set(known.values()) == {"to_confirm", "understood"}
+    remarks.confirm(lake, remark_id, "Chablis", None)
+    assert {r["name_is"] for r in remarks.latest_readings(lake)[remark_id]} == {"to_confirm", "not_meant"}
+
+
+@pytest.mark.parametrize(
+    "kind, heard, name", [("place", "cassis", "Cassis"), ("grape", "pinot", "Pinot Noir")]
+)
+def test_what_can_mean_something_else_is_theirs_to_say(lake: Lake, kind: str, heard: str, name: str):
+    answer = remarks.remember(lake, f"I like {heard}", [aspect(kind, heard, name, heard=heard)])
+    assert (answer["noted"], answer["messages"]) == (f"Did you mean {name}?", [])
+    with pytest.raises(ValueError, match="Ask them what they meant"):
+        remarks.confirm(lake, answer["remark_id"], name, name, was_asked=False)
+
+
 def test_another_name_can_be_the_answer(lake: Lake):
     remark_id = remarks.remember(lake, BAROLO, MISHEARD[:1])["remark_id"]
     assert remarks.confirm(lake, remark_id, "barolo", "Barbera")["noted"].startswith(

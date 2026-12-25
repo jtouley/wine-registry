@@ -266,7 +266,9 @@ they disliked is refused until the reader says that the cork was not why.
 A grape or a place counts when its name stands in the words, or a short form from the list in `ontology/taste_words.yaml` ("cab"). A
 transcript mishears names, and some ordinary words are as close to a name as a misheard one, so one that is only like the words
 (`taste/names.py`) is kept as `to_confirm` and counts for nothing: the answer asks "Did you mean Barolo?", and `confirm` takes what
-they say.
+they say. A plain slip ("shabli") that the rest of the sentence leaves no doubt about is settled by the assistant without a
+question, and kept as `understood`, not as a yes of theirs. An ordinary word, and a short form of several names, are always asked
+about.
 
 **A wine that let them down** has a feeling of its own, beside liked and disliked. It is about that wine, and in `other` about
 what had promised more, a grand cru say. It is no dislike of the place or the grape, so it stands beside "I adore Rioja" and

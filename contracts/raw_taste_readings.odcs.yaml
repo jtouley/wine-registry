@@ -47,10 +47,11 @@ schema:
       - name: name_is
         logicalType: string
         physicalType: VARCHAR
-        description: "For a grape or a place: how it is known that they mean this one. Worked out by the program, not by the reader. Only `said` and `confirmed` count for the profile."
+        description: "For a grape or a place: how it is known that they mean this one. Worked out by the program; only for a plain slip does the assistant say it. `to_confirm` and `not_meant` count for nothing."
         enum:
           - {value: said, description: "The name stands in their words, or a short form that can be nothing else."}
           - {value: to_confirm, description: "It only sounds like the words, or they can mean something else: they are asked."}
+          - {value: understood, description: "A plain slip of the pen or the ear, which the rest of their words leaves no doubt about: the assistant settled it. They were not asked."}
           - {value: confirmed, description: "They were asked and said yes."}
           - {value: not_meant, description: "They were asked and said no."}
       - name: amount

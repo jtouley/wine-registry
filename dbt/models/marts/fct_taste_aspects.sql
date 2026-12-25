@@ -21,8 +21,8 @@ aspects as (
     from {{ ref('raw_taste_readings') }} as a
     inner join latest as l on l.reading_id = a.reading_id
     inner join {{ ref('int_taste_remarks') }} as r on r.remark_id = a.remark_id
-    -- A name that was only misheard for this one says nothing until they confirm it.
-    where a.aspect_kind <> 'nothing' and coalesce(a.name_is, 'said') in ('said', 'confirmed')
+    -- A name that may be misheard says nothing until it is settled.
+    where a.aspect_kind <> 'nothing' and coalesce(a.name_is, 'said') not in ('to_confirm', 'not_meant')
 ),
 
 makers as (
