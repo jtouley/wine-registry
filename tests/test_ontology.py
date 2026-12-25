@@ -584,34 +584,40 @@ def test_a_label_may_give_a_grape_a_shorter_name(
 
 
 @pytest.mark.parametrize(
-    ("label", "colour", "grape"),
+    ("label", "colour", "told", "whole"),
     [
-        ("Rosso Piceno", "red", "montepulciano"),  # Montepulciano and Sangiovese age alike
-        ("Offida", "red", "montepulciano"),  # its first grapes are white
-        ("Bolgheri", "white", "vermentino"),  # which only the register names
-        ("Bolgheri", "red", None),  # Cabernet Sauvignon and Merlot do not
-        ("Bolgheri", "rose", "rose"),  # made the same way of any grape
-        ("Napa Valley", "red", None),  # no rule names its grapes
-        ("Napa Valley", "rose", "rose"),
-        ("Rosso Piceno", None, None),
-        (None, "red", None),
+        # Every grape the rules allow is known.
+        ("Colline Inventée", "red", ("montepulciano", "appellation"), True),
+        ("Côte Inventée", "red", None, True),  # but Cabernet Sauvignon and Gamay don't age alike
+        # The rules leave room for others, and the usual ones age alike.
+        ("Rosso Piceno", "red", ("montepulciano", "appellation"), False),
+        ("Offida", "red", ("montepulciano", "appellation"), False),  # its first grapes are white
+        ("Bolgheri", "white", ("vermentino", "appellation"), False),  # which only the register names
+        ("Bolgheri", "red", None, False),  # Cabernet Sauvignon and Merlot don't
+        ("Napa Valley", "red", None, False),  # no rule names its grapes
+        # Made the same way of any grape, so the colour tells it and not the place.
+        ("Bolgheri", "rose", ("rose", "grape"), False),
+        ("Napa Valley", "rose", ("rose", "grape"), False),
     ],
 )
-def test_a_place_implies_a_grape_only_where_that_is_no_guess(
-    lake: Lake, tmp_path: Path, label: str | None, colour: str | None, grape: str | None
+def test_a_place_tells_how_a_wine_ages_only_where_its_grapes_age_alike(
+    lake: Lake, tmp_path: Path, label: str, colour: str, told: tuple[str, str] | None, whole: bool
 ):
     register(
         lake,
+        ("PDO-FR-A9998", "Colline Inventée", "Colline Inventée", "Red", "Montepulciano N; Sangiovese N"),
+        ("PDO-FR-A9997", "Côte Inventée", "Côte Inventée", "Red", "Cabernet-Sauvignon N; Gamay N"),
         ("PDO-IT-A0427", "Rosso Piceno", "Rosso Piceno", "Red", "Montepulciano N", "Sangiovese N"),
         ("PDO-IT-A0477", "Offida", "Offida", "Red", "Montepulciano N", "Pecorino B"),
         ("PDO-IT-A1348", "Bolgheri", "Bolgheri", "Red", "Cabernet Sauvignon N; Vermentino B"),
     )
-    rows = staged(lake, tmp_path)("ontology_implied_grapes")
-    place = ontology.resolve(label)
-    assert ontology.implied_grape(place, colour) == grape
-    assert [r["grape_id"] for r in rows if (r["appellation_id"], r["colour"]) == (place, colour)] == (
-        [grape] if grape else []
-    )
+    tables, place = staged(lake, tmp_path), ontology.resolve(label)
+    node = next(n for n in tables("ontology_appellations") if n["appellation_id"] == place)
+    assert node["prescribed_is_complete"] is whole
+    rows = [
+        r for r in tables("ontology_implied_grapes") if (r["appellation_id"], r["colour"]) == (place, colour)
+    ]
+    assert [(r["grape_id"], r["basis"]) for r in rows] == ([told] if told else [])
 
 
 def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):

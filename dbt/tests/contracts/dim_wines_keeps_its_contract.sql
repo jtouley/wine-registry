@@ -35,6 +35,8 @@ select 'country_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} 
 union all
 select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE grapes IS NULL) as broken_rows
 union all
+select 'usual_grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE usual_grapes IS NULL) as broken_rows
+union all
 select 'grapes_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE grapes_basis IS NULL) as broken_rows
 union all
 select 'grapes_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE grapes_basis NOT IN ('stated', 'appellation', 'unknown')) as broken_rows
@@ -70,6 +72,8 @@ union all
 select 'serve_temp_basis_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE serve_temp_basis NOT IN ('stated', 'appellation', 'grape', 'colour')) as broken_rows
 union all
 select 'glass_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE glass NOT IN ('burgundy_bowl', 'ap_white', 'bordeaux', 'universal', 'tulip', 'dessert')) as broken_rows
+union all
+select 'a_grape_is_stated_or_only_usual' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE (len(grapes) > 0) <> (grapes_basis = 'stated') OR (len(usual_grapes) > 0 AND grapes_basis <> 'appellation')) AS q(n)) as broken_rows
 union all
 select 'window_monotonicity' as rule, (SELECT CASE WHEN n <> 0 THEN GREATEST(n, 1) ELSE 0 END FROM (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE window_source <> 'none' AND NOT COALESCE(drink_from <= peak_start AND peak_start <= peak_end AND peak_end <= drink_by, FALSE)) AS q(n)) as broken_rows
 union all

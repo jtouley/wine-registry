@@ -1,6 +1,7 @@
 -- What the style of each wine implies: that of its appellation in its colour, else that of its grape, field by field.
--- The grape is the first stated one with a style in that colour. When nobody stated any, it is the one the place implies,
--- where that is no guess (_implied in ontology.py). Nothing stands in for a stated grape the ontology does not know.
+-- The grape is the first stated one with a style in that colour. When nobody stated any, the place may tell how the wine
+-- ages (_implied in ontology.py): that is marked as the place's, and no table names the grape. Nothing stands in for a
+-- stated grape the ontology does not know.
 -- It says nothing about a wine from a place that makes another kind of wine than its grapes suggest (unlike_grape: sweet,
 -- fortified or aged under flor). The style of a still wine says nothing about a sparkling one, nor the other way round.
 {% set curve = ["drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years"] %}
@@ -9,18 +10,18 @@ with wines as (
 ),
 
 grapes as (
-    select w.wine_id, g.grape_id, g.place
+    select w.wine_id, g.grape_id, g.place, 'grape' as told_by
     from wines as w, unnest(w.grapes) with ordinality as g (grape_id, place)
     where w.grapes_basis = 'stated'
     union all
-    select w.wine_id, i.grape_id, 1
+    select w.wine_id, i.grape_id, 1, i.basis
     from wines as w
     inner join {{ staged('ontology_implied_grapes') }} as i on i.appellation_id = w.appellation_id and i.colour = w.colour
     where w.grapes_basis <> 'stated' and w.unknown_grapes = []
 ),
 
 grape_styles as (
-    select w.wine_id, s.*
+    select w.wine_id, g.told_by, s.*
     from wines as w
     inner join grapes as g on g.wine_id = w.wine_id
     inner join {{ staged('ontology_styles') }} as s
@@ -36,22 +37,23 @@ select
     {% endfor %}
     case
         when coalesce(a.{{ axes() | join(", a.") }}) is not null then 'appellation'
-        when coalesce(g.{{ axes() | join(", g.") }}) is not null then 'grape'
+        when coalesce(g.{{ axes() | join(", g.") }}) is not null then g.told_by
     end as structure_basis,
     -- Years after the vintage: ready, peak starts, peak ends, drink by. A curve is taken whole or not at all.
+    a.{{ curve | join(" + a.") }} is not null as place_has_a_curve,
     case
-        when a.{{ curve | join(" + a.") }} is not null then 'appellation'
-        when g.{{ curve | join(" + g.") }} is not null then 'grape'
+        when place_has_a_curve then 'appellation'
+        when g.{{ curve | join(" + g.") }} is not null then g.told_by
     end as curve_source,
-    case curve_source
-        when 'appellation' then [a.{{ curve | join(", a.") }}]
-        when 'grape' then [g.{{ curve | join(", g.") }}]
+    case
+        when place_has_a_curve then [a.{{ curve | join(", a.") }}]
+        when curve_source is not null then [g.{{ curve | join(", g.") }}]
     end as curve,
     coalesce(a.serve_temp_min_c, g.serve_temp_min_c, c.serve_temp_min_c) as serve_temp_min_c,
     coalesce(a.serve_temp_max_c, g.serve_temp_max_c, c.serve_temp_max_c) as serve_temp_max_c,
     case
         when a.serve_temp_min_c is not null then 'appellation'
-        when g.serve_temp_min_c is not null then 'grape'
+        when g.serve_temp_min_c is not null then g.told_by
         when c.serve_temp_min_c is not null then 'colour'
     end as serve_temp_basis,
     -- A known grape would tell more about it.

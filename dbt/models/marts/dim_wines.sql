@@ -17,6 +17,7 @@ select
     w.country,
     w.region,
     w.grapes,
+    w.usual_grapes,
     w.grapes_basis,
     w.soils,
     w.oak_regime,

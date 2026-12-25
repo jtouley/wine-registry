@@ -1,6 +1,6 @@
 -- The drinking window of every wine: ready, peak starts, peak ends, drink by.
 -- Computed from the ageing curve of its appellation, else Vivino's window for the same vintage, else the curve of its
--- main grape. A curve is moved by the vintage chart, but never to before the vintage. Peak years the owner states
+-- main grape: the stated one, or the one the rules of the place make its main one, which counts as the place's. A curve is moved by the vintage chart, but never to before the vintage. Peak years the owner states
 -- replace the computed ones, and the ends of the window give way just enough to stay in order.
 -- Nothing is computed for a wine whose colour is not known: every curve is that of a colour.
 with known as (
@@ -17,7 +17,7 @@ with known as (
         m.note as chart_note,
         case
             when c.vintage is null or t.colour is null then 'none'
-            when s.curve_source = 'appellation' then 'appellation'
+            when s.place_has_a_curve then 'appellation'
             when v.window_start is not null then 'vivino'
             else coalesce(s.curve_source, 'none')
         end as computed_source

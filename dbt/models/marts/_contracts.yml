@@ -293,11 +293,15 @@ models:
     description: Region of the resolved node, else as stated.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grape ids, main one first. Empty when nobody stated one the ontology knows and the place prescribes
-      none.
+    description: 'Ids of the stated grapes, main one first. Empty when nobody stated one the ontology knows: never
+      filled from the place.'
+  - name: usual_grapes
+    data_type: VARCHAR[]
+    description: Grapes usual in the place, main one first, when nobody stated any and its rules name grapes (dim_appellations.prescribed_grapes).
+      Good for finding the wine under a likely grape, never for saying what it is made of. Else empty.
   - name: grapes_basis
     data_type: VARCHAR
-    description: Where the grapes come from.
+    description: What is known of its grapes.
   - name: soils
     data_type: VARCHAR[]
     description: 'Soil ids: stated for the wine, else those of its appellation. May be empty.'
@@ -551,7 +555,11 @@ models:
     description: Path from the country to the appellation.
   - name: grapes
     data_type: VARCHAR[]
-    description: Grape ids, as in dim_wines. Empty when nobody stated one and the place prescribes none.
+    description: Ids of the stated grapes, as in dim_wines. Empty when nobody stated one.
+  - name: usual_grapes
+    data_type: VARCHAR[]
+    description: Grapes usual in the place, when nobody stated any (dim_wines.usual_grapes). For finding a bottle
+      under a likely grape, never for saying what it is made of.
   - name: status
     data_type: VARCHAR
     description: In the cellar or open.

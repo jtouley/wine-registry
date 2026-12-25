@@ -14,6 +14,7 @@ from .lake import Lake
 
 FILTER_SECONDS = 5.0
 _PLACES = "country, region, appellation, hierarchy"
+_GRAPES = "list_concat(grapes, usual_grapes)"  # a Chablis is found under Chardonnay, though nobody stated it
 _MOST = 10_000  # bottles in one answer
 
 
@@ -64,7 +65,7 @@ def query_cellar(
         where.append(f"contains(strip_accents(lower(concat_ws(' ', {_PLACES}))), strip_accents(lower(?)))")
         params.append(region.strip())
     if grape:
-        where.append("list_contains(grapes, ?)")
+        where.append(f"list_contains({_GRAPES}, ?)")
         params.append(ontology.grape_id(grape) or grape.strip().lower())
     for column, value in (("storage_unit", storage_unit), ("drink_status", drink_status)):
         if value:
@@ -132,7 +133,7 @@ def drink_now(
         else:
             places = ", ".join(f"c.{p}" for p in _PLACES.split(", "))
             where = (
-                f"(list_contains(c.grapes, ?) OR contains(strip_accents(lower(concat_ws(' ', {places}))),"
+                f"(list_contains({_GRAPES}, ?) OR contains(strip_accents(lower(concat_ws(' ', {places}))),"
                 " strip_accents(?)))"
             )
             params = [ontology.grape_id(wanted) or wanted, wanted]

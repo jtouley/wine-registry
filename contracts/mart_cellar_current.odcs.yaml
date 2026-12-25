@@ -30,7 +30,8 @@ schema:
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region."}
       - {name: appellation, logicalType: string, physicalType: VARCHAR, description: "Resolved appellation name, else as stated."}
       - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Path from the country to the appellation."}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids, as in dim_wines. Empty when nobody stated one and the place prescribes none.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes, as in dim_wines. Empty when nobody stated one.", items: {logicalType: string}}
+      - {name: usual_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grapes usual in the place, when nobody stated any (dim_wines.usual_grapes). For finding a bottle under a likely grape, never for saying what it is made of.", items: {logicalType: string}}
       - name: status
         logicalType: string
         physicalType: VARCHAR

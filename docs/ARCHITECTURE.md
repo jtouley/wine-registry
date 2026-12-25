@@ -121,11 +121,13 @@ command line and only with `--read-with-api`.
    grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
    but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
 4. **Traits are filled in** where nobody stated them: soil from the appellation; structure, serving and ageing curve from the
-   appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is for one
+   appellation's style, else the stated grape's. `structure_basis` and `window_source` say which. A style is for one
    colour, and still or sparkling: a sparkling wine never gets a still wine's.
-   - **A grape nobody stated** is taken from the place only where its rules prescribe grapes and those usual there in that colour
-     age alike (`implied_within_years` in `ontology/grapes.yaml`). Elsewhere the first usual grape is a guess, and too often a
-     wrong one: the wine then has no window and no structure, unless the place has a style of its own.
+   - **A grape nobody stated** stays unknown: `grapes` is empty. `usual_grapes` has those usual in a place whose rules name grapes,
+     for finding the wine, and no name or answer is made of them.
+   - **Its window** can still come from the place without a style of its own, where the rules name grapes and those usual there in
+     that colour age alike (`implied_within_years` in `ontology/grapes.yaml`). It is marked as the place's (`appellation`) and gives
+     way to Vivino's. Elsewhere the first usual grape is too often the wrong one: no window, no structure.
    - **A stated grape the ontology does not know** is never replaced by those of the place.
    - The queue says once per wine which grape would help. The bottle stays in every list, and is served at the usual temperature
      of its colour (`serve_temp_basis`).

@@ -148,7 +148,9 @@ def with_invented(real_stage: Any) -> Any:
         ]
         add(staged / "ontology_grapes.parquet", grapes)
         add(staged / "ontology_grape_names.parquet", [{"name_norm": g, "grape_id": g} for g, _, _ in GRAPES])
-        implied = [{"appellation_id": i, "colour": c, "grape_id": g} for i, c, g in IMPLIED]
+        implied = [
+            {"appellation_id": i, "colour": c, "grape_id": g, "basis": "appellation"} for i, c, g in IMPLIED
+        ]
         add(staged / "ontology_implied_grapes.parquet", implied)
         # A label may say Testthree for short, and mean Testone.
         add(staged / "ontology_short_names.parquet", [{"grape_id": "testthree", "may_mean": "testone"}])
@@ -369,8 +371,8 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
         vale("grape-window", vintage=2021, grapes=["Testtwo"]),
         (2023, 2024, 2025, 2027, "grape"),
     ),
-    # Nobody stated a grape: the place tells it only where its rules prescribe grapes.
-    "implied": (mere("implied", vintage=2021), (2023, 2024, 2025, 2027, "grape")),
+    # Nobody stated a grape: the place tells how the wine ages only where its rules name grapes.
+    "implied": (mere("implied", vintage=2021), (2023, 2024, 2025, 2027, "appellation")),
     "no-grape": (
         vale("no-grape", vintage=2021) | {"appellation_label": "Moor of Test"},
         (None, None, None, None, "none"),
@@ -880,6 +882,15 @@ SHOWN_AS: dict[str, tuple[Row, str]] = {
         {"appellation_label": "Piemonte", "vintage": 2020, "grapes": ["Barbera"], "cuvee": "Vecchia Barbera"},
         "2020 Mas Essai Piemonte Vecchia Barbera",
     ),
+    "old-manseng": (  # by its last word alone
+        {
+            "appellation_label": "Jurançon",
+            "vintage": 2020,
+            "grapes": ["Gros Manseng"],
+            "cuvee": "Vieux Manseng",
+        },
+        "2020 Mas Essai Jurançon Vieux Manseng",
+    ),
     # A small word inside the grape's name is no repetition.
     "nero-d-avola": (
         {"producer": "Cantina d'Essai", "appellation_label": "Sicilia", "vintage": 2021}
@@ -1295,7 +1306,9 @@ def test_a_real_curve_and_chart_with_an_owners_peak_over_them(built_cellar: Buil
     assert (wine["computed_peak_start"], wine["computed_peak_end"]) == (2027, 2043)
     assert (wine["peak_start"], wine["peak_end"]) == (2026, 2046)
     assert wine["drink_from"] <= 2026 and wine["drink_by"] >= 2046
-    assert (wine["grapes"], wine["grapes_basis"], wine["oak_level"]) == (["chardonnay"], "appellation", 0)
+    # This lake has no register, so no rule of a place is known, and nobody stated the grape.
+    assert (wine["grapes"], wine["usual_grapes"], wine["grapes_basis"]) == ([], [], "unknown")
+    assert wine["oak_level"] == 0
     assert "kimmeridgian_limestone" in wine["soils"]
     node = built_cellar.first.one("dim_appellations", appellation_id=wine["appellation_id"])
     assert node["level"] == "climat" and node["hierarchy"].startswith("France → Burgundy")
@@ -1500,10 +1513,8 @@ def test_what_nobody_stated_comes_from_vivino_the_appellation_or_the_grape(built
     red = built_cellar.first.one("dim_wines", wine_id="vivino-window")
     # Vivino's body comes from the wine across vintages, never from another vintage.
     assert (red["body"], red["tannin"], red["structure_basis"]) == (4.5, 3, "vivino")
-    assert (red["grapes"], red["grapes_basis"]) == (
-        ["testtwo"],
-        "appellation",
-    )  # its own colour's grapes only
+    # Of the grapes usual in the place those of its colour, and never as if somebody had stated them.
+    assert (red["grapes"], red["usual_grapes"], red["grapes_basis"]) == ([], ["testtwo"], "appellation")
     in_cellar = built_cellar.first.one("mart_cellar_current", bottle_id=bottle("vivino-window"))
     assert (in_cellar["market_price_usd"], in_cellar["vivino_rating"]) == (40, 4.1)
     assert built_cellar.first.one("dim_wines", wine_id="grape-window")["structure_basis"] == "grape"
@@ -1513,7 +1524,7 @@ def test_what_nobody_stated_comes_from_vivino_the_appellation_or_the_grape(built
 # Wine: its grapes and how they are known, where its structure and its serving temperature come from, and what is asked.
 GRAPES_KNOWN: dict[str, tuple[Any, ...]] = {
     "grape-window": (["testtwo"], "stated", "grape", "grape", None),
-    "implied": (["testtwo"], "appellation", "grape", "grape", None),
+    "implied": ([], "appellation", "appellation", "appellation", None),
     "no-grape": ([], "unknown", "unknown", "colour", ("grape_not_stated", "blocks_enrichment")),
     "unread-grape": ([], "unknown", "unknown", "colour", ("unknown_grape", "blocks_enrichment")),
     "half-read": (["testtwo"], "stated", "grape", "grape", ("unknown_grape", "check")),
@@ -2106,6 +2117,7 @@ def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(tmp_
     # Not even the serving temperature of its colour, and no grape is asked for: it would not help.
     assert {k: v for k, v in found["cask"].items() if v is not None} == {
         "wine_id": "cask",
+        "place_has_a_curve": False,
         "lacks_grape": False,
     }
 

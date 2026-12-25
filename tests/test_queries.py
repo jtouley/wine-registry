@@ -13,13 +13,26 @@ def bottle(n: int, **fields):
         "status": "in_cellar",
     }
     return (
-        base | {"grapes": [], "is_sparkling": False, "provenance_risk": None, "needs_review": False} | fields
+        base
+        | {
+            "grapes": [],
+            "usual_grapes": [],
+            "is_sparkling": False,
+            "provenance_risk": None,
+            "needs_review": False,
+        }
+        | fields
     )
 
 
 CELLAR = [
     bottle(
-        1, region="Burgundy", country="France", appellation="Chablis", colour="white", grapes=["chardonnay"]
+        1,
+        region="Burgundy",
+        country="France",
+        appellation="Chablis",
+        colour="white",
+        usual_grapes=["chardonnay"],
     )
     | {
         "purchase_price_usd": 40.0,

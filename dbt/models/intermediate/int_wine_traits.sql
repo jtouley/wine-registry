@@ -122,7 +122,8 @@ select
     t.colour_basis,
     t.is_sparkling,
     t.told_sparkling,
-    case when t.stated_grapes <> [] then t.stated_grapes else coalesce(o.grape_ids, t.node_grapes) end as grapes,
+    t.stated_grapes as grapes,
+    case when t.stated_grapes <> [] then [] else coalesce(o.grape_ids, t.node_grapes) end as usual_grapes,
     case when t.stated_grapes <> [] then 'stated' when t.node_grapes <> [] then 'appellation' else 'unknown' end
         as grapes_basis,
     t.unknown_grapes,

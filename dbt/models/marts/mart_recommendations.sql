@@ -6,8 +6,9 @@ with owned as (
     select distinct
         {{ normalise("w.producer") }} as producer_norm,
         w.colour,
-        w.grapes,
-        len(w.grapes) > 1 or w.grapes[1] in (select grape_id from {{ staged('ontology_grapes') }} where is_blend) as is_blend
+        -- To leave out what is known already, the usual grapes of its place are good enough.
+        case when w.grapes_basis = 'stated' then w.grapes else w.usual_grapes end as grapes,
+        len(grapes) > 1 or grapes[1] in (select grape_id from {{ staged('ontology_grapes') }} where is_blend) as is_blend
     from {{ ref('int_wine_enriched') }} as w
     where w.producer is not null and w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
 ),

@@ -13,6 +13,7 @@ select
     coalesce(w.appellation_name, w.appellation_label) as appellation,
     w.hierarchy,
     w.grapes,
+    w.usual_grapes,
     b.status,
     b.storage_unit,
     u.storage_name,
