@@ -12,11 +12,13 @@ from . import config, quoted
 @dataclass
 class Judged:
     """A row of contracts/shelf_verdicts without its rank, and what gives the order: how near the wine comes to what they
-    like, and the tag as a multiple of the usual price; None when it is not known."""
+    like, and the tag as a multiple of the usual price; None when it is not known. Without one, whether the tag is far above
+    what wines of its place cost."""
 
     verdict: dict[str, Any]
     points: float | None = None
     times: float | None = None
+    is_far_above: bool = False
 
 
 def in_order(judged: Iterable[Judged]) -> list[Judged]:
@@ -29,6 +31,7 @@ def in_order(judged: Iterable[Judged]) -> list[Judged]:
             order.index(j.verdict["verdict"]),
             -round(j.points or 0),
             last if j.times is None else round(j.times, 1),
+            j.is_far_above,
             j.verdict["shelf_price_usd"] or last,
         )
 

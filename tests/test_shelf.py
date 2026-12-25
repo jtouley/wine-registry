@@ -244,6 +244,57 @@ def test_the_makers_other_wines_of_the_place_and_level_are_a_fair_comparison(sho
     assert only(judge(shop(same), [label()]))["price_basis"] == "none", "three years of one wine are one wine"
 
 
+def of_the_place(*prices, place="Chablis", **more):
+    return [review(i, f"Maker {i}", place, p / FACTOR, **more) for i, p in enumerate(prices)]
+
+
+@pytest.mark.parametrize(
+    ("tag", "says"),
+    [
+        (24.0, "$24.00 is below that."),
+        (30.0, "$30.00 is within that."),
+        (45.0, "$45.00 is above that."),
+        (90.0, "$90.00 is far above that: the maker may be the reason, so ask or look it up."),
+        (None, "at today's price level."),
+    ],
+)
+def test_without_a_fair_comparison_it_says_what_wines_of_the_place_cost_and_is_no_verdict(shop, tag, says):
+    con = shop(of_the_place(*range(22, 43, 2)))
+    verdict = only(judge(con, [label(shelf_price_usd=tag, colour="white")]))
+    [line] = [r for r in verdict["reasons"] if "mostly cost" in r]
+    assert line.startswith(
+        "White wines from Chablis mostly cost $26 to $36, by 11 old reviews"
+    ) and line.endswith(says)
+    assert (verdict["verdict"], verdict["typical_price_usd"], verdict["price_basis"]) == (
+        "UNSURE",
+        None,
+        "none",
+    )
+
+
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        of_the_place(*range(22, 34, 2)),
+        of_the_place(*range(22, 43, 2), colour="red"),
+        of_the_place(*range(22, 43, 2), place="Chablis Premier Cru"),
+        of_the_place(*range(22, 43, 2), place="Sancerre"),
+    ],
+    ids=["too few", "another colour", "another level", "another place"],
+)
+def test_what_wines_of_the_place_cost_is_told_of_the_same_kind_and_of_enough(shop, reviews):
+    assert "mostly cost" not in said(only(judge(shop(reviews), [label(colour="white")])))
+
+
+def test_among_equals_the_one_far_above_its_place_comes_last(shop):
+    con = shop(of_the_place(*range(22, 43, 2)))
+    dear, fair = label(producer="Domaine Songe", shelf_price_usd=90.0), label(producer="Domaine Veille")
+    for shelf in ([dear, fair], [fair, dear]):
+        first, last = judge(con, shelf, likes="Chablis")["verdicts"]
+        assert (first["shelf_price_usd"], last["shelf_price_usd"]) == (30.0, 90.0)
+        assert (first["verdict"], last["verdict"]) == ("BUY", "UNSURE")
+
+
 def test_a_label_without_a_grape_is_not_compared_with_several(shop):
     """A maker's plain "Valley" wines are of many grapes, and cost what each costs."""
     red = {"variety": "Merlot", "grape_id": "merlot"}

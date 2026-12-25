@@ -95,6 +95,8 @@ def pair(
         [*(run for i, run in enumerate(unknown) if i in reading.refused), *reading.wishes.refused_names],
         reading.wishes.names,
     )
+    if choice.unknown and not reading.has_a_main:
+        reading = replace(reading, dishes=())
     no_food = [] if reading.dishes else [w for w in reading.understood]
     answer: dict[str, Any] = {
         "dish": {
@@ -108,12 +110,12 @@ def pair(
         "pairings": [],
         "past_their_window": [],
         "not_judged": [],
-        "remarks": [*question.remarks, *choice.remarks, *_as_read(reading)],
+        "remarks": [*question.remarks, *choice.remarks],
         "reminders": [],
         "advice": "",
     } | ({} if in_cellar_only else {"to_buy": []})
     if not reading.dishes and (no_food or not _is_about_wine_alone(question, choice)):
-        return answer | {"advice": which_dish(no_food, choice.unknown)}
+        return answer | {"advice": which_dish(reading, no_food, choice.unknown)}
 
     places = Places(con)
     liking, _ = read_liking(places, likes, liked_less, question.limits.colour)
@@ -150,11 +152,6 @@ def _is_about_wine_alone(question: _Question, choice: Choice) -> bool:
     """Whether a question without a dish asks for a bottle all the same: with a wish, or with no word that isn't known."""
     wishes = question.reading.wishes or question.limits != Limits() or choice.limits
     return bool(wishes) or bool(question.reading.words and not choice.unknown)
-
-
-def _as_read(reading: Reading) -> list[str]:
-    """Slips of the pen, so that a wrong guess shows."""
-    return [f"Read {quoted(w, 40)} as {meant}." for w, meant in reading.respelled.items()]
 
 
 def _shown(ranked: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

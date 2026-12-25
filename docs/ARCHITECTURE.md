@@ -321,19 +321,22 @@ is not what they like, so the cellar itself is never read as a taste.
   it. Two dishes get one wine that does for both, or one for each. What the person says they like, and whether a bottle is at its peak,
   decides between bottles that suit about equally. One whose window has ended is not counted on. One whose taste is not on record, as when
   its grape is not known, is judged by the average of the outside wines of its colour and place (`recs/likely.py`), and the answer says so.
+  A close spelling is read as the food it is near, and said; a word that stays unknown is asked about when nothing else named could be
+  what the dish is about, so that no wine is picked for the garlic.
 - **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
   which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
 - **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,
   which is the wine's review and the words typical of its place and grape. The scan is exact; an approximate index would save nothing
   at this size. A list keeps to the colour of the wine asked about, to still or sparkling and to dry or sweet, unless told otherwise,
-  and repeats every limit. A place or a grape in the words is where the search starts, and the region of that place is where it looks.
+  and repeats every limit. A wine whose name says another colour than the outside data is not listed under a colour, nor is one under
+  "dry" that is made sweet as well and doesn't say which. A place or a grape in the words is where the search starts, and the region of that place is where it looks.
   Kinds of wine that the ontology describes alike come beside it; they are no bottles. Only a taste put in words needs the text model;
   without it, the words are looked for as they are, and the answer says so.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
   before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
-  place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price, and it says that. The
-  answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
+  place, level and colour, and only when there are several that are about the same. Otherwise there is no fair price: it says so, and what
+  wines of the place mostly cost, which decides nothing, since the maker may be why this one is dearer. The answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 

@@ -15,7 +15,7 @@ from .. import contracts, ontology
 from ..queries import check_limit, rows
 from . import FAIR, POOR, clean, config, explain, known_producers, plain_words, quoted
 from .choice import Judged, best_buy, in_order, the_few, to_skip
-from .colour import colours_named
+from .colour import colour_name, colours_named
 from .labels import Bottle, bottles, made_in, same_words
 from .liking import Fit, Liking, Places
 from .liking import read as read_liking
@@ -115,12 +115,16 @@ def _judge_one(bottle: Bottle, liking: Liking, limits: Limits, at_home: str | No
     age = _by_its_age(bottle, liking)
     points = None if fit is None else fit.points - (config()["liking"]["by_age"] if age else 0)
     answer, price = _by_price(bottle, usual, basis, words)
+    of_the_place, is_far_above = _beside_its_place(bottle) if usual is None else ([], False)
     verdict |= {
         "fit": fit.said if fit else None,
-        "verdict": _verdict(answer, fit, is_faded=_is_faded(bottle), nothing_said=not liking),
+        "verdict": _verdict(
+            "DEAR" if is_far_above else answer, fit, is_faded=_is_faded(bottle), nothing_said=not liking
+        ),
         "reasons": [
             *((*fit.reasons, *fit.cautions) if fit else ()),
             price,
+            *of_the_place,
             *(() if fit else _how_it_tastes(bottle)),
             *_when_to_drink(bottle),
             *age,
@@ -129,7 +133,7 @@ def _judge_one(bottle: Bottle, liking: Liking, limits: Limits, at_home: str | No
             *_not_known(bottle, places),
         ],
     }
-    return Judged(verdict, points, times)
+    return Judged(verdict, points, times, is_far_above)
 
 
 def _verdict(by_price: str, fit: Fit | None, *, is_faded: bool, nothing_said: bool) -> str:
@@ -228,6 +232,28 @@ def _by_price(bottle: Bottle, usual: float | None, basis: str, words: str) -> tu
         )
     answer = "OVERPRICED" if times > limits["overpriced_factor"][basis] else "DEAR"
     return answer, f"${bottle.tag:.2f} is {times:.1f} times the usual price, by {words}."
+
+
+def _beside_its_place(bottle: Bottle) -> tuple[list[str], bool]:
+    """What wines of its place cost, for whoever can't tell whether a tag is odd, and whether this one is far above that. The
+    maker may well be the reason, so it is no verdict."""
+    limits, prices = config()["shelf"]["of_the_place"], bottle.of_the_place
+    if len(prices) < limits["min_prices"]:
+        return [], False
+    low, high = (prices[int(share * (len(prices) - 1))] for share in limits["usual"])
+    kind = f"{colour_name(bottle.colour).capitalize()} wines" if bottle.colour else "Wines"
+    said = (
+        f"{kind} from {bottle.path[0]['name']} mostly cost ${low:.0f} to ${high:.0f}, by {len(prices)} old reviews at"
+        " today's price level"
+    )
+    if bottle.tag is None:
+        return [f"{said}."], False
+    if bottle.tag >= limits["far_above"] * median(prices):
+        return [
+            f"{said}. ${bottle.tag:.2f} is far above that: the maker may be the reason, so ask or look it up."
+        ], True
+    where = "below" if bottle.tag < low else "above" if bottle.tag > high else "within"
+    return [f"{said}: ${bottle.tag:.2f} is {where} that."], False
 
 
 # --- what else is known of it ---------------------------------------------------------------------------------------

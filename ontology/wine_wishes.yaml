@@ -62,6 +62,7 @@ wanted: {high: [3.5, 1.5], low: [2, 3.5], weight: 3}
 followed_by: [
   wine, wines, bottle, bottles, with, for, to, that, thats, which, but, please, from, under, below, tonight, today, tomorrow, if, when, or, instead,
   though, one, ones, kind, style, not, "no", nothing, now, is, goes, go, works, work, suits, fits, pairs, do, does, would, will, should, can, could, might, i, we,
+  you, id, ill, ive, wed, well, weve, youd, youll, its, whos, whose, theres, thatd, thatll,
 ]
 joining: [and, or, nor, but]
 wine_words: [wine, wines, bottle, bottles, one, ones, grape]

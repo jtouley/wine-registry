@@ -8,7 +8,7 @@ there is no index to go stale.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -44,6 +44,7 @@ from .wishes import Limits, Wishes, checked, split_price, words_of
 from .wishes import read as read_wishes
 
 _SEPARATOR = "\x1f"
+_AS_SAID = "as your words say"
 _NO_MODEL = "The text model is not on this computer, or the tables were built without it"
 _GET_MODEL = "`wine-registry fetch model` and then `wine-registry build` change that."
 
@@ -63,6 +64,7 @@ class _Seed:
     colour: str | None = None
     sparkling: bool | None = False
     sweetness: str | None = "dry"
+    is_told_dry: bool = False  # and not only taken for it, as most wines are
     max_price_usd: float | None = None
     not_colours: tuple[str, ...] = ()
     only: tuple[str, ...] = ()  # countries, which are too large to be a taste
@@ -116,7 +118,11 @@ def recommend(
         names = ", ".join(clean(n, 40) for n in atlas.unknown)
         said.append(f"Not known as a place or a grape, so nothing was found or left out by it: {names}.")
     found = styles(con, atlas.nodes, seed.notes, seed.keywords)
-    wines, counts = _nearest(con, seed, limits, atlas, found, exclude_owned, limit)
+    is_dry_for_sure = limits.sweetness == "dry" and (asked.sweetness == "dry" or seed.is_told_dry)
+    if is_dry_for_sure:
+        said.append("Left out: wines made dry as well as sweet, where the name doesn't say which.")
+    wines_there = wines_sql(limits, atlas, found, is_dry_for_sure=is_dry_for_sure)
+    wines, counts = _nearest(con, seed, limits, wines_there, exclude_owned, limit)
     said += _counted(counts, limits, exclude_owned)
     if not wines:
         seed.remarks.append("No reference wine passes the limits, or no corpus has been fetched yet.")
@@ -264,7 +270,7 @@ def _traits_of_wine(seed: _Seed, wine: Mapping[str, Any]) -> None:
     seed.colour, seed.sparkling = wine["colour"], bool(wine["is_sparkling"])
     named = " ".join(str(wine[k] or "") for k in ("cuvee", "classification", "appellation_label"))
     sweetness = wine["sweetness"] or said_sweetness(named)
-    seed.sweetness = sweetness or "dry"
+    seed.sweetness, seed.is_told_dry = sweetness or "dry", sweetness == "dry"
     seed.why = {
         "colour": like
         if seed.colour
@@ -284,6 +290,8 @@ def _from_text(con: duckdb.DuckDBPyConnection, text: str, colour: str | None) ->
         seed = _like_a(con, named, places, axes, clean(text))
         seed.max_price_usd, seed.remarks = price, [*remarks, *seed.remarks]
         seed.only, seed.leave_out = only, liking.limits.leave_out
+        if said := liking.limits.sweetness:
+            seed.sweetness, seed.is_told_dry, seed.why["sweetness"] = said, said == "dry", _AS_SAID
         return seed
     known = [a for a in AXES if axes.get(a) is not None]
     seed = _Seed("text", clean(text), {a: axes.get(a) for a in AXES}, notes=_vector(con, taste))
@@ -330,7 +338,7 @@ def _like_a(
     seed.colour, seed.sparkling = style["colour"], bool(style["is_sparkling"])
     seed.why = {"colour": like, "sparkling": like, "sweetness": "as most are"}
     if sweetness := said_sweetness(named.name):
-        seed.sweetness, seed.why["sweetness"] = sweetness, like
+        seed.sweetness, seed.is_told_dry, seed.why["sweetness"] = sweetness, sweetness == "dry", like
     if style.get("style_text"):
         seed.notes = mean_vector(stored_vectors(con, [style["text_sha"]]).values())
     region = next(
@@ -377,7 +385,7 @@ def _keywords(text: str) -> list[str]:
 
 def _traits_of_words(seed: _Seed, text: str, wishes: Wishes) -> None:
     """The colour, the bubbles and the sweetness that the words ask for or refuse."""
-    as_said, colours, limits = "as your words say", stated_colours(text), wishes.limits
+    as_said, colours, limits = _AS_SAID, stated_colours(text), wishes.limits
     if len(colours) == 1:
         seed.colour, seed.why["colour"] = colours[0], as_said
     elif colours:
@@ -388,7 +396,7 @@ def _traits_of_words(seed: _Seed, text: str, wishes: Wishes) -> None:
         seed.sparkling = limits.sparkling
     sweetness = limits.sweetness or said_sweetness(text)
     if limits.sweetness or sweetness == "dry":
-        seed.sweetness = sweetness
+        seed.sweetness, seed.is_told_dry = sweetness, sweetness == "dry"
     elif sweetness:  # a Port, an Auslese: a wine that is sweet, named for its taste
         seed.sweetness = None
     seed.why["sparkling"] = as_said if limits.sparkling is not None else "as your words ask for no other"
@@ -408,16 +416,16 @@ def _nearest(
     con: duckdb.DuckDBPyConnection,
     seed: _Seed,
     limits: Limits,
-    atlas: Atlas,
-    found: Sequence[Mapping[str, Any]],
+    wines_there: tuple[str, dict[str, Any]],
     exclude_owned: bool,
     limit: int,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """The best wines, and how many were left out as known to the owner or for want of a price."""
+    """The best of `wines_there` (reference.wines_sql), and how many were left out as known to the owner or for want of a
+    price."""
     caps, typical = config()["diversity"], float(config()["typical_words"])
     score, needed = _score(seed)
     affordable = "true" if limits.max_price_usd is None else "coalesce(price_today <= $max_price, false)"
-    wines, params = wines_sql(limits, atlas, found)
+    wines, params = wines_there
     sql = f"""
 WITH {wines},
 compared AS (

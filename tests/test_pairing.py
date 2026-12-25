@@ -113,6 +113,18 @@ def test_an_unknown_dish_gets_a_question_and_no_bottle(cellar):
     assert "blorp" in answer["advice"] and answer["advice"].endswith("?")
 
 
+def test_an_unknown_main_ingredient_is_asked_about_and_the_side_gets_no_wine(cellar):
+    answer = pair(cellar(), "grilled zlorp with garlic")
+    assert answer["pairings"] == []
+    assert answer["advice"].startswith('I don\'t know "zlorp"') and "main ingredient" in answer["advice"]
+
+
+def test_what_a_misspelt_word_was_taken_for_comes_first(cellar):
+    answer = pair(cellar(), "steamed muscles with garlic bread")
+    assert answer["advice"].startswith('I took "muscles" for mussels. ')
+    assert names(answer)[0] == names(pair(cellar(), "steamed mussels with garlic bread"))[0]
+
+
 def test_a_partly_understood_dish_says_what_was_ignored(cellar):
     assert "Not understood: blorp." in pair(cellar(), "roast chicken with blorp")["advice"]
 

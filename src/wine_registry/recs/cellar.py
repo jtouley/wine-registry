@@ -175,7 +175,7 @@ class _Names:
                 return True
             at = self._parents.get(at)
         written = words_of(" ".join(str(bottle[k] or "") for k in ("display_name", "region", "country")))
-        likeness = settings.ontology("food_pairing_rules")["spelling"]["likeness"]
+        likeness = settings.ontology("food_pairing_rules")["spelling"]["alike"]["likeness"]
         telling = [w for w in words_of(name) if len(w) > 3 and w not in config()["matching"]["generic_words"]]
         return bool(telling) and all(any(fuzz.ratio(w, x) >= likeness for x in written) for w in telling)
 

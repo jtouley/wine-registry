@@ -30,7 +30,7 @@ def test_every_lexicon_entry_and_rule_uses_the_declared_vocabulary():
     assert len(entries) >= 250
     for name, entry in entries:
         extra = set(entry) - traits - set(categories) - {"also", "noun", "at_most", "without", "savoury"}
-        assert extra <= {"usual", "main", "minor", "alone"}, f"{name}: {extra}"
+        assert extra <= {"usual", "main", "minor", "alone", "side"}, f"{name}: {extra}"
         for limits in (entry, *(entry.get(k, {}) for k in ("at_most", "without", "savoury"))):
             assert all(0 <= limits[t] <= 5 for t in traits & set(limits)), name
         assert all(entry[c] in allowed for c, allowed in categories.items() if c in entry), name
@@ -168,6 +168,43 @@ def test_a_country_is_no_slip_of_the_pen_and_can_be_refused():
 def test_a_slip_of_the_pen_is_read_and_said():
     found = dish.read("roast chiken with spagetti")
     assert found.respelled == {"chiken": "chicken", "spagetti": "spaghetti"} and not found.unknown
+
+
+@pytest.mark.parametrize(
+    ("text", "respelled"),
+    [
+        ("steamed muscles with garlic bread", {"muscles": "mussels"}),
+        ("grilled shirmp", {"shirmp": "shrimp"}),
+        ("dukc brest with plums", {"dukc": "duck", "brest": "breast"}),
+        ("a stake with fries", {"stake": "steak"}),
+        ("salmonn and leaks", {"salmonn": "salmon", "leaks": "leeks"}),
+    ],
+)
+def test_the_main_ingredient_is_known_by_a_close_spelling(text, respelled):
+    found = dish.read(text)
+    assert found.respelled == respelled and found.has_a_main and not found.unknown
+
+
+@pytest.mark.parametrize("word", ["sole", "bass", "hare", "beach", "drill", "choir", "clamp", "noir"])
+def test_a_real_word_near_another_is_taken_at_its_word(word):
+    found = dish.read(f"{word} with garlic")
+    assert not found.respelled
+
+
+@pytest.mark.parametrize(
+    ("text", "has_a_main"),
+    [
+        ("grilled zlorp with garlic", False),
+        ("zlorp with blue cheese and plums", False),
+        ("zlorp and mashed potatoes", False),
+        ("cheese with zlorp", True),
+        ("lasagna with zlorp", True),
+        ("zlorp with salmon", True),
+        ("garlic and cream", True),  # every word is known, so that is all there is
+    ],
+)
+def test_what_goes_with_a_dish_does_not_stand_in_for_an_unknown_main_ingredient(text, has_a_main):
+    assert dish.read(text).has_a_main is has_a_main
 
 
 def test_a_slip_in_a_word_that_is_no_food_is_not_worth_a_remark():
