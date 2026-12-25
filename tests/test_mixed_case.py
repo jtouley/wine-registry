@@ -127,7 +127,7 @@ def countries(answer):
 
 @pytest.mark.parametrize("bottles", [1, 5, 12, 18])
 def test_exactly_so_many_bottles_from_the_kinds_they_buy_each_with_a_reason(person, bottles):
-    con = person((2, "consumed", "Domaine Pinson", "Chablis", 2022, 30))
+    con = person((2, "consumed", "Domaine Loriot", "Chablis", 2022, 30))
     answer = suggest(con, bottles=bottles, only_from=ALLOWED, likes="crisp Chablis, and earthy Bierzo")
     assert answer["bottles"] == bottles == sum(line["bottles"] for line in answer["case"])
     assert countries(answer) <= {"France", "Italy", "Spain", "Oregon", "United States"}

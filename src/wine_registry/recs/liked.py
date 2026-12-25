@@ -150,7 +150,7 @@ class Namer:
         return min(found, default=(False, None))[1]
 
     def _of_a_maker_alone(self, words: Collection[str], known: set[str], said: str) -> list[Target]:
-        """ "The Vajra was great", when they had one wine of theirs."""
+        """ "The Dupont was great", when they had one wine of theirs."""
         found: dict[str, list[Mapping[str, Any]]] = {}
         for wine in self._stock.wines:
             if wine["producer"] not in known and wine["path"] and names_maker(words, wine["producer"]):
@@ -185,7 +185,7 @@ def _all_it_says(part: Said) -> Iterator[str]:
 
 
 def _before(named: Named, part: Said, in_capitals: Collection[str]) -> str | None:
-    """The name right before that of the place, as in "the Germain Saint-Romain". Only a word in capitals is taken for one."""
+    """The name right before that of the place, as in "the Dupont Volnay". Only a word in capitals is taken for one."""
     words = part.text.split()
     first = next((i for i, w in enumerate(words) if w == words_of(named.name)[0]), 0)
     found: list[str] = []
