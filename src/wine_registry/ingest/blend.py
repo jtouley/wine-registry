@@ -8,18 +8,17 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-_SHARE = r"(?P<share>[0-9]{1,3}(?:[.,][0-9]+)?)\s*(?:%|percent\b|per cent\b)"
-# Before the name or after it, also in brackets: "38 % Merlot", "38% de Merlot", "Merlot (38 %)".
-_FORMS = tuple(
-    re.compile(form, re.IGNORECASE)
-    for form in (
-        rf"{_SHARE}\s*(?:(?:de|di|of)\s+)?(?P<name>.+)",
-        rf"(?P<name>.+?)[\s:,-]*[(\[]?{_SHARE}[)\]]?",
-    )
-)
+from .. import ontology
+
+_SHARE = r"[(\[]?(?P<share>[0-9]{1,3}(?:[.,][0-9]+)?)\s*(?:%|percent\b|per cent\b)[)\]]?"
+_SHARE_FIRST = re.compile(_SHARE, re.IGNORECASE)
+_SHARE_LAST = re.compile(rf"(?<![0-9])(?<![0-9][.,]){_SHARE}$", re.IGNORECASE)
+_OF = re.compile(r"(?:de|del|della|di|of)\s+|d['’]\s*", re.IGNORECASE)
+_AROUND_A_NAME = " \t\n,;:=|–—-([."
 _HOLDS_A_SHARE = re.compile(
-    r"%|\bper ?cent\b|(?<![\w.,])[0-9]{1,2}(?:[.,][0-9]+)?(?![\w.,])|\b100\b", re.IGNORECASE
+    r"%|\bper ?cent\b|(?<![\w.,])(?:[0-9]{1,2}(?:[.,][0-9]+)?|100)(?!\w|[.,][0-9])", re.IGNORECASE
 )
+_ABOUT = {"about", "approx", "ca", "cent", "circa", "max", "min", "over", "per", "percent", "to"}
 
 
 def read(grapes: Iterable[str]) -> tuple[list[str], list[float | None], list[str]]:
@@ -28,15 +27,50 @@ def read(grapes: Iterable[str]) -> tuple[list[str], list[float | None], list[str
     shares: list[float | None] = []
     unclear: list[str] = []
     for text in grapes:
-        found = next((m for form in _FORMS if (m := form.fullmatch(text.strip()))), None)
-        name = found["name"].strip() if found else text
-        share = float(found["share"].replace(",", ".")) if found else None
-        if _HOLDS_A_SHARE.search(name) or (share is not None and not 0 < share <= 100):
+        name, share = _parts(text.strip())
+        if not name or _HOLDS_A_SHARE.search(name) or (share is not None and not 0 < share <= 100):
             unclear.append(text)
             continue
         names.append(name)
         shares.append(share)
     return names, shares, unclear
+
+
+def _parts(text: str) -> tuple[str, float | None]:
+    """The share stands before the name or after it: "38 % Merlot", "38% de Merlot", "Merlot (38 %)"."""
+    if found := _SHARE_FIRST.match(text):
+        rest = text[found.end() :].strip(_AROUND_A_NAME)
+        of = _OF.match(rest)
+        name = rest[of.end() :] if of else rest
+    elif found := _SHARE_LAST.search(text.rstrip(",;. ")):
+        name = text[: found.start()].strip(_AROUND_A_NAME)
+    else:
+        return text, None
+    return name, float(found["share"].replace(",", "."))
+
+
+def read_label(grapes: Iterable[str]) -> tuple[list[str], list[float | None], list[str]]:
+    """The names and shares on a label, where nobody is there to ask, and what to say of it. Of "80-85 % Merlot" the name
+    is kept without a share when the ontology knows it. When a grape stays unclear, none of the list is taken: it may be
+    the main one, and the wine would be taken for one of the others."""
+    grapes = list(grapes)
+    known = {text: name for text in read(grapes)[2] if (name := _known_in(text))}
+    names, shares, unclear = read(known.get(text, text) for text in grapes)
+    if unclear:
+        why = f"The label gives {', '.join(unclear)}: which grape and how much is not clear, so none of its grapes was"
+        return [], [], [f'{why} taken. Ask the person for them, such as "60 % Merlot", or the names alone.']
+    return (
+        names,
+        shares,
+        [f"The label gives {t}: how much is not clear, so only the name was kept." for t in known],
+    )
+
+
+def _known_in(text: str) -> str | None:
+    """The grape in a text whose share cannot be told, if it names just one that is known. A share of 0 is none."""
+    words = [word.strip(_AROUND_A_NAME + ")]") for word in text.split()]
+    name = " ".join(w for w in words if w and w.lower() not in _ABOUT and not re.search(r"[0-9%]", w))
+    return name if ontology.grape_id(name) and not re.match(r"\s*0+(?:[.,]0+)?\s*%", text) else None
 
 
 def apart(facts: Mapping[str, Any]) -> dict[str, Any]:
@@ -51,8 +85,8 @@ def apart(facts: Mapping[str, Any]) -> dict[str, Any]:
     names, shares, unclear = read(facts["grapes"])
     if unclear:
         raise ValueError(
-            f"Which grape and which share is {', '.join(map(repr, unclear))}? Give the names in grapes, and in"
-            " grape_shares the percent of each, null where it is not known."
+            f'Which grape and how much of it is {", ".join(map(repr, unclear))}? Give each as "60 % Merlot", or the'
+            " name alone when the share is not known."
         )
     if said and any(shares):
         raise ValueError("The shares are given twice, in grapes and in grape_shares: give them once.")

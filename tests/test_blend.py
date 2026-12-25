@@ -1,5 +1,7 @@
 """The grapes of a wine and the share of each. Every wine is invented."""
 
+import time
+
 import pytest
 
 from wine_registry.contracts import ContractError
@@ -35,32 +37,55 @@ def back(lake, bottle_id, *grapes):
         ("100% Gamay", "Gamay", 100),
         ("Gamay", "Gamay", None),
         ("Vidal 256", "Vidal 256", None),
+        ("60% Merlot,", "Merlot", 60),
+        ("Malbec – 38%.", "Malbec", 38),
+        ("38 %: Malbec", "Malbec", 38),
+        ("(38 %) Malbec", "Malbec", 38),
+        ("60% d'Arinto", "Arinto", 60),
+        ("60% del Merlot", "Merlot", 60),
     ],
 )
 def test_a_share_is_taken_out_of_the_name(said, name, share):
     assert blend.read([said]) == ([name], [share], [])
 
 
-@pytest.mark.parametrize(
-    "said",
-    [
-        "80-85 % Merlot",
-        "min. 85% Merlot",
-        "Merlot 60",
-        "60% Merlot, 40% Malbec",
-        "0 % Merlot",
-        "120% Merlot",
-        "%",
-    ],
-)
-def test_what_can_be_no_share_and_no_name_is_not_guessed(lake, said):
+UNCLEAR = [
+    "80-85 % Merlot",
+    "min. 85% Merlot",
+    "80 to 85 per cent Merlot",
+    "Merlot 60",
+    "Merlot 60.",
+    "120% Merlot",
+]
+NO_ONE_GRAPE = ["60% Merlot, 40% Malbec", "60-70% Unheard", "0 % Merlot", "%", "Ravat 51", "60%"]
+
+
+@pytest.mark.parametrize("said", UNCLEAR + NO_ONE_GRAPE)
+def test_a_person_is_asked_for_what_can_be_no_share_and_no_name(lake, said):
     assert blend.read(["Gamay", said]) == (["Gamay"], [None], [said])
-    with pytest.raises(ValueError, match="Which grape and which share"):
+    with pytest.raises(ValueError, match='Which grape and how much .* "60 % Merlot"'):
         cellar.add_bottle(lake, **HILL, grapes=[said])
-    messages = " ".join(read(lake, "Gamay", said)["messages"])
-    assert (
-        on_record(lake) == {"grapes": ["Gamay"], "grape_shares": None} and f"{said}: which grape" in messages
-    )
+
+
+@pytest.mark.parametrize("said", UNCLEAR)
+def test_of_a_label_the_name_is_kept_when_only_its_share_is_unclear(lake, said):
+    messages = " ".join(read(lake, said, "Malbec 5%")["messages"])
+    assert on_record(lake) == {"grapes": ["Merlot", "Malbec"], "grape_shares": [None, 5]}
+    assert f"{said}: how much is not clear" in messages
+
+
+@pytest.mark.parametrize("said", NO_ONE_GRAPE)
+def test_a_label_with_a_grape_that_stays_unclear_gives_none(lake, said):
+    """It may be the main one, and the wine would be taken for a Malbec."""
+    messages = " ".join(read(lake, said, "Malbec 5%")["messages"])
+    assert on_record(lake) == {"grapes": None, "grape_shares": None}
+    assert f"{said}: which grape" in messages and "none of its grapes was taken" in messages
+
+
+def test_a_label_of_any_length_is_read_at_once():
+    began = time.monotonic()
+    blend.read_label(["x" + "," * 20_000, "9" * 20_000, "(" * 20_000, "Merlot " * 3_000 + "38 %"])
+    assert time.monotonic() - began < 1
 
 
 @pytest.mark.parametrize(
@@ -102,6 +127,7 @@ def test_shares_that_cannot_be_are_refused_before_anything_is_written(lake, stat
         {"grapes": ["Merlot", "Malbec"], "grape_shares": [60.0, 42.0]},
         {"grapes": ["60 % Merlot"]},
         {"grapes": ["Merlot (100)"]},
+        {"grapes": ["Merlot 60."]},
     ],
 )
 def test_the_lake_takes_no_such_line_from_anyone(lake, stated):
@@ -117,15 +143,64 @@ def test_shares_rounded_up_and_shares_that_are_not_all_stated_are_kept(lake):
     assert on_record(lake) == third | {"grape_shares": [None, 15, None]}
 
 
-def test_the_shares_are_those_of_the_line_that_names_the_grapes(lake):
+NAMES_ALONE = {"grapes": ["Merlot", "Malbec"]}
+
+
+def order(lake, *grapes):
+    said = orders.add_order(lake, [HILL | {"bottles": 1, "grapes": [*grapes]}])
+    return " ".join(said["messages"])
+
+
+@pytest.mark.parametrize("told", [back, order])
+def test_the_shares_count_also_when_somebody_else_named_the_grapes(lake, told):
+    bottle_id = cellar.add_bottle(lake, **HILL, **NAMES_ALONE)["bottle_id"]
+    told(lake, *([bottle_id] if told is back else []), "Merlot 60%", "Malbec 40%")
+    assert on_record(lake) == BLEND
+
+
+def test_a_list_that_somebody_shortened_does_not_come_back(lake):
+    """Not with the photo sent again, and not when the year is put right."""
+    read(lake, "60% Merlot", "40% Malbec")
+    [bottle_id] = cellar.bottles(lake)
+    cellar.update_bottle(lake, bottle_id, grapes=["Merlot"])
+    alone = {"grapes": ["Merlot"], "grape_shares": None}
+    assert on_record(lake) == alone
+    lines = len(list(lake.rows("raw_wine_records")))
+    said = back(lake, bottle_id, "60% Merlot", "40% Malbec")
+    assert on_record(lake) == alone and len(list(lake.rows("raw_wine_records"))) == lines
+    assert "left out (60 %, 40 % of Merlot, Malbec), since the grapes on record are Merlot" in said
+    cellar.update_bottle(lake, bottle_id, vintage=2020)
+    now = wines.on_record(lake)[cellar.bottles(lake)[bottle_id]["wine_id"]]
+    assert now["vintage"] == 2020 and now["grapes"] == ["Merlot"] and "grape_shares" not in now
+
+
+@pytest.mark.parametrize("more", [{}, {"vintage": 2020}])
+@pytest.mark.parametrize("first", ["owner", "label"])
+def test_the_same_grapes_named_again_keep_their_shares(lake, first, more):
+    if first == "label":
+        read(lake, "60% Merlot", "40% Malbec")
+    else:
+        cellar.add_bottle(lake, **HILL, **BLEND)
+    [bottle_id] = cellar.bottles(lake)
+    cellar.update_bottle(lake, bottle_id, grapes=["malbec", "Merlot"], **more)
+    now = wines.on_record(lake)[cellar.bottles(lake)[bottle_id]["wine_id"]]
+    assert {k: now[k] for k in BLEND} == BLEND
+
+
+def test_a_grape_more_named_by_the_owner_leaves_the_wine_without_shares(lake):
     """Else the shares of one list would stand beside the names of another."""
     read(lake, "60% Merlot", "40% Malbec")
     [bottle_id] = cellar.bottles(lake)
     cellar.update_bottle(lake, bottle_id, grapes=["Merlot", "Malbec", "Gamay"])
     assert on_record(lake) == {"grapes": ["Merlot", "Malbec", "Gamay"], "grape_shares": None}
-    cellar.update_bottle(lake, bottle_id, grapes=["Merlot", "Malbec"], vintage=2020)
-    now = wines.on_record(lake)[cellar.bottles(lake)[bottle_id]["wine_id"]]
-    assert now["vintage"] == 2020 and now["grapes"] == ["Merlot", "Malbec"] and not now.get("grape_shares")
+
+
+def test_of_two_that_give_shares_the_stronger_counts(lake):
+    bottle_id = cellar.add_bottle(lake, **HILL, grapes=["Merlot"])["bottle_id"]
+    order(lake, "Merlot 70%", "Malbec 30%")
+    assert on_record(lake)["grape_shares"] == [70, 30]
+    said = back(lake, bottle_id, "Merlot 60%", "Malbec 40%")
+    assert on_record(lake)["grape_shares"] == [70, 30] and "on record 70 %, 30 %" in said
 
 
 def test_a_back_label_adds_the_shares_and_the_grapes_that_the_front_does_not_name(lake):
@@ -139,5 +214,6 @@ def test_a_back_label_adds_the_shares_and_the_grapes_that_the_front_does_not_nam
 
 def test_a_label_that_names_only_one_of_the_grapes_on_record_adds_no_share(lake):
     bottle_id = cellar.add_bottle(lake, **HILL, grapes=["Merlot", "Malbec"])["bottle_id"]
-    back(lake, bottle_id, "Merlot 85%")
+    said = back(lake, bottle_id, "Merlot 85%") + order(lake, "Merlot 85%")
     assert on_record(lake) == {"grapes": ["Merlot", "Malbec"], "grape_shares": None}
+    assert said.count("left out (85 % of Merlot), since the grapes on record are Merlot, Malbec") == 2

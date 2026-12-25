@@ -21,7 +21,7 @@ from ..lake import Lake, LakeError
 
 Facts = dict[str, Any]
 RECORDS = "raw_wine_records"
-_ABOUT_THE_LINE = ("record_id", "wine_id", "source", "photo_sha256", "recorded_at")
+_ABOUT_THE_LINE = ("record_id", "wine_id", "source", "photo_sha256", "photo_label", "recorded_at")
 FIELDS = tuple(c for c in contracts.load(RECORDS).columns if c not in _ABOUT_THE_LINE)
 NAMES = ("producer", "cuvee", "appellation_label", "classification")
 # Two wines may share their names and vintage. When both state one of these and it differs, they are two all the same.
@@ -49,11 +49,14 @@ class Identity:
 
 
 def merged(records: Iterable[Mapping[str, Any]]) -> dict[str, Facts]:
-    """wine_id to its facts: for each field the strongest source that states it, then its latest line."""
+    """wine_id to its facts: for each field the strongest source that states it, then its latest line. The shares of the
+    grapes come with their names, see `_with_shares`."""
     strongest_first = contracts.enum(RECORDS, "source")
     wines: dict[str, Facts] = {}
     newest_first = sorted(records, key=lambda r: r["recorded_at"], reverse=True)
-    for line in sorted(newest_first, key=lambda r: strongest_first.index(r["source"])):
+    by_strength = sorted(newest_first, key=lambda r: strongest_first.index(r["source"]))
+    named: dict[str, Mapping[str, Any]] = {}  # the line whose grapes count
+    for line in by_strength:
         wine = wines.setdefault(line["wine_id"], {})
         settled = any(wine.get(f) for f in OF_THE_YEAR)  # by a stronger statement
         found = {
@@ -61,13 +64,37 @@ def merged(records: Iterable[Mapping[str, Any]]) -> dict[str, Facts]:
             for f in FIELDS
             if line[f] not in (None, []) and f not in wine and not (settled and f in OF_THE_YEAR and line[f])
         }
-        if "grapes" not in found:  # the shares are those of the grapes in the same line
-            found.pop("grape_shares", None)
+        if "grapes" in found:
+            named[line["wine_id"]] = line
         wine.update(found)
-    for wine in wines.values():
+    for wine_id, wine in wines.items():
         if wine.get("vintage"):
             wine["is_nv"] = False
+        if wine.pop("grape_shares", None):
+            wine.update(_with_shares(named[wine_id], (r for r in by_strength if r["wine_id"] == wine_id)))
     return wines
+
+
+def _with_shares(named: Mapping[str, Any], lines: Iterable[Mapping[str, Any]]) -> Facts:
+    """The grapes and their shares, always from one line, or the shares of one list would stand beside the names of
+    another. That is the line whose grapes count. If it has no shares, it is the strongest one that has some and names
+    all of its grapes, and was written after it or names no other. A line from before with more grapes stays out: somebody
+    named fewer since."""
+    grapes = _grape_keys(named)
+    for line in (named, *lines):
+        others = _grape_keys(line)
+        later = line["recorded_at"] > named["recorded_at"]
+        if line["grape_shares"] and (grapes == others or (later and grapes < others)):
+            return {"grapes": line["grapes"], "grape_shares": line["grape_shares"]}
+    return {}
+
+
+def same_grapes(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+    return bool(a.get("grapes")) and _grape_keys(a) == _grape_keys(b)
+
+
+def _grape_keys(line: Mapping[str, Any]) -> set[str]:
+    return {ontology.grape_key(grape) for grape in line.get("grapes") or []}
 
 
 def overlay(wine: Facts, stated: Mapping[str, Any]) -> None:
@@ -81,16 +108,32 @@ def overlay(wine: Facts, stated: Mapping[str, Any]) -> None:
         wine["is_nv"] = False
 
 
-def not_on_record(stated: Mapping[str, Any], wine: Mapping[str, Any]) -> Facts:
-    """What nobody has stated of the wine yet. The shares of its grapes come with their names, which are then stated
-    again, and only when none of the grapes on record would be missing."""
+def not_on_record(
+    stated: Mapping[str, Any], wine: Mapping[str, Any], said: Iterable[Mapping[str, Any]]
+) -> Facts:
+    """What nobody has stated of the wine yet; `said` are the lines about it. The shares of its grapes come with their
+    names, which are then stated again. Not when a grape on record would be missing, and not when it was said before: then
+    somebody named other grapes since, and a label that is sent again must not undo that."""
     new = {k: v for k, v in stated.items() if wine.get(k) in (None, [])}
     if "grape_shares" in new and "grapes" not in new:
-        if _among(wine["grapes"], stated["grapes"], loosely=True):
-            new["grapes"] = stated["grapes"]
-        else:
+        again = any(
+            same_grapes(line, stated) and line["grape_shares"] == stated["grape_shares"] for line in said
+        )
+        if again or not _grape_keys(wine) <= _grape_keys(stated):
             del new["grape_shares"]
+        else:
+            new["grapes"] = stated["grapes"]
     return new
+
+
+def shares_left_out(stated: Mapping[str, Any], new: Mapping[str, Any], wine: Mapping[str, Any]) -> str | None:
+    """What to say when `not_on_record` leaves the shares out though the wine has none."""
+    if not stated.get("grape_shares") or new.get("grape_shares") or wine.get("grape_shares"):
+        return None
+    return (
+        f"How much there is of each grape was left out ({worded('grape_shares', stated['grape_shares'])} of"
+        f" {worded('grapes', stated['grapes'])}), since the grapes on record are {worded('grapes', wine['grapes'])}."
+    )
 
 
 def names_before(records: Iterable[Mapping[str, Any]]) -> dict[str, list[Facts]]:
