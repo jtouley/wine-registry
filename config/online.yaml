@@ -36,6 +36,7 @@ tools:
   - find_wine_shops
   - explain_bottle
   - get_orders
+  - what_they_said
   - read_photo
   - add_bottle
   - ingest_bottle_photo
@@ -43,5 +44,6 @@ tools:
   - log_tasting_event
   - add_order
   - update_order
+  - note_taste
   - save_web_pages
   - take_back

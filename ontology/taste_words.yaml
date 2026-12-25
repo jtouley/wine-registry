@@ -96,6 +96,9 @@ known: [
 comparing: [than, unlike, compared, versus, vs]
 faults: [corked, corky, cork taint]
 
+# Words that stand for the wine they are speaking of: "that one from Sunday" is no other wine than "the Cava from Sunday".
+pointing: [a, an, bottle, it, one, that, this]
+
 # What people call a place in speech, where a label leaves it out ("Product of France") or means a narrower one (the
 # appellation Bourgogne).
 places:

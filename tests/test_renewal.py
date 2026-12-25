@@ -14,6 +14,7 @@ from wine_registry.enrichment import outside
 from wine_registry.ingest import cellar, undo
 from wine_registry.lake import SNAPSHOTS, HubError, Lake
 from wine_registry.renewal import Renewal, in_no_table, new_lines
+from wine_registry.taste import remarks
 
 OUTSIDE = f"{SNAPSHOTS}/wines.parquet"
 TRY_AGAIN = Renewal._try_again  # `rebuilds` takes it out: it would go on when a test is over
@@ -91,6 +92,15 @@ def test_until_the_tables_are_there_an_answer_names_what_it_lacks(lake, another_
         "Domaine Ailleurs (tasted)",
         "2020 Domaine Prime (described)",
     ], "from the lines, so another program or this one after a restart says the same"
+    crisp = {"aspect_kind": "word", "term": "crisp", "feeling": "liked", "quote": "crisp"}
+    said = remarks.remember(lake, "I like it crisp", [crisp])["remark_id"]
+    assert lacking(lake, state)[-1] == "“I like it crisp” (what they said)"
+    other = remarks.remember(lake, "It has to be crisp", [crisp], replaces=said)["remark_id"]
+    named = lacking(lake, state)[-2:]
+    assert named == ["“I like it crisp” (replaced since)", "“It has to be crisp” (what they said)"]
+    for remark_id in (other, said):
+        remarks.take_back(lake, remark_id)
+    assert all("(taken back)" in one for one in lacking(lake, state)[-2:]), "each remark once"
     cellar.log_tasting(lake, third[0], "opened")
     undo.take_back(lake, confirmed=True)
     rebuilds.wait.set()

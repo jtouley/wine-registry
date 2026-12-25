@@ -636,6 +636,10 @@ models:
   - name: words
     data_type: VARCHAR
     description: The whole remark, as it was said.
+  - name: said_before
+    data_type: STRUCT(said_on DATE, words VARCHAR)[]
+    description: 'What these words took the place of, when the person changed their mind or put it otherwise: each
+      with its day, the latest first. It no longer counts, and it was said.'
   - name: said_by
     data_type: VARCHAR
     description: 'Who put it in these words, when it wasn''t the owner (raw_taste_remarks). Null: the owner.'
