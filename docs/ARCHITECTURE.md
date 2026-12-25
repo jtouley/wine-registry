@@ -35,6 +35,7 @@ flowchart TD
 | `raw/taste_remarks/` | What the person said about wine, word for word |
 | `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
 | `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
+| `raw/buying_habits/` | What the person said of how they buy: rules and habits |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/external_snapshots/` | Pinned open datasets |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above, and their checksums |
@@ -240,6 +241,13 @@ the taxonomy), so "crisp" is not kept as "high acidity".
 
 How a bottle came is kept as said, for a bottle, a wine or a winery, can be taken back, and is never worked out from the number of
 bottles. None of this changes the cellar.
+
+**How they buy** (`taste/buying.py`) is neither liking nor disliking, and is kept apart from both. A rule ("nothing but Madiran
+and Greek wine goes in my basket") limits what is suggested for buying, and never what is suggested from the cellar. A habit ("a
+Greek white never lasts the week, a red Chile gathers dust") limits nothing, and what is left lying isn't disliked. A statement
+names kinds of wine, each a place, a grape, a colour or any of them together. It doesn't count while a name in it only sounds
+like their words, or while it is somebody else's: a rule that another assistant proposes is one when the person says so. What
+the cellar's events say about habits is not worked out, because the day a bottle was recorded is not the day it was bought.
 
 ## From a label to a drinking window
 

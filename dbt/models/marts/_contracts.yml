@@ -394,6 +394,48 @@ models:
     data_type: VARCHAR
     description: Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style
       is that of its still wine.
+- name: fct_buying_habits
+  description: 'The rules and habits that hold: neither taken back nor replaced.'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: habit_id
+    data_type: VARCHAR
+    description: UUID of the row.
+  - name: statement_id
+    data_type: VARCHAR
+    description: UUID of the statement.
+  - name: said_on
+    data_type: DATE
+    description: Day it was said.
+  - name: words
+    data_type: VARCHAR
+    description: The words, as they were said.
+  - name: said_by
+    data_type: VARCHAR
+    description: Who said it, when it wasn't the owner.
+  - name: habit
+    data_type: VARCHAR
+    description: What they do with this kind of wine.
+  - name: place
+    data_type: VARCHAR
+    description: 'Where it comes from: an appellation_id.'
+  - name: place_name
+    data_type: VARCHAR
+    description: The name of that place.
+  - name: grape
+    data_type: VARCHAR
+    description: 'Its grape: a grape_id.'
+  - name: colour
+    data_type: VARCHAR
+    description: Its colour.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for sparkling wine, false for still wine, null when they said neither.
+  - name: to_confirm
+    data_type: VARCHAR
+    description: The question that the statement waits on; null when it counts.
 - name: fct_cellar_inventory
   description: 'The life of every bottle: one row per event with the bottle''s full state after it.'
   config:

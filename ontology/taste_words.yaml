@@ -105,6 +105,8 @@ places:
   de: [germany, german]
   at: [austria, austrian]
   us: [united states, american, america, usa]
+  us-california: [california, californian]
+  us-oregon-willamette-valley: [willamette valley, willamette]
   au: [australia, australian, aussie]
   nz: [new zealand, nz, kiwi]
   ar: [argentina, argentinian, argentine]

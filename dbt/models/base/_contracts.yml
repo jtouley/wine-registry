@@ -140,6 +140,57 @@ models:
   - name: ingested_at
     data_type: TIMESTAMP
     description: When the line was written, UTC.
+- name: raw_buying_habits
+  description: 'What the owner said of the wine they buy, keep and drink up, in their own words: rules (only this,
+    never that) and habits (this is soon drunk, that is left lying).'
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: habit_id
+    data_type: VARCHAR
+    description: UUID of the row.
+  - name: statement_id
+    data_type: VARCHAR
+    description: 'UUID of the statement: the same for every kind of wine it names.'
+  - name: recorded_at
+    data_type: TIMESTAMP
+    description: When the line was written, UTC.
+  - name: said_on
+    data_type: DATE
+    description: Day it was said, by the owner's calendar.
+  - name: words
+    data_type: VARCHAR
+    description: The words, as they were said.
+  - name: said_by
+    data_type: VARCHAR
+    description: 'Who said it, when it wasn''t the owner: another assistant, say, whose text they passed on. A rule
+      of that sort is a proposal until they confirm it. Null: the owner.'
+  - name: habit
+    data_type: VARCHAR
+    description: What they do with this kind of wine.
+  - name: place
+    data_type: VARCHAR
+    description: 'Where it comes from: an appellation_id, of a country or a region too.'
+  - name: grape
+    data_type: VARCHAR
+    description: 'Its grape: a grape_id.'
+  - name: colour
+    data_type: VARCHAR
+    description: Its colour.
+  - name: is_sparkling
+    data_type: BOOLEAN
+    description: True for sparkling wine, false for still wine, null when they said neither.
+  - name: to_confirm
+    data_type: VARCHAR
+    description: 'Why the statement doesn''t count yet: the question to put to them. The same in all its lines,
+      and null once they said yes.'
+  - name: replaces
+    data_type: VARCHAR
+    description: statement_id of the statement that this one takes the place of.
+  - name: taken_back
+    data_type: BOOLEAN
+    description: 'True in the lines that take the statement back: it no longer counts.'
 - name: raw_label_purposes
   description: 'What the owner said that a wine on a photo is to them: to keep, being drunk, had once, drunk elsewhere
     or only looked at. It holds when the photo comes again and nobody says it once more.'

@@ -1,0 +1,66 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_buying_habits
+name: How the owner buys wine
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner said of the wine they buy, keep and drink up, in their own words: rules (only this, never that) and habits (this is soon drunk, that is left lying)."
+  usage: "One line per kind of wine that a statement names; all lines of a statement are written, confirmed and taken back together. A rule limits what is suggested for buying, and never what is suggested from the cellar. A later statement takes the place of the one named in `replaces`, once it is confirmed itself."
+  limitations: "No liking and no dislike: what stays in the cellar isn't disliked. Only what was said. Nothing is worked out from the events of the cellar: the day a bottle was recorded is not the day it was bought, and one that left may have been given away."
+schema:
+  - name: raw_buying_habits
+    physicalName: raw_buying_habits
+    physicalType: table
+    logicalType: object
+    description: "One row per kind of wine in a statement."
+    dataGranularityDescription: "One row per habit_id."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/buying_habits}
+      - {property: latestBy, value: recorded_at}
+    properties:
+      - {name: habit_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the row.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the statement: the same for every kind of wine it names."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: said_on, logicalType: date, physicalType: DATE, required: true, description: "Day it was said, by the owner's calendar."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The words, as they were said."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner: another assistant, say, whose text they passed on. A rule of that sort is a proposal until they confirm it. Null: the owner."}
+      - name: habit
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What they do with this kind of wine."
+        enum:
+          - {value: only, description: "A rule: they buy nothing but this and the other kinds of the statement that say `only`."}
+          - {value: never, description: "A rule: they don't buy it."}
+          - {value: usually, description: "They often buy it, and other wine as well."}
+          - {value: comes_and_goes, description: "It is drunk up, and more of it is bought."}
+          - {value: stays, description: "It is mostly left lying. That is no dislike."}
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Where it comes from: an appellation_id, of a country or a region too."}
+      - {name: grape, logicalType: string, physicalType: VARCHAR, description: "Its grape: a grape_id."}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its colour."
+        enum: [{value: red}, {value: white}, {value: rose}, {value: orange}]
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for sparkling wine, false for still wine, null when they said neither."}
+      - {name: to_confirm, logicalType: string, physicalType: VARCHAR, description: "Why the statement doesn't count yet: the question to put to them. The same in all its lines, and null once they said yes."}
+      - {name: replaces, logicalType: string, physicalType: VARCHAR, description: "statement_id of the statement that this one takes the place of."}
+      - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True in the lines that take the statement back: it no longer counts."}
+    quality:
+      - id: a_kind_of_wine
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Every row says what kind of wine it is about, and in whose words."
+        query: "SELECT COUNT(*) FROM {object} WHERE coalesce(place, grape, colour, is_sparkling::VARCHAR) IS NULL OR trim(words) = '' OR trim(place) = '' OR trim(grape) = '' OR trim(said_by) = '' OR trim(to_confirm) = ''"
+        mustBe: 0
+      - id: replaces_another
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A statement does not take its own place."
+        query: "SELECT COUNT(*) FROM {object} WHERE replaces = statement_id"
+        mustBe: 0

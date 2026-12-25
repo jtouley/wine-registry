@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_buying_habits
+name: "How the owner buys wine: what holds"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The rules and habits that hold: neither taken back nor replaced."
+  usage: "Read them with taste.buying.rules, which leaves out what still waits for a yes. The rules limit what is suggested for buying, and nothing that is suggested from the cellar. Show their words with it."
+  limitations: "Private. Says nothing of what they like: that is in fct_tasting_notes and the remarks on taste. How fast a kind of wine leaves the cellar and comes back is not in here either: it can't be worked out while the day of recording stands for the day of buying."
+schema:
+  - name: fct_buying_habits
+    physicalName: fct_buying_habits
+    physicalType: table
+    logicalType: object
+    description: "One row per kind of wine in a statement that holds."
+    dataGranularityDescription: "One row per habit_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: habit_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the row.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the statement."}
+      - {name: said_on, logicalType: date, physicalType: DATE, required: true, description: "Day it was said."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The words, as they were said."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner."}
+      - name: habit
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What they do with this kind of wine."
+        enum:
+          - {value: only, description: "A rule: they buy nothing but this and the other kinds of the statement that say `only`."}
+          - {value: never, description: "A rule: they don't buy it."}
+          - {value: usually, description: "They often buy it, and other wine as well."}
+          - {value: comes_and_goes, description: "It is drunk up, and more of it is bought."}
+          - {value: stays, description: "It is mostly left lying. That is no dislike."}
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Where it comes from: an appellation_id."}
+      - {name: place_name, logicalType: string, physicalType: VARCHAR, description: "The name of that place."}
+      - {name: grape, logicalType: string, physicalType: VARCHAR, description: "Its grape: a grape_id."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour."}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for sparkling wine, false for still wine, null when they said neither."}
+      - {name: to_confirm, logicalType: string, physicalType: VARCHAR, description: "The question that the statement waits on; null when it counts."}
