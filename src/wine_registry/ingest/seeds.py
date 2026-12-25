@@ -104,16 +104,18 @@ def _part(raw: Mapping[str, Any], name: str) -> dict[str, Any]:
         return {}
     if not isinstance(stated, Mapping):
         raise ValueError(f"{name} must hold fields by name, one per line, not {stated!r}")
-    if astray := [_where_it_belongs(field) for field in stated if field not in _PARTS[name]]:
+    if astray := [_where_it_belongs(field, name) for field in stated if field not in _PARTS[name]]:
         raise ValueError(f"{name}: {'; '.join(astray)}")
     facts, details = fields.split(stated)
     return facts if name == "wine" else details
 
 
-def _where_it_belongs(name: Any) -> str:
+def _where_it_belongs(name: Any, under: str | None = None) -> str:
     part = next((part for part, known in _PARTS.items() if name in known), None)
     if part:
         return f"{name} belongs under {part}"
+    if under:
+        return f"{name} is not known here: it can be {', '.join(_PARTS[under])}"
     return f"{name} is not known here: an entry holds {', '.join(_ENTRY)}, and stands for one bottle"
 
 

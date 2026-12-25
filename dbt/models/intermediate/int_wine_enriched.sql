@@ -15,7 +15,7 @@ claims as (
         list_filter([grape_words[1], grape_words[-1]], lambda w: w <> '' and not list_contains(f.words, w)) as telling_words,
         -- The whole name is compared in any alphabet; normalise leaves only the Latin one.
         list_has_any(string_split({{ normalise("said") }}, ' '), telling_words)
-        or contains({{ spaced_words("strip_accents(said)") }}, {{ spaced_words("strip_accents(g.only_name)") }}) as says_the_grape
+        or contains({{ name_key("said") }}, {{ name_key("g.only_name") }}) as says_the_grape
     from {{ ref('int_wine_claims') }} as c
     cross join fillers as f
     left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
