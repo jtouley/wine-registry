@@ -16,7 +16,7 @@ from rapidfuzz import fuzz, process
 from .. import settings
 from ..queries import check_limit, rows
 from . import clean, plain_words, quoted
-from .liking import Places
+from .liking import Named, Places
 from .liking import read as read_liking
 
 _ZIP = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
@@ -338,21 +338,26 @@ def _kind(con: duckdb.DuckDBPyConnection, looking_for: str | None) -> tuple[str 
     limits = said.wishes.limits
     traits = [limits.sweetness, "sparkling" if limits.sparkling else None, limits.colour]
     parts = [config()["said_as"].get(trait, trait) for trait in traits if trait]
-    names: dict[str, list[str]] = {"country": [], "place": [], "grape": []}
-    for n in said.named:
-        level = places.nodes[n.place]["level"] if n.place else "grape"
-        names[level if level in names else "place"].append(n.name)
-    parts += [" or ".join(found) for found in (names["place"], names["grape"]) if found]
-    if (parts or names["country"]) and not names["place"] + names["grape"]:
-        parts.append("wine")
-    if names["country"]:  # "red wine from Italy", but "red Burgundy"
-        parts.append(f"from {' or '.join(names['country'])}")
+    parts += _places_and_grapes(places, said.named) or (["wine"] if parts else [])
     kind = " ".join(parts) or None
     if kind is None:
         return None, [*remarks, "Name a place, a grape or one colour, and the search words will name it too."]
     if said.words or said.years:
         remarks = [*remarks, f"The search words name {kind} only. Makers, years and the rest are left out."]
     return kind, remarks
+
+
+def _places_and_grapes(places: Places, named: Iterable[Named]) -> list[str]:
+    names: dict[str, list[str]] = {"country": [], "place": [], "grape": []}
+    around = {place for n in named for place in places.above(n.place)[1:]}
+    for n in named:
+        if n.place not in around:  # "Napa Valley, California" is one place
+            level = places.nodes[n.place]["level"] if n.place else "grape"
+            names[level if level in names else "place"].append(n.name)
+    where, grapes = " or ".join(names["place"] + names["country"]), " or ".join(names["grape"])
+    if names["country"]:  # "red wine from Italy", but "red Burgundy"
+        return [grapes or "wine", "from", where]
+    return [part for part in (where, grapes) if part]
 
 
 # --- bought there before --------------------------------------------------------------------------------------------

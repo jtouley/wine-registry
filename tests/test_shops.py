@@ -274,6 +274,8 @@ def test_without_a_listing_there_are_search_words(
         ("dry Riesling", "dry Riesling"),
         ("an Italian red", "red wine from Italy"),
         ("Italian Pinot Noir", "Pinot Noir from Italy"),
+        ("a red, Saint-Romain, Burgundy", "red Saint-Romain"),
+        ("Pinot Noir from Burgundy or Italy", "Pinot Noir from Burgundy or Italy"),
         ("red or white", None),
         ("Domaine Essai 'Les Inventés' 2019, bought at Quill", None),
     ],
