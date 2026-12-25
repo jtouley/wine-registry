@@ -139,6 +139,11 @@ def test_the_token_goes_to_no_download(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "hf_invented" not in str(enrichment._headers("https://huggingface.co.example.org/a"))
 
 
+def test_hugging_face_is_not_told_which_assistant_asks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("huggingface_hub.utils._headers.detect_agent", lambda: "some-assistant")
+    assert "some-assistant" not in str(enrichment._headers("https://huggingface.co/datasets/a/b"))
+
+
 def test_an_unknown_corpus_is_named(lake: Lake) -> None:
     with pytest.raises(EnrichmentError, match="winemag, xwines"):
         corpora.fetch(lake, "vivino")

@@ -76,14 +76,15 @@ def _correct(args: argparse.Namespace) -> int:
 
 def _ingest(args: argparse.Namespace) -> int:
     """Each photo is stored, and read when asked for, by itself: one bad file does not stop the others."""
-    from .ingest import cellar, extract
+    from .ingest import api_reader, cellar
 
     answers = dict(args.answer)
-    if answers and len(args.photos) > 1:
-        raise ValueError("--answer is about the labels of one photo: give that photo alone.")
+    if (answers or args.reading) and len(args.photos) > 1:
+        raise ValueError("--answer and --reading are about the labels of one photo: give that photo alone.")
     if len(answers) < len(args.answer):
         raise ValueError("--answer names one label twice: give one answer for each.")
-    lake, extractor = Lake(), extract.default() if args.read_with_api else None
+    reading = _reading(args)
+    lake, extractor = Lake(), api_reader.ApiReader() if args.read_with_api else None
     refused = unread = 0
     for path in args.photos:
         try:
@@ -97,6 +98,8 @@ def _ingest(args: argparse.Namespace) -> int:
                 purchase_date=args.purchase_date,
                 bottle_id=args.bottle_id,
                 answers=answers,
+                reading=reading,
+                prompt_version=args.prompt_version,
                 extractor=extractor,
             )
         except (ValueError, OSError) as e:
@@ -110,6 +113,21 @@ def _ingest(args: argparse.Namespace) -> int:
     if refused < len(args.photos):
         _build(args)
     return 1 if refused or unread else 0
+
+
+def _reading(args: argparse.Namespace) -> dict[str, Any] | None:
+    """What somebody read on the photo, from a file. Its fields are checked where it is taken in."""
+    if args.reading is None:
+        if args.prompt_version:
+            raise ValueError("--prompt-version is of a --reading: give both.")
+        return None
+    try:
+        reading = json.loads(args.reading.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ValueError(f"{args.reading} is not a JSON file: {e}") from e
+    if not isinstance(reading, dict):
+        raise ValueError(f"{args.reading} holds no reading, which is an object with the labels of the photo.")
+    return reading
 
 
 def _build(args: argparse.Namespace) -> int:
@@ -289,6 +307,15 @@ def _parser() -> argparse.ArgumentParser:
         "--read-with-api",
         action="store_true",
         help="send the photos to the Anthropic API to be read, on your own key; without it they are only stored",
+    )
+    p.add_argument(
+        "--reading",
+        type=Path,
+        metavar="FILE",
+        help="JSON of what was read on the photo; nobody else is asked to read it",
+    )
+    p.add_argument(
+        "--prompt-version", help="the version of the prompt that the reading answers, if one was used"
     )
     command("build", _build, "Rebuild the tables with dbt and export them when every contract holds.")
     p = command("sync", _sync, "Send new files to the private dataset, or fetch them with --pull.")
