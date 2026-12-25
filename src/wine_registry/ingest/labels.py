@@ -150,7 +150,7 @@ def on_record(change: Change, row: Mapping[str, Any], of_one_bottle: bool) -> di
     found: dict[int, OnRecord] = {}
 
     def of_it(lines: Iterable[Mapping[str, Any]]) -> Iterator[tuple[OnRecord, Mapping[str, Any]]]:
-        for number, line in _by_label(lines, row, of_one_bottle):
+        for number, line in lines_by_label(lines, row, of_one_bottle):
             yield found.setdefault(number, OnRecord()), line
 
     for label, line in of_it(change.purposes.values()):
@@ -164,7 +164,7 @@ def on_record(change: Change, row: Mapping[str, Any], of_one_bottle: bool) -> di
     return found
 
 
-def _by_label(
+def lines_by_label(
     lines: Iterable[Mapping[str, Any]], row: Mapping[str, Any], of_one_bottle: bool
 ) -> Iterator[tuple[int, Mapping[str, Any]]]:
     """The lines that came with this photo, each with the number of its label in the reading on record."""
