@@ -29,6 +29,7 @@ select
     w.{{ axis }},
     {% endfor %}
     w.structure_basis,
+    w.stated_axes,
     d.drink_from,
     d.peak_start,
     d.peak_end,

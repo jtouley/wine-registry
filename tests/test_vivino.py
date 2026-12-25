@@ -376,7 +376,7 @@ def test_a_refused_account_is_told_what_to_do_and_nothing_is_stored(
 
 
 def test_a_refused_question_is_kept_and_not_soon_asked_again(
-    lake: Lake, client: Any, pass_days: Callable[[float], None]
+    lake: Lake, client: Any, pass_days: Callable[[float], None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     refuse = client(
         lambda call: httpx.Response(400, json={"success": False, "error": "Unknown grape: Invented"})
@@ -390,8 +390,14 @@ def test_a_refused_question_is_kept_and_not_soon_asked_again(
     days = settings.config("vivino")["ask_again_after_days"]["refused"]
     asking = client(lambda call: answered(call, page()))
     pass_days(days - 1)
-    with pytest.raises(vivino.AskedBefore, match="refused.*not asked again before"):
-        asking.call("products/search", {"query": "a"})
+    at = datetime.fromisoformat(line["fetched_at"])
+    for zone in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):  # it is never the same day in both
+        monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+        asked, again = settings.day_of(at), settings.day_of(at + timedelta(days=days))
+        with pytest.raises(
+            vivino.AskedBefore, match=f"asked on {asked}.*refused.*not asked again before {again}"
+        ):
+            asking.call("products/search", {"query": "a"})
     asking.call("products/search", {"query": "another question"})
     assert len(asking.asked) == 1
     pass_days(days + 1)

@@ -446,6 +446,7 @@ CLAIMS = [
         producer="Domaine Testier",
         cuvee="Vaillons",
         appellation_label="Chablis Premier Cru",
+        region_label="Loire",
     )
     | {"vintage": 2021, "peak_start": 2026, "peak_end": 2046, "oak_regime": "stainless_steel_only"},
     # One wine, four voices: the strongest wins field by field, then the latest.
@@ -472,6 +473,7 @@ CLAIMS = [
         "nowhere",
         producer="Somebody\u202e",
         appellation_label="Planet of Test",
+        region_label="Orbit of Test",
         vintage=2021,
         grapes=["Testtwo"],
     ),
@@ -1116,6 +1118,14 @@ SHOWN_AS: dict[str, tuple[Row, str]] = {
         "Mas Essai Alto Adige Merlot",
     ),
     "merlot-nowhere": ({"vintage": 2015, "grapes": ["Merlot"]}, "2015 Mas Essai Merlot"),
+    "cut-off": (  # it can only be that grape, so these are one
+        {"appellation_label": "Alto Adige", "vintage": 2017, "grapes": ["Sauvignon Bl", "Sauvignon Blanc"]},
+        "2017 Mas Essai Alto Adige Sauvignon Bl",
+    ),
+    "middle-dot": (
+        {"appellation_label": "Alto Adige", "vintage": 2018, "grapes": ["Xarel·lo"]},
+        "2018 Mas Essai Alto Adige Xarel·lo",
+    ),
     # The place says it already, in whole or in part, or the maker does.
     "barbera": (
         {"appellation_label": "Barbera d'Asti", "vintage": 2020, "grapes": ["Barbera"]},
@@ -1541,6 +1551,14 @@ def test_a_sparkling_wine_gets_nothing_of_a_still_one(odd_cellar: OddCellar):
 def test_a_wine_is_called_by_its_grape_when_the_name_does_not_say_it(odd_cellar: OddCellar, wine: str):
     row = odd_cellar.built.one("mart_cellar_current", bottle_id=bottle(wine))
     assert row["display_name"] == SHOWN_AS[wine][1]
+
+
+@dbt
+def test_a_wine_is_called_alike_in_python_and_in_sql(odd_cellar: OddCellar, built_cellar: BuiltCellar):
+    for lake, built in ((odd_cellar.lake, odd_cellar.built), (built_cellar.copy, built_cellar.second)):
+        known = wines.on_record(lake)
+        shown = {r["wine_id"]: r["display_name"] for r in built.tables["dim_wines"]}
+        assert shown and shown == {wine: wines.name(known.get(wine, {}), wine) for wine in shown}
 
 
 @dbt
@@ -2058,7 +2076,8 @@ def test_the_strongest_then_the_latest_statement_wins_for_each_field(built_cella
     assert wine["appellation_id"] == "tl-hill-crag"  # the label and the cuvée together go deeper
     assert wine["display_name"] == "2022 Château Test Hill of Test Crag"
     assert (wine["acidity"], wine["minerality"], wine["oak_level"]) == (3, 5, 0)
-    assert wine["structure_basis"] == "stated"
+    # One axis was stated, and that it saw no oak. The other five are typical of its place.
+    assert (wine["structure_basis"], wine["stated_axes"]) == ("stated", ["acidity", "oak_level"])
     assert (wine["serve_temp_min_c"], wine["serve_temp_max_c"]) == (9, 9)
     assert built_cellar.first.one("dim_wines", wine_id="nv-by-owner")["vintage_status"] == "non_vintage"
 
@@ -2076,7 +2095,7 @@ def test_a_classification_tells_two_wines_apart_and_is_not_said_twice(built_cell
 def test_what_nobody_stated_comes_from_vivino_the_appellation_or_the_grape(built_cellar: BuiltCellar):
     red = built_cellar.first.one("dim_wines", wine_id="vivino-window")
     # Vivino's body comes from the wine across vintages, never from another vintage.
-    assert (red["body"], red["tannin"], red["structure_basis"]) == (4.5, 3, "vivino")
+    assert (red["body"], red["tannin"], red["structure_basis"], red["stated_axes"]) == (4.5, 3, "vivino", [])
     # Of the grapes usual in the place those of its colour, and never as if somebody had stated them.
     assert (red["grapes"], red["usual_grapes"], red["grapes_basis"]) == ([], ["testtwo"], "appellation")
     in_cellar = built_cellar.first.one("mart_cellar_current", bottle_id=bottle("vivino-window"))
@@ -2146,13 +2165,51 @@ def test_an_unresolved_wine_waits_in_the_queue_and_its_bottle_stays_listed(built
     )
     row = built_cellar.first.one("mart_cellar_current", bottle_id=bottle("nowhere"))
     assert (row["needs_review"], row["appellation"], row["producer"]) == (True, "Planet of Test", "Somebody")
-    assert row["window_source"] == "grape"
+    assert (row["region"], row["region_label"], row["window_source"]) == ("Orbit of Test",) * 2 + ("grape",)
     ghost = built_cellar.first.one("mart_cellar_current", bottle_id=bottle("ghost"))
     assert (ghost["display_name"], ghost["needs_review"], ghost["drink_status"]) == (
         "never-described",
         True,
         None,
     )
+    assert [ghost[c] for c in ("structure_basis", "stated_axes", "grapes_basis", "unknown_grapes")] == [
+        "unknown",
+        [],
+        "unknown",
+        [],
+    ]
+
+
+@dbt
+def test_a_bottle_says_where_its_wines_facts_come_from(built_cellar: BuiltCellar, odd_cellar: OddCellar):
+    same = (
+        "grapes",
+        "usual_grapes",
+        "grapes_basis",
+        "structure_basis",
+        "stated_axes",
+        "region",
+        "computed_peak_start",
+        "computed_peak_end",
+        "window_override_reason",
+    )
+    for built in (built_cellar.first, odd_cellar.built):
+        wines = {wine["wine_id"]: wine for wine in built.tables["dim_wines"]}
+        bottles = [b for b in built.tables["mart_cellar_current"] if b["wine_id"] in wines]
+        assert {b["structure_basis"] for b in bottles} > {"unknown"}
+        for here in bottles:
+            assert {c: here[c] for c in same} == {c: wines[here["wine_id"]][c] for c in same}
+    # Only the two columns together tell a grape nobody stated from one that is stated and not known.
+    first = built_cellar.first
+    told = {
+        wine: (here["grapes_basis"], here["unknown_grapes"])
+        for wine in ("no-grape", "unread-grape")
+        for here in first.all("mart_cellar_current", wine_id=wine)
+    }
+    assert told == {"no-grape": ("unknown", []), "unread-grape": ("unknown", ["Mystery Grape"])}
+    # The region somebody stated stands beside that of the place, also where it is another.
+    placed = first.one("mart_cellar_current", bottle_id=bottle("chablis"))
+    assert (placed["region"], placed["region_label"]) == ("Burgundy", "Loire")
 
 
 @dbt
@@ -2521,6 +2578,20 @@ def test_it_is_only_rebuilt_when_something_changed(
     lake.append("raw_bottle_events", [event("another", "acquired", 0, "peak")])
     warehouse.ensure_fresh(lake)
     assert len(built) == 3
+
+
+def test_tables_of_another_zone_are_not_fresh(
+    built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """They say since which day a bottle is open, by the zone they were made in."""
+    lake, built = Lake(tmp_path / "lake"), []
+    shutil.copytree(built_cellar.copy.root, lake.root)
+    monkeypatch.setattr(warehouse, "_build", lambda *_: built.append(settings.time_zone()))
+    monkeypatch.setenv("WINE_REGISTRY_AS_OF", LATER.isoformat())
+    warehouse.ensure_fresh(lake)
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", "Asia/Tokyo")
+    warehouse.ensure_fresh(lake)
+    assert [str(zone) for zone in built] == ["Asia/Tokyo"]
 
 
 @dbt
@@ -2972,8 +3043,8 @@ def test_the_names_of_storage_units_are_compared_alike_in_python_and_in_sql(rend
     texts = ["ΟΙΝΟΣ", "Οίνος", "Old  BÉSS!", "_a_", "सोमा", *letters]
     sql = rendered("{{ name_key('t') }}").strip()
     got = duckdb.execute(f"SELECT t, trim({sql}) FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
-    assert [(t, k) for t, k in got if units.key(t) != k] == []
-    assert units.key("ΟΙΝΟΣ") == units.key("Οίνος")
+    assert [(t, k) for t, k in got if wines.key(t) != k] == []
+    assert wines.key("ΟΙΝΟΣ") == wines.key("Οίνος")
 
 
 LABELS = [

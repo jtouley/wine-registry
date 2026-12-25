@@ -111,7 +111,7 @@ class Occasion:
             "note_id": note.get("note_id"),
             "bottle_id": self.bottle and self.bottle["bottle_id"],
             "own_bottle": not self.elsewhere,
-            "drunk_on": self.day and str(settings.day_of(self.day)),
+            "opened_on": self.day and str(settings.day_of(self.day)),
             "venue": note.get("venue"),
             "notes": note.get(_TEXT),
             "score": note.get("personal_score_10"),

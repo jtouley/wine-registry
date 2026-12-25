@@ -15,6 +15,10 @@ select 'grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_curr
 union all
 select 'usual_grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE usual_grapes IS NULL) as broken_rows
 union all
+select 'grapes_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE grapes_basis IS NULL) as broken_rows
+union all
+select 'unknown_grapes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE unknown_grapes IS NULL) as broken_rows
+union all
 select 'status_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status IS NULL) as broken_rows
 union all
 select 'status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE status NOT IN ('in_cellar', 'opened')) as broken_rows
@@ -40,6 +44,10 @@ union all
 select 'fruit_ripeness_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE fruit_ripeness < 0 OR fruit_ripeness > 5) as broken_rows
 union all
 select 'aromatic_spice_limits' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE aromatic_spice < 0 OR aromatic_spice > 5) as broken_rows
+union all
+select 'structure_basis_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE structure_basis IS NULL) as broken_rows
+union all
+select 'stated_axes_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE stated_axes IS NULL) as broken_rows
 union all
 select 'needs_review_required' as rule, (SELECT COUNT(*) FROM {{ ref('mart_cellar_current') }} WHERE needs_review IS NULL) as broken_rows
 union all

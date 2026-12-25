@@ -198,7 +198,7 @@ def any_call(r, so_far):
 def a_random_cellar(lake, monkeypatch):
     """A lake that random calls have written, and how often each of them did what. The clock and the ids are of the
     test too, so that every run writes the same."""
-    r, now, did = random.Random(8), [datetime(2026, 5, 1)], Counter()
+    r, now, did = random.Random(9), [datetime(2026, 5, 1)], Counter()
 
     def ticking():
         now[0] += timedelta(minutes=7)
@@ -215,6 +215,9 @@ def a_random_cellar(lake, monkeypatch):
             except ValueError:
                 did["refused"] += 1
                 assert every_line(lake) == written, "a call that was refused wrote something"
+        # The calls may leave none open, which depends on the seed and on each of them.
+        here = next(b for b, bottle in cellar.bottles(lake).items() if bottle["status"] == "in_cellar")
+        cellar.log_tasting(lake, here, "opened")
     return lake, did
 
 
@@ -247,7 +250,10 @@ def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_
         in_sql = table("(FROM fct_cellar_inventory WHERE is_current)", *state)
         awaited = table("mart_on_order", "bottle_id")
         noted = table("fct_tasting_notes", "note_id", "wine_id")
-        known = table("dim_wines", "wine_id", "producer", "cuvee", "vintage", "is_nv", "vintage_status")
+        known = table(
+            "dim_wines",
+            *("wine_id", "display_name", "producer", "cuvee", "vintage", "is_nv", "vintage_status"),
+        )
     bottles, facts = cellar.bottles(lake), wines.on_record(lake)
     assert sorted(in_sql, key=str) == sorted(
         ((b, *map(s.get, state[1:])) for b, s in bottles.items()), key=str
@@ -262,8 +268,9 @@ def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_
     events = wines.latest(lake, "raw_bottle_events").values()
     thought = {e["wine_id"] for e in events if e["bottle_id"] in bottles} - {None}
     assert {row[0] for row in known} == thought | {*of_wine.values()}
-    for wine, producer, cuvee, vintage, is_nv, status in known:
+    for wine, name, producer, cuvee, vintage, is_nv, status in known:
         said = facts.get(wine, {})
+        assert name == wines.name(said, wine)
         year = "stated" if said.get("vintage") else "non_vintage" if said.get("is_nv") else None
         year = year or ("not_on_label" if said.get("no_year_on_label") else "unknown")
         assert (producer, cuvee, vintage) == (said.get("producer"), said.get("cuvee"), said.get("vintage"))
