@@ -457,7 +457,7 @@ titled AS (
     WHERE NOT is_owned AND {affordable}
 ),
 best_of_wine AS (
-    SELECT *, list_sort(list_distinct(list(vintage) OVER (PARTITION BY wine))) AS vintages
+    SELECT *, list_sort(list_distinct(list(vintage) OVER (PARTITION BY wine))) AS vintages_seen
     FROM titled
     QUALIFY row_number() OVER (PARTITION BY wine ORDER BY score DESC, reference_id) = 1
 ),
@@ -609,7 +609,7 @@ def _described(rank: int, wine: Mapping[str, Any], seed: _Seed, atlas: Atlas) ->
         "colour": wine["colour"],
         "is_sparkling": wine["is_sparkling"],
         "sweetness": wine["sweetness"],
-        "vintages_seen": [v for v in wine["vintages"] if v is not None],
+        "vintages_seen": [v for v in wine["vintages_seen"] if v is not None],
         "price_usd": wine["price_usd"],
         "price_note": _price_note(wine),
         "has_a_review": wine["review_similarity"] is not None,
