@@ -2,7 +2,7 @@
 -- the photo cut short counts when it can only be one grape, as in ontology.grape_id.
 with stated as (
     select wine_id, unnest(grapes) as name, generate_subscripts(grapes, 1) as place, grape_shares[place] as share
-    from {{ ref('int_wine_claims') }}
+    from {{ ref('int_wine_facts') }}
 ),
 
 named as (

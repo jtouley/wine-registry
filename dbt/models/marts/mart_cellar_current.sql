@@ -17,6 +17,7 @@ select
     w.usual_grapes,
     w.grapes_basis,
     w.unknown_grapes,
+    coalesce(w.facts_from_the_web, []) as facts_from_the_web,
     b.status,
     b.storage_unit,
     u.storage_name,
