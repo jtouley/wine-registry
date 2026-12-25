@@ -22,10 +22,9 @@ import httpx
 from .. import contracts, settings
 from ..lake import Lake
 
-HUGGING_FACE = "https://huggingface.co/"
 LIMITED = (
-    "; the site limits how much one address may ask for:"
-    " wait a few minutes, or use another connection, and try again"
+    "limits what one address may download: wait a few minutes and try again; if it still refuses, use another"
+    " connection."
 )
 
 
@@ -94,7 +93,9 @@ def download(file: Mapping[str, Any], folder: Path) -> Path:
     digest = hashlib.sha256()
     try:
         with (
-            httpx.stream("GET", url, headers=_headers(url), follow_redirects=True, timeout=60) as response,
+            httpx.stream(
+                "GET", url, headers={"User-Agent": settings.USER_AGENT}, follow_redirects=True, timeout=60
+            ) as response,
             path.open("wb") as out,
         ):
             response.raise_for_status()
@@ -103,7 +104,9 @@ def download(file: Mapping[str, Any], folder: Path) -> Path:
                 out.write(chunk)
     except httpx.HTTPStatusError as e:
         status = e.response.status_code
-        raise EnrichmentError(f"{url} answered {status}{LIMITED if status == 429 else ''}") from e
+        raise EnrichmentError(
+            f"{url} answered {status}{f'. The site {LIMITED}' if status == 429 else ''}"
+        ) from e
     except httpx.HTTPError as e:
         raise EnrichmentError(f"{url} could not be downloaded ({type(e).__name__}); try again") from e
     if digest.hexdigest() != want:
@@ -118,15 +121,6 @@ def download(file: Mapping[str, Any], folder: Path) -> Path:
         shutil.copyfileobj(inner, out, 1 << 20)
     path.unlink()
     return unpacked
-
-
-def _headers(url: str) -> dict[str, str]:
-    if not url.startswith(HUGGING_FACE):
-        return {"User-Agent": settings.USER_AGENT}
-    from huggingface_hub.utils import build_hf_headers
-
-    # The files are public. The owner's key opens the private dataset and goes there alone (lake.py).
-    return build_hf_headers(token=False, user_agent=settings.USER_AGENT)
 
 
 def _spec(name: str) -> Mapping[str, Any]:

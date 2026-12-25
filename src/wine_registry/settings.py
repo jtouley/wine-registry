@@ -21,6 +21,8 @@ USER_AGENT = "wine-registry/0.1"
 # Read by huggingface_hub when it is first imported, which nothing here does before this line. Otherwise it asks the Hub
 # for a list of AI agents before its first request of the day, and names the one it runs in with every request.
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+# Read then too. Otherwise it sends the owner's key with every call that does not say, also for other libraries.
+os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 
 
 def lake_dir() -> Path:

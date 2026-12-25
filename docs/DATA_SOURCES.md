@@ -5,9 +5,10 @@ and Vivino answers are stored there as they arrive. Pins, licences and column ma
 A new pin is stored as a new file beside the old one. Until it is fetched, the source is left out with a warning.
 
 The datasets and the text model are public and are downloaded without a key. The Hugging Face key (`HF_TOKEN`, or a saved login)
-opens the private dataset and goes there alone. Hugging Face limits what one address may download without a key; when it does,
-wait a few minutes or use another connection. Its client may print the advice to set `HF_TOKEN` or to log in: for these downloads
-that changes nothing.
+opens the private dataset and goes there alone. Hugging Face limits what one address may download without a key, in five minutes
+and in 30 days. When it refuses, wait a few minutes and try again; if it still refuses, use another connection. On a shared
+address, such as a cloud machine or an office, what others downloaded counts too. Its client may print the advice to set
+`HF_TOKEN` or to log in: for these downloads that changes nothing.
 
 | Source | What we take | Licence as verified | Use |
 |---|---|---|---|

@@ -87,15 +87,19 @@ def fetch() -> str:
             _snapshot(offline=False)
         except Exception as e:  # its client also lets the errors of its HTTP library through
             answer = getattr(e.__cause__ or e, "response", None)  # it wraps what the site answered
-            limited = getattr(answer, "status_code", None) == 429
-            raise _missing("could not be downloaded", e, LIMITED if limited else "") from e
+            if getattr(answer, "status_code", None) == 429:
+                raise ModelMissing(
+                    f"the text model {model_name()} could not be downloaded. Hugging Face {LIMITED}"
+                    " The commands are `wine-registry fetch model`, then `wine-registry build`."
+                ) from e
+            raise _missing("could not be downloaded", e) from e
         _model()
     return model_name()
 
 
-def _missing(what: str, reason: Exception, hint: str = "") -> ModelMissing:
+def _missing(what: str, reason: Exception) -> ModelMissing:
     return ModelMissing(
-        f"the text model {model_name()} {what} ({type(reason).__name__}){hint}. With a connection, run"
+        f"the text model {model_name()} {what} ({type(reason).__name__}). With a connection, run"
         " `wine-registry fetch model`, then `wine-registry build`."
     )
 

@@ -8,11 +8,16 @@ from __future__ import annotations
 import ast
 import hashlib
 import inspect
+import os
 import pkgutil
+import re
+import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import fsspec
 import httpx
 import httpx2
 import pytest
@@ -22,22 +27,15 @@ from huggingface_hub.utils import build_hf_headers
 from wine_registry import enrichment, settings
 from wine_registry.enrichment import embeddings
 
-KEY = "hf_invented"
 FILE = b"{}"
 
 
-@pytest.fixture(params=["HF_TOKEN", "a saved login"])
-def signed_in(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A computer with a key in one of the places where the client of the Hub looks by itself."""
-    login = tmp_path / "token"
-    monkeypatch.setattr(constants, "HF_TOKEN_PATH", str(login))
+@pytest.fixture
+def careless(signed_in: str, monkeypatch: pytest.MonkeyPatch) -> str:
+    """The key, and a client that sends it with every call that does not say, as it does outside this package."""
     monkeypatch.setattr(constants, "HF_HUB_DISABLE_IMPLICIT_TOKEN", False)
-    monkeypatch.delenv("HF_TOKEN", raising=False)
-    if request.param == "HF_TOKEN":
-        monkeypatch.setenv("HF_TOKEN", KEY)
-    else:
-        login.write_text(KEY)
-    assert KEY in str(build_hf_headers()), "a call that does not say sends the key"
+    assert signed_in in build_hf_headers()["authorization"]
+    return signed_in
 
 
 class Site:
@@ -54,7 +52,7 @@ class Site:
             listed = [{"type": "file", "path": "config.json", "size": len(FILE), "oid": "1" * 40}]
             return library.Response(200, json=listed, request=request)
         if "/resolve/" not in path:
-            return library.Response(404, request=request)
+            return library.Response(404, headers={"X-Error-Code": "RepoNotFound"}, request=request)
         if self.limits:
             return library.Response(429, request=request)
         headers = {"ETag": '"1"', "X-Repo-Commit": path.split("/resolve/")[1].split("/")[0]}
@@ -72,45 +70,69 @@ def site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Site:
     return made
 
 
-def keyless(requests: list[Any]) -> bool:
-    return not any("authorization" in r.headers or KEY in str(r.headers.raw) for r in requests)
+def carry(requests: list[Any], key: str) -> bool:
+    return any("authorization" in r.headers or key in str(r.headers.raw) for r in requests)
 
 
 # --- what is sent ---
 
 
-def test_the_model_is_downloaded_without_the_key(signed_in: None, site: Site) -> None:
+def test_the_model_is_downloaded_without_the_key(careless: str, site: Site) -> None:
     folder = Path(embeddings._snapshot(offline=False))
     assert (folder / "config.json").read_bytes() == FILE
     asked = " ".join(r.url.path for r in site.requests)
     assert "/tree/" in asked and "/resolve/" in asked, "the list of files, and each file"
-    assert keyless(site.requests)
+    assert not carry(site.requests, careless)
 
 
-@pytest.mark.parametrize("host", ["huggingface.co", "hf.co", "example.org"])
+@pytest.mark.parametrize("host", ["huggingface.co", "example.org"])
 def test_a_pinned_file_is_downloaded_without_the_key(
-    signed_in: None, site: Site, tmp_path: Path, host: str
+    careless: str, site: Site, tmp_path: Path, host: str
 ) -> None:
     file = {"url": f"https://{host}/datasets/a/b/resolve/1/wines", "sha256": hashlib.sha256(FILE).hexdigest()}
     assert enrichment.download(file, tmp_path).read_bytes() == FILE
-    assert host in [r.url.host for r in site.requests]
-    assert keyless(site.requests)
+    (request,) = site.requests
+    assert request.url.host == host and request.headers["user-agent"] == settings.USER_AGENT
+    assert not carry(site.requests, careless)
 
 
-def test_a_model_the_hub_limits_says_to_wait(site: Site) -> None:
+def test_a_library_that_cannot_say_sends_no_key(signed_in: str, site: Site) -> None:
+    with pytest.raises(FileNotFoundError):
+        fsspec.open("hf://datasets/a/b/wines.csv", skip_instance_cache=True).open()
+    assert site.requests and not carry(site.requests, signed_in)
+
+
+def test_the_package_tells_the_client_before_it_is_loaded() -> None:
+    """In a fresh interpreter, since the client reads its settings once; and whatever the owner's shell says."""
+    code = "import wine_registry.lake, huggingface_hub.utils as u; print(u.build_hf_headers())"
+    env = os.environ | {"HF_TOKEN": "hf_invented", "HF_HUB_DISABLE_IMPLICIT_TOKEN": "0"}
+    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    assert "user-agent" in done.stdout and "hf_invented" not in done.stdout
+
+
+def test_hugging_face_is_not_told_which_assistant_asks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("huggingface_hub.utils._headers.detect_agent", lambda: "some-assistant")
+    assert "some-assistant" not in build_hf_headers(token=False)["user-agent"]
+
+
+def test_a_model_the_hub_limits_says_what_to_do(site: Site) -> None:
     site.limits = True
-    with pytest.raises(
-        embeddings.ModelMissing, match="could not be downloaded .* wait a few minutes"
-    ) as error:
+    words = "Hugging Face limits .* wait a few minutes and try again; .* another connection. .* fetch model`"
+    with pytest.raises(embeddings.ModelMissing, match=words):
         embeddings.fetch()
-    assert "HF_TOKEN" not in str(error.value), "a key would change nothing"
 
 
 # --- every call in the package ---
 
 
 def silent_calls(source: str) -> list[str]:
-    """The calls of whatever takes a `token`, in any package, that do not say which: such a call picks up the key."""
+    """The calls of whatever takes a `token`, in any package, that do not say which.
+
+    It does not see a function that is renamed, passed on or looked up by name, nor which of two functions a file
+    imports under one name, nor a library that takes no `token`. Such a call sends no key all the same, since
+    settings.py keeps the client from picking one up. What nothing here sees is lake.py using its own client, which
+    has the key, for something public.
+    """
     tree = ast.parse(source)
     imported = {name: pkgutil.resolve_name(path) for name, path in imports(tree).items()}
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
@@ -160,6 +182,14 @@ def test_every_call_in_the_package_says_whether_the_key_goes_along() -> None:
         if (calls := silent_calls(path.read_text(encoding="utf-8")))
     }
     assert not silent, "say token=False for a public file; the key is for the private dataset (lake.py)"
+
+
+def test_only_the_lake_handles_the_key() -> None:
+    """No other file reads it, asks for it by `token=True`, or uses the lake's client, which has it."""
+    handles = re.compile(r"HF_TOKEN|HUGGING_FACE_HUB_TOKEN|get_token|token=True|\b_api\b")
+    package = settings.ROOT / "src"
+    files = [p.name for p in package.rglob("*.py") if handles.search(p.read_text(encoding="utf-8"))]
+    assert files == ["lake.py"]
 
 
 @pytest.mark.parametrize(
