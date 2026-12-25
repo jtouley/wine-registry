@@ -393,7 +393,9 @@ def _answer(
             "vintage": asked.vintage,
             "colour": asked.colour,
         },
-        "said": _said(found, found_mine, near, general=not found and any(map(is_it, others))),
+        "said": _said(found, found_mine, near, general=not found and any(map(is_it, others)))
+        if asked.words
+        else "These words name no wine. Give the producer's or the wine's name as the label has it.",
         "in_the_cellar": [_described_own(f, found_mine, asked) for f in found_mine[:limit]],
         "wines": [_described(f, found, asked, about) for f in found[:limit]],
         "more_wines_fit": max(len(found) - limit, 0),

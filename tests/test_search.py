@@ -254,14 +254,19 @@ def test_the_labels_of_a_shelf_are_answered_each_as_if_alone(names: duckdb.DuckD
 # --- not finding ----------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "text", ["Ostrander Kvist Bacchus", "Weingut Pfalzhof Kirchberg Riesling 2019", "", "750 ml"]
-)
+@pytest.mark.parametrize("text", ["Ostrander Kvist Bacchus", "Weingut Pfalzhof Kirchberg Riesling 2019"])
 def test_nothing_is_said_to_be_found_when_nothing_fits(find: Find, text: str):
     answer = find(text)
     assert (answer["wines"], answer["in_the_cellar"], answer["other_wines_like_it"]) == ([], [], [])
     assert answer["said"].startswith("No stored wine fits.")
     assert "Search the web next, by the wine's name and year only, and ask the person last." in answer["said"]
+
+
+@pytest.mark.parametrize("text", ["", "750 ml", "2016"])
+def test_words_that_name_no_wine_are_no_reason_to_search_the_web(find: Find, text: str):
+    answer = find(text)
+    assert (answer["wines"], answer["in_the_cellar"], answer["other_wines_like_it"]) == ([], [], [])
+    assert answer["said"].startswith("These words name no wine.")
 
 
 @pytest.mark.parametrize(
