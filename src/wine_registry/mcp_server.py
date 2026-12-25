@@ -600,6 +600,11 @@ ONLY_THEY_KNOW = (
     "Put the question to the person now, and search nothing before they answer. Towns of one name are in several states, and the"
     " states named here are only those with a shop on record: no reason to choose one, and neither are the web or their records."
 )
+ONLY_THE_KIND = (
+    "Search for the kind of wine, with `search_its_page` and `search_words`. A bottle of theirs stays out of every search, also of"
+    " one to learn what it is like: no maker, name, year, price or note. What isn't on record about it, ask them. Only when they"
+    " want that very wine is it searched by its name."
+)
 CAN_BE_UNDONE = "If they say that it was wrong, take_back undoes all of it."
 
 
@@ -1483,8 +1488,9 @@ def look_up_wine(
 
     The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
     a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
-    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. For
-    bottles of a place or a grape use query_cellar.
+    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. Not
+    so when they want something like a bottle of theirs from a shop: then its name stays out of every search, so go by what is on
+    record, and ask them for the rest. For bottles of a place or a grape use query_cellar.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
@@ -1532,7 +1538,7 @@ def find_wine_shops(
 
     The shops come from a stored listing that knows nothing of their stock. So search the web: a shop's own page with its
     `search_its_page` first, then the `search_words`, and look at what is under `check`. In searches of your own too, name only
-    the kind of wine: no maker, year, price or note of a bottle of theirs, unless they ask for that very wine. Say "online, store
+    the kind of wine: no maker, year, price or note of a bottle of theirs, unless they want that very wine. Say "online, store
     not confirmed" unless the page names the shop, and to call before going where `call_first` is true. Ask about `to_confirm`
     only when they say that they bought there.
 
@@ -1543,7 +1549,7 @@ def find_wine_shops(
         found = shops.find_wine_shops(
             reading.con, place, radius_miles=radius_miles, looking_for=looking_for, limit=limit, shop=shop
         )
-        return ({"next": ONLY_THEY_KNOW} if found["question"] else {}) | found
+        return {"next": ONLY_THEY_KNOW if found["question"] else ONLY_THE_KIND} | found
 
     return _read(find)
 

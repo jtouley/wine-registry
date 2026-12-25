@@ -133,7 +133,7 @@ def find_wine_shops(
         return answer
     how, fits = _named(shop, near, middle) if shop else (None, [])
     if how:
-        answer["about_the_shop"] = _about(how, fits, quoted(shop or ""), middle)
+        answer["about_the_shop"] = _about(how, fits, quoted(shop or ""), middle, answer["kind"] or "wine")
     first = {fit["shop_id"] for fit in fits}
     near = [s for s in near if s["shop_id"] in first or s["miles"] <= radius_miles]
     bought = _bought(con, near)
@@ -444,15 +444,18 @@ def _named(said: str, near: Iterable[Row], middle: _Middle) -> tuple[str, list[R
     return "none" if _telling(said, middle.town) else "no_name", []
 
 
-def _about(how: str, fits: Sequence[Row], said: str, middle: _Middle) -> str:
-    most = config()["named_shown"]
+def _about(how: str, fits: Sequence[Row], said: str, middle: _Middle, kind: str) -> str:
+    texts, most = config()["named"], config()["named_shown"]
     shops = "; ".join(_where(shop) for shop in fits[:most])
     if len(fits) > most:
         shops += f"; and {len(fits) - most} more"
-    text: str = config()["named"][how]
-    return text.format(
+    about: str = texts[how].format(
         said=said, shops=shops, count=len(fits), place=middle.name, miles=config()["named_within"]
     )
+    if how == "one":
+        words = _on_its_page(fits[0]["website"], kind)
+        about += " " + (texts["its_page"].format(words=words) if words else texts["no_page"])
+    return about
 
 
 # --- bought there before --------------------------------------------------------------------------------------------

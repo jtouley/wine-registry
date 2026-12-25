@@ -100,7 +100,7 @@ sentence.
 | `query_cellar` | Finds your bottles by words, region, grape, place or drinking status; the whole cellar as a short list |
 | `get_drink_now_queue` | What to open first, and how to serve it; or by the last year to drink it alone |
 | `look_up_wine` | Says which wine a label means, or each label of a photo: among yours, also past ones, and in the outside data |
-| `find_wine_shops` | Wine shops near a town or ZIP code, with what to search for and to ask there |
+| `find_wine_shops` | Wine shops near a town or ZIP code, or the one they name, with what to search for and to ask there |
 | `explain_bottle` | Where each fact about a bottle comes from |
 | `read_photo` | Tells the assistant how to read a label |
 | `add_bottle` | Adds one bottle or several of the same wine, from the label or from what you say |

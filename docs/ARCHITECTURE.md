@@ -479,9 +479,12 @@ is not what they like, so the cellar itself is never read as a taste.
   assistant looks that up on the web, with search words from here: the shop, its town and the kind of wine, by the ontology's names of
   colours, places and grapes. A year, a price or anything else the person said stays out of them, and so does a maker, but for the place in
   a maker's name. Whether they bought there before goes by the shop's name in their records: only the same name that no other shop in the
-  country can have is a yes, one that is like it is asked about (`evals/shops`), and names that fit no shop near there are given back. While
-  no listing is stored there are no shops in the answer, but the search words are. The tool is `find_wine_shops`. "Near me" is no place:
-  neither the server nor the assistant takes one from the request, the account or an earlier purchase. The person is asked.
+  country can have is a yes, and one that is like it can be asked about (`evals/shops`). A shop they name comes first: the one of that
+  name in the town they said is taken for it, a like name, another town or several of a chain are asked about by their streets, and when
+  none fits the answer has no shops, so that no other is put in its place. Where nobody states that a shop is open
+  (`is_open_stated`), the answer says to call first. While no listing is stored there are no shops in the answer, but the search words
+  are. The tool is `find_wine_shops`. "Near me" is no place: neither the server nor the assistant takes one from the request, the
+  account or an earlier purchase. The person is asked.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
 
 ## Online

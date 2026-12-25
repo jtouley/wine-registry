@@ -274,6 +274,7 @@ def wine_shop(
         "zip": "05999",
         "latitude": 44.5 + miles / 69.09,
         "longitude": -73.2,
+        "is_open_stated": True,
         "confidence": 0.9,
         "release": SHOPS_RELEASE,
         **more,

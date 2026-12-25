@@ -218,7 +218,8 @@ def test_a_large_file_is_stored_as_a_cut_that_says_how_it_was_made(
             httpx.Response(200, content=b"<html>quota exceeded</html>"),
             "checksum is not the pinned one.*Nothing was stored",
         ),
-        (httpx.Response(404), "answered 404$"),
+        (httpx.Response(404), "answered 404. docs/DATA_SOURCES.md says how"),
+        (httpx.Response(410), "answered 410$"),
         (
             httpx.Response(429),
             "answered 429. The site .* wait a few minutes and try again; .* another connection",

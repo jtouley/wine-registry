@@ -102,10 +102,12 @@ name_likeness: 80 # 0 to 100, set on one half of evals/shops and measured on the
 named_within: 25 # miles, when radius_miles is less: people say the city for the town beside it
 named_shown: 8 # of so many the address is in the question which one they mean
 named:
-  one: "{shops} has the name and the town they said, and comes first. For what it sells use its `search_its_page`, or its `search_words` when that is null."
+  one: "{shops} has the name and the town they said, and comes first."
   like: "The nearest thing to {said} here is {shops}, which comes first. Ask whether that is the one they mean."
   several: "{count} shops here can be the {said} they mean, and come first: {shops}. Ask which one, by its street."
   none: "No open shop called {said} is listed within {miles} miles of {place}. It may have closed, or have another name here. Tell them that, and don't take another shop for it. Without `shop` the answer has the others near there."
+  its_page: "It has a page of its own: you can search that for the wine, with the words {words}."
+  no_page: "No page of its own is listed: search the web with its `search_words`, or tell them to ask there."
   no_name: "{said} can be any shop. Ask what it is called, or for its street, when it matters which one it is."
 
 # --- what the assistant does with it ---
