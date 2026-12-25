@@ -2023,13 +2023,29 @@ def test_an_empty_lake_builds_and_dbt_prints_nothing(
         assert empty.tables[name] == []
 
 
-def one_photo() -> bytes:
+def one_photo(turned: int = 0) -> bytes:
+    """Turned by a quarter, it looks like another photo."""
     file = io.BytesIO()
-    Image.new("RGB", (30, 40), "teal").save(file, "PNG")
+    Image.linear_gradient("L").rotate(90 * turned).save(file, "PNG")
     return file.getvalue()
 
 
 ONE_WINE: Row = {"producer": "Mas Essai", "appellation_label": "Chablis", "vintage": 2015}
+NO_NAME: Row = ONE_WINE | {"producer": None, "cuvee": "Les Essais"}
+
+
+def past(lake: Lake, *labels: Row, turned: int = 0, **said: Any) -> None:
+    role = "front_label" if len(labels) == 1 else "haul_group"
+    read = {"labels": [label | {"legibility": "clear"} for label in labels], "unread_bottles": 0}
+    cellar.ingest_photo(lake, one_photo(turned), role, purpose="past", reading=read, **said)
+
+
+def labels_that_are_settled(lake: Lake) -> None:
+    past(lake, NO_NAME, producer="Mas Essai")
+    past(lake, NO_NAME, producer="Mas Essai", turned=1)  # the same wine once more
+    past(lake, ONE_WINE, NO_NAME, turned=2, purpose_by_label={2: "looking"})
+
+
 SMALLEST: dict[str, Callable[[Lake], Any]] = {
     "a past wine": lambda lake: cellar.add_past_wines(lake, [ONE_WINE]),
     "a wine drunk elsewhere": lambda lake: cellar.log_drunk_elsewhere(lake, **ONE_WINE),
@@ -2038,6 +2054,8 @@ SMALLEST: dict[str, Callable[[Lake], Any]] = {
     ),
     "a bottle without a year": lambda lake: cellar.add_bottle(lake, **ONE_WINE | {"vintage": None}),
     "a photo nobody has read": lambda lake: cellar.store_photo(lake, one_photo(), "front_label"),
+    "a label without a producer": lambda lake: past(lake, NO_NAME),
+    "labels that are settled": labels_that_are_settled,
 }
 
 
@@ -2056,6 +2074,8 @@ SMALLEST: dict[str, Callable[[Lake], Any]] = {
             {"unknown_vintage", "no_photo", "missing_price", "missing_merchant", "unplaced_bottle"},
         ),
         ("a photo nobody has read", 0, 0, 0, {"unread_photo"}),
+        ("a label without a producer", 0, 0, 0, {"missing_producer"}),
+        ("labels that are settled", 2, 2, 0, set()),
     ],
 )
 def test_the_smallest_lakes_build(

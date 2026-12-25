@@ -42,6 +42,7 @@ schema:
           - {value: no_photo, description: "No photo linked to the bottle."}
           - {value: near_duplicate_photo, description: "The photo looks like an earlier one: the same bottle twice?"}
           - {value: unread_photo, description: "The photo was refused, failed, illegible or not read."}
+          - {value: missing_producer, description: "A label of a wine the owner has, had or drank names no producer, and nobody said who made it. No wine was recorded for it."}
       - name: severity
         logicalType: string
         physicalType: VARCHAR

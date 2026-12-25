@@ -313,6 +313,28 @@ def test_one_answer_holds_for_several_photos_of_past_wines(lake, tmp_path):
     assert count(lake) == before
 
 
+@pytest.mark.parametrize("stored", [True, False])
+def test_the_back_of_a_past_wine_adds_what_it_says_and_no_second_tasting(lake, tmp_path, stored):
+    def send(colour, role, label):
+        source = photo(tmp_path, colour) if stored else None
+        reading = {"labels": [label | {"legibility": "clear"}], "unread_bottles": 0}
+        return cellar.ingest_photo(lake, source, role, purpose="past", reading=reading)
+
+    front = send("teal", "front_label", RIDGE | {"abv": 13.0})
+    back = RIDGE | {"importer": "Test Imports", "barcode": "12345670", "abv": 14.5}
+    told = send("navy", "back_label", back)
+    [note] = rows(lake, NOTES)
+    wine = wines.on_record(lake)[note["wine_id"]]
+    assert [wine.get(f) for f in ("importer", "barcode", "abv")] == ["Test Imports", "12345670", 13.0]
+    said = " ".join(told["messages"])
+    assert "no second tasting was noted" in said and "abv 14.5" in said, "what it reads otherwise is reported"
+    assert told["labels"][0]["wine_id"] == front["labels"][0]["wine_id"] and told["note_ids"] == []
+
+    before = count(lake)
+    send("navy", "back_label", back)
+    assert count(lake) == before
+
+
 def test_past_wines_without_a_photo_are_noted_in_one_call(lake):
     done = cellar.add_past_wines(lake, [RIDGE, SHORE | {"would_rebuy": True}, RIDGE])
     ridge, shore, again = done["wines"]

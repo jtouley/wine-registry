@@ -123,6 +123,35 @@ photos as (
     where p.photo_sha256 not in (select photo_sha256 from photos_of_no_bottle)
 ),
 
+-- Labels without a producer, of a wine the owner has, had or drank: no wine was recorded for them. Once somebody said who
+-- made it, or which bottle it is, an event or a tasting names the label. Of a wine that was noted as drunk before there is
+-- neither, but a record of what the photo says of it.
+nameless as (
+    select
+        l.photo_sha256,
+        nullif(string_agg(concat_ws(' ', l.vintage, l.appellation_label, l.cuvee), '; ' order by l.label_number), '') as labels
+    from {{ ref('stg_extractions') }} as l
+    inner join {{ ref('raw_label_purposes') }} as p
+        on p.photo_sha256 = l.photo_sha256 and p.photo_label = l.label_number and p.purpose <> 'looking'
+    where
+        l.producer is null and l.not_wine is null
+        and not exists (
+            select * from {{ ref('raw_bottle_events') }} as e
+            where e.photo_sha256 = l.photo_sha256 and e.photo_label = l.label_number
+        )
+        and not exists (
+            select * from {{ ref('raw_tasting_notes') }} as n
+            where n.photo_sha256 = l.photo_sha256 and n.photo_label = l.label_number
+        )
+        and not exists (
+            select *
+            from {{ ref('raw_wine_records') }} as r
+            inner join {{ ref('stg_photos') }} as f on f.photo_sha256 = r.photo_sha256
+            where r.photo_sha256 = l.photo_sha256 and f.photo_role <> 'haul_group'
+        )
+    group by l.photo_sha256
+),
+
 -- Events that contradict others of the same bottle, one row per bottle.
 contradictions as (
     select
@@ -364,6 +393,14 @@ items as (
     where
         (extraction_status <> 'read' and not is_of_the_gone)
         or (extraction_status = 'read' and photo_role = 'haul_group' and coalesce(unread_bottles, 1) > 0)
+    union all by name
+    select
+        'missing_producer' as kind,
+        'check' as severity,
+        photo_sha256,
+        'No producer could be read on the label of ' || coalesce(labels, 'a wine')
+        || ', so no wine was recorded. Who made it? Send the photo again with the producer.' as detail
+    from nameless
 )
 
 select

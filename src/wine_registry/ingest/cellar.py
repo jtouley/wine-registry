@@ -142,7 +142,8 @@ def _state(
         facts = {k: v for k, v in facts.items() if k not in wines.NAMES or before.get(k) is None}
     if producer and not _producer_is_stated(change, identity.wine_id, producer):
         change.state(identity.wine_id, "owner", producer=producer)
-    change.state(identity.wine_id, source, record_id=record_id, photo_sha256=photo_sha256, **facts)
+    if facts or not _shown_before(change, identity.wine_id, photo_sha256):
+        change.state(identity.wine_id, source, record_id=record_id, photo_sha256=photo_sha256, **facts)
     after = change.wines[identity.wine_id]
     if changed := [f for f in wines.FIELDS if wines.unlike(f, before, after)]:
         said = "; ".join(_was(f, before, after) for f in changed)
@@ -150,6 +151,13 @@ def _state(
             f"The wine {identity.wine_id} is on record already, and this changes it for all its bottles: {said}."
         )
     return identity
+
+
+def _shown_before(change: Change, wine_id: str, photo_sha256: str | None) -> bool:
+    """Is it on record that this photo is one of the wine? Of a reading without a photo, only that there is the wine."""
+    return any(
+        line["wine_id"] == wine_id and photo_sha256 in (None, line["photo_sha256"]) for line in change.said
+    )
 
 
 def _producer_is_stated(change: Change, wine_id: str, producer: str) -> bool:
@@ -1559,18 +1567,20 @@ def _drunk(
 ) -> None:
     """A wine that was drunk and is no bottle of the cellar: its record and the tasting."""
     sha, note_id = row["photo_sha256"], _id_of_this_call(row, number)
+    read, producer = outcome.read_on(number, label), outcome.producers.get(number)
     identity = wines.identify(label, change.wines, change.names_before)
-    if known := drinking.known_already(change, identity.wine_id, tasting):
+    known = drinking.known_already(change, identity.wine_id, tasting)
+    # Also of a wine that is known: the back of a bottle says more than its front.
+    identity = _state(change, read, "extraction", str(uuid.uuid4()), sha, producer)
+    _from_barcode(change, identity.wine_id, label)
+    if known:
         change.say(
-            f"Label {_numbered(number, label)} is on record as drunk already, {known}: nothing was added."
+            f"Label {_numbered(number, label)} is on record as drunk already, {known}: no second tasting was noted."
         )
     else:
-        read, producer = outcome.read_on(number, label), outcome.producers.get(number)
-        identity = _state(change, read, "extraction", str(uuid.uuid4()), sha, producer)
         note_id = drinking.of_a_wine(change, identity.wine_id, tasting, _photo_of(row, number), note_id)
         outcome.note_ids.append(note_id)
         _say_when_nobody_said(change, row, tasting, note_id)
-        _from_barcode(change, identity.wine_id, label)
     outcome.wines.append(identity)
     outcome.note(number, label, "drunk", wine_id=identity.wine_id, on_record_before=identity.known)
 
