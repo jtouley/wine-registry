@@ -2,9 +2,10 @@ import json
 
 import duckdb
 import pytest
+from conftest import export
 from PIL import Image
 
-from wine_registry import cli, warehouse
+from wine_registry import cli, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, pdo, vivino
 from wine_registry.ingest import api_reader, cellar, extract, wines
 from wine_registry.lake import Lake, Pull, Sync
@@ -17,7 +18,9 @@ def builds(monkeypatch, tables):
     """What was built, or asked to be fresh, in order. The tables are empty."""
     done = []
     monkeypatch.setattr(warehouse, "build", lambda lake: done.append(lake.root) or "tables")
-    monkeypatch.setattr(warehouse, "ensure_fresh", lambda lake: done.append(lake.root))
+    monkeypatch.setattr(
+        warehouse, "ensure_fresh", lambda lake: done.append(lake.root) or export(lake, tables)
+    )
     monkeypatch.setattr(warehouse, "connect", lambda lake: tables())
     return done
 
@@ -250,13 +253,25 @@ def test_what_went_wrong_is_said_in_one_line(lake, monkeypatch, capsys):
 
 
 def test_the_queue_is_as_new_as_the_lines_and_an_empty_one_says_so(lake, builds, capsys):
-    (lake.root / "manifest.json").write_text('{"warnings": []}')
     assert cli.main(["drink-now"]) == 0 and builds == [lake.root]
     assert "no bottle here yet" in capsys.readouterr().err
     assert cli.main(["drink-now", "--style", "Purple"]) == 0
     assert "no bottle here goes by 'Purple'" in capsys.readouterr().err
     assert cli.main(["drink-now", "--limit", "9" * 20]) == 1
     assert "limit must be from 1 to" in capsys.readouterr().err
+
+
+def test_what_an_answer_lacks_is_said_beside_it(lake, hub, builds, tables, capsys):
+    lake.connect_remote("someone/cellar")
+    export(lake, tables)
+    lake.push("Sync")
+    now = settings.utcnow()
+    line = {"note_id": "1", "bottle_id": "b", "opened_at": now, "recorded_at": now, "note_text": "round"}
+    lake.append("raw_tasting_notes", [line])
+    assert cli.main(["drink-now"]) == 0 and builds == [lake.root]
+    out, err = capsys.readouterr()
+    assert json.loads(out) == []
+    assert "1 files recorded here are not in the dataset yet" in err
 
 
 def test_the_most_credits_to_spend_are_passed_on(lake, monkeypatch, capsys):

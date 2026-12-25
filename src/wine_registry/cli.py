@@ -230,13 +230,16 @@ def _validate(args: argparse.Namespace) -> int:
 
 
 def _drink_now(args: argparse.Namespace) -> int:
-    from . import queries, warehouse
+    """From the finished tables, so also on a computer that has only the address of the dataset."""
+    from . import finished, queries
 
-    lake = Lake()
-    warehouse.ensure_fresh(lake)
-    for warning in queries.build_warnings(lake):
-        print(f"left out: {warning}", file=sys.stderr)
-    found = queries.drink_now(warehouse.connect(lake), limit=args.limit, style=args.style)
+    with finished.tables(Lake()) as reading:
+        found = queries.drink_now(reading.con, limit=args.limit, style=args.style)
+    for said in [
+        *reading.notes,
+        *(f"left out: {warning}" for warning in reading.manifest.get("warnings", [])),
+    ]:
+        print(said, file=sys.stderr)
     _print(found)
     if not found:
         print(
