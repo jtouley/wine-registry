@@ -1396,9 +1396,11 @@ def _offer_what_it_reads(
     change: Change, outcome: _Outcome, bottle: Mapping[str, Any], label: Facts, row: Mapping[str, Any]
 ) -> None:
     """Where the photo reads otherwise than an earlier one. Which of the two is right is for the person to say.
-    What the owner stated counts more than any photo, and another vintage would be another wine."""
+    What the owner stated counts more than any photo, and a label of another vintage is of another bottle."""
     wine_id, sha = bottle["wine_id"], row["photo_sha256"]
     wine, before = change.wines.get(wine_id, {}), change.names_before.get(wine_id, [])
+    if len({wines.when(label), wines.when(wine)} - {"undated"}) == 2:
+        return
     fields = {
         f: {"now": wine[f], "new": label[f]}
         for f in label
