@@ -16,7 +16,8 @@ CONTRACTS = ROOT / "contracts"
 ONTOLOGY = ROOT / "ontology"
 CONFIG = ROOT / "config"
 DBT = ROOT / "dbt"
-USER_AGENT = "wine-registry/0.1 (+https://github.com/jtouley/wine-registry)"
+# Sent with every request. The program and nothing else: an address of this repository would name its owner.
+USER_AGENT = "wine-registry/0.1"
 # Read by huggingface_hub when it is first imported, which nothing here does before this line. Otherwise it asks the Hub
 # for a list of AI agents before its first request of the day, and names the one it runs in with every request.
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -53,7 +54,10 @@ def utcnow() -> datetime:
 def today() -> date:
     """The day drink_status is worked out for: $WINE_REGISTRY_AS_OF, else today on this computer."""
     as_of = os.environ.get("WINE_REGISTRY_AS_OF")
-    return date.fromisoformat(as_of) if as_of else date.today()
+    try:
+        return date.fromisoformat(as_of) if as_of else date.today()
+    except ValueError as e:
+        raise ValueError(f"WINE_REGISTRY_AS_OF is {as_of!r}, not a day written YYYY-MM-DD") from e
 
 
 def recommendations(lake_root: Path) -> dict[str, Any]:

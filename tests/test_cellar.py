@@ -839,7 +839,7 @@ def test_a_label_may_be_of_a_wine_that_is_spelled_a_little_otherwise():
         ({"is_nv": True}, "not both"),
         ({"purchase_date": date.today() + timedelta(days=9)}, "future"),
         ({"purchase_date": "2026-01-01"}, "purchase_date"),
-        ({"purchase_date": datetime(2026, 1, 1, 10)}, "must be a date, not datetime"),
+        ({"purchase_date": datetime(2026, 1, 1, 10)}, "must be a date written YYYY-MM-DD, not datetime"),
         ({"purchase_date": date(2019, 1, 1)}, "before the vintage"),
         ({"price": 1, "purchase_price_usd": 1}, "are the same"),
         ({"soil": "clay_limstone"}, "soil must be one of"),

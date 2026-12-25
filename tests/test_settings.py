@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from wine_registry import settings
@@ -45,3 +47,7 @@ def test_a_setting_that_does_not_exist_or_has_the_wrong_shape_is_refused(tmp_pat
     (tmp_path / "profile.yaml").write_text(text)
     with pytest.raises(ValueError, match="profile.yaml"):
         settings.recommendations(tmp_path)
+
+
+def test_a_request_names_the_program_and_not_its_owner():
+    assert re.fullmatch(r"wine-registry/[\d.]+", settings.USER_AGENT)
