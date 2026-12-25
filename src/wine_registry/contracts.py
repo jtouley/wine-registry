@@ -6,7 +6,6 @@ Nothing here knows a table by name. A column, an allowed value or a rule is chan
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 from collections.abc import Iterable, Iterator, Mapping
@@ -17,12 +16,10 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Optional
 
 import duckdb
-import jsonschema
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, create_model
 
 from .settings import CONTRACTS, read_yaml
 
-JSON_SCHEMA = CONTRACTS / "schemas" / "odcs-json-schema-v3.2.0.json"
 _PYTHON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
     "integer": (int,),
@@ -192,9 +189,8 @@ def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
     allowed = enum_of(prop)
     if allowed and value not in allowed:
         yield f"{where} must be one of {', '.join(map(str, allowed))}, not {str(value)[:80]!r}"
-    pattern = prop.get("logicalTypeOptions", {}).get("pattern")
-    if pattern and not re.fullmatch(pattern, value):
-        yield f"{where} must match {pattern}"
+    if kind == "string":
+        yield from _text_problems(prop.get("logicalTypeOptions", {}), value, where)
     if kind in ("integer", "number"):
         yield from _limit_problems(prop, value, where)
     yield from _nested_problems(prop, value, where)
@@ -209,6 +205,13 @@ def _nested_problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterabl
         yield from (f"{where} has no field {str(name)[:80]}" for name in value if name not in known)
         for p in fields:
             yield from _problems(p, value.get(p["name"]), f"{where}.{p['name']}")
+
+
+def _text_problems(options: Mapping[str, Any], value: str, where: str) -> Iterable[str]:
+    if (pattern := options.get("pattern")) and not re.fullmatch(pattern, value):
+        yield f"{where} must match {pattern}"
+    if (longest := options.get("maxLength")) and len(value) > longest:
+        yield f"{where} must be at most {longest} characters"
 
 
 def _limit_problems(prop: Mapping[str, Any], value: float, where: str) -> Iterable[str]:
@@ -482,13 +485,16 @@ def _named_rows(con: duckdb.DuckDBPyConnection, check: Check) -> list[str]:
 
 
 def file_problems() -> list[str]:
-    """Problems of the contract files: ODCS schema errors, and this repository's own few rules."""
-    validator = jsonschema.Draft201909Validator(json.loads(JSON_SCHEMA.read_text(encoding="utf-8")))
+    """Problems of the contract files: what covenant finds, the ODCS schema first, and this repository's own few rules."""
+    from . import codegen
+
+    try:
+        codegen.tables()
+    except ValueError as e:
+        return [str(e)]
     problems = []
     for name in names():
         contract = load(name)
-        for error in validator.iter_errors(contract.doc):
-            problems.append(f"{name}: {error.json_path}: {error.message[:200]}")
         if contract.doc["id"] != name or contract.object["name"] != name:
             problems.append(f"{name}: id, table and file name differ")
         if contract.layer not in ("raw", "mart", "interface"):

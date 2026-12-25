@@ -1,4 +1,4 @@
-# Keeps the SHA-pinned actions, the uv lockfile, the pinned jscpd and the pre-commit hooks current, with releases that are a
+# Keeps the SHA-pinned actions, the uv lockfile and the pre-commit hooks current, with releases that are a
 # week old, so that a bad one has been noticed. Security fixes don't wait; they need Dependabot security updates switched on.
 version: 2
 updates:
@@ -20,17 +20,11 @@ updates:
     directory: /space
     schedule: {interval: monthly}
     cooldown: {default-days: 7}
-  - package-ecosystem: npm
-    directory: /tools/jscpd
-    schedule: {interval: monthly}
-    cooldown: {default-days: 7}
-    groups:
-      jscpd: {patterns: ["*"]}
   - package-ecosystem: pre-commit
     directory: /
     schedule: {interval: monthly}
     cooldown: {default-days: 7}
-    # Moved by hand, together with the uv version in ci.yml.
+    # Moved by hand, together with the uv version of covenant's setup action.
     ignore: [{dependency-name: "https://github.com/astral-sh/uv-pre-commit"}]
     groups:
       hooks: {patterns: ["*"]}

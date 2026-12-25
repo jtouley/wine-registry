@@ -241,6 +241,10 @@ def _validate(args: argparse.Namespace) -> int:
     problems = contracts.file_problems() + ontology.problems()
     problems += [problem for source in outside.sources() for problem in outside.problems(source)]
     problems += [f"{path} is out of date: wine-registry codegen --write" for path in codegen.drift()]
+    problems += [
+        f"{path} is from before covenant: delete it, then run uv run covenant generate --adopt"
+        for path in codegen.left_by_the_old_generator()
+    ]
     lake = Lake()
     if (lake.root / "manifest.json").exists():
         with warehouse.connect(lake) as con, tempfile.TemporaryDirectory() as folder:

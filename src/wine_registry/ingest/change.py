@@ -219,7 +219,8 @@ class Change:
     def called(self, wine_id: str) -> list[wines.Facts]:
         """A wine as it is on record, and once more under each name that was corrected from a later photo."""
         wine = self.wines.get(wine_id, {})
-        return [wine | names for names in ({}, *self.names_before.get(wine_id, ()))]
+        before: list[wines.Facts] = [{}, *self.names_before.get(wine_id, ())]
+        return [wine | names for names in before]
 
     def about(self, wine_id: str) -> list[Mapping[str, Any]]:
         """Every statement about a wine."""

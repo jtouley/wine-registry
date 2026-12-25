@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_bottle_photos
 name: Bottle photos and what was read from them
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -75,6 +75,8 @@ schema:
         logicalType: object
         physicalType: JSON
         description: "The validated reading. Null unless extraction_status is read or illegible. A field is null when it is not printed or not legible; the model is told never to fill one in from knowledge."
+        customProperties:
+          - {property: tolerateUnreadable, value: "A line is checked before it is written. One from before that check cannot be taken out, and stops no build."}
         properties:
           - name: labels
             logicalType: array
@@ -125,6 +127,8 @@ schema:
         logicalType: object
         physicalType: JSON
         description: "What the owner said with the photo about the bottles it adds, kept for the labels that add theirs later: when they were asked about them first, or no producer could be read. Null when nothing was said or no label was left."
+        customProperties:
+          - {property: tolerateUnreadable, value: "A line is checked before it is written. One from before that check cannot be taken out, and stops no build."}
         properties:
           - {name: storage_unit, logicalType: string, description: "Where they are kept, a storage_unit of raw_bottle_events."}
           - {name: rack_slot, logicalType: string, description: "Place inside the unit, for a photo of one bottle."}
