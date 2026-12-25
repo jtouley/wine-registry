@@ -728,7 +728,8 @@ def _without_ids(lake: Lake, text: str) -> str:
     return text
 
 
-_CODE = re.compile(r"[a-z]+(_[a-z0-9]+)+|[{}]")  # a name that only a program knows
+# A name that only a program knows. It is looked for from the start of a word only, so a word is read once.
+_CODE = re.compile(r"(?<![a-z])[a-z]+(_[a-z0-9]+)+|[{}]")
 
 
 _LISTED_IDS = re.compile(r" \((note )?[0-9a-f]{8}-[0-9a-f-]{27}(, [0-9a-f]{8}-[0-9a-f-]{27})*\)")
@@ -1666,6 +1667,7 @@ async def _step(
                 texts["if_it_is_about_those"] = [_for_the_chat(text) for text in differs]
             return texts | {"about_texts": UNTRUSTED}, None
         asked = in_words(lake, plan)
+        _question(asked.question, asked.lines)  # a line that is too long is refused before anything reads it
         said = filter(None, (_for_a_person(lake, message) for message in order_words.by_name(plan)))
         more = {f"to know {i}": message for i, message in enumerate(said, 1)}
         return plan, replace(asked, lines={**asked.lines, **more})

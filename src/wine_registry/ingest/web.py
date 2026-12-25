@@ -35,6 +35,8 @@ _NAMED = {
     "grapes": "a grape",
 }
 _YEAR = re.compile(r"\b(?:19|20)\d\d\b")
+# A long word, a full stop and more words. Looked for from the start of a word only, so a word is read once.
+_A_SENTENCE = re.compile(r"(?<!\w)\w{5,}\. +\w")
 COUNTS = ("this_wine", "any_vintage")  # what a page is about when its facts are this wine's
 
 
@@ -115,7 +117,7 @@ def add_nothing_found(
 def _stated(page: Mapping[str, Any]) -> dict[str, Any]:
     # An empty list says no more than a fact that is left out: neither wipes out what was read there before.
     line = {name: value for name, value in given(page).items() if value != []}
-    unknown = [str(k) for k in line if k not in FIELDS]
+    unknown = [str(k)[:40] for k in line if k not in FIELDS]
     if unknown:
         raise ValueError(f"Unknown: {', '.join(unknown)}. It can be {', '.join(FIELDS)}.")
     line |= {name: _day(name, line[name], line) for name in ("read_on", "published_on") if name in line}
@@ -190,7 +192,7 @@ def _refuse_no_name(field: str, name: Any) -> None:
     """It is shown in answers, a producer even as a part of the wine's name, so it must be one, and no sentence that reads as
     the server's."""
     rule, words = settings.config("web_facts")["names"], str(name or "").split()
-    is_a_sentence = len(words) > rule["most_words"] or re.search(r"\w{5,}\. +\w", str(name))
+    is_a_sentence = len(words) > rule["most_words"] or _A_SENTENCE.search(str(name))
     if is_a_sentence or {*ontology.normalise(str(name)).split()} & {*rule["never"]}:
         raise ValueError(
             f"{field} is {_NAMED[field]}, by name alone. What the person themselves says is no fact of a page: it goes to"
