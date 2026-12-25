@@ -42,6 +42,7 @@ schema:
       - {name: storage_unit, logicalType: string, physicalType: VARCHAR, description: "Where it is kept."}
       - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit."}
       - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, required: true, description: "Temperature it is kept at, °C."}
+      - {name: storage_temp_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis)."}
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
       - {name: serve_temp_min_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °F."}

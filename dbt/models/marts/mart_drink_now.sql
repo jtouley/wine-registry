@@ -58,6 +58,7 @@ select
     storage_unit,
     rack_slot,
     storage_temp_c,
+    storage_temp_basis,
     serve_temp_min_c,
     serve_temp_max_c,
     round(serve_temp_min_c * 9 / 5 + 32, 1) as serve_temp_min_f,
