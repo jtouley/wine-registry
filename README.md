@@ -76,8 +76,9 @@ nothing is lost.
 
 ### Talk to it
 
-It is meant for the assistant you already use, on your phone or in the browser, through an online version for you alone, which
-comes with a later change. It relies on nothing that only one app can do. Developers can already connect it on a computer:
+It is meant for the assistant you already use, on your phone or in the browser, through an online version for you alone:
+[docs/ONLINE.md](docs/ONLINE.md) says what to click. It relies on nothing that only one app can do. On a computer you can also
+connect it without that:
 `claude mcp add wine-registry -- uv run --directory "$PWD" wine-registry-mcp`.
 
 Then send a photo of a bottle and say "add this one", or ask in your own words: "what should I open next, a white and a red,
@@ -98,7 +99,7 @@ sentence.
 |---|---|
 | `query_cellar` | Finds your bottles by words, region, grape, place or drinking status; the whole cellar as a short list |
 | `get_drink_now_queue` | What to open first, and how to serve it; or by the last year to drink it alone |
-| `look_up_wine` | Finds a wine by words of its name, among yours and in the outside data |
+| `look_up_wine` | Says which wine a label means, or each label of a photo: among yours, also past ones, and in the outside data |
 | `explain_bottle` | Where each fact about a bottle comes from |
 | `read_photo` | Tells the assistant how to read a label |
 | `add_bottle` | Adds one bottle or several of the same wine, from the label or from what you say |

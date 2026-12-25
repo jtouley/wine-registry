@@ -700,7 +700,7 @@ def test_a_dataset_that_says_nothing_holds_a_change_up_for_seconds(lake, shared,
     shared.answers.clear()
     began = time.monotonic()
     first, _ = call("add_bottle", WINE)
-    assert "recorded without it: it has not answered yet" in first["notes"][0]
+    assert "made without it: it has not answered yet" in first["notes"][0]
     assert "has not answered yet" in first["not_in_the_dataset_yet"] and len(cellar.bottles(lake)) == 2
     took, began = time.monotonic() - began, time.monotonic()
     second, _ = call("add_bottle", WINE | {"vintage": 2021})
@@ -743,7 +743,7 @@ def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, s
         for tool, arguments in {
             "query_cellar": {"words": "imaginaire"},
             "get_drink_now_queue": {},
-            "look_up_wine": {"words": "imaginaire"},
+            "look_up_wine": {"labels": ["Domaine Imaginaire"]},
             "explain_bottle": {"bottle_id": added["bottle_id"]},
         }.items():
             early, _ = call(tool, arguments, answer=None)
@@ -830,11 +830,9 @@ def test_none_found_says_what_was_searched_and_what_comes_closest(lake, rebuilds
     for tool, asked in {
         "query_cellar": {"words": "weingut erfundn"},
         "get_drink_now_queue": {"style_filter": "red"},
-        "look_up_wine": {"words": "weingut erfundn"},
     }.items():
         answer, _ = call(tool, asked)
-        about = answer.get("nothing_in_the_cellar", answer)
-        assert about["searched"]["bottles"] == 1, tool
+        assert answer["searched"]["bottles"] == 1, tool
 
 
 def test_the_strongest_word_holds_and_the_others_are_shown_beside_it(lake, rebuilds):
@@ -1053,8 +1051,12 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     ]
     assert first["bottle_id"] == theirs and first["drink_by_is_estimate"] is True
 
-    known, _ = call("look_up_wine", {"words": "chablis"})
-    assert [b["bottle_id"] for b in known["in_the_cellar"]] == [theirs]
+    known, _ = call(
+        "look_up_wine", {"labels": ["Domaine Imaginaire Les Tests 2021", "Weingut Niemals Gehört"]}
+    )
+    [mine], nothing = (answer["in_the_cellar"] for answer in known["labels"])
+    assert (mine["how_sure"], mine["bottles_here"]) == ("same wine and year", 1) and nothing == []
+    assert "Search the web next" in known["labels"][1]["said"]
 
     facts, _ = call("explain_bottle", {"bottle_id": theirs})
     assert facts["stated"]["producer"]["value"] == "Domaine Imaginaire"

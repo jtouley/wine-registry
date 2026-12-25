@@ -460,8 +460,8 @@ def test_the_strength_the_price_and_the_size_are_no_words_of_the_name(find: Find
 
 
 def test_too_much_at_once_is_refused_in_a_sentence(names: duckdb.DuckDBPyConnection):
-    with pytest.raises(ValueError, match="At most 100 labels can be looked up at once, and these are 101"):
-        search.find_each(names, [{"text": "kvist"}] * 101)
+    with pytest.raises(ValueError, match="At most 40 labels can be looked up at once, and these are 41"):
+        search.find_each(names, [{"text": "kvist"}] * 41)
     with pytest.raises(ValueError, match="The text of label 2 is longer than 300 letters"):
         search.find_each(names, [{"text": "kvist"}, {"text": "kvist " * 60}])
     assert search.find_each(names, [{"text": "k" * 300}])[0]["wines"] == []

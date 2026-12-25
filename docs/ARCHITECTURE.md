@@ -130,9 +130,9 @@ out, and `mart_review_queue` names it and says how to correct it.
 
 ## How a bottle is found
 
-`query_cellar`, `get_drink_now_queue` and `look_up_wine` read what was asked in one way (`asked.py`). Case, accents, hyphens and
-apostrophes are no difference, and small words between names are passed over. A colour is understood as one, and a place by any
-of its names, with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
+`query_cellar` and `get_drink_now_queue` read what was asked in one way (`asked.py`). Case, accents, hyphens and apostrophes are
+no difference, and small words between names are passed over. A colour is understood as one, and a place by any of its names,
+with all that lies in it: other names are in `ontology/names_in_questions.yaml`, and which place holds which in
 `ontology/regions_hierarchy.yaml`. A wine of which only the region is on record is in that region's country.
 
 When nothing is found, the answer says what was searched and how many bottles there are, which part of the question found nothing,
@@ -391,7 +391,8 @@ is not what they like, so the cellar itself is never read as a taste.
   same wine and year, the same wine in other years, or only alike, with what to ask the person first. "Bin 7" is not "Bin 9",
   "Grenache" no "Grenache Blanc", and the house alone names no wine: such answers are only alike. The nearest other wines are
   named as what they are, with the reason, and without their facts. It reads the finished tables through the connection it is
-  given, and nothing else; on a computer that has built none, the first search fetches about 46 MB from the dataset. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
+  given, and nothing else; on a computer that has built none, the first search fetches about 46 MB from the dataset. The tool is
+  `look_up_wine`. `scripts/measure_search.py` measures it, on questions made up by `scripts/search_questions.py`.
 - **Shelf** (`recs/shelf.py`) takes readings of photos or a typed list. What the person says they like (`recs/liking.py`: makers, places,
   grapes, taste, a colour, a highest price, and what they liked less) decides which wines to take; a wine from a place they named goes
   before one that only tastes like it. A tag is only compared with prices of the same wine, or of its maker's other wines of the same
@@ -399,6 +400,38 @@ is not what they like, so the cellar itself is never read as a taste.
   answer has the best few, the ones that are at home already, the ones to skip, and a count of the rest. When nothing is known of their
   taste, it has the one question to ask first.
 - **Palate** (`mart_palate`) is the weighted mean of the wines scored well, or of everything bought. No engine uses it.
+
+## Online
+
+`online.py` serves the same tools over HTTP, for any app that speaks MCP. `space/` is its image, [ONLINE.md](ONLINE.md) says what
+the owner clicks.
+
+- **One person.** The owner signs in with Hugging Face. The account's fixed id is compared then, and with the connection of an app
+  at every request. Hugging Face's token answers that one question and is not kept.
+- **Any app, by one click of the owner** (`sign_in.py`). An app needs nothing but the address: it names itself by a document that it
+  publishes, or registers itself, as the MCP specification says. Neither gives it anything. The owner sees a page with the name of the
+  app, the whole address that the access goes to, a warning when that is new, and the choice between reading and saving. No answer
+  sends the browser on to an app without that click. An answer goes to an https address, to the owner's own device, or by a link that
+  belongs to one app (a name with a dot, or one in `config/online.yaml`): any other link could open an address that the page does
+  not show.
+- **Nothing for strangers.** Before the owner has signed in, the server keeps nothing for a caller and looks nothing up: a registration
+  is signed and handed back, and a sign-in that is under way is a signed cookie. So a stranger can neither fill its disk nor make it
+  fetch an address.
+- **Tokens** (`connections.py`) are random and good for an hour, their renewals are used once, except by an app that has a secret.
+  Only their hashes are kept, in one small file for each app. The owner can make one by hand for a script, with an end date.
+- **What an app may do** is looked up at every request, so a change on the owner's page counts at once. `config/online.yaml` names
+  the tools that are online. None takes the path of a file.
+- **No key leaves.** The key of the dataset is a secret of the Space. No other process can read the server's memory or environment,
+  also of the same user, and the programs it starts get no key.
+- **Nothing lives there.** The disk is empty at every start. Questions read the finished tables of the dataset, and a change is
+  `recorded` once the dataset has it; until then the answer says that it is not saved. Tables that a stopped server left behind the
+  lines are worked out after the next start. Only the connections outlast a restart, in a storage bucket, without which the server
+  does not start.
+- **No sessions.** Every request stands alone, so a chat goes on after a restart. The price: an app of the protocol before 2026-07-28
+  gets no question from the server, and goes the way of two calls (Safety, below). A yes is good once, and for the run of the server
+  that asked for it: its key and the list of used ones are in memory, side by side, so neither outlives the other.
+- **Limits** (`config/online.yaml`) on the size of a request, on how long a stranger's may take, and on open connections. One photo is
+  opened at a time, and its number of pixels is read before it is opened.
 
 ## Safety
 

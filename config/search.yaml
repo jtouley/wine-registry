@@ -34,7 +34,7 @@ letters_of_a_part: 3 # of a word that was run together
 longest_word_to_cut: 40 # letters; no two words of a name are longer together, and each cut takes time
 cost_of_joining: 0.5 # "font sane" for "Fontsane"
 
-labels_at_once: 100
+labels_at_once: 40 # with three wines each the answer has some 40,000 characters, and chat apps refuse much longer ones
 letters_of_a_label: 300
 candidates: 300
 least_explained: 0.85 # of the worth of the question; less, and it is another wine

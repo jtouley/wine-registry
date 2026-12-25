@@ -29,6 +29,7 @@ from typing import Annotated, Any, Literal
 import anyio
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError, ValidationError
+from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.elicitation import handle_elicit_accept, parse_elicit_response_type
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.server.transforms import Transform
@@ -50,7 +51,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import Field
 from pydantic import ValidationError as WrongValues
 
-from . import confirmations, contracts, finished, provenance, queries, settings
+from . import confirmations, contracts, finished, provenance, queries, search, settings
 from .ingest import assistant, cellar, drinking, photos, undo, units, wines
 from .ingest.change import HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
@@ -64,6 +65,17 @@ WAITS_FOR_THE_FIRST = (
     45.0  # seconds, when there are no tables at all; chat apps give up on a call after a minute
 )
 WAITS_FOR_THE_DATASET = 8.0  # seconds a change waits for what other computers added
+ONLY_HERE = (  # what the online server says of a change that the dataset does not have
+    "NOT SAVED YET. Only this server has it. It is sent again in a few minutes, and is lost if the server restarts before"
+    " that. Tell the person, and enter it again only when you have looked later and it is not there"
+)
+OUT_OF_REACH = (  # what it says of a change while it has not reached the dataset once since its start
+    "NOT SAVED. The wine server has just started and has not reached the cellar yet, so it does not know what is in it. Tell"
+    " the person, and try again in a few minutes"
+)
+UPDATED = (  # what the online server says until it has made the tables of the version before anew
+    "The wine server was updated and is working its tables out again. Nothing is lost. Ask again in a minute or two."
+)
 WAITS_TO_SEND = 15.0  # seconds until a change that is still on its way to the dataset is answered
 PULL_AFTER = 300.0  # seconds until what other computers added is fetched again before a change
 REPEAT_WITHIN = timedelta(minutes=15)  # the same bottle added twice within this is one call that came twice
@@ -91,7 +103,7 @@ mcp: FastMCP = FastMCP(
     "wine-registry",
     instructions=(
         "One person's wine cellar.\n"
-        "What they have: query_cellar. What to open: get_drink_now_queue. A wine by the words of its name: look_up_wine."
+        "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
         " Where a fact comes from: explain_bottle. How to read a photo: read_photo.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
         " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away),"
@@ -303,15 +315,22 @@ def _read(question: Callable[[finished.Reading], dict[str, Any]]) -> dict[str, A
                 raise ToolError(" ".join([*notes, _for_the_chat(str(e))])) from e
         return {**({"notes": notes} if notes else {}), **answer, "about_texts": UNTRUSTED}
 
-    return _guarded(work)
+    try:
+        return _guarded(work)
+    except ToolError as e:
+        if _is_online() and isinstance(e.__cause__, finished.AnotherVersion):
+            raise ToolError(UPDATED) from e
+        raise
 
 
 def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]:
     """What an answer from these tables has to say first."""
-    lacks = in_no_table(lake, reading.manifest)
-    notes = [f"Recorded, but not in this answer yet: {'; '.join(lacks)}."] if lacks else []
+    unsent = in_no_table(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else []
+    notes = [f"{ONLY_HERE}: {'; '.join(unsent)}."] if unsent else []
+    if lacks := [line for line in in_no_table(lake, reading.manifest) if line not in unsent]:
+        notes.append(f"Recorded, but not in this answer yet: {'; '.join(lacks)}.")
     # That they are being worked out needs no advice to do it by hand.
-    notes += [note for note in reading.notes if not (lacks and finished.BEHIND in note)]
+    notes += [note for note in reading.notes if not ((lacks or unsent) and finished.BEHIND in note)]
     if by_others := [note for note in notes if finished.OTHER_DEFINITIONS in note]:
         _log.info(by_others[0])  # changes no answer here, and the person can do nothing about it
     # None of these tools compares tastes, so texts without a vector change no answer.
@@ -330,7 +349,7 @@ def _nothing_to_read(lake: Lake, renewal: Renewal) -> str:
 
 
 _COMMAND = re.compile(
-    r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login"
+    r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login|the next sync\b"
     r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+"
     r"|add_order|record_arrival|cancel_order)\b"
 )
@@ -366,6 +385,9 @@ def _lake_to_change() -> Lake:
             _fetches[lake.root] = began, fetch
     with contextlib.suppress(TimeoutError, LakeError):
         fetch.result(max(0, began + WAITS_FOR_THE_DATASET - time.monotonic()))
+        return lake
+    if _is_online() and not finished.was_seen(lake):  # its tables would be made of this one change
+        raise ToolError(OUT_OF_REACH)
     return lake
 
 
@@ -379,7 +401,7 @@ def _about_the_fetch(lake: Lake) -> list[str]:
         if not (failed := fetch.exception()):
             return [note for said in fetch.result().notes if (note := _for_the_chat(said))]
         why = _for_the_chat(str(failed))
-    return [f"What other computers added could not be fetched, so this was recorded without it: {why}"]
+    return [f"What other computers added could not be fetched, so this change was made without it: {why}"]
 
 
 SAID_AS = {
@@ -579,10 +601,13 @@ def _send(lake: Lake, what: str) -> dict[str, str]:
         if sync.arrived:  # without a commit when the renewal had just taken them along
             return {"recorded": ": ".join(filter(None, ["in the dataset", sync.commit_url]))}
         why = sync.detail
-    return {
-        "not_in_the_dataset_yet": "It is saved on this computer and is sent again in a few minutes, so don't enter it a"
-        f" second time: {_for_the_chat(why)}"
-    }
+    kept = "It is saved on this computer and is sent again in a few minutes, so don't enter it a second time"
+    return {"not_in_the_dataset_yet": f"{ONLY_HERE if _is_online() else kept}: {_for_the_chat(why)}"}
+
+
+def _is_online() -> bool:
+    """Whether this is the online server (online.py), whose disk is emptied when it restarts: only there an app signs in."""
+    return get_access_token() is not None
 
 
 def _pushed(lake: Lake, what: str) -> Sync:
@@ -1321,23 +1346,29 @@ def get_drink_now_queue(
 
 @mcp.tool(title="Look a wine up", annotations=READ)
 def look_up_wine(
-    words: Annotated[
-        str, Field(min_length=2, max_length=200, description="Words of its name, producer, place or grape.")
+    labels: Annotated[
+        list[Annotated[str, Field(min_length=2, max_length=settings.config("search")["letters_of_a_label"])]],
+        Field(
+            min_length=1,
+            max_length=settings.config("search")["labels_at_once"],
+            description="One entry for each wine: the words of its label with the producer and the wine's name, and its year"
+            " and colour when they are known. All labels of a photo go in one call, or in several for a whole shelf.",
+        ),
     ],
-    vintage: Vintage = None,
-    colour: Colour = None,
-    limit: Annotated[int, Field(ge=1, le=50, description="How many wines of the outside data.")] = 10,
+    limit: Annotated[int, Field(ge=1, le=20, description="How many wines at most for each entry.")] = 3,
 ) -> dict[str, Any]:
-    """Wines that have every one of these words: the person's own bottles, and wines of the stored outside data.
+    """Which wine a label means, and what the stored data knows of it: the person's own wines, also past ones, and outside wines.
 
-    Look here before you search the web. The outside data is years old: a price or a rating there is of that time, and
-    says nothing about a shop today. When nothing fits, leave words out, the least certain first. Only then search the
-    web, with the wine's name alone, and say which facts come from there.
+    Look here before you search the web, and ask the person last. Each entry has `said`, what to make of it, and each wine
+    `how_sure`. "same wine and year" or "same wine, other years": its facts hold, but a price or an alcohol is of the years and
+    the source named, not today's. "only alike": it may be another wine, so settle what `check` names first. Never use the
+    facts of other_wines_like_it. When nothing fits, search the web with the wine's name and year alone, and say which facts
+    come from there. For bottles of a place or a grape use query_cellar.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
-        found = queries.look_up(reading.con, words, vintage=vintage, colour=colour, limit=limit)
-        return found | {"outside_data": provenance.outside(reading.manifest)}
+        found = search.find_each(reading.con, [{"text": label} for label in labels], limit=limit)
+        return {"labels": found, "outside_data": provenance.outside(reading.manifest)}
 
     return _read(find)
 
@@ -1382,11 +1413,11 @@ def read_photo(
     return ToolResult(content=[image, text])
 
 
-def get_ready() -> None:
+def get_ready(*, by_the_rules_here: bool = False) -> None:
     """Fetch what a first question or change needs, before anyone asks. What goes wrong is said to whoever asks."""
     with contextlib.suppress(LakeError, WarehouseError, OSError, ValueError):
         lake = _lake_to_change()
-        _renewal(lake).start()
+        _renewal(lake).start(by_the_rules_here=by_the_rules_here)
         with finished.tables(lake, build=False) as reading:
             queries.query_cellar(reading.con)
             queries.drink_now(reading.con)
