@@ -252,6 +252,7 @@ def rules() -> set[str]:
         found |= {
             f"stg_{document['id']}_{p['name']}_not_null" for p in table["properties"] if p.get("required")
         }
+        found.add(f"{document['id']}_values_are_read")
     return found
 
 
@@ -308,13 +309,14 @@ def test_every_rule_fails_on_a_file_that_breaks_it(tmp_path: Path) -> None:
     missing = broken(
         tmp_path / "missing",
         winemag=[],
-        xwines=[XWINE | {"ABV": "0.0"}],
+        xwines=[XWINE | {"ABV": "strong"}],
         xwines_ratings=[COUNTED],
         eambrosia_pdo=[PROTECTED | {"Main_var": "na"}],
     )
     assert rules() - wrong - missing == set(), "a rule that nothing here breaks"
     present = {name for name in rules() if name.endswith("_present")}
-    assert present and not present & wrong and present <= missing and "winemag_has_rows" in missing
+    assert present and not present & wrong and present <= missing
+    assert {"winemag_has_rows", "xwines_values_are_read"} <= missing
 
 
 @pytest.mark.dbt

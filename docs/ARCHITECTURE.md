@@ -39,7 +39,7 @@ flowchart TD
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
 | `raw/outside_files/` | Where each came from, when, and under which licence |
-| `raw/external_snapshots/` | Tables made of such files before those were stored |
+| `raw/external_snapshots/` | Tables made of such files before those were stored. No build reads them any more |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above, and their checksums |
 
 Two processes can write at once, because each write is a new file. Changes to the cellar, paid Vivino calls and refreshes of
@@ -84,9 +84,37 @@ and quality rules. They are used three ways, so nothing can drift:
 A build exports its tables only when every rule holds. When one breaks, the previous tables stay and the error names the rule
 and the first rows that break it.
 
+Which contract goes which way:
+
+- `contracts/outside/`, the tables other people publish, by the generator of health-data-registry: staging that types each text
+  value and says what it could not read, and a test for each rule. A broken rule is said with the build and stops nothing.
+- All others by our own `codegen.py`: their lists, vectors and JSON are types that generator does not have, and a broken rule is a
+  mistake of ours, so it stops the build. `codegen.py` is not to grow.
+
+`contracts/products/*.odps.yaml` (Open Data Product Standard 1.1.0) say what the tables are for: `cellar`, which the MCP server
+reads, and `reference_wines`, what open sources say of wines and appellations. Every mart is an output port of one of them, and
+every outside source an input port.
+
 Two lines can each be right and still contradict each other: a bottle marked as drunk on two computers, or peak years that cross
 after one of them was corrected. That does not stop a build. The event that cannot have happened, or the weaker year, is left
 out, and `mart_review_queue` names it and says how to correct it.
+
+## Outside data, from the file to the table
+
+The way of health-data-registry, with its code. The build runs it when a file, a contract, a model or the text of a Vivino answer
+changed, and else keeps the corpus as it is.
+
+| Step | Where | What happens |
+|---|---|---|
+| Stored | `raw/outside/` | The publisher's file, as it was sent (`docs/DATA_SOURCES.md`) |
+| Raw records | `outside.records` | The rows of the files a contract names in `catalog/`, each value as text, as it was written |
+| Staging | `dbt/models/base/outside/stg_*` | Generated from the contract: types, codes for "missing", keys. What cannot be read is left empty |
+| Rules | `dbt/tests/contracts/outside/` | Generated from the contract: its quality rules, and whether every value could be read |
+| Our own rules | `dbt/models/outside/int_<source>_wines` | By hand, only where a source needs one: which rows are the same wine, what counts as a vintage |
+| One shape | `int_reference_corpus` | The wines of all sources, with a contract that stops the build |
+
+A rule of a source that fails is told with every answer that names the build's warnings, and takes no row away. The staging of a
+source has a row for each row of its file; what is left out, and why, stands in the model of the next step.
 
 ## Where the bottles are
 
@@ -109,6 +137,9 @@ like any other: a newer one changes the name or the temperature it states (`inge
 package (Apache-2.0). The package is pinned to one version, since some of what is used is not its public interface:
 `tests/test_upstream.py` names each such part. Moving up is a change of its own.
 
+- **The models and tests of the outside sources** (`upstream.dbt_files`): its generator writes them from `contracts/outside/`, and
+  its dbt plugin reads the raw records. Its three dbt macros, and two of a package they need, lie in `dbt/macros` and
+  `dbt/packages`; `third_party/taken_over.yaml` names each file, where it is from and the one line that was changed.
 - **A SELECT that someone typed** (`upstream.select`): its guard reads the query and writes it anew, so nothing runs but one
   SELECT over the tables it was given, with functions from a list. The check and the query share a process of their own, which
   has no keys in its environment and is ended at the limits of `config/sql.yaml`. A few run at a time, the next waits. On macOS

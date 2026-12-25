@@ -1,12 +1,17 @@
 import copy
 import json
+import re
+import shutil
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
-from wine_registry import codegen, contracts, settings
+from wine_registry import codegen, contracts, products, settings, upstream
 from wine_registry.lake import Lake
 
 
@@ -274,3 +279,65 @@ def test_the_fingerprint_moves_with_every_line_and_not_otherwise(lake: Lake):
     assert lake.fingerprint() == after
     lake.put_outside(b"1")
     assert lake.fingerprint() != after
+
+
+# --- products --------------------------------------------------------------------------------------------------------
+
+
+def test_the_products_are_as_the_contracts_say():
+    assert products.problems() == []
+
+
+@pytest.fixture
+def product(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[Callable[[dict], object]], list[str]]:
+    """What is said when the product of the reference wines is changed."""
+
+    def change(how: Callable[[dict], object]) -> list[str]:
+        monkeypatch.setattr(settings, "ROOT", tmp_path)
+        monkeypatch.setattr(
+            settings, "CONTRACTS", shutil.copytree(contracts.CONTRACTS, tmp_path / "contracts")
+        )
+        path = settings.CONTRACTS / "products/reference_wines.odps.yaml"
+        document = settings.read_yaml(path)
+        how(document)
+        path.write_text(yaml.safe_dump(document))
+        return products.problems()
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("how", "words"),
+    [
+        (lambda d: d.pop("apiVersion"), "'apiVersion' is a required property"),
+        (lambda d: d["outputPorts"][0].update(version="0.0.9"), "dim_reference_wines is at 0.1.0, not 0.0.9"),
+        (
+            lambda d: d["outputPorts"][0].update(contractId="wines"),
+            "wines is at no version: there is no such contract",
+        ),
+        (lambda d: d["inputPorts"].pop(1), "no product reads the source winemag"),
+        (
+            lambda d: d["outputPorts"].pop(),
+            "dim_appellations has to be a mart, and an output port of one product, not of 0",
+        ),
+        (lambda d: d["outputPorts"][0].update(contractId="mart_palate"), "mart_palate has to be .* not of 2"),
+    ],
+)
+def test_a_port_that_is_not_what_its_contract_is_is_named(product, how, words: str):
+    assert re.search(words, "\n".join(product(how)))
+
+
+def test_a_product_names_what_its_tables_are_made_of():
+    models = {p.stem: p.read_text() for p in (settings.DBT / "models").rglob("*.sql")}
+    for one in upstream.products():
+        given, inputs = ({port.contract_id for port in ports} for ports in (one.outputs, one.inputs))
+        read, todo = set(), list(given)
+        while todo:
+            sql = models[todo.pop()]
+            raw, tables = (set(re.findall(rf"{name}\('(\w+)'\)", sql)) for name in ("staged", "ref"))
+            others = {t for t in tables if t in contracts.names("mart")} - given
+            read |= others | {name for name in raw if name in contracts.names("raw")}
+            todo += tables - others - given
+        assert read <= inputs, one.id

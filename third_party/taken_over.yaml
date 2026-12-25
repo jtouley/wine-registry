@@ -1,0 +1,33 @@
+# Files of other projects that lie in this repository, because the package that has them does not ship them or because
+# one of them had to be changed. tests/test_taken_over.py takes the first line off, undoes the changes named here and
+# compares the rest with the sha256 of the original, so a later version can be brought over without guessing.
+# The licence is in LICENSE-Apache-2.0.txt, and the notice that has to go with it in NOTICE-health-data-registry.txt.
+
+- project: github.com/jtouley/health-data-registry
+  version: 2715d70  # what the package 0.1.6 was made from
+  licence: Apache-2.0
+  files:
+    - path: dbt/macros/health_data_registry/generic_tests.sql
+      original: transform/macros/generic_tests.sql
+      sha256: 6b6b8605c9bd97534f7e88deefa25340ab52c1aa552848e43f3e3a443d3100b1
+    - path: dbt/macros/health_data_registry/odcs_check.sql
+      original: transform/macros/odcs_check.sql
+      sha256: c57da3d74a6519c1e98fa6750b23f946be16b73211d47db083889d9bd12feb51
+    - path: dbt/macros/health_data_registry/qualify.sql
+      original: transform/macros/qualify.sql
+      sha256: 046f682def1bfd9c752b879843d04bd95ddd457a1433ac56d794991c4c6d7167
+      changes:
+        - why: A broken rule of a contract of ours is a mistake of our own models, and stops the build.
+          theirs: "|_keeps_every_row'"
+          ours: "|_keeps_every_row|_keeps_its_contract'"
+
+- project: github.com/metaplane/dbt-expectations
+  version: 0.10.10
+  licence: Apache-2.0
+  files:
+    - path: dbt/packages/dbt_expectations/macros/schema_tests/_generalized/equal_expression.sql
+      original: macros/schema_tests/_generalized/equal_expression.sql
+      sha256: 504370b54c5f54538f936415e798027b094cf0d5da3cd7a325a3b84b9850779a
+    - path: dbt/packages/dbt_expectations/macros/schema_tests/table_shape/expect_table_row_count_to_equal_other_table.sql
+      original: macros/schema_tests/table_shape/expect_table_row_count_to_equal_other_table.sql
+      sha256: c35db9c27f7c7f0db73f3ba8674627c8376aceb6396b3d7d452a41b12996641a

@@ -233,10 +233,10 @@ def _codegen(args: argparse.Namespace) -> int:
 
 def _validate(args: argparse.Namespace) -> int:
     """The contract files, the ontology, the generated dbt files, and the lake's tables when they have been built."""
-    from . import codegen, ontology, warehouse
+    from . import codegen, ontology, products, warehouse
     from .enrichment import outside
 
-    problems = contracts.file_problems() + ontology.problems()
+    problems = contracts.file_problems() + products.problems() + ontology.problems()
     problems += [problem for source in outside.sources() for problem in outside.problems(source)]
     if not problems:  # the generated files are made from what was just checked
         problems += [f"{path} is out of date: wine-registry codegen --write" for path in codegen.drift()]

@@ -16,7 +16,7 @@ from typing import Any
 import duckdb
 import pyarrow.parquet as pq
 import pytest
-from health_data_registry import isolation, sql_guard
+from health_data_registry import dbt_raw, isolation, product, registry, sql_guard, store, transform_gen
 
 from wine_registry import settings, upstream
 
@@ -75,6 +75,16 @@ def limits(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
         (isolation.limit_child, {"memory_bytes"}),
         (isolation.limit_arenas, set()),
         (isolation.quiet_output, set()),
+        (transform_gen.generate, {"registry"}),
+        (registry.load_yaml, {"stream"}),
+        (registry.parse_contract, {"doc", "expected_id"}),
+        (registry.Registry, {"datasets", "root"}),
+        (registry.Dataset, {"entry", "contract", "semantic", "contract_sha256", "root", "matching"}),
+        (store.snapshot_dir, {"lake", "dataset_id", "snapshot_id"}),
+        (dbt_raw.Plugin.load, {"source_config"}),
+        (product.load_products, {"root"}),
+        (product.Product, {"id", "inputs", "outputs"}),
+        (product.TopicPort, {"contract_id", "version"}),
     ],
 )
 def test_the_parts_of_the_package_in_use_are_as_they_were(part, names):
@@ -88,6 +98,26 @@ def test_the_values_of_the_package_in_use_are_as_they_were():
         "list_contains" in sql_guard._DUCKDB_FUNCTIONS and "list_has_any" not in sql_guard._DUCKDB_FUNCTIONS
     )
     assert not [name for name in isolation.CHILD_ENV if "KEY" in name or "TOKEN" in name]
+
+
+def test_a_catalog_entry_of_the_package_has_the_fields_that_are_filled_in_here():
+    """They are put in without the checks of its own, which ask for much that a wine source does not have."""
+    for model, fields in {
+        registry.CatalogEntry: {"title", "contract", "hosting", "licence", "source", "conditions", "models"}
+        | {"id", "geography", "private_store"},
+        registry.Licence: {"redistribution"},
+        registry.Source: {"type", "extensions"},
+        registry.SemanticModel: {
+            "dataset",
+            "version",
+            "dimensions",
+            "measures",
+            "metrics",
+            "entities",
+            "series",
+        },
+    }.items():
+        assert fields <= set(model.model_fields), model
 
 
 def test_a_query_gives_its_columns_and_rows_as_they_are_typed(files):

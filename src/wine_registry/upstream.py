@@ -255,7 +255,8 @@ def dbt_files(titles: Mapping[str, str]) -> dict[str, str]:
     from health_data_registry import registry, transform_gen
 
     datasets = {contract: _dataset(registry, contract, title) for contract, title in titles.items()}
-    made = transform_gen.generate(registry.Registry(datasets=datasets, root=settings.ROOT))
+    # In a folder with nothing else in it: in ours the generator would take the products and tables for some of its own.
+    made = transform_gen.generate(registry.Registry(datasets=datasets, root=settings.CONTRACTS / "outside"))
     folders = {
         "transform/models/staging": "models/base/outside",
         "transform/models/intermediate": "models/base/outside",
@@ -330,6 +331,13 @@ def keep_records(
     folder.mkdir(parents=True)
     (folder / "manifest.json").write_text(json.dumps(dataclasses.asdict(manifest)), encoding="utf-8")
     (lake / "datasets" / contract / "LATEST").write_text(snapshot, encoding="utf-8")
+
+
+def products() -> list[Any]:
+    """The data products in contracts/products: each with its id, its inputs and its outputs."""
+    from health_data_registry import product
+
+    return [*product.load_products(settings.ROOT).values()]
 
 
 def build_env(lake: Path) -> dict[str, str]:

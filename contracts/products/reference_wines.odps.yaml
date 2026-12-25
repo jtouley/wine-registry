@@ -1,0 +1,58 @@
+# ODPS data product (Open Data Product Standard 1.1.0). Each port is a table with an ODCS contract; `make validate-odcs`
+# checks the ports against the contracts.
+apiVersion: v1.1.0
+kind: DataProduct
+id: reference_wines
+name: Reference wines
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: >-
+    What open sources say about wines and appellations, in one shape: to find wines like one that was liked, and to know
+    what an appellation may be made of.
+  usage: >-
+    To compare a wine with, and to explain it. A source's rating says how well known and how liked a wine is there, on a
+    scale of its own, and is never the owner's.
+  limitations: >-
+    The licences of the sources are in docs/DATA_SOURCES.md. One allows no commercial use, and the texts of its reviews are
+    not the collector's to give, so this product stays in the private dataset. The wines are of the years up to 2022.
+tags: [wine, open data]
+inputPorts:
+  - name: raw_outside_files
+    version: 0.1.0
+    contractId: raw_outside_files
+  - name: winemag
+    version: 0.1.0
+    contractId: winemag
+  - name: xwines
+    version: 0.1.0
+    contractId: xwines
+  - name: xwines_ratings
+    version: 0.1.0
+    contractId: xwines_ratings
+  - name: eambrosia_pdo
+    version: 0.1.0
+    contractId: eambrosia_pdo
+  - name: raw_vivino_lookups
+    version: 0.1.0
+    contractId: raw_vivino_lookups
+  - name: raw_wine_records
+    version: 0.1.0
+    contractId: raw_wine_records
+outputPorts:
+  - name: dim_reference_wines
+    description: >-
+      The wines of every outside source, one row for each.
+    type: tables
+    version: 0.1.0
+    contractId: dim_reference_wines
+  - name: dim_appellations
+    description: >-
+      Every country, region, appellation and vineyard a bottle can be from, with soils, grapes and rules.
+    type: tables
+    version: 0.1.0
+    contractId: dim_appellations
+customProperties:
+  - property: question
+    value: "Which wines are like this one, and what is allowed in this appellation?"
