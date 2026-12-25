@@ -389,6 +389,7 @@ def test_every_file_is_staged_whole(lake: Lake, tmp_path: Path):
     assert {("1er cru", "tier"), ("grand cru", "tier"), ("riserva", "added"), ("brut", "sparkling")} <= set(
         words
     )
+    assert {(word, "grape_filler") for word in ("blanc", "noir", "gris", "petit", "st")} <= set(words)
     colours = {word: colour for (word, role), colour in words.items() if role == "colour"}
     assert [colours[w] for w in ("rouge", "bianco", "blanco", "rosado")] == ["red", "white", "white", "rose"]
     sparkling = {s["scope_id"] for s in rows("ontology_styles") if s["is_sparkling"]}

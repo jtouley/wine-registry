@@ -228,7 +228,8 @@ models:
     description: Slug of producer, cuvée, appellation, classification and vintage.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation, classification and cuvée, for people.
+    description: Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when
+      a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it.
   - name: producer
     data_type: VARCHAR
     description: Producer.
@@ -499,7 +500,7 @@ models:
     description: The wine.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation and cuvée.
+    description: The wine's name for people, with its vintage (dim_wines.display_name).
   - name: producer
     data_type: VARCHAR
     description: Producer.
@@ -647,7 +648,7 @@ models:
     description: The wine.
   - name: display_name
     data_type: VARCHAR
-    description: Vintage, producer, appellation and cuvée.
+    description: The wine's name for people, with its vintage (dim_wines.display_name).
   - name: colour
     data_type: VARCHAR
     description: Colour.
