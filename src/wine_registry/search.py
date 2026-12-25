@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
@@ -585,6 +586,8 @@ def doubts(fit: Fit, found: Sequence[Fit]) -> list[str]:
         why.append(f"its producer is {producer}, which the question does not say in full")
     if fit.unstated_name:
         why.append(f"its name is {name}, which the question does not say in full")
+    if name and _has_other_letters(name):
+        why.append(f"its name is {name}, and only Latin letters were compared")
     if fit.left_over:
         why.append(f"it does not have {' '.join(fit.left_over)} in its name")
     why += [f"{word} was read as {other}" for word, other in fit.read_as.items()]
@@ -597,6 +600,10 @@ def doubts(fit: Fit, found: Sequence[Fit]) -> list[str]:
     if not why and any(f.is_in_full and not _one_wine(f.wine, fit.wine) for f in found):
         why.append("another wine here has the same name, from another place or in another colour")
     return why
+
+
+def _has_other_letters(text: str) -> bool:
+    return any(c.isalpha() and c not in "ªº" and "LATIN" not in unicodedata.name(c, "") for c in text)
 
 
 def _one_wine(a: Wine, b: Wine) -> bool:

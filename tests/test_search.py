@@ -74,6 +74,8 @@ OUTSIDE += [
     outside("Mendro", 2015, "Halvard", "Alder Valley", "Merlot", "red"),
     outside("Mendro", 2015, "Halvard", "Alder Valley", "Syrah", "red"),
     outside("Norbeck Valley", 2015, "Merlot", "Osmond", "Merlot", "red"),
+    outside("Pravdin", 2015, "Красный", "Osmond", "Merlot", "red"),
+    outside("Pravdin", 2015, "Чёрный", "Osmond", "Merlot", "red"),
     outside("Oxter 7", 2015, "Reserve 7", "Osmond", "Merlot", "red"),
     outside("Oxter 7", 2015, "Block 4-2", "Osmond", "Merlot", "red"),
     outside("J. Lunmere", 2014, "Merlot Reserve", "Osmond", "Merlot", "red"),
@@ -321,6 +323,13 @@ def test_a_number_that_is_there_twice_or_in_another_order_is_another_number(
 ):
     [wine] = find(asked)["wines"]
     assert (wine["how_sure"], wine["check"]) == (how_sure, check)
+
+
+def test_names_in_letters_that_are_not_compared_stay_two_wines_and_say_so(find: Find):
+    wines = find("Pravdin Merlot 2015")["wines"]
+    assert {(w["name"], w["check"]) for w in wines} == {
+        (name, f"its name is {name}, and only Latin letters were compared") for name in ("Красный", "Чёрный")
+    }
 
 
 def test_a_number_of_the_cellars_own_wines_counts_too(find: Find):

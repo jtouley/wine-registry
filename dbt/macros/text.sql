@@ -19,6 +19,11 @@
     ))
 {%- endmacro %}
 
+{#- The letters that normalise leaves out because they are not Latin. -#}
+{% macro other_letters(text) -%}
+    regexp_replace(lower({{ text }}), '[\p{Latin}\P{L}ªº]+', '', 'g')
+{%- endmacro %}
+
 {% macro quoted(text) -%}
     '{{ text | replace("'", "''") }}'
 {%- endmacro %}

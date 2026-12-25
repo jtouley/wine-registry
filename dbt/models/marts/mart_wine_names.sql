@@ -40,11 +40,12 @@ worded as (
 keyed as (
     select
         *,
-        -- What the rows of one wine share. A name made of nothing but such words keeps them.
+        -- What the rows of one wine share. A name made of nothing but such words keeps them. Letters that are not Latin make no
+        -- words to be found by, but they tell two wines apart.
         array_to_string(list_sort(
             coalesce(nullif(list_filter(name_words, lambda w: not list_contains({{ var("same_wine_without") }}, w)), []), name_words)
-        ), ' ') as name_key,
-        array_to_string(list_sort(producer_words), ' ') as producer_key
+        ), ' ') || {{ other_letters("coalesce(name, '')") }} as name_key,
+        array_to_string(list_sort(producer_words), ' ') || {{ other_letters("producer") }} as producer_key
     from worded
 )
 

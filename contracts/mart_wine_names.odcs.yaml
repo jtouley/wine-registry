@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "What the outside wines are called, the years and sources of one wine together, so that a wine can be found by the words of its label."
   usage: "Look the words up in mart_wine_words, then compare them with the word lists here (wine_registry.search does both). What is known of the wine is in dim_reference_wines, by reference_ids."
-  limitations: "Two rows are one wine when producer, name, place and colour are the same words. A number or a letter is a word: \"Bin 7\" is not \"Bin 9\". A source that names the place otherwise, or leaves out a word, makes a second row. One that names the grape otherwise does not, so a row can have two grapes: the search then says so. Third-party names under each corpus's own licence (docs/DATA_SOURCES.md): private use."
+  limitations: "Two rows are one wine when producer, name, place and colour are the same words. A number or a letter is a word: \"Bin 7\" is not \"Bin 9\". Letters that are not Latin tell two wines apart, but nothing can be found by them. A source that names the place otherwise, or leaves out a word, makes a second row. One that names the grape otherwise does not, so a row can have two grapes: the search then says so. Third-party names under each corpus's own licence (docs/DATA_SOURCES.md): private use."
 schema:
   - name: mart_wine_names
     physicalName: mart_wine_names
