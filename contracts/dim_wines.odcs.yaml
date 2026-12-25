@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_wines
 name: Wines, enriched from the ontology
-version: 0.6.0
+version: 0.7.0
 status: draft
 domain: wine
 description:
@@ -39,13 +39,15 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         required: true
-        description: "Where the colour comes from. All but stated are inferred."
+        description: "Where the colour comes from. All but stated are inferred; likely_* are only likely, and are said so."
         enum:
           - {value: stated, description: "Stated as the colour, by the owner or from a photo."}
           - {value: label, description: "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."}
           - {value: appellation, description: "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."}
           - {value: page, description: "On a page that the owner's assistant read. It counts where neither the owner nor the label tells the colour."}
           - {value: grape, description: "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."}
+          - {value: likely_wine, description: "Most likely, never stated: the colour of most outside wines of the same maker, place and name (int_likely_colours)."}
+          - {value: likely_place, description: "Most likely, never stated: the colour of most outside wines of its appellation (int_likely_colours)."}
           - {value: unknown, description: "No colour."}
       - name: sweetness
         logicalType: string

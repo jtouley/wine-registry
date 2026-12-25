@@ -46,7 +46,7 @@ page_contradictions as (
                 when w.colour_basis in ('stated', 'label', 'appellation') and f.said <> w.colour
                     then 'the colour ' || f.said || ', on record ' || w.colour
                 -- Then the grapes on record are those of another colour, or it would count (int_wine_traits).
-                when w.colour_basis in ('grape', 'unknown') and not f.is_disputed
+                when w.colour_basis in ('grape', 'unknown', 'likely_wine', 'likely_place') and not f.is_disputed
                     then 'the colour ' || f.said || ', on record ' || array_to_string(w.grapes, ', ')
             end
             when 'abv' then case
@@ -83,7 +83,7 @@ page_disputes as (
         and case f.fact
             when 'producer' then w.producer is null
             when 'appellation_label' then w.appellation_label is null
-            when 'colour' then w.colour_basis in ('grape', 'unknown')
+            when 'colour' then w.colour_basis in ('grape', 'unknown', 'likely_wine', 'likely_place')
             when 'abv' then w.abv is null
             when 'grapes' then w.grapes = [] and w.unknown_grapes = []
             when 'grape_shares' then w.grapes <> [] and w.grape_shares is null
@@ -316,8 +316,12 @@ items as (
             when len(place_colours) = 1 then ': ' || place_name || ' makes only ' || place_colours[1] || ' wine, of other grapes'
             else ''
         end
-        || '. Until it' || case when grapes_basis <> 'stated' then ' or the grape' else '' end || ' is stated, the wine has '
-        || coalesce(nullif(lacking, ''), 'only what was stated for it') || '.' as detail
+        || case
+            when starts_with(colour_basis, 'likely')
+                then '. Until it is stated, the wine counts as most likely ' || replace(colour, 'rose', 'rosé') || '.'
+            else '. Until it' || case when grapes_basis <> 'stated' then ' or the grape' else '' end || ' is stated, the wine has '
+                || coalesce(nullif(lacking, ''), 'only what was stated for it') || '.'
+        end as detail
     from wines
     where list_contains(questions, 'unknown_colour')
     union all by name

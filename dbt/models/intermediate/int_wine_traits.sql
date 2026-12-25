@@ -1,9 +1,9 @@
 -- Colour, sparkling or still, grapes and soils of every wine: what was stated, else what its label says, else what its
 -- appellation implies: its usual grapes only where its rules prescribe grapes, and never for a stated one that the
 -- ontology does not know. A colour on a page that was read comes after all that the label tells. For the colour the grapes
--- come last, when they share a colour and the appellation makes such a wine: Champagne is made of black grapes too, and so is
--- the rosé of Provence. A colour that nothing tells stays null, and
--- mart_review_queue asks for it. ontology.style() in Python reads the appellation and the grapes alike.
+-- come after that, when they share a colour and the appellation makes such a wine: Champagne is made of black grapes too, and
+-- so is the rosé of Provence. When nothing tells it and no grape is on record, the colour that the outside wines make likely
+-- is taken (int_likely_colours), and said to be likely; mart_review_queue still asks for it. ontology.style() in Python reads the appellation and the grapes alike.
 -- A wine whose appellation does not resolve is here too, with a null appellation_id.
 with placed as (
     select
@@ -103,20 +103,30 @@ evidence as (
     left join {{ staged('ontology_rose_places') }} as r on r.appellation_id = p.appellation_id
 ),
 
+-- Not of a wine with grapes on record, a colour word in its cuvée, or bubbles: then more is known than a share can weigh.
+likely as (
+    select e.wine_id, l.colour, l.basis
+    from evidence as e
+    inner join {{ ref('int_likely_colours') }} as l on l.wine_id = e.wine_id
+    where e.stated_grapes = [] and e.unknown_grapes = [] and e.cuvee_colours = [] and e.told_sparkling is not true
+),
+
 typed as (
     select
-        *,
-        coalesce(stated_colour, label_colour, only_colour, page_colour, grape_colour) as colour,
+        e.*,
+        coalesce(stated_colour, label_colour, only_colour, page_colour, grape_colour, k.colour) as colour,
         case
             when stated_colour is not null then 'stated'
             when label_colour is not null then 'label'
             when only_colour is not null then 'appellation'
             when page_colour is not null then 'page'
             when grape_colour is not null then 'grape'
+            when k.colour is not null then 'likely_' || k.basis
             else 'unknown'
         end as colour_basis,
         coalesce(told_sparkling, false) as is_sparkling
-    from evidence
+    from evidence as e
+    left join likely as k on k.wine_id = e.wine_id
 ),
 
 -- The kind of blend the label names, such as a Meritage: at the end of a name, where it says what the wine is, not in

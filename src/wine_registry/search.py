@@ -717,15 +717,17 @@ def _told_apart(fit: Fit) -> dict[str, Any]:
 _ON_RECORD = """
 WITH wines AS (
     SELECT wine_id, nullif(producer, 'Unknown producer') AS producer, concat_ws(' ', cuvee, classification) AS name,
-        appellation_label AS place, vintage, is_nv, colour, w.grapes, w.usual_grapes, w.country, w.region,
-        a.hierarchy
+        appellation_label AS place, vintage, is_nv,
+        CASE WHEN NOT starts_with(colour_basis, 'likely') THEN colour END AS colour,
+        CASE WHEN starts_with(colour_basis, 'likely') THEN 'most likely ' || colour END AS likely_colour,
+        w.grapes, w.usual_grapes, w.country, w.region, a.hierarchy
     FROM dim_wines AS w LEFT JOIN dim_appellations AS a USING (appellation_id)
     UNION ALL
-    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, usual_grapes, country, region,
+    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, NULL, grapes, usual_grapes, country, region,
         hierarchy
     FROM mart_cellar_current WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines)
     UNION
-    SELECT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, [], country, region, NULL
+    SELECT wine_id, producer, cuvee, appellation, vintage, NULL, colour, NULL, grapes, [], country, region, NULL
     FROM mart_on_order
     WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines UNION ALL SELECT wine_id FROM mart_cellar_current)
 ),
@@ -770,4 +772,6 @@ def _every(wine: Wine) -> Iterable[str]:
 def _described_own(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]:
     shown = ("wine_id", "producer", "name", "place", "vintage", "colour", "bottles_here", "bottles_ever")
     maybe = {k: fit.wine[k] for k in ("bottles_on_order", "look_up") if fit.wine[k]}
+    if fit.wine["likely_colour"]:
+        maybe["colour"] = fit.wine["likely_colour"]
     return {k: fit.wine[k] for k in shown} | maybe | _how_well(fit, found, asked)
