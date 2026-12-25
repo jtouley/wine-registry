@@ -17,6 +17,7 @@ select
     w.country,
     w.region,
     w.grapes,
+    w.usual_grapes,
     w.grapes_basis,
     w.soils,
     w.oak_regime,
@@ -43,6 +44,7 @@ select
     d.window_override_reason,
     w.serve_temp_min_c,
     w.serve_temp_max_c,
+    w.serve_temp_basis,
     w.decant_minutes,
     w.glass
 from {{ ref('int_wine_enriched') }} as w

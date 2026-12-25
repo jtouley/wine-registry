@@ -519,6 +519,15 @@ def test_a_bottle_of_unknown_colour_is_named_not_paired(cellar):
     assert "Beaujolais Blanc" in names(pair(con, "roast chicken", limit=10))
 
 
+def test_a_usual_grape_finds_a_bottle_and_is_no_reason_for_it(cellar):
+    """Nobody stated the grape of it: the rules of its place name one."""
+    con = cellar(change={"Verduno Pelaverga": {"grapes": [], "usual_grapes": ["nebbiolo"]}})
+    asked = pair(con, "roast chicken", asked=Limits(only=("Nebbiolo",)), limit=10)
+    assert names(asked) == ["Verduno Pelaverga"]
+    liked = pair(con, "roast chicken", likes="Nebbiolo", limit=10)
+    assert "which you named" not in str(liked["pairings"])
+
+
 def test_what_to_buy_keeps_to_the_colour_too(cellar):
     axes = dict(zip(AXES, WINES["Verduno Pelaverga"][1], strict=True))
     reference = [
