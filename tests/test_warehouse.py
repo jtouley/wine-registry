@@ -2209,10 +2209,13 @@ def test_the_main_grape_of_the_place_adds_nothing_to_a_blend_the_label_names(tmp
         STYLES,
         {"wine_id": "untold", "appellation_id": "tl-mere"},
         {"wine_id": "blend", "appellation_id": "tl-mere", "label_blend": "testblend"},
+        {"wine_id": "blend-of-red", "appellation_id": "tl-mere", "label_blend": "testtwo"},
     )
     assert (found["untold"]["curve_source"], found["untold"]["curve"]) == ("appellation", [1, 2, 3, 5])
     # No ageing curve of that blend is known.
     assert (found["blend"]["structure_basis"], found["blend"]["curve"]) == ("label", None)
+    # This one is never white, as the wine is: still not a matter for the grape of the place.
+    assert (found["blend-of-red"]["structure_basis"], found["blend-of-red"]["curve"]) == (None, None)
 
 
 DENIED = [
