@@ -44,6 +44,7 @@ from starlette.routing import Route
 
 from wine_registry import finished, mcp_server, online, sign_in, warehouse
 from wine_registry import lake as lake_module
+from wine_registry import settings as app_settings
 from wine_registry.ingest import cellar
 from wine_registry.lake import LakeError
 from wine_registry.renewal import Renewal
@@ -1149,6 +1150,30 @@ def test_any_other_app_saves_with_what_it_was_shown_and_not_without(online_serve
     assert "nothing_saved_yet" in add(BOTTLE | {"vintage": 2020, "confirmation": shown["confirmation"]})
     assert not lines(sent_to.files)
     assert "recorded" in add(BOTTLE | {"confirmation": shown["confirmation"]})
+
+
+@pytest.mark.parametrize(
+    "now, said, day",
+    [
+        ("2026-12-25T00:30", "yesterday", "2026-12-24"),
+        ("2026-12-24T23:30", "today", "2026-12-24"),  # in UTC it is the 25th already
+        ("2026-12-24T23:30", "yesterday", "2026-12-23"),
+    ],
+)
+def test_we_had_this_last_night_is_the_day_where_the_owner_is(online_server, sent_to, clock, now, said, day):
+    """The server may run in another part of the world."""
+    clock(now)
+    photo = partial(ask, online_server, App(online_server).connect()["access_token"], "ingest_bottle_photo")
+    label = BOTTLE | {"is_nv": False, "legibility": "clear"}
+    drunk = {"photo_role": "front_label", "purpose": "past", "day": said}
+    drunk["reading"] = {"labels": [label], "unread_bottles": 0}
+    shown = photo(drunk)
+    assert f"- day: {day}" in shown["nothing_saved_yet"] and not lines(sent_to.files)
+    assert "recorded" in photo(drunk | {"confirmation": shown["confirmation"]})
+    [note] = mcp_server.Lake().rows("raw_tasting_notes")
+    assert app_settings.day_of(note["opened_at"]).isoformat() == day
+    tomorrow = photo(drunk | {"day": "2026-12-26"})
+    assert "is still to come. Which day was it?" in tomorrow["ask"]
 
 
 @pytest.mark.parametrize("more", [{}, {"one_more": True}])

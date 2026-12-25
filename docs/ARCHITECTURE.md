@@ -228,7 +228,7 @@ A photo of a label does not say it, so the person is asked, and until they said,
 | `cellar` | A bottle to keep: one that is here, or a new one |
 | `drinking` | Their bottle is opened or consumed. One that never was in the cellar is not added: the next row holds for it |
 | `elsewhere` | The wine and the tasting, with where it was drunk and the price on the menu if they said so. No bottle |
-| `past` | A bottle of theirs that they had once: the wine, and that it was theirs. No bottle, no day, no opinion unless they say one |
+| `past` | A bottle of theirs that they drank, last night or years ago: the wine, and that it was theirs. One that is still in the cellar is marked as drunk, once they say which. No new bottle, no day and no opinion unless they say one |
 | `looking` | Nothing |
 | `ordered` | Nothing from the photo, which is not kept either: `add_order` takes what the order says (next section) |
 
@@ -237,9 +237,11 @@ the palate. It is not in the inventory, the drinking queue, the counts or the re
 recommended; one that was theirs (`own_bottle`) is known to them, like the bottles of the cellar. Without a score it was drunk, and
 no more is concluded from it.
 
-**A day nobody named stays unknown.** Only a bottle that they are drinking is opened now. Without a day an opening comes before all
-that is dated and an end after it, so neither contradicts a date on record. The time at which a bottle was entered is not taken for
-the day it was bought: it may have been drunk before that.
+**A day nobody named stays unknown.** One they did name, such as last night, holds for the whole photo, and the question before
+saving shows it. When it is still to come, or the wine is one to keep, the person is asked what was on that day. Only a bottle
+that they are drinking is opened now. Without a day an opening comes before all that is dated and an end after it, so neither
+contradicts a date on record. The time at which a bottle was entered is not taken for the day it was bought: it may have been
+drunk before that.
 
 `ingest_photos` takes several photos with one answer, and `add_past_wines` wines without a photo. A score or a price is of one
 wine, so it goes with one photo.
@@ -365,6 +367,10 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   a remark on it is no dislike. What was said of it on an earlier day, before anybody found a fault, still counts
   (`int_faulty_bottles`): the wine was good on the first evening, and only the rest turned. "I drank it", and later "it was corked":
   the entry of that bottle is changed after a yes (`log_tasting` with `instead`), with the day it has, and no other one is touched.
+- **"The Chablis on Friday was corked"**, in a new conversation, names a bottle that is in no answer about the cellar any more.
+  `log_tasting_event` takes the words for the wine too, and `ingest/meant.py` finds the bottles they can mean, gone ones included.
+  One of the day they said goes first. A closed one is meant only when none that was opened fits. When several do, or the only one
+  is of another day, it asks. `query_cellar` says in one line, `gone`, how many of those that are gone fit a question, and the last.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.

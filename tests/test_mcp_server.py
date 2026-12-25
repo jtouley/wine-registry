@@ -642,6 +642,62 @@ def test_a_closed_bottle_said_to_be_corked_may_be_the_one_they_drank(lake, their
     assert cellar.bottle_state(lake, sound)["status"] == "in_cellar"
 
 
+def test_a_bottle_that_is_gone_is_changed_by_the_words_for_its_wine(lake, theirs, rebuilds):
+    """In a new conversation nobody has its id. The answer to a question that is open has one for each."""
+    said = {"wine": "Les Tests", "status": "corked"}
+    days = [settings.today() - timedelta(days=n) for n in (1, 3)]
+    cellar.log_tasting(lake, theirs, "consumed", occurred_at=days[1])
+    other = cellar.add_bottle(lake, **WINE, storage_unit="basement_fridge_1", rack_slot="A2")["bottle_id"]
+    asked, _ = call("log_tasting_event", said | {"day": str(days[0])})
+    assert [(one["bottle_id"], one["is_now"]) for one in asked["which"]] == [
+        (theirs, f"drunk, {days[1]}"),
+        (other, "unopened in your cellar, basement fridge 1, A2"),
+    ]
+    assert "ask which one it was" in asked["next"] and "recorded" not in asked
+    done, [question] = call("log_tasting_event", said)
+    assert question.startswith(
+        f"Change what is on record of the bottle that you drank on {days[1]}: it was corked?"
+    )
+    assert "recorded" in done
+    assert {b: s["status"] for b, s in cellar.bottles(lake).items()} == {theirs: "corked", other: "in_cellar"}
+    again, asked = call("log_tasting_event", said)
+    assert asked == [] and again["already_recorded"].startswith("corked since")
+
+
+def test_a_search_says_in_one_line_that_a_bottle_that_is_gone_fits(lake, theirs, rebuilds):
+    """One that is here is easily taken for the one they speak of, and "do I still have it?" is answered too."""
+    day = settings.today() - timedelta(days=3)
+    [first, second] = [cellar.add_bottle(lake, **WINE)["bottle_id"] for _ in range(2)]
+    cellar.log_tasting(lake, theirs, "gifted", occurred_at=day)
+    then = "For what became of it, or a fault: log_tasting_event with `wine`."
+    fits = f"1 that is gone fits: {wines.name(WINE)}, given away, {day}. {then}"
+    for asked in (
+        {"words": "les tests"},
+        {"region": "Chablis"},
+        {"words": "Imaginaire", "region": "Chablis"},
+    ):
+        assert call("query_cellar", asked)[0]["gone"] == fits, asked
+    cellar.log_tasting(lake, first, "corked")
+    cellar.log_tasting(lake, second, "consumed", occurred_at=day - timedelta(days=1))
+    assert call("query_cellar", {"words": "Chablis"})[0]["gone"] == (
+        f"3 that are gone fit, the last one: {wines.name(WINE)}, given away, {day}. {then}"
+    )
+    for asked in ({}, {"words": "Barolo"}, {"words": "Chablis", "drink_status": "PEAK"}):
+        assert "gone" not in call("query_cellar", asked)[0], asked
+
+
+def test_a_wine_that_is_on_no_record_is_said_to_be_none(lake, theirs, waiting):
+    before = lines(lake)
+    none, asked = call("log_tasting_event", {"wine": "Barolo", "status": "corked"})
+    assert "no bottle is on record as 'Barolo', neither here nor gone" in none["next"] and asked == []
+    ordered, _ = call("log_tasting_event", {"wine": "Les Tests 2019", "status": "corked"})
+    assert "1 of it are on order" in ordered["next"]
+    for both in ({}, {"wine": "Les Tests", "bottle_id": theirs}):
+        with pytest.raises(ToolError, match="Give the bottle_id, or wine"):
+            call("log_tasting_event", both | {"status": "corked"})
+    assert lines(lake) == before
+
+
 def test_every_question_tells_two_wines_of_one_maker_apart_as_the_tables_do(lake, rebuilds):
     """One maker, place and year, and only the grape is another. A wine without a year says so."""
     maker = {"producer": "Mas Essai", "appellation_label": "Alto Adige"}
@@ -966,11 +1022,12 @@ def test_a_day_that_cannot_be_is_refused_before_anyone_is_asked(lake, rebuilds):
     assert f"- day: {drunk['day']}" in question and answer["recorded"]
 
 
-@pytest.mark.parametrize("days", ["today", 0, 1, 30])
+@pytest.mark.parametrize("days", ["today", "yesterday", 0, 1, 30])
 def test_the_day_they_said_is_on_record_also_for_a_bottle_recorded_today(lake, theirs, days):
-    day = said = (settings.today() - timedelta(days=days if days != "today" else 0)).isoformat()
-    if days == "today":
-        said = "today"
+    in_words = {"today": 0, "yesterday": 1}
+    day = said = (settings.today() - timedelta(days=in_words.get(days, days))).isoformat()
+    if days in in_words:
+        said = days
     answer, [question] = call("log_tasting_event", {"bottle_id": theirs, "status": "consumed", "day": said})
     assert answer["recorded"] and f"- day: {day}" in question
     assert str(settings.day_of(cellar.bottles(lake)[theirs]["status_since"])) == day
@@ -1808,7 +1865,7 @@ def test_what_a_newer_version_recorded_is_passed_over_and_said_to_be(
     a_newer_version_adds(lake, table, **{column: "evaporated"})
     marked = "Weingut Erfunden (something this version does not know); " * (column == "event_type")
     for tool, arguments in {
-        "query_cellar": {},
+        "query_cellar": {"words": "Chablis"},
         "get_drink_now_queue": {},
         "get_orders": {},
         "look_up_wine": {"labels": ["Weingut Erfunden"]},
@@ -2032,6 +2089,63 @@ def of_a_drink(purpose="past", **more):
     """The photo of a wine they drank, sent in the chat: the answer, and what the person was asked."""
     photo = {"photo_role": "front_label", "purpose": purpose, "reading": reading(LABEL)}
     return call("ingest_bottle_photo", photo | more)
+
+
+@pytest.mark.parametrize(
+    "purpose, said, day, is_here, becomes",
+    [
+        ("past", "yesterday", "2026-12-24", True, "consumed"),
+        ("past", "yesterday", "2026-12-24", False, None),
+        ("past", None, None, False, None),
+        ("elsewhere", "2026-12-20", "2026-12-20", False, None),
+        ("drinking", "yesterday", "2026-12-24", True, "opened"),
+        ("drinking", None, "2026-12-25", True, "opened"),
+    ],
+)
+def test_a_photo_of_what_they_drank_comes_with_its_day(
+    lake, rebuilds, clock, purpose, said, day, is_here, becomes
+):
+    """We had this last night: the photo comes the next morning."""
+    clock("2026-12-25T09:00")
+    theirs = cellar.add_bottle(lake, **WINE, vintage=2021)["bottle_id"] if is_here else None
+    done, [question] = of_a_drink(purpose, day=said, answers={"1": theirs} if theirs else None)
+    assert f"- day: {day or 'you did not say'}" in question.splitlines() and "recorded" in done
+    if theirs:
+        [bottle] = cellar.bottles(lake).values()
+        assert (bottle["status"], settings.day_of(bottle["status_since"]).isoformat()) == (becomes, day)
+        return
+    [note] = lake.rows("raw_tasting_notes")
+    assert (note["opened_at"] and settings.day_of(note["opened_at"]).isoformat()) == day
+    assert note["own_bottle"] is (purpose == "past") and cellar.bottles(lake) == {}
+
+
+def test_a_day_on_which_they_cannot_have_drunk_it_is_asked_about(lake, rebuilds, clock):
+    clock("2026-12-25T09:00")
+    theirs = cellar.add_bottle(lake, **WINE, vintage=2021)["bottle_id"]
+    before = lines(lake)
+    for purpose, day, more, asks in (
+        ("past", "2026-12-26", {}, "2026-12-26 is still to come"),
+        ("cellar", "yesterday", {}, "did you buy the wine, or drink it"),
+        ("looking", "2026-12-24", {}, "did you buy the wine, or drink it"),
+        (None, "2026-12-24", {"bottle_id": theirs}, "did you buy the wine, or drink it"),
+    ):
+        answer, asked = of_a_drink(purpose, day=day, **more)
+        assert asks in answer["ask"] and "purchase_date" in answer["next"] and asked == []
+    with pytest.raises(ToolError, match="'last week' is not a day"):
+        of_a_drink("past", day="last week")
+    assert "What is this wine to you" in of_a_drink(None, day="yesterday")[0]["ask"]
+    assert lines(lake) == before
+
+
+def test_the_day_can_be_said_later_with_the_photo(lake, photo, rebuilds, clock):
+    clock("2026-12-25T09:00")
+    of_it = {"image_path": str(photo)}
+    of_a_drink("past", **of_it)
+    more, [question] = of_a_drink("past", day="yesterday", **of_it)
+    [note] = wines.latest(lake, "raw_tasting_notes").values()
+    assert settings.day_of(note["opened_at"]).isoformat() == "2026-12-24" and "- day: 2026-12-24" in question
+    again, asked = of_a_drink("past", day="2026-12-24", **of_it)
+    assert "on record already" in again["next"] and asked == []
 
 
 def test_what_they_say_with_a_photo_does_not_look_saved(lake, rebuilds):
@@ -2266,6 +2380,56 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     assert [entry["what"] for entry in facts["recorded"]] == ["acquired"]
     with pytest.raises(ToolError, match="take the id from query_cellar"):
         call("explain_bottle", {"bottle_id": "nobody"})
+
+
+# What a person says on 2026-05-05, a Tuesday, in a conversation that has not seen their cellar; the call that follows from
+# the text of the tool; and the bottles that it may be of, or none. Written before the code.
+IN_A_NEW_CONVERSATION = {
+    "The white we had on Friday was corked.": ("white", "corked", "2026-05-01", ["chablis"]),
+    "That Chablis last week was off, like wet cardboard.": ("Chablis", "corked", None, ["chablis"]),
+    "The Riesling on Sunday was oxidised.": ("Riesling", "flawed_premox", "2026-05-03", ["riesling"]),
+    "By the way, the one from Beispiel was corked.": ("Beispiel", "corked", None, ["riesling"]),
+    "One of the two Mas Essai was corked.": ("Mas Essai", "corked", None, ["rhone 28", "rhone 14"]),
+    "The Rhône last Tuesday was corked.": ("Rhône", "corked", "2026-04-28", ["rhone 28"]),
+    "The Rioja I opened on Saturday has turned.": ("Rioja", "flawed_other", "2026-05-02", ["rioja"]),
+    "I just opened the Aligoté and it's corked.": ("Aligoté", "corked", "2026-05-05", ["aligote"]),
+    "That Nebbiolo a while ago was oxidised.": ("Nebbiolo", "flawed_premox", None, ["nebbiolo"]),
+    "The Barolo last week was corked.": ("Barolo", "corked", None, []),
+}
+
+
+@pytest.mark.dbt
+def test_the_bottle_that_is_gone_is_found_by_what_they_say_of_it(lake, clock, no_text_model):
+    clock("2026-05-05T12:00")
+    had = {
+        "chablis": (WINE | {"vintage": 2020}, "2026-05-01"),
+        "riesling": ({"producer": "Weingut Beispiel", "vintage": 2018, "grapes": ["Riesling"]}, "2026-05-03"),
+        "riesling here": ({"producer": "Weingut Beispiel", "vintage": 2018, "grapes": ["Riesling"]}, None),
+        "rhone 14": ({"producer": "Mas Essai", "appellation_label": "Côtes du Rhône"}, "2026-04-14"),
+        "rhone 28": ({"producer": "Mas Essai", "appellation_label": "Côtes du Rhône"}, "2026-04-28"),
+        "rioja": ({"producer": "Bodega Ejemplo", "appellation_label": "Rioja"}, None),
+        "aligote": ({"producer": "Domaine Imaginaire", "appellation_label": "Bourgogne Aligoté"}, None),
+        "nebbiolo": ({"producer": "Cantina Prova", "appellation_label": "Langhe Nebbiolo"}, "nobody knows"),
+    }
+    ids = {}
+    for name, (wine, drunk_on) in had.items():
+        ids[name] = cellar.add_bottle(lake, **wine)["bottle_id"]
+        if drunk_on:
+            day = None if drunk_on == "nobody knows" else datetime.fromisoformat(drunk_on).date()
+            cellar.log_tasting(lake, ids[name], "consumed", occurred_at=day)
+    cellar.log_tasting(lake, ids["rioja"], "opened", occurred_at=datetime(2026, 5, 2).date())
+    warehouse.ensure_fresh(lake)
+    before = lines(lake)
+    for sentence, (wine, status, day, meant) in IN_A_NEW_CONVERSATION.items():
+        said = {"wine": wine, "status": status} | ({"day": day} if day else {})
+        answer, _ = call("log_tasting_event", said, answer=None)
+        if len(meant) != 1:
+            assert [one["bottle_id"] for one in answer.get("which", [])] == [ids[m] for m in meant], sentence
+            continue
+        by_id = {k: v for k, v in said.items() if k != "wine"} | {"bottle_id": ids[meant[0]]}
+        same, _ = call("log_tasting_event", by_id, answer=None)
+        assert answer["nothing_saved_yet"] == same["nothing_saved_yet"], sentence
+    assert lines(lake) == before
 
 
 @pytest.mark.dbt
