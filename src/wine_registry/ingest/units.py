@@ -1,4 +1,4 @@
-"""The storage units: what the owner calls each and how cold it is there, and which one a name means.
+"""The storage units: what the owner calls each, how cold it is there, and when two names are one.
 
 The ids are the contract's. The names are the owner's, and only in the lake.
 """
@@ -38,18 +38,6 @@ def on_record(lake: Lake) -> dict[str, dict[str, Any]]:
         }
         for unit in IDS
     }
-
-
-def called(lake: Lake, text: str) -> str:
-    """The id of the unit with this name or id, however it is typed. Raises for one nobody gave: a near miss is not
-    guessed at, and the message lists what there is."""
-    known = on_record(lake)
-    found = {key(unit["storage_name"]): id_ for id_, unit in known.items() if unit["storage_name"]}
-    found |= {key(id_): id_ for id_ in known}  # an id means itself, also when it is newer than such a name
-    if key(text) not in found:
-        listed = ", ".join(shown(id_, unit["storage_name"]) for id_, unit in known.items())
-        raise ValueError(f"No storage unit is called {text[:60]!r}. There are: {listed}.")
-    return found[key(text)]
 
 
 def key(name: str) -> str:

@@ -68,8 +68,8 @@ like any other: a newer one changes the name or the temperature it states (`inge
 
 - **A name means one unit.** One that another unit has, as its name or its id, is refused. When two computers gave one name to two
   units, the unit that got it last has it, and the queue asks for another name for the other.
-- **A typed name** is found without regard to case, accents and signs, and an id as well (`ingest/units.py`). A near miss is not
-  guessed at: the answer lists the units with their names.
+- **A typed name** is found without regard to case, accents and signs, and an id as well. A near miss is not guessed at: the answer
+  lists the units in use with their names, and apart from them those that are possible as well.
 - **How cold a bottle is kept** is what was said of the bottle while it stood in that unit, else of the unit, else an assumed
   11 °C. `storage_temp_basis` says which. The drinking window does not depend on it.
 - **A temperature** can be said in °C or °F. A number without its unit is taken for °C only where that is likely for a place wine

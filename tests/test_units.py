@@ -41,7 +41,7 @@ def test_a_newer_line_changes_what_it_states_and_leaves_the_rest(lake):
     assert (renamed["storage_name"], renamed["storage_temp_c"]) == ("The Vault", 6.5)
     assert len(list(lake.rows(units.UNITS))) == 3, "every statement is a line of its own"
     with pytest.raises(ValueError, match="No storage unit is called 'old bess'"):
-        units.called(lake, "old bess")
+        naming.called(lake, "old bess")
 
 
 @pytest.mark.parametrize(
@@ -62,15 +62,29 @@ def test_a_name_is_found_however_it_is_typed(lake, typed, unit):
     naming.describe_unit(lake, "basement_fridge_1", name="Old Béss")
     naming.describe_unit(lake, "walk_in_cellar", name="Κελάρι")
     naming.describe_unit(lake, "kitchen_fridge", name="Doc")
-    assert units.called(lake, typed) == unit
+    assert naming.called(lake, typed) == unit
 
 
 @pytest.mark.parametrize("typed", ["Old Bes", "bess", "", "?", "garage"])
 def test_a_near_miss_is_not_guessed_at(lake, typed):
     naming.describe_unit(lake, "basement_fridge_1", name="Old Bess")
     with pytest.raises(ValueError, match="No storage unit is called") as refused:
-        units.called(lake, typed)
-    assert "basement_fridge_1 ('Old Bess'), basement_fridge_2, walk_in_cellar" in str(refused.value)
+        naming.called(lake, typed)
+    assert "In use: basement_fridge_1 ('Old Bess'). Not in use so far: upstairs_pantry_fridge," in str(
+        refused.value
+    )
+
+
+def test_the_units_the_owner_has_come_before_those_that_are_possible(lake):
+    assert naming.listed(lake) == f"Not in use so far: {', '.join(units.IDS)}."
+    naming.describe_unit(lake, "upstairs_pantry_fridge", temperature=0)
+    stated = {"producer": "Domaine Imaginaire", "storage_unit": "kitchen_fridge"}
+    here = cellar.add_bottle(lake, vintage=2019, **stated)["bottle_ids"][0]
+    unused = "basement_fridge_1, basement_fridge_2, walk_in_cellar"
+    in_use = naming.listed(lake)
+    assert in_use == f"In use: upstairs_pantry_fridge, kitchen_fridge. Not in use so far: {unused}."
+    cellar.update_bottle(lake, here, storage_unit="basement_fridge_1")  # it was put down in the wrong one
+    assert naming.listed(lake).startswith("In use: upstairs_pantry_fridge, basement_fridge_1. Not in use")
 
 
 @pytest.mark.parametrize(
@@ -149,15 +163,15 @@ def test_a_unit_may_keep_its_name_in_another_spelling_or_be_called_by_its_id(lak
 def test_a_name_two_computers_gave_away_is_the_last_ones_until_that_is_renamed(lake):
     said(lake, "basement_fridge_2", 2, storage_name="old bess")
     said(lake, "basement_fridge_1", 1, storage_name="Old Bess")
-    assert units.called(lake, "Old Bess") == "basement_fridge_2"
+    assert naming.called(lake, "Old Bess") == "basement_fridge_2"
     assert units.on_record(lake)["basement_fridge_1"]["storage_name"] is None
     naming.describe_unit(lake, "basement_fridge_2", name="The Vault")
-    assert units.called(lake, "Old Bess") == "basement_fridge_1"
+    assert naming.called(lake, "Old Bess") == "basement_fridge_1"
 
 
 def test_an_id_means_itself_also_when_a_unit_was_named_so_before_there_was_that_id(lake):
     said(lake, "walk_in_cellar", 1, storage_name="Kitchen Fridge")
-    assert units.called(lake, "kitchen_fridge") == units.called(lake, "Kitchen Fridge") == "kitchen_fridge"
+    assert naming.called(lake, "kitchen_fridge") == naming.called(lake, "Kitchen Fridge") == "kitchen_fridge"
 
 
 def test_a_bottle_is_as_cold_as_its_unit_unless_it_has_a_temperature_of_its_own(lake):

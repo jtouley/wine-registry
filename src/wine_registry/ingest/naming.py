@@ -1,4 +1,4 @@
-"""The owner names a storage unit, or says how cold it is there: one line added to the lake."""
+"""The owner names a storage unit, or says how cold it is there: one line added to the lake. And which unit a name means."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any
 from .. import contracts
 from ..lake import Lake
 from . import units
-from .change import HERE, changing
+from .change import HERE, bottles, changing
 from .temperature import celsius
 
 
@@ -25,7 +25,7 @@ def describe_unit(
     if name is None and degrees is None:
         raise ValueError("Say what the unit is called, how cold it is there, or both.")
     with changing(lake) as change:
-        id_ = units.called(lake, unit)
+        id_ = called(lake, unit)
         if name:
             _refuse_a_name_in_use(units.on_record(lake), id_, name)
         change.add(units.UNITS, storage_unit=id_, storage_name=name, storage_temp_c=degrees)
@@ -44,6 +44,33 @@ def describe_unit(
                 " This one was added all the same."
             )
     return {"storage_unit": id_} | now | {"messages": change.messages}
+
+
+def called(lake: Lake, text: str) -> str:
+    """The id of the unit with this name or id, however it is typed. Raises for one nobody gave: a near miss is not
+    guessed at, and the message lists what there is."""
+    known = units.on_record(lake)
+    found = {units.key(unit["storage_name"]): id_ for id_, unit in known.items() if unit["storage_name"]}
+    found |= {
+        units.key(id_): id_ for id_ in known
+    }  # an id means itself, also when it is newer than such a name
+    if units.key(text) not in found:
+        raise ValueError(f"No storage unit is called {text[:60]!r}. {listed(lake)}")
+    return found[units.key(text)]
+
+
+def listed(lake: Lake) -> str:
+    """The units, for a sentence to the owner: first those with a name, a temperature or a bottle, then those that are
+    possible as well. Together they would read as if all of them stood in the house."""
+    known = units.on_record(lake)
+    filled = {bottle["storage_unit"] for bottle in bottles(lake).values() if bottle["status"] in HERE}
+    in_use = [id_ for id_, unit in known.items() if id_ in filled or set(unit.values()) != {None}]
+    parts = {"In use": in_use, "Not in use so far": [id_ for id_ in known if id_ not in in_use]}
+    return " ".join(
+        f"{what}: {', '.join(units.shown(id_, known[id_]['storage_name']) for id_ in ids)}."
+        for what, ids in parts.items()
+        if ids
+    )
 
 
 def _refuse_a_name_in_use(known: dict[str, dict[str, Any]], unit: str, name: str) -> None:
