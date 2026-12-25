@@ -27,9 +27,10 @@
     nullif(trim(regexp_replace({{ text }}, '\p{C}+', ' ', 'g')), '')
 {%- endmacro %}
 
-{#- A text as lower-case words with one space around each. Accents stay: rosé is a wine, rose a flower. -#}
+{#- A text as lower-case words with one space around each. Accents stay: rosé is a wine, rose a flower.
+    The range is the block of Chinese letters that Unicode 15.1 added: Python knows them as letters, DuckDB not yet. -#}
 {% macro spaced_words(text) -%}
-    concat(' ', trim(regexp_replace(nfc_normalize(lower({{ text }})), '[^\p{L}\p{N}]+', ' ', 'g')), ' ')
+    concat(' ', trim(regexp_replace(nfc_normalize(lower({{ text }})), '[^\p{L}\p{N}\x{2EBF0}-\x{2EE5D}]+', ' ', 'g')), ' ')
 {%- endmacro %}
 
 {#- What two names are compared by: letters and digits, without case, accents and signs. A Greek sigma is one letter, also at
