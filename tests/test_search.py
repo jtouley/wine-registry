@@ -74,6 +74,8 @@ OUTSIDE += [
     outside("Mendro", 2015, "Halvard", "Alder Valley", "Merlot", "red"),
     outside("Mendro", 2015, "Halvard", "Alder Valley", "Syrah", "red"),
     outside("Norbeck Valley", 2015, "Merlot", "Osmond", "Merlot", "red"),
+    outside("Oxter 7", 2015, "Reserve 7", "Osmond", "Merlot", "red"),
+    outside("Oxter 7", 2015, "Block 4-2", "Osmond", "Merlot", "red"),
     outside("J. Lunmere", 2014, "Merlot Reserve", "Osmond", "Merlot", "red"),
     {"corpus": "xwines", "title": "Kestwick Solera", "producer": "Kestwick", "vintages": [2014]},
 ]
@@ -298,6 +300,27 @@ def test_wines_that_differ_by_a_number_or_a_letter_are_never_one(find: Find):
     for text in ("Corvane Bin 8 Shiraz", "Corvane Cuvée C Shiraz 2013", "Corvane Bin 79 Shiraz 2013"):
         assert find(text)["wines"] == []
     assert {w["how_sure"] for w in find("corvane shiraz 2013")["wines"]} == {"only alike"}
+
+
+@pytest.mark.parametrize(
+    "asked, how_sure, check",
+    [
+        ("Oxter 7 Reserve 7 2015", "same wine and year", None),
+        ("Reserve 7, Oxter 7 2015", "same wine and year", None),
+        ("Oxter 7 Reserve 2015", "only alike", "its numbers and letters are 7 7, and the question's 7"),
+        ("Oxter 7 Block 4-2 2015", "same wine and year", None),
+        (
+            "Oxter 7 Block 2-4 2015",
+            "only alike",
+            "its numbers and letters are 7 4 2, and the question's 7 2 4",
+        ),
+    ],
+)
+def test_a_number_that_is_there_twice_or_in_another_order_is_another_number(
+    find: Find, asked: str, how_sure: str, check: str | None
+):
+    [wine] = find(asked)["wines"]
+    assert (wine["how_sure"], wine["check"]) == (how_sure, check)
 
 
 def test_a_number_of_the_cellars_own_wines_counts_too(find: Find):

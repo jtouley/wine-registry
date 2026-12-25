@@ -47,6 +47,7 @@ class Question:
     other_years: frozenset[str]  # in the text, and not the vintage: a wine may have one in its name
     colour: str | None  # given beside the words
     grapes: Mapping[str, tuple[int, ...]]  # grape_id to the places of its words
+    marks: tuple[str, ...]  # its numbers and single letters, in their order
     in_another_script: bool = False  # Cyrillic, say: no word of it can be compared
 
     @property
@@ -70,6 +71,7 @@ class Fit:
     against: tuple[str, ...]  # what the question says that the wine is not
     unsure: tuple[str, ...]  # what else keeps it from being this wine for sure, in words
     shares_producer: bool  # the question has a telling word of its producer
+    marks: tuple[str, ...]  # of the question
 
     @property
     def rank(self) -> float:
@@ -127,8 +129,15 @@ def understood(
         colour,
         # Of all words, because a grape may share one with the rest of the name: "Blanc de Noir, Pinot Noir".
         {grape: tuple(words.index(every[i]) for i in places) for grape, places in _grapes(every).items()},
+        _marks(every),
         any(map(str.isalpha, text)) and not re.search("[a-z]", " ".join(said)),
     )
+
+
+def _marks(words: Iterable[str]) -> tuple[str, ...]:
+    """Numbers and single letters, which name a parcel, a barrel or a level: "Block 7", "Cuvée B". A year is none here."""
+    marks = [w for w in words if w.isdigit() or len(w) == 1 and w not in _rules()["letters_that_are_words"]]
+    return tuple(w for w in marks if not _YEAR.fullmatch(w))
 
 
 def _parts(word: str, known: Mapping[str, int]) -> list[str]:
@@ -305,6 +314,7 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
         against=tuple(_against(question, wine, every, asked)),
         unsure=tuple(_unsure(question, wine, asked, used - producer)),
         shares_producer=any(_is_used(w, used) for w in telling),
+        marks=question.marks,
     )
 
 
@@ -579,6 +589,11 @@ def doubts(fit: Fit, found: Sequence[Fit]) -> list[str]:
         why.append(f"it does not have {' '.join(fit.left_over)} in its name")
     why += [f"{word} was read as {other}" for word, other in fit.read_as.items()]
     why += fit.unsure
+    house, own = (_marks(_each_word(text or "")) for text in (producer, name))
+    if not why and fit.marks not in (house + own, own + house):
+        why.append(
+            f"its numbers and letters are {' '.join(house + own)}, and the question's {' '.join(fit.marks)}"
+        )
     if not why and any(f.is_in_full and not _one_wine(f.wine, fit.wine) for f in found):
         why.append("another wine here has the same name, from another place or in another colour")
     return why

@@ -17,6 +17,7 @@ not_the_wine:
   - '\b\d+([.,]\d+)? ?([$€£](?! ?\d)|(usd|eur|gbp|dollars?|euros?|pounds?)\b)'
   - '^\s*(\d+ ?x|(a|\d+) (glass|bottle|btl|case)(e?s)?)\b( of\b)?'
   - '\b(since|est(ablished|\.)?|founded( in)?|depuis|seit|dal|desde) (1[5-9]|20)\d\d\b'
+letters_that_are_words: [a, e, i, o, u, y] # "Castilla y León"; any other letter that stands alone is a mark, like a number
 passed_over: [the, of, by, and, with, bottle, bottles, wine, wines, my, from, some, nv]
 
 short_for: {cab: [cabernet], chard: [chardonnay], sauv: [sauvignon], sav: [sauvignon], zin: [zinfandel], gewurz: [gewurztraminer],
