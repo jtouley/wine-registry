@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: raw_storage_units
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: record_id
     data_type: varchar
@@ -27,6 +27,9 @@ models:
     description: How cold it is there, °C. It holds for every bottle in the unit, except one with a temperature
       of its own (raw_bottle_events). The limits are an estimate of what a place for wine can be; a higher
       number is most likely °F.
+  - name: words
+    data_type: varchar
+    description: The words, as they were said. Null when they were not kept.
   data_tests:
   - odcs_checks:
       name: odcs__raw_storage_units

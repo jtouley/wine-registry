@@ -1,0 +1,46 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_changes
+name: What became true of each bottle, and when
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The replayed event log as full states, each with the moment it began."
+  usage: "Read dim_bottle_history, which is made of it."
+  limitations: "An event that cannot have happened is left out, as in fct_cellar_inventory."
+schema:
+  - name: int_bottle_changes
+    physicalName: int_bottle_changes
+    physicalType: table
+    logicalType: object
+    description: "One row per state of a bottle that began. Every row states all of it. A purchase that was recorded on a later day is two: the bottle was here from the day it was bought, and where it stood is known only from the day it was recorded."
+    dataGranularityDescription: "One row per bottle_id and place."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The bottle."}
+      - {name: place, logicalType: integer, physicalType: INTEGER, primaryKey: true, primaryKeyPosition: 2, required: true, description: "Its place in the bottle's life, from 1. It counts more than the moments: what was written down without a day can't begin after what followed it.", logicalTypeOptions: {minimum: 1}}
+      - {name: valid_from, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it began, UTC. Never before the row in front of it."}
+      - name: status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What had become of the bottle."
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where it was kept. Null while nobody had said, and for a bottle that never arrived."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit. Null while nobody had said."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine, as it is known today: a bottle that was taken for another wine was never that wine."}
+      - name: valid_from_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How the beginning is known."
+        enum:
+          - {value: stated, description: "The day was named."}
+          - {value: recorded, description: "Nobody named it. It is the day this was written down, and it was so by then at the latest."}
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event that began it. A bottle that was bought before it was recorded has two of one event: here since it was bought, and in its place since it was recorded.", relationships: [{to: raw_bottle_events.event_id}]}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When that event was written down, UTC."}

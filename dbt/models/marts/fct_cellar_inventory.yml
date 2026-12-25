@@ -11,7 +11,7 @@ models:
       enforced: true
   meta:
     contract: fct_cellar_inventory
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: event_id
     data_type: varchar
@@ -31,6 +31,9 @@ models:
     data_type: timestamp
     description: When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered
       or arrived; of acquired without a purchase date or an order it is the time that was recorded.
+  - name: recorded_at
+    data_type: timestamp
+    description: When the event was written down, UTC. Of an event that was put right it is the last time.
   - name: order_id
     data_type: varchar
     description: The order it came with, or is to come with; null for a bottle that was not ordered.
@@ -116,6 +119,10 @@ models:
           select 'not_null_event_type' as rule, cast(value as double) as value
           from (select count(*) from {object} where "event_type" is null) as measured(value)
           where case when value is null then error('no number (not_null_event_type)') else not (value = 0.0) end
+          union all
+          select 'not_null_recorded_at' as rule, cast(value as double) as value
+          from (select count(*) from {object} where "recorded_at" is null) as measured(value)
+          where case when value is null then error('no number (not_null_recorded_at)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
           from (select count(*) from {object} where "wine_id" is null) as measured(value)

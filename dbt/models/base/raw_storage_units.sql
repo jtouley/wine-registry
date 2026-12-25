@@ -5,6 +5,7 @@ select
   CAST("storage_unit" AS VARCHAR) AS "storage_unit",
   CAST("recorded_at" AS TIMESTAMP) AS "recorded_at",
   CAST("storage_name" AS VARCHAR) AS "storage_name",
-  CAST("storage_temp_c" AS DOUBLE) AS "storage_temp_c"
+  CAST("storage_temp_c" AS DOUBLE) AS "storage_temp_c",
+  CAST("words" AS VARCHAR) AS "words"
 from {{ staged('raw_storage_units') }}
 qualify row_number() over (partition by "record_id" order by "recorded_at" desc) = 1

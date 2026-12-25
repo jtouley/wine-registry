@@ -64,6 +64,7 @@ select
     b.event_seq,
     b.event_type,
     b.occurred_at,
+    b.recorded_at,
     b.order_id,
     b.wine_id,
     b.photo_sha256,

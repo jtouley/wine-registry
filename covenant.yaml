@@ -11,6 +11,7 @@ layers:
   mart: {dir: marts}
   # A shape other code reads, that dbt does not build.
   interface: {dir: null}
+products: contracts/products
 custom_properties: [default, lakePath]
 handwritten: allow
 enum_severity: error

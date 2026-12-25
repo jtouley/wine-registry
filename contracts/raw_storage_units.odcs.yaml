@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_storage_units
 name: Statements about storage units
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -31,6 +31,7 @@ schema:
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
       - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls it, on one line, at most 60 characters.", logicalTypeOptions: {maxLength: 60, pattern: "^\\S.{0,59}$"}, examples: ["Old Bess", "The Vault"]}
       - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "How cold it is there, °C. It holds for every bottle in the unit, except one with a temperature of its own (raw_bottle_events). The limits are an estimate of what a place for wine can be; a higher number is most likely °F.", logicalTypeOptions: {minimum: -5, maximum: 30}}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "The words, as they were said. Null when they were not kept."}
     quality:
       - id: says_something
         dimension: completeness

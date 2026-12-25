@@ -17,6 +17,11 @@
     ({{ moment }} at time zone 'UTC' at time zone {{ quoted(var("time_zone")) }})
 {%- endmacro %}
 
+{#- The other way: the moment a day begins on that clock, in UTC. -#}
+{% macro start_of(day) -%}
+    ({{ day }}::timestamp at time zone {{ quoted(var("time_zone")) }} at time zone 'UTC')
+{%- endmacro %}
+
 {#- The same, for a sentence. -#}
 {% macro minute(moment) -%}
     strftime({{ local(moment) }}, '%Y-%m-%d %H:%M')
