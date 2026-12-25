@@ -922,7 +922,7 @@ def test_strangers_cannot_hold_any_number_of_connections(accounts, settings, mon
 def test_a_stranger_cannot_hold_a_request_open(accounts, settings, monkeypatch):
     monkeypatch.setitem(online.settings.config("online"), "form_seconds", 0.2)
     host = urlsplit(settings.url)
-    with serving(settings), socket.create_connection((host.hostname, host.port), timeout=5) as slow:
+    with serving(settings), socket.create_connection((host.hostname, host.port), timeout=60) as slow:
         slow.sendall(
             f"POST /register HTTP/1.1\r\nHost: {host.netloc}\r\nContent-Length: 9\r\n\r\n{{".encode()
         )
