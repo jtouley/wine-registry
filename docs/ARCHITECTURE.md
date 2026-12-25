@@ -325,8 +325,10 @@ line that says all that was noted: about which wine, whose taste, a wish or an o
 readings and names come out right is measured in `evals/taste`.
 
 A remark and its reading are checked together and then written, and a call that is sent again adds what is missing. A correction is a
-new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. When two computers noted
-the same remark, or replaced the same one, the later line counts, once; somebody else's words never count instead of the person's own.
+new line with a time after the line it corrects, also when that came from a computer whose clock was ahead. What
+they said last counts, whichever computer noted it: of all that goes back to the same first words one remark counts, the latest, and
+taken back is also what another computer had noted in the same words before. Somebody else's words never count instead of the
+person's own.
 
 A tasting word keeps its own term. What it says about the seven axes is this project's estimate (`ontology/taste_words.yaml` and
 the taxonomy), so "crisp" is not kept as "high acidity".

@@ -17,7 +17,8 @@ from ..lake import Lake
 from . import names, phrases, vocabulary
 from .vocabulary import READINGS, REMARKS
 
-_CONTENT = (
+# What makes two lines one remark: the same words, about the same, meant the same way, on one day.
+_SAID = (
     "words",
     "said_on",
     "kind",
@@ -29,7 +30,6 @@ _CONTENT = (
     "meant_for",
     "said_by",
     "corrects",
-    "replaces",
 )
 
 Aspects = Sequence[Mapping[str, Any]]
@@ -247,7 +247,7 @@ def take_back(
     with change.alone(lake):
         remark, before = _standing(lake, remark_id), standing(lake)
         # On another computer the same may have been noted as well: they mean both.
-        same = [line for line in _not_taken_back(lake).values() if _content(line) == _content(remark)]
+        same = [line for line in _not_taken_back(lake).values() if _said(line) == _said(remark)]
         gone = {"taken_back_on": _later_day(said_on), "taken_back_words": (words or "").strip() or None}
         lake.append(REMARKS, [_again(line, taken_back=True, **gone) for line in same])
         again = [line for key, line in standing(lake).items() if key not in before]
@@ -262,16 +262,17 @@ def take_back(
 def standing(lake: Lake) -> dict[str, dict[str, Any]]:
     """The remarks that count, by remark_id: not taken back, and not replaced by one that wasn't taken back.
 
-    Two computers that did not know of each other can have noted the same words, or replaced the same remark: then the later
-    line counts, once. Somebody else's words never count instead of their own, whichever came later.
+    Two computers that did not know of each other can have noted the same words, or replaced the same remark. Of all that
+    goes back to the same first words one counts, the latest: what they said last. Somebody else's words never count instead
+    of their own, whichever came later.
     """
     lines, said = wines.latest(lake, REMARKS), _not_taken_back(lake)
-    first = {key: _first(lines, key) for key in said}
+    first = {key: _said(lines[_first(lines, key)]) for key in said}
     own = {first[key] for key, line in said.items() if _is_own(line)}
     said = {key: line for key, line in said.items() if _is_own(line) or first[key] not in own}
     replaced = {line["replaces"] for line in said.values()}
     latest = {
-        first[key] if line["replaces"] else _content(line): line
+        first[key]: line
         for key, line in sorted(
             said.items(), key=lambda one: (_is_own(one[1]), one[1]["recorded_at"], one[0])
         )
@@ -292,12 +293,17 @@ def _is_own(line: Mapping[str, Any]) -> bool:
 
 
 def _not_taken_back(lake: Lake) -> dict[str, dict[str, Any]]:
-    return {key: line for key, line in wines.latest(lake, REMARKS).items() if not line["taken_back"]}
+    """Taken back is also what another computer had noted in the same words before that."""
+    lines = wines.latest(lake, REMARKS)
+    gone: dict[str, str] = {}
+    for line in lines.values():
+        if line["taken_back"]:
+            gone[_said(line)] = max(gone.get(_said(line), ""), line["recorded_at"])
+    return {key: line for key, line in lines.items() if line["recorded_at"] > gone.get(_said(line), "")}
 
 
-def _content(line: Mapping[str, Any]) -> str:
-    """What makes two lines one remark: the same words, about the same, meant the same way, on one day."""
-    return repr([(column, line[column]) for column in _CONTENT])
+def _said(line: Mapping[str, Any]) -> str:
+    return repr([line[column] for column in _SAID])
 
 
 def _standing(lake: Lake, remark_id: str) -> dict[str, Any]:
@@ -319,8 +325,15 @@ def latest_readings(lake: Lake) -> dict[str, list[dict[str, Any]]]:
 
 def _said_already(lake: Lake, remark: Mapping[str, Any]) -> str | None:
     """A call that was sent twice is one remark."""
-    now = _content({column: change.as_kept(remark[column]) for column in _CONTENT})
-    return next((key for key, line in standing(lake).items() if _content(line) == now), None)
+    now = _said({column: change.as_kept(remark[column]) for column in _SAID})
+    return next(
+        (
+            key
+            for key, line in standing(lake).items()
+            if _said(line) == now and line["replaces"] == remark["replaces"]
+        ),
+        None,
+    )
 
 
 def _refuse_to_replace(earlier: Mapping[str, Any], remark: Mapping[str, Any]) -> None:

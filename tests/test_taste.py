@@ -416,6 +416,47 @@ def test_of_two_corrections_of_one_remark_the_later_counts(lake: Lake, tmp_path:
     assert set(remarks.standing(lake)) == {later["remark_id"]}
 
 
+@pytest.mark.dbt
+@pytest.mark.usefixtures("no_text_model")
+def test_what_they_said_last_counts_whatever_noted_it(lake: Lake, tmp_path: Path):
+    """The same words noted on two computers, and then replaced or taken back, before the two know of each other or after. In
+    Python and in the tables."""
+
+    def said(where: Lake, words: str, **more: Any) -> str:
+        return remarks.remember(where, words, [aspect("other", words, words)], **more)["remark_id"]
+
+    chain = said(lake, "a chain", replaces=said(lake, "the first of a chain"))
+    other = elsewhere(lake, tmp_path)
+    here, there = (
+        {
+            words: said(where, words)
+            for words in ("replaced here", "on both", "alike", "taken back", "again", "later")
+        }
+        for where in (lake, other)
+    )
+    said(lake, "the new one", replaces=here["replaced here"])
+    said(lake, "the earlier one", replaces=here["on both"])
+    said(other, "the later one", replaces=there["on both"])
+    alike = [said(where, "not alike", replaces=its["alike"]) for where, its in ((lake, here), (other, there))]
+    for remark_id in (alike[0], here["taken back"], here["again"], chain):
+        remarks.take_back(lake, remark_id)
+    remarks.take_back(other, there["again"])
+    said(other, "again")
+    said(other, "the end of a chain", replaces=chain)
+    brought_together(lake, other)
+    [standing] = [key for key, line in remarks.standing(lake).items() if line["words"] == "later"]
+    said(lake, "replaced later", replaces=standing)
+
+    standing = remarks.standing(lake)
+    assert sorted(line["words"] for line in standing.values()) == [
+        *("again", "alike", "replaced later", "the end of a chain", "the later one", "the new one")
+    ]
+    warehouse.build(lake)
+    with warehouse.connect(lake) as con:
+        rows = queries.rows(con, "SELECT remark_id FROM fct_taste_aspects")
+    assert sorted(row["remark_id"] for row in rows) == sorted(standing)
+
+
 @pytest.mark.parametrize("confirmed", [False, True])
 def test_their_own_words_count_though_somebody_elses_came_later(lake: Lake, tmp_path: Path, confirmed: bool):
     """Neither computer knows of the other when it writes. One has their own words, or their yes."""

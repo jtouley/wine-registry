@@ -1,46 +1,50 @@
 -- The remarks that stand, with the wines on record they are about (taste.remarks.standing in Python has the same rule): not
--- taken back, and not replaced by one that wasn't. Two computers can have noted the same words, or replaced the same remark:
--- then the later line counts, once. Somebody else's words never count instead of the owner's, whichever came later.
-with recursive versions as (
-    -- A remark and all that took its place, one after the other. Its reason was given `since` it was first noted: one that
-    -- corrects nothing new only puts the words right.
+-- taken back, and not replaced by one that wasn't. Two computers can have noted the same words, or replaced the same remark: of
+-- all that goes back to the same first words one counts, the latest. Somebody else's words never count instead of the owner's,
+-- whichever came later.
+with recursive remarks as (
+    -- Taken back is also what another computer had noted in the same words before that.
     select
-        remark_id,
-        remark_id as first_id,
+        * replace (coalesce(noted_at, recorded_at) as noted_at),
         to_json([
             words, said_on::varchar, kind, about_kind, about::varchar, about_name, any_vintage::varchar, occasion, meant_for, said_by,
             corrects::varchar
         ])::varchar as content,
-        -- Noted on two computers, it was given when the first of them noted it.
-        case
-            when taken_back then coalesce(noted_at, recorded_at)
-            else min(coalesce(noted_at, recorded_at)) over (partition by content, taken_back)
-        end as since,
-        coalesce(corrects, []) as corrects
+        coalesce(recorded_at <= max(recorded_at) filter (where taken_back) over (partition by content), false) as is_gone
     from {{ ref('raw_taste_remarks') }}
+),
+
+versions as (
+    -- A remark and all that took its place, one after the other. Its reason was given `since` it was first noted: one that
+    -- corrects nothing new only puts the words right.
+    select
+        remark_id,
+        content as first_content,
+        -- Noted on two computers, it was given when the first of them noted it.
+        case when is_gone then noted_at else min(noted_at) over (partition by content, is_gone) end as since,
+        coalesce(corrects, []) as corrects
+    from remarks
     where replaces is null
     union all
     select
         r.remark_id,
-        v.first_id,
-        v.content,
-        case when list_has_all(v.corrects, coalesce(r.corrects, [])) then v.since else coalesce(r.noted_at, r.recorded_at) end,
+        v.first_content,
+        case when list_has_all(v.corrects, coalesce(r.corrects, [])) then v.since else r.noted_at end,
         coalesce(r.corrects, [])
-    from {{ ref('raw_taste_remarks') }} as r
+    from remarks as r
     inner join versions as v on v.remark_id = r.replaces
 ),
 
 said as (
     select
-        r.* replace (coalesce(r.noted_at, r.recorded_at) as noted_at),
+        r.* exclude (content, is_gone),
         r.said_by is null or r.confirmed_on is not null as is_own,
-        v.first_id,
-        v.content,
+        v.first_content,
         v.since
-    from {{ ref('raw_taste_remarks') }} as r
+    from remarks as r
     inner join versions as v on v.remark_id = r.remark_id
-    where not r.taken_back
-    qualify is_own or not bool_or(is_own) over (partition by v.first_id)
+    where not r.is_gone
+    qualify is_own or not bool_or(is_own) over (partition by v.first_content)
 ),
 
 standing as (
@@ -48,8 +52,7 @@ standing as (
     from said
     where remark_id not in (select replaces from said where replaces is not null)
     qualify row_number() over (
-        partition by case when replaces is null then content else first_id end
-        order by is_own desc, recorded_at desc, remark_id desc
+        partition by first_content order by is_own desc, recorded_at desc, remark_id desc
     ) = 1
 ),
 
@@ -110,7 +113,7 @@ corrected as (
     select old.remark_id, arg_max(new.remark_id, new.since) as corrected_by
     from placed as new, unnest(new.corrects) as c (remark_id)
     inner join versions as v on v.remark_id = c.remark_id
-    inner join placed as old on v.first_id = old.first_id or v.content = old.content
+    inner join placed as old on v.first_content = old.first_content
     where
         new.since > old.since
         and case
@@ -121,7 +124,7 @@ corrected as (
 )
 
 select
-    p.* exclude (first_id, content, since, subjects),
+    p.* exclude (first_content, since, subjects),
     c.corrected_by
 from placed as p
 left join corrected as c on c.remark_id = p.remark_id
