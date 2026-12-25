@@ -47,12 +47,10 @@ select
     {% for axis in axes() %}
     w.{{ axis }},
     {% endfor %}
-    -- What mart_review_queue asks for as blocks_enrichment.
-    w.appellation_id is null or w.colour is null or w.vintage_status = 'unknown' or d.missing_peak_year is not null or d.lacks_a_curve
-        as needs_review,
+    w.questions <> [] as needs_review,
     date '{{ var("as_of") }}' as as_of
 from {{ ref('int_bottle_states') }} as b
-left join {{ ref('int_wine_enriched') }} as w on w.wine_id = b.wine_id
+left join {{ ref('int_wine_gaps') }} as w on w.wine_id = b.wine_id
 left join {{ ref('int_drink_windows') }} as d on d.wine_id = b.wine_id
 left join {{ ref('int_vivino_matches') }} as v on v.wine_id = b.wine_id
 left join {{ ref('int_storage_units') }} as u on u.storage_unit = b.storage_unit

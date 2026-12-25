@@ -1,8 +1,8 @@
 -- What the style of each wine implies: that of its appellation in its colour, else that of its grape, field by field.
 -- The grape is the first stated one with a style in that colour. When none is known, the label may name a kind of blend,
--- such as a Meritage. When nobody stated any either, the place or the colour may tell how the wine ages (_implied in
--- ontology.py). Each is marked as what it is, never as a grape. Nothing of the place stands in for a stated grape the
--- ontology does not know.
+-- such as a Meritage. When nobody stated any either, the place may tell how the wine ages (_implied in ontology.py); it
+-- never stands in for a stated grape the ontology does not know. And a rosé or an orange wine has at least the one style
+-- of its colour, whatever it is of. Each is marked as what it is, never as a grape.
 -- It says nothing about a wine from a place that makes another kind of wine than its grapes suggest (unlike_grape: sweet,
 -- fortified or aged under flor). The style of a still wine says nothing about a sparkling one, nor the other way round.
 {% set curve = ["drink_from_years", "peak_start_years", "peak_end_years", "drink_by_years"] %}
@@ -19,7 +19,11 @@ grapes as (
     from wines
     where label_blend is not null
     union all
-    select w.wine_id, i.grape_id, 1, i.basis
+    select w.wine_id, m.grape_id, null, 'colour'
+    from wines as w
+    inner join {{ staged('ontology_made_as') }} as m on m.colour = w.colour
+    union all
+    select w.wine_id, i.grape_id, 1, 'appellation'
     from wines as w
     inner join {{ staged('ontology_implied_grapes') }} as i on i.appellation_id = w.appellation_id and i.colour = w.colour
     where w.grapes_basis <> 'stated' and w.unknown_grapes = [] and w.label_blend is null
@@ -32,7 +36,7 @@ grape_styles as (
     inner join {{ staged('ontology_styles') }} as s
         on s.scope = 'grape' and s.scope_id = g.grape_id and s.colour = w.colour
         and coalesce(s.is_sparkling = w.told_sparkling, true)
-    qualify row_number() over (partition by w.wine_id order by g.place) = 1
+    qualify row_number() over (partition by w.wine_id order by g.place nulls last) = 1
 )
 
 select
@@ -63,7 +67,12 @@ select
     end as serve_temp_basis,
     -- A known grape would tell more about it.
     w.grapes_basis <> 'stated' and not w.is_sparkling and a.unlike_grape is not true
-        and (structure_basis is null or curve_source is null) as lacks_grape
+        and (
+            curve_source is null
+            {% for axis in axes() %}
+            or coalesce(a.{{ axis }}, g.{{ axis }}) is null
+            {% endfor %}
+        ) as lacks_grape
 from wines as w
 left join {{ staged('ontology_styles') }} as a
     on a.scope = 'appellation' and a.scope_id = w.appellation_id and a.colour = w.colour

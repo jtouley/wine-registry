@@ -34,6 +34,7 @@ schema:
           - {value: missing_peak_year, description: "The owner stated only the first or only the last peak year, and no curve gives the other, so the wine has no drinking window."}
           - {value: contradictory_peak, description: "The peak years stated in several lines lie before the vintage or cross. The stronger one stands, the other was left out."}
           - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, or never acquired. What cannot have happened was left out of its history."}
+          - {value: mistake_in_doubt, description: "A bottle that was taken back as entered by mistake, and was opened, drunk or tasted by an entry written after that, on another computer. It stays out of the cellar until it is brought back."}
           - {value: note_without_bottle, description: "A tasting note about a bottle that is not on record. It was left out of fct_tasting_notes."}
           - {value: grape_not_authorised, description: "A stated grape is not in the EU register's list for the appellation: a misread label, or a gap in the ontology. The list is only compared where it is every grape the rules allow (dim_appellations.prescribed_is_complete)."}
           - {value: unplaced_bottle, description: "No storage unit recorded."}

@@ -15,7 +15,7 @@ select 'is_nv_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WH
 union all
 select 'vintage_status_required' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE vintage_status IS NULL) as broken_rows
 union all
-select 'vintage_status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE vintage_status NOT IN ('stated', 'non_vintage', 'unknown')) as broken_rows
+select 'vintage_status_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE vintage_status NOT IN ('stated', 'non_vintage', 'not_on_label', 'unknown')) as broken_rows
 union all
 select 'colour_allowed_values' as rule, (SELECT COUNT(*) FROM {{ ref('dim_wines') }} WHERE colour NOT IN ('white', 'red', 'rose', 'orange')) as broken_rows
 union all

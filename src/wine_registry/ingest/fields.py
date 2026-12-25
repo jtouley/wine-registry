@@ -13,12 +13,14 @@ from uuid import UUID
 
 from .. import contracts, settings
 from . import wines
+from .temperature import celsius
 from .wines import Facts
 
 PLACE = ("storage_unit", "rack_slot", "storage_temp_c")
 BOUGHT = ("merchant", "purchase_price_usd", "purchase_date", "provenance_risk")
 OF_A_BOTTLE = (*PLACE, *BOUGHT, "note")
 ALSO_CALLED = {"price": "purchase_price_usd"}
+_DEGREES = ("storage_temp_c", "serve_temp_min_c", "serve_temp_max_c")
 
 
 def given(fields: Mapping[str, Any]) -> dict[str, Any]:
@@ -35,6 +37,11 @@ def split(fields: Mapping[str, Any]) -> tuple[Facts, dict[str, Any]]:
             raise ValueError(f"{short} and {column} are the same: give one of them.")
         if short in stated:
             stated[column] = stated.pop(short)
+    for column in stated.keys() & {*_DEGREES}:
+        try:
+            stated[column] = celsius(stated[column])
+        except ValueError as e:
+            raise ValueError(f"{column}: {e}") from e
     unknown = [str(k) for k in stated if k not in (*wines.FIELDS, *OF_A_BOTTLE)]
     if unknown:
         raise ValueError(
@@ -50,8 +57,10 @@ def split(fields: Mapping[str, Any]) -> tuple[Facts, dict[str, Any]]:
 
     if facts.get("vintage", 0) > now.year:
         raise ValueError(f"vintage must not be later than {now.year}")
-    if "vintage" in facts and facts.get("is_nv"):
-        raise ValueError("A wine has a vintage or is non-vintage, not both.")
+    if sum(bool(facts.get(f)) for f in wines.OF_THE_YEAR) > 1:
+        raise ValueError(
+            "A wine has a vintage, or is non-vintage, or its label states no year: one of the three."
+        )
     # Where the owner is, the day may already be the next one.
     if details.get("purchase_date", date.min) > now.date() + timedelta(days=1):
         raise ValueError("purchase_date is in the future")

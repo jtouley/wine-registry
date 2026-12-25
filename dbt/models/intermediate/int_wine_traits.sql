@@ -43,15 +43,6 @@ told as (
     group by p.wine_id
 ),
 
--- The kind of blend the label names, such as a Meritage. A stated grape says more.
-label_blends as (
-    select p.wine_id, min(b.grape_id) as grape_id
-    from placed as p
-    inner join {{ staged('ontology_label_blends') }} as b on contains(p.cuvee, ' ' || b.name_norm || ' ')
-    where p.stated_grapes = []
-    group by p.wine_id
-),
-
 -- An appellation whose every style is that of a sparkling wine makes no other.
 sparkling_places as (
     select scope_id as appellation_id
@@ -113,6 +104,35 @@ typed as (
         end as colour_basis,
         coalesce(told_sparkling, false) as is_sparkling
     from evidence
+),
+
+-- The kind of blend the label names, such as a Meritage: at the end of a name, where it says what the wine is, not in
+-- "Claret Vineyard", nor beside the name of a grape. Of several, one that is made in the colour of the wine.
+label_blends as (
+    select t.wine_id, arg_min(b.grape_id, (s.scope_id is null, b.grape_id)) as grape_id
+    from typed as t
+    inner join {{ ref('int_wine_claims') }} as c on c.wine_id = t.wine_id
+    cross join unnest([c.cuvee, c.classification]) as own (name)
+    inner join {{ staged('ontology_label_blends') }} as b
+        on contains(' ' || {{ normalise("own.name") }} || ' ', ' ' || b.name_norm || ' ')
+    cross join (
+        select list(word) as words from {{ staged('ontology_label_words') }} where role = 'after_a_blend'
+    ) as may_follow
+    left join {{ staged('ontology_styles') }} as s
+        on s.scope = 'grape' and s.scope_id = b.grape_id and s.colour = t.colour
+    where
+        t.stated_grapes = []
+        and list_has_all(
+            list_append(may_follow.words, ''),
+            string_split(trim(split_part(' ' || {{ normalise("own.name") }} || ' ', ' ' || b.name_norm || ' ', 2)), ' ')
+        )
+        and not exists (
+            select *
+            from {{ staged('ontology_grape_names') }} as n
+            inner join {{ staged('ontology_grapes') }} as g on g.grape_id = n.grape_id
+            where not g.is_blend and contains(t.cuvee, ' ' || n.name_norm || ' ')
+        )
+    group by t.wine_id
 ),
 
 -- The usual grapes cover every colour of the appellation: a still white or red keeps those of its own.

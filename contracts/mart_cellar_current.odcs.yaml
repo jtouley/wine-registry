@@ -76,7 +76,7 @@ schema:
       - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: needs_review, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour, the vintage, a peak year or an ageing curve is missing."}
+      - {name: needs_review, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour, the vintage, the grape, a peak year or an ageing curve is missing."}
       - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day drink_status is worked out for: today on the clock of the computer that builds the tables, in its own time zone."}
     quality:
       - id: a_name_means_one_unit

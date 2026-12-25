@@ -12,7 +12,8 @@ from . import contracts, ontology
 
 FILTER_SECONDS = 5.0
 _PLACES = "country, region, appellation, hierarchy"
-_GRAPES = "list_concat(grapes, usual_grapes)"  # a Chablis is found under Chardonnay, though nobody stated it
+# With the EU register in the lake a Chablis is found under Chardonnay, though nobody stated it.
+_GRAPES = "list_concat(grapes, usual_grapes)"
 _MOST = 10_000  # bottles in one answer
 
 

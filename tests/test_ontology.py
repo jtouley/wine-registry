@@ -584,24 +584,24 @@ def test_a_label_may_give_a_grape_a_shorter_name(
 
 
 @pytest.mark.parametrize(
-    ("label", "colour", "told", "whole"),
+    ("label", "colour", "grape", "whole"),
     [
         # Every grape the rules allow is known.
-        ("Colline Inventée", "red", ("montepulciano", "appellation"), True),
+        ("Colline Inventée", "red", "montepulciano", True),
         ("Côte Inventée", "red", None, True),  # but Cabernet Sauvignon and Gamay don't age alike
         # The rules leave room for others, and the usual ones age alike.
-        ("Rosso Piceno", "red", ("montepulciano", "appellation"), False),
-        ("Offida", "red", ("montepulciano", "appellation"), False),  # its first grapes are white
-        ("Bolgheri", "white", ("vermentino", "appellation"), False),  # which only the register names
+        ("Rosso Piceno", "red", "montepulciano", False),
+        ("Offida", "red", "montepulciano", False),  # its first grapes are white
+        ("Bolgheri", "white", "vermentino", False),  # which only the register names
         ("Bolgheri", "red", None, False),  # Cabernet Sauvignon and Merlot don't
-        ("Napa Valley", "red", None, False),  # no rule names its grapes
-        # Made the same way of any grape, so the colour tells it and not the place.
-        ("Bolgheri", "rose", ("rose", "colour"), False),
-        ("Napa Valley", "rose", ("rose", "colour"), False),
+        # No rule names their grapes, though Barolo is planted with one alone.
+        ("Napa Valley", "red", None, False),
+        ("Barolo", "red", None, False),
+        ("Bolgheri", "rose", None, False),  # there the colour tells it, not the place
     ],
 )
 def test_a_place_tells_how_a_wine_ages_only_where_its_grapes_age_alike(
-    lake: Lake, tmp_path: Path, label: str, colour: str, told: tuple[str, str] | None, whole: bool
+    lake: Lake, tmp_path: Path, label: str, colour: str, grape: str | None, whole: bool
 ):
     register(
         lake,
@@ -617,7 +617,7 @@ def test_a_place_tells_how_a_wine_ages_only_where_its_grapes_age_alike(
     rows = [
         r for r in tables("ontology_implied_grapes") if (r["appellation_id"], r["colour"]) == (place, colour)
     ]
-    assert [(r["grape_id"], r["basis"]) for r in rows] == ([told] if told else [])
+    assert [r["grape_id"] for r in rows] == ([grape] if grape else [])
 
 
 def test_the_register_adds_places_of_its_own(lake: Lake, tmp_path: Path):
@@ -755,7 +755,8 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
             "not_in_register": [],
             "never_cut_off": [],
             "compared_by_words": [],
-            "blends_on_labels": [],
+            "blends_on_labels": {},
+            "after_a_blend": [],
             "grapes": [{"id": i, "name": i, "colour": "red"} for i in ("testone", "testtwo")],
             "legal_blends": [
                 {"appellation": "tl-burgundy-hill", "colour": "red", "grape": "testone", "min_percent": 100}
@@ -825,7 +826,7 @@ def negation(**fields: Any) -> Edit:
         ("regions_hierarchy", lambda f: f["rose_of_black_grapes"].append("tl-burgundy"), "makes rosé"),
         ("regions_hierarchy", lambda f: f["rules_name_every_grape"].update({"xx": "?"}), "names the node xx"),
         ("grapes", lambda f: f["compared_by_words"].append("Testfour"), "Testfour is not the name"),
-        ("grapes", lambda f: f["blends_on_labels"].append("Testone"), "Testone is not the name of a blend"),
+        ("grapes", lambda f: f["blends_on_labels"].update(testone=["Testone"]), "testone is not a blend"),
         ("grapes", grape(id="testone"), "grape testone is there twice"),
         ("grapes", grape(aliases=["Testóne"]), "the name 'testone' could be grape testone or testtwo"),
         ("grapes", grape(colour="green"), "unknown colour green"),

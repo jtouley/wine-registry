@@ -10,7 +10,12 @@ with owned as (
         case when w.grapes_basis = 'stated' then w.grapes else w.usual_grapes end as grapes,
         len(grapes) > 1 or grapes[1] in (select grape_id from {{ staged('ontology_grapes') }} where is_blend) as is_blend
     from {{ ref('int_wine_enriched') }} as w
-    where w.producer is not null and w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+    where
+        w.producer is not null
+        and (
+            w.wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current)
+            or w.wine_id in (select wine_id from {{ ref('fct_tasting_notes') }} where own_bottle)
+        )
 ),
 
 candidates as (
