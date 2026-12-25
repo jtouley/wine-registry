@@ -176,6 +176,11 @@ def in_the_dataset(lake: Lake) -> list[str]:
     return [*state.held.files] if state else []
 
 
+def was_seen(lake: Lake) -> bool:
+    """Whether the dataset answered here at any time. Asks nobody."""
+    return _last(lake) is not None
+
+
 def follow_other_rules(lake: Lake) -> bool:
     """Whether the dataset's tables were worked out by another version of the program, or with other settings."""
     state, _ = _seen(lake)

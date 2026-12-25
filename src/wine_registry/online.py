@@ -36,7 +36,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import Receive, Scope, Send
 
 from wine_registry import mcp_server, settings
-from wine_registry.lake import Lake, LakeError, lacks_key
+from wine_registry.lake import HubError, Lake, LakeError, lacks_key
 from wine_registry.renewal import TRY_AGAIN_AFTER
 from wine_registry.sign_in import MCP, SAVES, SignIn
 
@@ -227,6 +227,19 @@ def _on_the_disk_of_the_system(folder: Path) -> bool:
     return folder.stat().st_dev == Path("/").stat().st_dev
 
 
+def _connect(dataset: str) -> None:
+    """A moment without a connection is no reason to end: nobody may be there to start the server again."""
+    for pause in settings.config("online")["connect_again_after"]:
+        try:
+            Lake().connect_remote(dataset)
+        except HubError as e:
+            logger.warning("The dataset was not reached, and is tried again: %s", type(e).__name__)
+            time.sleep(pause)
+        else:
+            return
+    Lake().connect_remote(dataset)
+
+
 def start(online: Online) -> None:
     """Connect this empty disk to the dataset, and fetch the dataset behind the answers."""
     try:
@@ -238,7 +251,7 @@ def start(online: Online) -> None:
         ) from None
     if online.in_space and _on_the_disk_of_the_system(online.state):
         raise SettingMissing(f"Not started. WINE_REGISTRY_STATE would be lost at the next restart. {_BUCKET}")
-    Lake().connect_remote(online.dataset)
+    _connect(online.dataset)
     threading.Thread(target=_get_ready, name="get ready", daemon=True).start()
 
 

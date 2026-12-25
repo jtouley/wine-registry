@@ -69,6 +69,10 @@ ONLY_HERE = (  # what the online server says of a change that the dataset does n
     "NOT SAVED YET. Only this server has it. It is sent again in a few minutes, and is lost if the server restarts before"
     " that. Tell the person, and enter it again only when you have looked later and it is not there"
 )
+OUT_OF_REACH = (  # what it says of a change while it has not reached the dataset once since its start
+    "NOT SAVED. The wine server has just started and has not reached the cellar yet, so it does not know what is in it. Tell"
+    " the person, and try again in a few minutes"
+)
 UPDATED = (  # what the online server says until it has made the tables of the version before anew
     "The wine server was updated and is working its tables out again. Nothing is lost. Ask again in a minute or two."
 )
@@ -381,6 +385,9 @@ def _lake_to_change() -> Lake:
             _fetches[lake.root] = began, fetch
     with contextlib.suppress(TimeoutError, LakeError):
         fetch.result(max(0, began + WAITS_FOR_THE_DATASET - time.monotonic()))
+        return lake
+    if _is_online() and not finished.was_seen(lake):  # its tables would be made of this one change
+        raise ToolError(OUT_OF_REACH)
     return lake
 
 

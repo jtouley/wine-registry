@@ -990,6 +990,28 @@ def test_it_does_not_start_on_a_public_dataset_or_without_a_place_for_the_connec
         online.start(replace(settings, state=taken))
 
 
+@pytest.mark.parametrize("times", [1, 5])
+def test_a_moment_without_a_connection_does_not_end_the_start(settings, hub, monkeypatch, times):
+    """Nobody may be there to start it again. After a while it ends and says why: the key may be wrong."""
+    monkeypatch.setattr(online, "_get_ready", lambda: None)
+    waits, reached = [], hub.repo_info
+    monkeypatch.setattr(online.time, "sleep", waits.append)
+
+    def after_a_while(*args, **about):
+        if len(waits) < times:
+            raise httpx.ConnectError("no route")
+        return reached(*args, **about)
+
+    monkeypatch.setattr(hub, "repo_info", after_a_while)
+    if times == 1:
+        online.start(settings)
+        assert mcp_server.Lake().remote == DATASET and waits == [2]
+    else:
+        with pytest.raises(lake_module.HubError, match="no route"):
+            online.start(settings)
+        assert waits == [2, 10, 30]
+
+
 def test_it_does_not_start_without_any_setting(lake, monkeypatch):
     monkeypatch.setattr(online, "close_to_others", lambda: None)  # it would last for the other tests
     for name in ("HF_TOKEN", "OAUTH_CLIENT_ID", "OAUTH_CLIENT_SECRET"):
@@ -1177,18 +1199,47 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
 def test_a_change_that_did_not_reach_the_dataset_is_called_not_saved(
     online_server, sent_to, monkeypatch, dataset
 ):
+    token = App(online_server).connect()["access_token"]
+    ask(online_server, token, "add_bottle", BOTTLE | {"vintage": 2020}, answer=YES)
     if dataset == "fails":
         sent_to.fails = OSError("the line was cut")
     else:
-        monkeypatch.setattr(mcp_server, "WAITS_FOR_THE_DATASET", 0.3)
-        monkeypatch.setattr(mcp_server, "WAITS_TO_SEND", 0.3)
-        sent_to.answers.clear()
-    token = App(online_server).connect()["access_token"]
+        goes_silent(sent_to, monkeypatch)
     said = ask(online_server, token, "add_bottle", BOTTLE, answer=YES)
     sent_to.answers.set()
     assert "recorded" not in said and said["not_in_the_dataset_yet"].startswith("NOT SAVED YET")
     assert "lost if the server restarts" in said["not_in_the_dataset_yet"]
     assert "saved here" not in said["not_in_the_dataset_yet"]
+
+
+def goes_silent(hub, monkeypatch):
+    monkeypatch.setattr(mcp_server, "WAITS_FOR_THE_DATASET", 0.3)
+    monkeypatch.setattr(mcp_server, "WAITS_TO_SEND", 0.3)
+    hub.answers.clear()
+
+
+@pytest.mark.parametrize("dataset", ["is not reached", "never answers"])
+def test_nothing_is_taken_before_the_dataset_was_reached_once(online_server, hub, monkeypatch, dataset):
+    """The disk is empty then. A cellar of one bottle would be the answer to every question."""
+
+    def unreachable(*args, **about):
+        raise httpx.ConnectError("no route")
+
+    monkeypatch.setattr(Renewal, "_begin", lambda renewal: None)
+    monkeypatch.setattr(online, "_get_ready", lambda: None)
+    online.start(online_server)
+    with monkeypatch.context() as for_now:
+        if dataset == "never answers":
+            goes_silent(hub, for_now)
+        else:
+            for_now.setattr(hub, "repo_info", unreachable)
+        ask_it = partial(ask, online_server, App(online_server).connect()["access_token"], answer=YES)
+        with pytest.raises(ToolError, match="^NOT SAVED. .* try again in a few minutes"):
+            ask_it("add_bottle", BOTTLE)
+        assert not mcp_server.Lake().sources()
+        hub.answers.set()
+    mcp_server._fetches.clear()  # it is asked again after a while
+    assert "recorded" in ask_it("add_bottle", BOTTLE)
 
 
 def until_ready():

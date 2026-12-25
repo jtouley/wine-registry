@@ -72,6 +72,7 @@ also when you know the app and have it connected. Somebody may have sent you the
   is saved.
 - **An answer says "not saved yet":** the dataset could not be reached. The server tries again every few minutes, but it is the
   only one that has the change, and a restart would lose it. Ask again later whether the bottle is there.
+- **An answer says "not saved":** the server had just started and could not reach your dataset. Nothing was kept. Send it again.
 - **Stop everything now:** pause the Space in its settings.
 - **The key leaked:** delete it at <https://huggingface.co/settings/tokens>, and make a new one as above.
 - **An app asks you to connect again:** normal when it was not used for 90 days.
