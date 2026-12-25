@@ -24,7 +24,7 @@ import pytest
 
 from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
-from wine_registry.ingest import change
+from wine_registry.ingest import cellar, change
 from wine_registry.lake import Lake
 
 dbt = pytest.mark.dbt
@@ -1623,6 +1623,16 @@ def test_an_empty_lake_builds_and_dbt_prints_nothing(
     assert capfd.readouterr().out == ""
     for name in ("mart_cellar_current", "mart_palate", "mart_recommendations", "mart_review_queue"):
         assert empty.tables[name] == []
+
+
+@dbt
+def test_a_lake_of_past_wines_alone_builds(lake: Lake, patched: pytest.MonkeyPatch):
+    cellar.add_past_wines(lake, [{"producer": "Mas Essai", "appellation_label": "Chablis", "vintage": 2015}])
+    built = build(lake, AS_OF)
+    [wine] = built.tables["dim_wines"]
+    [note] = built.tables["fct_tasting_notes"]
+    assert note["wine_id"] == wine["wine_id"] and note["own_bottle"]
+    assert built.tables["mart_cellar_current"] == [] and built.tables["mart_review_queue"] == []
 
 
 def test_a_reader_without_tables_is_told_what_to_run(lake: Lake):

@@ -231,7 +231,8 @@ items as (
         || ' under the same note_id: of two lines with one id the later counts.' as detail
     from {{ ref('raw_tasting_notes') }}
     where
-        bottle_id not in (select bottle_id from {{ ref('int_bottle_states') }})
+        bottle_id is not null  -- a note about a wine drunk elsewhere: null is not in an empty list either
+        and bottle_id not in (select bottle_id from {{ ref('int_bottle_states') }})
         and bottle_id not in (select bottle_id from mistakes)
     group by bottle_id
     union all by name
