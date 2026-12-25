@@ -73,6 +73,7 @@ NAMES = {
     "Vale of Test": ("tl-vale", 2),
 }
 GRAPES = [("testone", "white", False), ("testtwo", "red", False), ("testthree", "red", False)]
+GRAPES += [("testlight", "red", False), ("testfizz", "red", False)]
 # Testmix is a name for blends of any colour, and in an outside source for a red one.
 GRAPES += [("testblend", "white", True), ("testmix", None, True)]
 WORDS = [("zing", "acidity", 0.5), ("plank", "oak_level", 1.0), ("no plank", "oak_level", -1.0)]
@@ -95,6 +96,9 @@ STYLES = [
     style("grape", "testblend", "white", None, [4, 3, 2, 0, 1, 2, 1], "quillo dorn"),
     style("grape", "testtwo", "red", [2, 3, 4, 6], [3, 2, 3, 3, 1, 3, 2], "dask orrel"),
     style("grape", "testthree", "red", None, [2, 1, 5, 5, 4, 5, 2], "vessin clabe"),
+    style("grape", "testlight", "red", [0, 1, 1, 3], [4, 2, 2, 1, 0, 3, 2], "dask") | {"decant_minutes": 0},
+    style("grape", "testfizz", "red", [0, 1, 1, 3], [4, 2, 2, 1, 0, 3, 2], "dask")
+    | {"decant_minutes": 0, "is_sparkling": True},
 ]
 SHIFTS = [("tl-hill", 2020, 2, "A cold year."), ("tl-hill", 2019, -3, "A hot year.")]
 
@@ -345,6 +349,20 @@ WINDOWS: dict[str, tuple[Row, tuple[Any, ...]]] = {
     "undated": (hill("undated"), (None, None, None, None, "none")),
     "vivino-window": (vale("vivino-window", vintage=2021), (2024, 2024, 2030, 2030, "vivino")),
     "grape-window": (vale("grape-window", vintage=2021), (2023, 2024, 2025, 2027, "grape")),
+    "decant-stated": (
+        vale("decant-stated", vintage=2021, decant_minutes=20),
+        (2023, 2024, 2025, 2027, "grape"),
+    ),
+    "grape-last-peak-year": (vale("grape-last-peak-year", vintage=2022), (2024, 2025, 2026, 2028, "grape")),
+    "red-owner-end": (
+        vale("red-owner-end", vintage=2021, peak_end=2024),
+        (2023, 2024, 2024, 2027, "owner_override"),
+    ),
+    "light-red": (vale("light-red", vintage=2024, grapes=["Testlight"]), (2024, 2025, 2025, 2027, "grape")),
+    "sparkling-red": (
+        vale("sparkling-red", vintage=2024, grapes=["Testfizz"], is_sparkling=True),
+        (2024, 2025, 2025, 2027, "grape"),
+    ),
 }
 CLAIMS = [
     *(claim for claim, _ in WINDOWS.values()),
@@ -424,6 +442,9 @@ EVENTS = [
     event("sound", "acquired", -8, "hold", provenance_risk="none", **FULL),
     event("warm-nv", "acquired", -8, "nv", provenance_risk="retail_warm_shelf", **FULL),
     event("warm-past", "acquired", -8, "past", provenance_risk="retail_warm_shelf", **FULL),
+    event("warm-red", "acquired", -8, "grape-window", provenance_risk="retail_warm_shelf", **FULL),
+    event("open-red", "acquired", -8, "grape-window", **FULL),
+    event("open-red", "opened", 0),
     event("cleared", "acquired", -8, "peak", provenance_risk="retail_warm_shelf", **FULL),
     event("cleared", "corrected", -7, provenance_risk="none"),
     # Drunk to the last bottle, with everything about it left open. Of "undated" another bottle is still there.
@@ -1400,12 +1421,13 @@ def test_a_storage_risk_nobody_stated_stays_unknown_and_changes_nothing(built_ce
 
 @dbt
 def test_the_queue_puts_open_bottles_then_risks_then_past_peak_first(built_cellar: BuiltCellar):
-    names = {bottle(e): e for e in ("open", "warm", "warm-nv", "warm-past", "past", "soon", "last-peak-year")}
+    risen = ("open", "open-red", "warm-past", "warm-red", "warm", "warm-nv", "past")
+    names = {bottle(e): e for e in (*risen, "soon", "last-peak-year")}
     queue = sorted(built_cellar.first.tables["mart_drink_now"], key=lambda r: r["queue_position"])
-    assert [names.get(r["bottle_id"]) for r in queue[:5]] == ["open", "warm-past", "warm", "warm-nv", "past"]
+    assert [names.get(r["bottle_id"]) for r in queue[: len(risen)]] == [*risen]
     by = {names[r["bottle_id"]]: r for r in queue if r["bottle_id"] in names}
     assert {n: r["urgency_tier"] for n, r in by.items()} == {
-        **dict.fromkeys(("open", "warm", "warm-nv", "warm-past", "past"), "DRINK_IMMEDIATELY"),
+        **dict.fromkeys(risen, "DRINK_IMMEDIATELY"),
         **dict.fromkeys(("soon", "last-peak-year"), "DRINK_WITHIN_A_YEAR"),
     }
     assert (
@@ -1441,6 +1463,51 @@ def test_a_year_that_was_worked_out_is_called_an_estimate(built_cellar: BuiltCel
         "appellation",
         "vivino",
     )
+
+
+@dbt
+def test_a_red_wine_after_its_peak_is_served_as_an_old_one(built_cellar: BuiltCellar):
+    def served(built: Built, name: str) -> tuple[int | None, str | None]:
+        row = built.one("mart_drink_now", bottle_id=bottle(name))
+        return row["decant_minutes"], row["serving_warning"]
+
+    now, later = built_cellar.first, built_cellar.second
+    advice = settings.ontology("serving")["after_peak"]["advice"]
+    estimated = f"By the estimate its peak is over. {advice}"
+    # Its peak ended last year, its window has not.
+    assert served(now, "grape-window") == (None, estimated)
+    assert served(now, "red-owner-end") == (None, f"Its peak is over. {advice}")
+    assert served(now, "grape-last-peak-year") == (15, None)
+    assert served(now, "vivino-window") == (15, None)  # at its peak
+    assert served(now, "soon") == (15, None)  # after its peak, and white
+    assert served(now, "open-red") == (None, None)
+    for built, name, first in (
+        (now, "warm-red", "Watch for premature oxidation"),
+        (later, "grape-window", "By the estimate it may have faded"),
+    ):
+        time, warning = served(built, name)
+        assert time is None and warning is not None
+        assert warning.startswith(first) and warning.endswith(f" {estimated}")
+    assert now.one("dim_wines", wine_id="grape-window")["decant_minutes"] == 15
+
+
+@dbt
+@pytest.mark.parametrize(
+    ("name", "minutes"),
+    # What somebody stated stands, and a light or sparkling red is not decanted at any age.
+    [("decant-stated", 20), ("light-red", 0), ("sparkling-red", 0)],
+)
+def test_a_time_that_holds_at_any_age_has_no_other_advice_beside_it(
+    built_cellar: BuiltCellar, name: str, minutes: int
+):
+    now, later = (
+        built.one("mart_drink_now", bottle_id=bottle(name))
+        for built in (built_cellar.first, built_cellar.second)
+    )
+    assert (now["drink_status"], later["drink_status"]) == ("DRINK_SOON", "PAST_PEAK")
+    assert now["decant_minutes"] == later["decant_minutes"] == minutes
+    assert now["serving_warning"] is None
+    assert later["serving_warning"].endswith("have a backup bottle.")
 
 
 @dbt
