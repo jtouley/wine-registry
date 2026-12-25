@@ -85,10 +85,8 @@ PUBLISHED = {
     },
 }
 ALL = set(online.settings.config("online")["tools"])
-WRITING = {
-    *("add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"),
-    "save_web_pages",
-}
+WRITING = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
+WRITING |= {"add_order", "update_order", "save_web_pages"}
 BOTTLE = {"producer": "Domaine Imaginaire", "vintage": 2021}
 YES = mcp_server.WRITE_IT
 
@@ -930,9 +928,8 @@ def test_a_stranger_cannot_hold_a_request_open(accounts, settings, monkeypatch):
         slow.sendall(
             f"POST /register HTTP/1.1\r\nHost: {host.netloc}\r\nContent-Length: 9\r\n\r\n{{".encode()
         )
-        assert b" 408 " in slow.recv(100)
-        while slow.recv(1000):  # and then the server hangs up
-            pass
+        answer = b"".join(iter(lambda: slow.recv(1000), b""))  # until the server hangs up
+    assert b" 408 " in answer and b"connection: close" in answer.lower()
 
 
 def test_a_request_for_another_host_is_refused(online_server):
@@ -1126,6 +1123,22 @@ def test_an_app_that_shows_the_servers_question_saves_after_a_yes(online_server,
     assert "commit/1" in said["recorded"] and lines(sent_to.files)
 
 
+def test_an_order_is_noted_and_comes_through_an_app_that_shows_no_question(online_server, sent_to):
+    token = App(online_server).connect()["access_token"]
+    order = {"ordered": [BOTTLE | {"bottles": 12}], "ordered_on": "2026-12-01"}
+    for tool, said, asked in (
+        ("add_order", order, "Save this order of 12 bottles?"),
+        ("update_order", {"what": "arrived", "bottles": 10}, "Record that 10 bottles arrived?"),
+    ):
+        before = lines(sent_to.files)
+        shown = ask(online_server, token, tool, said)
+        assert asked in shown["nothing_saved_yet"] and lines(sent_to.files) == before
+        done = ask(online_server, token, tool, said | {"confirmation": shown["confirmation"]})
+        assert "commit/" in done["recorded"] and lines(sent_to.files) > before
+    again = ask(online_server, token, "update_order", {"what": "arrived", "bottles": 10})
+    assert again["on_record"] == 10 and "did more come?" in again["ask"]
+
+
 # In the older protocol a question of the server needs a session, and none is kept here: then it is asked in the chat.
 @pytest.mark.parametrize(("mode", "answer"), [("auto", None), ("legacy", None), ("legacy", YES)])
 def test_any_other_app_saves_with_what_it_was_shown_and_not_without(online_server, sent_to, mode, answer):
@@ -1200,6 +1213,8 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
         "update_bottle": {"bottle_id": "b", "price": 1},
         "log_tasting_event": {"bottle_id": "b", "status": "consumed"},
         "take_back": {},
+        "add_order": {"ordered": [BOTTLE | {"bottles": 2}]},
+        "update_order": {"what": "arrived"},
         "save_web_pages": {"pages": [{}]},
     }
     assert set(given) == WRITING

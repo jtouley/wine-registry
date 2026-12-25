@@ -83,7 +83,7 @@ connect it without that:
 
 Then send a photo of a bottle and say "add this one", or ask in your own words: "what should I open next, a white and a red,
 going by the date alone?", "where is that Chablis, and what do you know about it?", "we drank it yesterday", "no wait, that was
-the other one".
+the other one", "I ordered twelve of these", "they came, one was broken".
 
 Tools that change something show you every field first and wait for your yes: in a question of their own where your app can show
 one, else in the chat. A change counts as recorded once it is in your dataset, or on this computer if you set none. The tables
@@ -102,11 +102,14 @@ sentence.
 | `look_up_wine` | Says which wine a label means, or each label of a photo: among yours, also past ones, and in the outside data |
 | `suggest_what_to_buy` | Puts a case together: how many bottles of which kinds, and why each |
 | `explain_bottle` | Where each fact about a bottle comes from |
+| `get_orders` | What you bought that is not here yet, and when it is to come |
 | `read_photo` | Tells the assistant how to read a label |
 | `add_bottle` | Adds one bottle or several of the same wine, from the label or from what you say |
 | `ingest_bottle_photo` | Adds the bottles of one photo; on a computer it keeps the photo too |
-| `update_bottle` | Places a bottle; corrects or fills in a detail |
+| `update_bottle` | Places a bottle, or a whole case at once; corrects or fills in a detail |
 | `log_tasting_event` | Opened, drunk, given away or faulty |
+| `add_order` | Notes an order, from what you say or from a picture of it; no order number, address or payment |
+| `update_order` | All or some of it came, or came broken; it was cancelled; it comes later than they said |
 | `save_web_pages` | Keeps what the assistant read about a wine on the web, with the page and its words |
 | `take_back` | Undoes a change as a whole: the last one, or an earlier one of the same chat |
 
@@ -115,8 +118,8 @@ What you think of a wine, food pairings, similar wines and a judgement of a shop
 ## How far to trust it
 
 - **Drinking windows and structure** (acidity, tannin and so on) are typical values for the appellation or grape unless the
-  answer says they were stated for the wine: beside each year of a window stands whether it `is_estimate`, and
-  `structure_basis` is then `stated`. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
+  answer says they were stated for the wine: beside each year of a window stands whether it `is_estimate`, and `stated_axes`
+  names what somebody stated of the structure. The curves in `ontology/` are estimates to adjust, except where marked `# spec`.
 - **Recommendations** search review corpora whose prices are years old. They say what is alike, not what is in stock.
 - **Label reading** is your assistant's reading. It is told to leave out what it can't see, and you can correct it.
 - **Counting bottles**: a label that may be of a bottle you have adds nothing until you say whether it is that one or another. Two

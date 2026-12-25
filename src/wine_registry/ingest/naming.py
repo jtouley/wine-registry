@@ -6,7 +6,7 @@ from typing import Any
 
 from .. import contracts
 from ..lake import Lake
-from . import units
+from . import units, wines
 from .change import HERE, bottles, changing
 from .temperature import celsius
 
@@ -50,13 +50,13 @@ def called(lake: Lake, text: str) -> str:
     """The id of the unit with this name or id, however it is typed. Raises for one nobody gave: a near miss is not
     guessed at, and the message lists what there is."""
     known = units.on_record(lake)
-    found = {units.key(unit["storage_name"]): id_ for id_, unit in known.items() if unit["storage_name"]}
+    found = {wines.key(unit["storage_name"]): id_ for id_, unit in known.items() if unit["storage_name"]}
     found |= {
-        units.key(id_): id_ for id_ in known
+        wines.key(id_): id_ for id_ in known
     }  # an id means itself, also when it is newer than such a name
-    if units.key(text) not in found:
+    if wines.key(text) not in found:
         raise ValueError(f"No storage unit is called {text[:60]!r}. {listed(lake)}")
-    return found[units.key(text)]
+    return found[wines.key(text)]
 
 
 def listed(lake: Lake) -> str:
@@ -74,14 +74,14 @@ def listed(lake: Lake) -> str:
 
 
 def _refuse_a_name_in_use(known: dict[str, dict[str, Any]], unit: str, name: str) -> None:
-    if not units.key(name):
+    if not wines.key(name):
         raise ValueError(f"{name!r} has no letter or digit: nobody could ask for it.")
     longest = contracts.load(units.UNITS).spec("storage_name")["logicalTypeOptions"]["maxLength"]
     if len(name) > longest:
         raise ValueError(f"A name has at most {longest} characters, and this one {len(name)}.")
     for other, about in known.items():
-        taken = {units.key(other), units.key(about["storage_name"] or "")}
-        if other != unit and units.key(name) in taken:
+        taken = {wines.key(other), wines.key(about["storage_name"] or "")}
+        if other != unit and wines.key(name) in taken:
             raise ValueError(
                 f"{units.shown(other, about['storage_name'])} is called that already: two units cannot have one name."
             )

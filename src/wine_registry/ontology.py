@@ -956,30 +956,36 @@ def stage(lake: Lake, staged: Path) -> None:
         pq.write_table(pa.Table.from_pylist(rows[table], schema), staged / f"{table}.parquet")
 
 
-def _telling_words() -> list[dict[str, Any]]:
-    """The words of a label that tell the colour of the wine or that it is sparkling, whatever its country, those in a
-    grape's name that do not tell the grape, and those that may follow the name of a blend."""
-    words = settings.ontology("name_normalisation")
-    colours = {
+@cache
+def _colour_words() -> frozenset[tuple[str, str]]:
+    """The words of a label that tell the colour of the wine, whatever its country, each with that colour."""
+    return frozenset(
         (normalise(w), colour)
-        for by_colour in words["colour_words"].values()
+        for by_colour in settings.ontology("name_normalisation")["colour_words"].values()
         for colour, written in by_colour.items()
         for w in written
-    }
+    )
+
+
+@cache
+def words_that_tell_no_grape() -> frozenset[str]:
+    """Those in the names of many grapes, colours among them."""
+    fillers = settings.ontology("name_normalisation")["grape_name_fillers"]
+    return frozenset({w for w, _ in _colour_words()} | {*fillers})
+
+
+def _telling_words() -> list[dict[str, Any]]:
+    """The words of a label that tell the colour of the wine or that it is sparkling, those that tell no grape, and those
+    that may follow the name of a blend."""
+    words = settings.ontology("name_normalisation")
+    after_a_blend = {normalise(w) for w in settings.ontology("grapes")["after_a_blend"]}
     return [
-        *({"word": w, "role": "colour", "colour": colour} for w, colour in sorted(colours)),
+        *({"word": w, "role": "colour", "colour": colour} for w, colour in sorted(_colour_words())),
         *({"word": normalise(w), "role": "sparkling"} for w in words["sparkling_words"]),
-        *(
-            {"word": w, "role": "grape_filler"}
-            for w in sorted({w for w, _ in colours} | {*words["grape_name_fillers"]})
-        ),
+        *({"word": w, "role": "grape_filler"} for w in sorted(words_that_tell_no_grape())),
         *(
             {"word": w, "role": "after_a_blend"}
-            for w in sorted(
-                {normalise(w) for w in settings.ontology("grapes")["after_a_blend"]}
-                | {w for w, _ in colours}
-                | {*words["added_words"]}
-            )
+            for w in sorted(after_a_blend | {w for w, _ in _colour_words()} | {*words["added_words"]})
         ),
     ]
 

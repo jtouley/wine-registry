@@ -60,7 +60,7 @@
 {%- endmacro %}
 
 {#- What two names are compared by: letters and digits, without case, accents and signs. A Greek sigma is one letter, also at
-    the end of a word. units.key in Python does the same. -#}
+    the end of a word. wines.key in Python does the same. -#}
 {% macro name_key(text) -%}
     {{ spaced_words("replace(strip_accents(" ~ text ~ "), 'ς', 'σ')") }}
 {%- endmacro %}
