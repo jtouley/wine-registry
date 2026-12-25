@@ -18,6 +18,7 @@ from huggingface_hub.errors import RemoteEntryNotFoundError
 
 from wine_registry import contracts, settings, warehouse
 from wine_registry import lake as lake_module
+from wine_registry.enrichment import embeddings
 from wine_registry.lake import Lake
 
 Tables = Callable[..., duckdb.DuckDBPyConnection]
@@ -66,6 +67,19 @@ def signed_in(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytes
     else:
         login.write_text(f"{key}\n")
     return key
+
+
+@pytest.fixture
+def no_text_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A computer without the text model, whatever is in the cache of this one: a build would go and get it."""
+
+    def missing(offline: bool) -> None:
+        raise FileNotFoundError("no model")
+
+    monkeypatch.setattr(embeddings, "_snapshot", missing)
+    embeddings._model.cache_clear()
+    yield
+    embeddings._model.cache_clear()
 
 
 @pytest.fixture
