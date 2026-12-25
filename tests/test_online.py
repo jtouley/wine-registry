@@ -1127,7 +1127,7 @@ def test_an_order_is_noted_and_comes_through_an_app_that_shows_no_question(onlin
         done = ask(online_server, token, tool, said | {"confirmation": shown["confirmation"]})
         assert "commit/" in done["recorded"] and lines(sent_to.files) > before
     again = ask(online_server, token, "update_order", {"what": "arrived", "bottles": 10})
-    assert again["on_record"] == 10 and "about more?" in again["ask"]
+    assert again["on_record"] == 10 and "did more come?" in again["ask"]
 
 
 # In the older protocol a question of the server needs a session, and none is kept here: then it is asked in the chat.
