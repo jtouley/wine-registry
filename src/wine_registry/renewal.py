@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
-from . import finished, settings, warehouse
+from . import contracts, finished, settings, warehouse
 from .enrichment import outside
 from .ingest import wines
 from .lake import HubError, Lake, Sync
@@ -207,35 +207,45 @@ _DID = {
 def in_no_table(lake: Lake, manifest: Mapping[str, Any]) -> list[str]:
     """What was recorded on this computer and is not in these tables yet, in words: also by another program, or before
     this one was started. An answer without it reads as if the person did not have the wine."""
-    made_of = {*manifest.get("raw_files", lake.sources())}
-    new = [name for name in lake.sources() if name not in made_of and name.endswith(".jsonl")]
-    if not new:
+    lines = _new_lines(lake, manifest)
+    if not lines:
         return []
-    known = wines.on_record(lake)
+    known = wines.named(lake)
     bottled = {e["bottle_id"]: e["wine_id"] for e in lake.rows("raw_bottle_events") if e["wine_id"]}
 
     def called(line: Mapping[str, Any]) -> str:
         wine_id = line["wine_id"] or bottled.get(line.get("bottle_id"))
         return wines.name(known.get(wine_id or "", {})) or line.get("wine_name") or "a wine without a name"
 
-    said = Counter(f"{called(line)} ({did})" for line, did in _new_lines(lake, new, bottled))
-    lines = [f"{count} x {what}" if count > 1 else what for what, count in said.items()]
+    said = Counter(f"{called(line)} ({did})" for line, did in _what_they_did(lines, bottled))
+    named = [f"{count} x {what}" if count > 1 else what for what, count in said.items()]
     return [
-        *lines[:_MOST_NAMED],
-        *([f"and {len(lines) - _MOST_NAMED} more"] if len(lines) > _MOST_NAMED else []),
+        *named[:_MOST_NAMED],
+        *([f"and {len(named) - _MOST_NAMED} more"] if len(named) > _MOST_NAMED else []),
     ]
 
 
-def _new_lines(
-    lake: Lake, files: Sequence[str], bottled: Mapping[str, str]
+def has_newer_lines(lake: Lake, manifest: Mapping[str, Any]) -> bool:
+    """Whether a newer version wrote what this one does not know, and these tables lack it. `in_no_table` passes it over."""
+    return any(contracts.unknown_values(table, lines) for table, lines in _new_lines(lake, manifest).items())
+
+
+def _new_lines(lake: Lake, manifest: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """The lines, by table, of the files that these tables were not made of."""
+    made_of, lines = {*manifest.get("raw_files", lake.sources())}, {}
+    for table in contracts.names("raw"):
+        new = [p for p in lake.files(table) if p.relative_to(lake.root).as_posix() not in made_of]
+        if of := [json.loads(line) for path in new for line in path.read_text("utf-8").splitlines()]:
+            lines[table] = of
+    return lines
+
+
+def _what_they_did(
+    lines: Mapping[str, Sequence[dict[str, Any]]], bottled: Mapping[str, str]
 ) -> Iterator[tuple[dict[str, Any], str]]:
-    """The lines of these files, each with what it did. A wine is named by itself only when nothing happened to a bottle
-    of it."""
-    lines: dict[str, list[dict[str, Any]]] = {}
-    for name in files:
-        of = lines.setdefault(name.rpartition("/dt=")[0], [])
-        of += map(json.loads, (lake.root / name).read_text(encoding="utf-8").splitlines())
-    events = lines.get(lake.folder("raw_bottle_events"), [])
+    """Each line with what it did. A wine is named by itself only when nothing happened to a bottle of it."""
+    known = {table: [*contracts.understood(table, of)] for table, of in lines.items()}
+    events = known.get("raw_bottle_events", [])
     yield from ((event, _DID[event["event_type"]]) for event in events)
     named = {event["wine_id"] or bottled.get(event["bottle_id"]) for event in events}
     for table, did in (
@@ -243,7 +253,7 @@ def _new_lines(
         ("raw_wine_records", "described"),
         ("raw_web_facts", "read about"),
     ):
-        for line in lines.get(lake.folder(table), []):
+        for line in known.get(table, []):
             wine = line["wine_id"] or line.get("wine_name")
             if wine not in named:
                 named.add(wine)

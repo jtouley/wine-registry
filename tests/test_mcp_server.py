@@ -841,6 +841,42 @@ def test_until_the_tables_have_a_change_every_answer_begins_by_naming_it(lake, s
     assert cellar_now["count"] == 2 and "notes" not in cellar_now
 
 
+@pytest.mark.parametrize(
+    ("table", "column"),
+    [
+        ("raw_bottle_events", "event_type"),
+        ("raw_wine_records", "source"),
+        ("raw_bottle_photos", "photo_role"),
+    ],
+)
+def test_what_a_newer_version_recorded_is_passed_over_and_said_to_be(lake, photo, rebuilds, table, column):
+    """Such as a status that this version does not have, after somebody went back to it."""
+    cellar.ingest_photo(lake, photo, "front_label", purpose="cellar", reading=reading(LABEL))
+    mcp_server._renewal(lake).start()
+    mcp_server._renewal(lake).wait(20)
+    rebuilds.fails = warehouse.WarehouseError(f"{contracts.NEWER} ({table}: {column})")
+    another = cellar.add_bottle(lake, producer="Weingut Erfunden")["bottle_id"]
+    [*_, path] = lake.files(table)
+    [line, *_] = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    keys = {key: str(uuid.uuid4()) for key in contracts.load(table).primary_key}
+    later = line | keys | {column: "evaporated", "recorded_at": "2090-01-01T00:00:00"}
+    path.with_name("235959999999-0000000a.jsonl").write_text(json.dumps(later) + "\n", encoding="utf-8")
+    for tool, arguments in {
+        "query_cellar": {},
+        "get_drink_now_queue": {},
+        "look_up_wine": {"labels": ["Weingut Erfunden"]},
+    }.items():
+        answer, _ = call(tool, arguments, answer=None)
+        assert answer["notes"][:2] == [
+            "Recorded, but not in this answer yet: Weingut Erfunden (added).",
+            mcp_server.BY_A_NEWER_VERSION,
+        ], tool
+        assert "evaporated" not in str(answer) and "newer entries" not in str(answer["notes"])
+    if table != "raw_bottle_photos":
+        with pytest.raises(ToolError, match="written by a newer version.*update"):
+            call("log_tasting_event", {"bottle_id": another, "status": "consumed"})
+
+
 def test_nobody_is_sent_to_a_terminal(lake, rebuilds, monkeypatch):
     with pytest.raises(ToolError, match="^No bottle is on record yet. Add one"):
         call("query_cellar")
