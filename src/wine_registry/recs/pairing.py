@@ -197,7 +197,7 @@ def _as_wine(bottle: Mapping[str, Any], places: Places) -> Wine:
         bottle["producer"],
         bottle["vintage"],
         places.above(bottle["appellation_id"]),
-        bottle["grapes"] or [],
+        bottle["grapes"] or [],  # the stated ones only: a reason may say "A Merlot, which you named."
         bottle["colour"],
         bottle["is_sparkling"],
         {a: bottle[a] for a in AXES},

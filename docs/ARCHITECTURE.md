@@ -286,9 +286,20 @@ bottles. None of this changes the cellar.
 3. **The colour** is what was stated, else what the label says in words, else the only colour the appellation makes, else that of the
    grapes, when they share one and the appellation makes such a wine. `colour_basis` says which. Whether a wine is sparkling is read the same way,
    but never from the grape. A wine whose colour stays unknown gets no style and no window, and the queue asks for the colour.
-4. **Traits are filled in** where nobody stated them: soil and usual grapes from the appellation; structure, serving and ageing
-   curve from the appellation's style, else the grape's. `structure_basis`, `grapes_basis` and `window_source` say which. A style is
-   for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
+4. **Traits are filled in** where nobody stated them: soil from the appellation; structure, serving and ageing curve from the
+   appellation's style, else the stated grape's, else that of the kind of blend the label names (Meritage, Claret:
+   `blends_on_labels` in `ontology/grapes.yaml`), else that of every rosé or orange wine. `structure_basis` and `window_source`
+   say which. A style is for one colour, and still or sparkling: a sparkling wine never gets a still wine's.
+   - **A grape nobody stated** stays unknown: `grapes` is empty. `usual_grapes` has those usual in a place whose rules name grapes,
+     for finding the wine, and no name or answer is made of them.
+   - **Its window** can still come from the place without a style of its own, where the rules name grapes and those usual there in
+     that colour age alike (`implied_within_years` in `ontology/grapes.yaml`). It is marked as the place's (`appellation`) and gives
+     way to Vivino's. Elsewhere the first usual grape is too often the wrong one: no window, no structure. How often each is right
+     is measured in `evals/windows`.
+   - **A stated grape the ontology does not know** is never replaced by those of the place.
+   - What is asked about a wine is worked out once, in `int_wine_gaps`: the grape only where it would help, and before the curve or
+     the peak year it may bring. The bottle stays in every list, and is served at the usual temperature of its colour
+     (`serve_temp_basis`).
 5. **The window** is the vintage plus the curve, moved by the vintage chart, which may also have a note that moves nothing. An
    owner's peak years override it, with the computed ones kept beside them.
 6. **Status** is worked out for a day: HOLD, EARLY_WINDOW, PEAK, DRINK_SOON, PAST_PEAK. A bottle that stood on a warm shop shelf is
