@@ -323,6 +323,20 @@ def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model
     assert capsys.readouterr().err.startswith("wine-registry validate: ")
 
 
+@pytest.mark.dbt
+def test_a_bottle_without_a_vintage_asks_for_a_photo(lake, capsys):
+    assert cli.main(["seed", "seeds/example.yaml"]) == 0 and cli.main(["build"]) == 0
+    capsys.readouterr()
+    assert cli.main(["reminders"]) == 0
+    [asked] = json.loads(capsys.readouterr().out)
+    assert "neck label" in asked["text"]
+    assert cli.main(["drink-now"]) == 0
+    answer = json.loads(capsys.readouterr().out)
+    assert (
+        [r["wine_id"] for r in answer["reminders"]] == [asked["wine_id"]] == [answer["queue"][-1]["wine_id"]]
+    )
+
+
 def test_a_day_is_written_year_first(lake, capsys):
     with pytest.raises(SystemExit):
         cli.main(["ingest", "a.jpg", "--role", "front_label", "--purchase-date", "24/12/2026"])

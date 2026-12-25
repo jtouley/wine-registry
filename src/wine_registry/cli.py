@@ -221,19 +221,33 @@ def _validate(args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
-def _drink_now(args: argparse.Namespace) -> int:
+def _tables() -> duckdb.DuckDBPyConnection:
+    """The tables of the lake, up to date; what they were built without goes to stderr."""
     from . import queries, warehouse
 
     lake = Lake()
     warehouse.ensure_fresh(lake)
     for warning in queries.build_warnings(lake):
         print(f"left out: {warning}", file=sys.stderr)
-    found = queries.drink_now(warehouse.connect(lake), limit=args.limit, style=args.style)
+    return warehouse.connect(lake)
+
+
+def _drink_now(args: argparse.Namespace) -> int:
+    from .recs import reminders
+
+    found = reminders.with_queue(_tables(), limit=args.limit, style=args.style)
     _print(found)
-    if not found:
+    if not found["queue"]:
         print(
             f"no bottle here goes by {args.style!r}" if args.style else "no bottle here yet", file=sys.stderr
         )
+    return 0
+
+
+def _reminders(args: argparse.Namespace) -> int:
+    from .recs import reminders
+
+    _print(reminders.missing_vintages(_tables()))
     return 0
 
 
@@ -338,6 +352,7 @@ def _parser() -> argparse.ArgumentParser:
     p = command("drink-now", _drink_now, "What to drink first.")
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--style")
+    command("reminders", _reminders, "The cellar check for vintages: bottles without one, and what to photograph.")
     return parser
 
 

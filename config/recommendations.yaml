@@ -48,6 +48,11 @@ pairing:
   min_known: 0.5 # share of the rules' weight that must be answerable for a bottle to be scored
   min_wines_to_buy: 10 # reference wines a grape needs to be suggested
 
+# Asking for a photo of a bottle that is recommended although its vintage is not known.
+reminders:
+  strong_from: 80 # estimate; of the 100 points of a pairing: from here on the photo is asked for in firm words, before opening
+  most_per_answer: 2 # estimate; reminders in one answer, strong picks first
+
 # When two producer names are the same producer. Words that many names share are dropped before they are compared.
 matching:
   producer: 92 # 0 to 100, rapidfuzz token_sort_ratio; "Louis" and "Louise" are 91

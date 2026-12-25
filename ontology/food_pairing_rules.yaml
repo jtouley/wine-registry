@@ -1,0 +1,560 @@
+# How a dish is read, and which of its traits help or hurt which wines. Used by recs/pairing.py, without any model.
+#
+# Every number in the lexicon and every weight in the rules is an estimate made for this repository from common
+# pairing practice, not a measurement. The three rule groups marked "spec" are asked for in the owner's specification.
+
+# Dish traits, 0 (none) to 5 (dominant). `weight` is how light or heavy the whole dish is.
+attributes: [fat, acid, salt, spice_heat, umami, sweetness, smoke, weight]
+
+# Values the lexicon may give besides the traits.
+proteins: [poultry, pork, red_meat, game, cured_meat, fish, shellfish, egg, cheese, plant]
+cooking_methods: [raw, steamed, poached, boiled, stewed, baked, fried, seared, stir_fried, roasted, grilled, smoked]
+sauce_bases: [butter, cream, cheese, tomato, soy, chilli, citrus, vinegar, herb, garlic_oil, wine, stock, coconut, nut, yogurt, sweet]
+
+# "no cream", "without chilli or butter": the next phrase is left out, and the one after it when one of the listed words
+# joins them. `after`: "butter free" leaves out what comes before.
+negations:
+  before:
+    "no": [or, nor]
+    not: [or, nor]
+    without: [or, nor, and]
+    sans: [or, nor, and]
+    minus: [or, nor, and]
+    hold the: [or, nor, and]
+    skip the: [or, nor, and]
+    leave out the: [or, nor, and]
+    instead of: [or, nor]
+  after: [free]
+
+# Words that say nothing about the pairing. Any other word that is not in the lexicon is reported as not understood.
+ignored: [
+  a, an, the, with, and, or, in, "on", of, for, to, my, our, some, any, over, under, from, by, at, is, it, we, i, are,
+  having, have, making, make, cooking, eating, serving, served, serve, topped, side, style, type, kind, dish, plate,
+  bowl, dinner, lunch, supper, starter, main, course, tonight, tomorrow, leftover, homemade, home made, fresh, warm,
+  big, small, large, little, bit, lots, lot, plenty, classic, simple, quick, easy, traditional, good, best, crispy,
+  tender, whole, half, sliced, chopped, free range, organic, wild, local, seasonal, extra, very, really, quite, also,
+  then, plus, piece, fillet, filet, loin, breast, thigh, leg, wing, wood, pan, oven, sauce, italian, french, spanish,
+  american, greek, neapolitan, tuscan, roman, provencal, black, white, green, red, yellow, young, old, spring,
+  summer, autumn, winter, weeknight, sunday, family, one, two, three, four, few, couple, people, vegan, vegetarian,
+  gluten free, dairy free, nut free, sugar free, no fuss,
+]
+
+# phrase: what it contributes. The longest phrase wins ("butter chicken" is not butter and chicken). Of several phrases
+# the strongest contribution to each trait counts, not the sum. `also` lists other spellings. Plurals, accents and
+# hyphens don't matter. `at_most` caps a trait whatever else is on the plate; `without` does so when the phrase is left out.
+# `noun` is how the reasons name a word that is not a thing ("the heat", not "the spicy").
+lexicon:
+  poultry_and_meat:
+    chicken: {protein: poultry, fat: 1.5, umami: 1.5, weight: 2.5}
+    turkey: {protein: poultry, fat: 1, umami: 1.5, weight: 2.5}
+    ground turkey: {protein: poultry, fat: 1.5, umami: 1.5, weight: 2.5, also: [turkey mince, minced turkey]}
+    duck: {protein: poultry, fat: 3.5, umami: 2.5, weight: 3.5}
+    duck breast: {protein: poultry, cooking_method: seared, fat: 3, umami: 2.5, weight: 3.5, also: [magret]}
+    goose: {protein: poultry, fat: 4, umami: 2.5, weight: 4}
+    guinea fowl: {protein: poultry, fat: 1.5, umami: 2, weight: 2.5}
+    quail: {protein: game, fat: 1.5, umami: 2, weight: 2.5}
+    pheasant: {protein: game, fat: 1.5, umami: 2.5, weight: 3}
+    pigeon: {protein: game, fat: 2, umami: 3, weight: 3.5, also: [squab]}
+    rabbit: {protein: game, fat: 1.5, umami: 2, weight: 2.5}
+    venison: {protein: game, fat: 1.5, umami: 3, weight: 4, also: [deer, elk]}
+    wild boar: {protein: game, fat: 2.5, umami: 3, weight: 4, also: [boar]}
+    beef: {protein: red_meat, fat: 3, umami: 3, weight: 4}
+    steak: {protein: red_meat, cooking_method: seared, fat: 3.5, umami: 3, salt: 2, weight: 4.5}
+    ribeye: {protein: red_meat, cooking_method: seared, fat: 4, umami: 3, salt: 2, weight: 4.5, also: [rib eye, entrecote, cote de boeuf, prime rib]}
+    burger: {protein: red_meat, cooking_method: grilled, fat: 4, umami: 3, salt: 2.5, weight: 4, also: [hamburger, cheeseburger]}
+    meatball: {protein: red_meat, fat: 3, umami: 3, salt: 2, weight: 3.5}
+    meatloaf: {protein: red_meat, cooking_method: baked, fat: 3, umami: 3, salt: 2, weight: 4}
+    short rib: {protein: red_meat, cooking_method: stewed, fat: 4, umami: 3.5, weight: 4.5, also: [oxtail, beef cheek]}
+    brisket: {protein: red_meat, fat: 4, umami: 3, salt: 2.5, smoke: 2.5, weight: 4.5}
+    lamb: {protein: red_meat, fat: 3.5, umami: 3, weight: 4}
+    lamb chop: {protein: red_meat, cooking_method: grilled, fat: 3.5, umami: 3, smoke: 1.5, weight: 4, also: [rack of lamb]}
+    veal: {protein: red_meat, fat: 2, umami: 2, weight: 3}
+    liver: {protein: red_meat, fat: 2, umami: 3, weight: 3}
+    pork: {protein: pork, fat: 2.5, umami: 2, weight: 3}
+    pork chop: {protein: pork, cooking_method: seared, fat: 2.5, umami: 2, salt: 1.5, weight: 3}
+    pork belly: {protein: pork, fat: 4.5, umami: 3, salt: 2, weight: 4}
+    pork tenderloin: {protein: pork, fat: 1.5, umami: 2, weight: 2.5}
+    sausage: {protein: pork, fat: 3.5, umami: 2.5, salt: 3, weight: 3.5, also: [bratwurst, wurst]}
+    italian sausage: {protein: pork, fat: 3.5, umami: 2.5, salt: 3, spice_heat: 1, weight: 3.5}
+    chorizo: {protein: cured_meat, fat: 3.5, umami: 3, salt: 3.5, spice_heat: 2, smoke: 1.5, weight: 3}
+    nduja: {protein: cured_meat, fat: 4, umami: 3, salt: 3.5, spice_heat: 3.5, weight: 3}
+    merguez: {protein: red_meat, cooking_method: grilled, fat: 3.5, umami: 2.5, salt: 3, spice_heat: 3, weight: 3.5}
+    bacon: {protein: cured_meat, fat: 3.5, umami: 2.5, salt: 3.5, smoke: 2.5, weight: 2.5, also: [lardon]}
+    pancetta: {protein: cured_meat, fat: 3.5, umami: 2.5, salt: 3.5, weight: 2.5, also: [guanciale]}
+    ham: {protein: cured_meat, fat: 2, umami: 2.5, salt: 3.5, weight: 2.5}
+    prosciutto: {protein: cured_meat, fat: 2.5, umami: 3, salt: 3.5, weight: 2, also: [parma ham, jamon, serrano ham, speck]}
+    salami: {protein: cured_meat, fat: 3.5, umami: 3, salt: 4, weight: 2.5, also: [soppressata, saucisson]}
+    pepperoni: {protein: cured_meat, fat: 3.5, umami: 3, salt: 4, spice_heat: 1.5, weight: 2.5}
+    charcuterie: {protein: cured_meat, fat: 3.5, umami: 3, salt: 3.5, weight: 2.5, also: [cold cut, salumi]}
+    pate: {protein: pork, fat: 4, umami: 3, salt: 2.5, weight: 3, also: [terrine, rillettes]}
+    foie gras: {protein: poultry, fat: 5, umami: 3, salt: 1.5, weight: 4}
+
+  fish_and_shellfish:
+    fish: {protein: fish, fat: 1, umami: 1.5, weight: 2}
+    seafood: {protein: shellfish, fat: 1, umami: 2, salt: 2, weight: 2}
+    cod: {protein: fish, fat: 0.5, umami: 1, weight: 1.5, also: [haddock, hake, pollock]}
+    halibut: {protein: fish, fat: 1, umami: 1, weight: 2, also: [turbot, monkfish]}
+    sole: {protein: fish, fat: 0.5, umami: 1, weight: 1, also: [flounder, plaice]}
+    sea bass: {protein: fish, fat: 1.5, umami: 1, weight: 1.5, also: [branzino, sea bream, dorade, snapper, bass]}
+    trout: {protein: fish, fat: 2, umami: 1.5, weight: 2, also: [arctic char]}
+    salmon: {protein: fish, fat: 3, umami: 2, weight: 3}
+    smoked salmon: {protein: fish, cooking_method: smoked, fat: 3, umami: 2.5, salt: 3.5, smoke: 3, weight: 2, also: [lox, gravlax]}
+    tuna: {protein: fish, fat: 1.5, umami: 2.5, weight: 3}
+    swordfish: {protein: fish, fat: 2, umami: 2, weight: 3}
+    mackerel: {protein: fish, fat: 3.5, umami: 3, weight: 2.5, also: [herring]}
+    sardine: {protein: fish, fat: 3, umami: 3, salt: 2.5, weight: 2}
+    anchovy: {protein: fish, fat: 1.5, umami: 4, salt: 4.5, weight: 1}
+    caviar: {protein: fish, fat: 2, umami: 3.5, salt: 4, weight: 1, also: [roe, bottarga]}
+    scallop: {protein: shellfish, fat: 1, umami: 2, sweetness: 1, weight: 2}
+    shrimp: {protein: shellfish, fat: 0.5, umami: 2, salt: 1.5, weight: 1.5, also: [prawn, langoustine]}
+    lobster: {protein: shellfish, fat: 1.5, umami: 2.5, sweetness: 1, weight: 2.5}
+    crab: {protein: shellfish, fat: 1, umami: 2.5, sweetness: 1, weight: 2, also: [crayfish]}
+    crab cake: {protein: shellfish, cooking_method: fried, fat: 3, umami: 2.5, salt: 2, weight: 2.5}
+    oyster: {protein: shellfish, cooking_method: raw, fat: 0.5, umami: 3, salt: 3.5, weight: 1}
+    clam: {protein: shellfish, fat: 0.5, umami: 2.5, salt: 2.5, weight: 1.5, also: [vongole, cockle]}
+    mussel: {protein: shellfish, fat: 0.5, umami: 2.5, salt: 2.5, weight: 1.5}
+    moules marinieres: {protein: shellfish, cooking_method: steamed, sauce_base: wine, fat: 1.5, acid: 2, umami: 2.5, salt: 2.5, weight: 2, also: [moules frites]}
+    squid: {protein: shellfish, fat: 0.5, umami: 2, weight: 1.5, also: [cuttlefish]}
+    calamari: {protein: shellfish, cooking_method: fried, fat: 3, umami: 2, salt: 2, weight: 2}
+    octopus: {protein: shellfish, fat: 1, umami: 2.5, weight: 2.5}
+
+  eggs_and_plants:
+    egg: {protein: egg, fat: 2, umami: 1.5, weight: 2}
+    omelette: {protein: egg, cooking_method: fried, fat: 3, umami: 1.5, salt: 1.5, weight: 2, also: [omelet, frittata]}
+    quiche: {protein: egg, cooking_method: baked, sauce_base: cream, fat: 3.5, umami: 2, salt: 2, weight: 3}
+    tofu: {protein: plant, fat: 1, umami: 1.5, weight: 1.5}
+    tempeh: {protein: plant, fat: 1.5, umami: 2.5, weight: 2}
+    seitan: {protein: plant, fat: 1, umami: 2.5, weight: 2.5}
+    lentil: {protein: plant, fat: 0.5, umami: 2, weight: 2.5, also: [dal, daal]}
+    chickpea: {protein: plant, fat: 1, umami: 1.5, weight: 2.5, also: [garbanzo, garbanzo bean]}
+    bean: {protein: plant, fat: 0.5, umami: 1.5, weight: 2.5}
+    black bean: {protein: plant, fat: 0.5, umami: 2, weight: 2.5}
+    green bean: {acid: 0.5, weight: 1, also: [haricot vert]}
+    hummus: {protein: plant, sauce_base: nut, fat: 2.5, acid: 1.5, salt: 1.5, umami: 1.5, weight: 2}
+    falafel: {protein: plant, cooking_method: fried, fat: 3, salt: 2, umami: 1.5, weight: 2.5}
+    mushroom: {fat: 0.5, umami: 4, weight: 2, also: [porcini, morel, chanterelle, shiitake, cremini, portobello]}
+    truffle: {umami: 4, weight: 2}
+    tomato: {acid: 3.5, umami: 2.5, weight: 1.5, also: [cherry tomato]}
+    sun dried tomato: {acid: 3, umami: 4, salt: 2, sweetness: 1.5, weight: 1.5}
+    eggplant: {fat: 1.5, umami: 2, weight: 2.5, also: [aubergine]}
+    zucchini: {weight: 1, also: [courgette]}
+    squash: {sweetness: 2, weight: 2, also: [butternut squash, butternut, pumpkin]}
+    sweet potato: {sweetness: 2.5, weight: 2.5, also: [yam]}
+    carrot: {sweetness: 1.5, weight: 1}
+    beet: {sweetness: 2, acid: 1, weight: 1.5, also: [beetroot]}
+    corn: {sweetness: 2, weight: 1.5, also: [sweetcorn, corn on the cob]}
+    pea: {sweetness: 1, weight: 1}
+    asparagus: {umami: 1.5, weight: 1}
+    artichoke: {umami: 1.5, weight: 1.5}
+    spinach: {umami: 1, weight: 1, also: [chard]}
+    kale: {weight: 1.5, also: [cavolo nero]}
+    cabbage: {weight: 1.5}
+    broccoli: {umami: 1, weight: 1.5, also: [broccolini, broccoli rabe]}
+    cauliflower: {umami: 1, weight: 1.5}
+    brussels sprout: {umami: 1.5, weight: 1.5}
+    leek: {sweetness: 1, weight: 1, also: [fennel]}
+    onion: {sweetness: 1, weight: 1, also: [shallot]}
+    caramelised onion: {sweetness: 2.5, umami: 2, weight: 2, also: [caramelized onion]}
+    bell pepper: {sweetness: 1.5, weight: 1, also: [red pepper, roasted pepper, piquillo]}
+    olive: {fat: 2, salt: 3.5, umami: 1.5, weight: 1}
+    caper: {acid: 3, salt: 4}
+    avocado: {fat: 3, weight: 1.5}
+    guacamole: {fat: 3, acid: 2.5, salt: 1.5, weight: 1.5}
+    lettuce: {weight: 0.5, also: [greens, rocket, arugula]}
+    cucumber: {weight: 0.5}
+    vegetable: {umami: 1, weight: 1.5, also: [veggie]}
+
+  starches:
+    rice: {weight: 2}
+    fried rice: {cooking_method: stir_fried, sauce_base: soy, fat: 2.5, salt: 2.5, umami: 2.5, weight: 3}
+    risotto: {sauce_base: butter, fat: 3, salt: 2, umami: 2.5, weight: 3}
+    pasta: {weight: 2.5, also: [spaghetti, linguine, tagliatelle, fettuccine, pappardelle, penne, rigatoni, tortellini, ravioli, orecchiette, bucatini]}
+    gnocchi: {weight: 3}
+    noodle: {weight: 2.5, also: [udon, soba, rice noodle]}
+    potato: {weight: 2}
+    mashed potato: {fat: 3, salt: 1.5, weight: 3, also: [mash]}
+    french fry: {cooking_method: fried, fat: 3, salt: 3, weight: 2.5, also: [frites, pommes frites, chips]}
+    gratin: {cooking_method: baked, sauce_base: cream, fat: 4, salt: 2, umami: 2, weight: 3.5, also: [gratin dauphinois]}
+    polenta: {fat: 1.5, weight: 3, also: [grits]}
+    couscous: {weight: 2, also: [bulgur, quinoa, farro]}
+    bread: {weight: 2, also: [baguette, focaccia, toast, crostini]}
+
+  cheeses:
+    cheese: {protein: cheese, fat: 3.5, salt: 2.5, umami: 2.5, weight: 2.5}
+    goat cheese: {protein: cheese, fat: 3, acid: 3, salt: 2, umami: 2, weight: 2, also: [chevre]}
+    feta: {protein: cheese, fat: 2.5, acid: 2.5, salt: 4, umami: 2, weight: 2, also: [halloumi]}
+    mozzarella: {protein: cheese, fat: 3, salt: 1.5, umami: 1.5, weight: 2}
+    burrata: {protein: cheese, sauce_base: cream, fat: 4, salt: 1, umami: 1, weight: 2.5}
+    ricotta: {protein: cheese, fat: 2.5, salt: 1, weight: 2}
+    parmesan: {protein: cheese, fat: 3, salt: 3.5, umami: 4.5, weight: 2, also: [parmigiano, pecorino, grana padano, aged cheese]}
+    gruyere: {protein: cheese, fat: 3.5, salt: 3, umami: 3.5, weight: 2.5, also: [comte, emmental]}
+    cheddar: {protein: cheese, fat: 4, salt: 3, umami: 3.5, weight: 3}
+    brie: {protein: cheese, fat: 4, salt: 2, umami: 2.5, weight: 2.5, also: [camembert]}
+    blue cheese: {protein: cheese, fat: 4, salt: 4.5, umami: 4, weight: 3, also: [roquefort, stilton, gorgonzola]}
+    cheese board: {protein: cheese, fat: 4, salt: 3, umami: 3.5, weight: 3, also: [cheese plate]}
+    fondue: {protein: cheese, sauce_base: cheese, fat: 4.5, salt: 3, umami: 3.5, weight: 4, also: [raclette]}
+    mac and cheese: {protein: cheese, cooking_method: baked, sauce_base: cheese, fat: 4.5, salt: 3, umami: 3, weight: 4, also: [macaroni cheese, macaroni and cheese]}
+    grilled cheese: {protein: cheese, cooking_method: fried, fat: 4, salt: 3, umami: 3, weight: 3, also: [croque monsieur]}
+
+  sauces_and_seasonings:
+    butter: {sauce_base: butter, fat: 4, salt: 1, weight: 2, also: [buttery, buttered]}
+    brown butter: {sauce_base: butter, fat: 4, umami: 1.5, weight: 2.5, also: [beurre noisette, meuniere]}
+    beurre blanc: {sauce_base: butter, fat: 4, acid: 2.5, weight: 2.5, also: [hollandaise, bearnaise]}
+    cream: {sauce_base: cream, fat: 4, weight: 3, also: [creamy, cream sauce, creme fraiche, alfredo, bechamel]}
+    sour cream: {sauce_base: cream, fat: 3, acid: 2, weight: 2}
+    ice cream: {sauce_base: sweet, fat: 4, sweetness: 4.5, weight: 2.5}
+    olive oil: {sauce_base: garlic_oil, fat: 2.5}
+    tomato sauce: {sauce_base: tomato, acid: 3.5, salt: 2, umami: 3, sweetness: 1, weight: 2, also: [marinara, sugo, pomodoro, passata]}
+    arrabbiata: {sauce_base: tomato, acid: 3.5, salt: 2, umami: 2.5, spice_heat: 3, weight: 2}
+    vodka sauce: {sauce_base: cream, fat: 3.5, acid: 2.5, umami: 2.5, salt: 2, weight: 3, also: [tomato cream sauce, rose sauce]}
+    ragu: {protein: red_meat, cooking_method: stewed, sauce_base: tomato, fat: 3, acid: 2.5, umami: 4, salt: 2, weight: 4, also: [bolognese, meat sauce]}
+    pesto: {sauce_base: herb, fat: 4, salt: 2.5, umami: 2.5, weight: 2.5}
+    chimichurri: {sauce_base: herb, fat: 2.5, acid: 3, spice_heat: 1, also: [salsa verde]}
+    vinaigrette: {sauce_base: vinegar, fat: 2, acid: 4}
+    vinegar: {sauce_base: vinegar, acid: 4.5, also: [balsamic, pickle, pickled]}
+    lemon: {sauce_base: citrus, acid: 4, also: [lime, citrus, lemony, yuzu]}
+    orange: {sauce_base: citrus, acid: 2.5, sweetness: 2}
+    mustard: {sauce_base: vinegar, acid: 2.5, salt: 2, spice_heat: 1, also: [dijon]}
+    mayonnaise: {fat: 4, acid: 1, salt: 1.5, weight: 2, also: [mayo, aioli, tartar sauce, remoulade]}
+    ketchup: {sauce_base: tomato, acid: 2.5, sweetness: 2.5, salt: 2}
+    gravy: {sauce_base: stock, fat: 2.5, salt: 2.5, umami: 3.5, weight: 3, also: [pan juice, jus]}
+    broth: {sauce_base: stock, salt: 2.5, umami: 3, weight: 1.5, also: [stock, consomme, dashi]}
+    wine sauce: {sauce_base: wine, fat: 2, acid: 2, umami: 2.5, weight: 2.5, also: [white wine sauce, marsala]}
+    red wine sauce: {sauce_base: wine, fat: 2, acid: 2, umami: 3.5, weight: 3.5, also: [bordelaise]}
+    soy sauce: {sauce_base: soy, salt: 4.5, umami: 4.5, also: [soy, tamari, ponzu]}
+    miso: {sauce_base: soy, salt: 3.5, umami: 4.5, weight: 1.5}
+    fish sauce: {sauce_base: soy, salt: 4.5, umami: 4.5, also: [oyster sauce]}
+    hoisin: {sauce_base: soy, sweetness: 3, salt: 3, umami: 3.5, weight: 2}
+    teriyaki: {sauce_base: soy, sweetness: 2.5, salt: 3, umami: 3.5, weight: 2.5}
+    barbecue sauce: {sauce_base: sweet, sweetness: 3, acid: 2, salt: 2.5, smoke: 3, spice_heat: 1, weight: 2.5, also: [bbq sauce]}
+    gochujang: {sauce_base: chilli, spice_heat: 3.5, umami: 3.5, salt: 3, sweetness: 2, acid: 1, weight: 1.5, also: [ssamjang]}
+    kimchi: {sauce_base: chilli, spice_heat: 3, acid: 3.5, salt: 3, umami: 3}
+    sriracha: {sauce_base: chilli, spice_heat: 3.5, acid: 2, salt: 2, sweetness: 1.5, also: [sambal]}
+    hot sauce: {sauce_base: chilli, spice_heat: 4, acid: 3, salt: 2, also: [tabasco]}
+    harissa: {sauce_base: chilli, spice_heat: 3.5, umami: 1.5, smoke: 1}
+    chilli: {sauce_base: chilli, spice_heat: 3.5, without: {spice_heat: 1}, also: [chili, chile]}
+    chilli flake: {sauce_base: chilli, spice_heat: 3, also: [chili flake, red pepper flake, jalapeno, cayenne, peperoncino, calabrian chili]}
+    habanero: {sauce_base: chilli, spice_heat: 5, also: [scotch bonnet, ghost pepper]}
+    chilli crisp: {sauce_base: chilli, spice_heat: 3, fat: 3, umami: 3, salt: 2.5, also: [chili crisp, chilli oil, chili oil]}
+    sweet chilli sauce: {sauce_base: sweet, spice_heat: 2, sweetness: 3.5, acid: 2, also: [sweet chili sauce, sweet chili]}
+    salsa: {sauce_base: tomato, acid: 3.5, spice_heat: 2, salt: 1.5, also: [pico de gallo]}
+    salsa macha: {sauce_base: chilli, spice_heat: 3.5, fat: 3, umami: 2}
+    mole: {sauce_base: chilli, spice_heat: 2, fat: 2.5, sweetness: 2, umami: 3, smoke: 1.5, weight: 3.5}
+    curry: {sauce_base: chilli, spice_heat: 3, fat: 2.5, umami: 2, salt: 2, weight: 3}
+    coconut milk: {sauce_base: coconut, fat: 3.5, sweetness: 1.5, weight: 2.5, also: [coconut]}
+    peanut sauce: {sauce_base: nut, fat: 3.5, salt: 2, sweetness: 2, umami: 2, weight: 3, also: [satay, peanut, peanut butter]}
+    nut: {sauce_base: nut, fat: 3, weight: 1.5, also: [walnut, almond, hazelnut, pine nut, cashew]}
+    tahini: {sauce_base: nut, fat: 3, acid: 1, umami: 1.5, weight: 2}
+    yogurt: {sauce_base: yogurt, fat: 1.5, acid: 3, also: [yoghurt, raita, tzatziki]}
+    garlic: {umami: 1.5}
+    ginger: {spice_heat: 1, acid: 0.5}
+    herb: {sauce_base: herb, also: [basil, parsley, cilantro, coriander, dill, mint, tarragon, chive]}
+    rosemary: {umami: 0.5, also: [thyme, sage, oregano]}
+    black pepper: {spice_heat: 1, also: [peppercorn, pepper]}
+    cumin: {smoke: 0.5, also: [smoked paprika, paprika]}
+    honey: {sauce_base: sweet, sweetness: 3.5, also: [maple, maple syrup]}
+    fruit sauce: {sauce_base: sweet, sweetness: 3, acid: 2, also: [cranberry sauce, chutney, mango salsa]}
+    spicy: {noun: heat, spice_heat: 3.5, without: {spice_heat: 1}, also: [fiery, heat]}
+    extra spicy: {noun: heat, spice_heat: 5, also: [very spicy, really spicy, extra hot]}
+    mild: {at_most: {spice_heat: 1}, also: [not too spicy, not spicy, not hot, non spicy, not very spicy]}
+    salty: {noun: salt, salt: 4}
+    smoky: {noun: smoke, smoke: 3.5, also: [charred, chargrilled]}
+    cheesy: {noun: cheese, sauce_base: cheese, fat: 3.5, salt: 2.5, umami: 2.5, weight: 3}
+    garlicky: {noun: garlic, umami: 1.5}
+    tangy: {noun: acidity, acid: 3.5, also: [sour, zesty]}
+
+  cooking_methods:
+    raw: {cooking_method: raw}
+    steamed: {noun: steaming, cooking_method: steamed, fat: 0.5}
+    poached: {noun: poaching, cooking_method: poached, fat: 0.5}
+    boiled: {cooking_method: boiled}
+    stewed: {noun: stew, cooking_method: stewed, umami: 3, weight: 3.5, also: [stew, braised, braise, slow cooked, casserole, confit]}
+    baked: {noun: oven, cooking_method: baked, also: [en papillote]}
+    wood fired: {noun: wood oven, cooking_method: baked, smoke: 2, also: [woodfired]}
+    fried: {noun: frying, cooking_method: fried, fat: 3, salt: 2, also: [deep fried, tempura, battered, breaded, schnitzel, katsu, milanese]}
+    seared: {noun: searing, cooking_method: seared, fat: 2, umami: 2, also: [pan seared, pan fried, sauteed, saute]}
+    stir fried: {noun: stir-fry, cooking_method: stir_fried, fat: 2, umami: 2, salt: 2, also: [stir fry, wok]}
+    roasted: {noun: roasting, cooking_method: roasted, fat: 2, umami: 2, also: [roast, spit roast, rotisserie]}
+    grilled: {noun: grill, cooking_method: grilled, umami: 2, smoke: 2.5, also: [grill, broiled, griddled, plancha]}
+    barbecued: {noun: barbecue, cooking_method: smoked, umami: 2.5, smoke: 4, salt: 2.5, weight: 3.5, also: [barbecue, bbq, barbeque]}
+    smoked: {noun: smoke, cooking_method: smoked, umami: 2.5, smoke: 4, salt: 2.5}
+
+  cuisines:
+    korean: {noun: Korean seasoning, spice_heat: 2.5, umami: 3, salt: 2.5}
+    thai: {noun: Thai seasoning, spice_heat: 3, acid: 2.5, sweetness: 1.5, umami: 2.5, salt: 2.5}
+    vietnamese: {noun: Vietnamese seasoning, spice_heat: 1.5, acid: 3, umami: 2.5, salt: 2.5, weight: 2}
+    sichuan: {noun: Sichuan seasoning, spice_heat: 4.5, umami: 3, salt: 3, fat: 2.5, also: [szechuan, mala]}
+    chinese: {noun: Chinese seasoning, umami: 3, salt: 3}
+    japanese: {noun: Japanese seasoning, umami: 3, salt: 2.5}
+    indian: {noun: Indian seasoning, spice_heat: 3, umami: 2, salt: 2, weight: 3}
+    mexican: {noun: Mexican seasoning, spice_heat: 2.5, acid: 2.5, salt: 2, weight: 3}
+    cajun: {noun: Cajun seasoning, spice_heat: 3, salt: 2.5, umami: 2, weight: 3, also: [creole, blackened]}
+    moroccan: {noun: Moroccan seasoning, spice_heat: 1.5, sweetness: 1.5, umami: 2, weight: 3}
+    ethiopian: {noun: Ethiopian seasoning, spice_heat: 3.5, umami: 2.5, weight: 3}
+
+  dishes:
+    pizza: {protein: cheese, cooking_method: baked, sauce_base: tomato, fat: 3, acid: 3, salt: 3, umami: 3, weight: 3}
+    neapolitan pizza: {protein: cheese, cooking_method: baked, sauce_base: tomato, fat: 2.5, acid: 3.5, salt: 2.5, umami: 3, smoke: 1.5, weight: 2.5, also: [pizza margherita, margherita pizza, margherita]}
+    lasagna: {protein: red_meat, cooking_method: baked, sauce_base: tomato, fat: 4, acid: 3, salt: 2.5, umami: 4, weight: 4, also: [lasagne]}
+    carbonara: {protein: cured_meat, sauce_base: cheese, fat: 4, salt: 3.5, umami: 3.5, weight: 3.5}
+    amatriciana: {protein: cured_meat, sauce_base: tomato, fat: 3, acid: 3.5, salt: 3, umami: 3.5, spice_heat: 1, weight: 3}
+    cacio e pepe: {protein: cheese, sauce_base: cheese, fat: 3.5, salt: 3.5, umami: 4, spice_heat: 1, weight: 3}
+    eggplant parmesan: {protein: cheese, cooking_method: baked, sauce_base: tomato, fat: 3.5, acid: 3, salt: 2.5, umami: 3.5, weight: 3.5, also: [parmigiana, aubergine parmigiana]}
+    chicken parmesan: {protein: poultry, cooking_method: fried, sauce_base: tomato, fat: 3.5, acid: 3, salt: 2.5, umami: 3.5, weight: 3.5, also: [chicken parm]}
+    roast chicken: {protein: poultry, cooking_method: roasted, fat: 2.5, salt: 2, umami: 2.5, weight: 3, also: [rotisserie chicken]}
+    fried chicken: {protein: poultry, cooking_method: fried, fat: 4, salt: 3, umami: 2, weight: 3.5}
+    chicken wing: {protein: poultry, cooking_method: fried, fat: 4, salt: 3, umami: 2, weight: 3, also: [buffalo wing]}
+    coq au vin: {protein: poultry, cooking_method: stewed, sauce_base: wine, fat: 2.5, acid: 1.5, salt: 2, umami: 3.5, weight: 3.5}
+    beef bourguignon: {protein: red_meat, cooking_method: stewed, sauce_base: wine, fat: 3, acid: 1.5, salt: 2, umami: 4, weight: 4.5, also: [boeuf bourguignon, beef stew]}
+    osso buco: {protein: red_meat, cooking_method: stewed, sauce_base: wine, fat: 3, acid: 2, umami: 3.5, weight: 4}
+    cassoulet: {protein: pork, cooking_method: stewed, fat: 4, salt: 3, umami: 3.5, weight: 5}
+    choucroute: {protein: pork, cooking_method: stewed, sauce_base: vinegar, fat: 3.5, acid: 3.5, salt: 3.5, umami: 2.5, smoke: 1.5, weight: 4, also: [sauerkraut]}
+    steak tartare: {protein: red_meat, cooking_method: raw, fat: 2, acid: 2, salt: 2.5, umami: 3, spice_heat: 1, weight: 2.5, also: [beef tartare, carpaccio]}
+    steak au poivre: {protein: red_meat, cooking_method: seared, sauce_base: cream, fat: 4, salt: 2, umami: 3, spice_heat: 1.5, weight: 4.5}
+    vitello tonnato: {protein: red_meat, fat: 3, acid: 2, salt: 2.5, umami: 3, weight: 2.5}
+    shepherds pie: {protein: red_meat, cooking_method: baked, sauce_base: stock, fat: 3.5, salt: 2, umami: 3.5, weight: 4, also: [cottage pie]}
+    pulled pork: {protein: pork, cooking_method: smoked, sauce_base: sweet, fat: 3.5, acid: 2, salt: 2.5, sweetness: 2.5, umami: 3, smoke: 3.5, spice_heat: 1, weight: 4}
+    barbecue rib: {protein: pork, cooking_method: smoked, sauce_base: sweet, fat: 4, acid: 2, salt: 3, sweetness: 2.5, umami: 3, smoke: 4, spice_heat: 1, weight: 4.5, also: [spare rib, bbq rib, baby back rib, rib]}
+    chilli con carne: {protein: red_meat, cooking_method: stewed, sauce_base: tomato, fat: 3, acid: 2.5, salt: 2, umami: 3.5, spice_heat: 3, weight: 4, also: [chili con carne, beef chili, turkey chili]}
+    fish and chips: {protein: fish, cooking_method: fried, fat: 4, acid: 1.5, salt: 3, umami: 1.5, weight: 3.5}
+    fish taco: {protein: fish, cooking_method: fried, fat: 2.5, acid: 3.5, salt: 2, umami: 1.5, spice_heat: 1.5, weight: 2.5}
+    vegetable burger: {protein: plant, cooking_method: grilled, fat: 3, umami: 2.5, salt: 2.5, weight: 3, also: [veggie burger, vegan burger, vegetarian burger, bean burger]}
+    vegetable chilli: {protein: plant, cooking_method: stewed, sauce_base: tomato, fat: 1, acid: 2.5, salt: 2, umami: 2.5, spice_heat: 3, weight: 3, also: [veggie chili, vegan chili, vegetarian chili, bean chili]}
+    taco: {sauce_base: chilli, fat: 2.5, acid: 3, salt: 2, umami: 2, spice_heat: 2, weight: 3, also: [burrito, enchilada, quesadilla, fajita]}
+    ceviche: {protein: fish, cooking_method: raw, sauce_base: citrus, fat: 0.5, acid: 4.5, salt: 2, umami: 1.5, spice_heat: 1.5, weight: 1, also: [aguachile]}
+    sushi: {protein: fish, cooking_method: raw, sauce_base: soy, fat: 1, acid: 1.5, salt: 2.5, umami: 3, weight: 1.5, also: [sashimi, nigiri, poke, hand roll]}
+    bouillabaisse: {protein: fish, cooking_method: stewed, sauce_base: tomato, fat: 1.5, acid: 2, salt: 2.5, umami: 3.5, weight: 2.5, also: [cioppino, fish stew]}
+    clam chowder: {protein: shellfish, sauce_base: cream, fat: 4, salt: 2.5, umami: 2.5, weight: 3, also: [chowder]}
+    lobster roll: {protein: shellfish, sauce_base: butter, fat: 3.5, salt: 2, umami: 2.5, sweetness: 1, weight: 2.5}
+    lobster bisque: {protein: shellfish, sauce_base: cream, fat: 4, salt: 2, umami: 3, weight: 3, also: [bisque]}
+    shrimp scampi: {protein: shellfish, cooking_method: seared, sauce_base: butter, fat: 3.5, acid: 2.5, salt: 2, umami: 2, weight: 2.5, also: [scampi]}
+    paella: {protein: shellfish, sauce_base: stock, fat: 2, salt: 2.5, umami: 3, smoke: 1, weight: 3}
+    jambalaya: {protein: pork, sauce_base: tomato, fat: 2.5, acid: 2, salt: 3, umami: 3, spice_heat: 3, smoke: 1.5, weight: 3.5, also: [gumbo]}
+    caesar salad: {sauce_base: cheese, fat: 3.5, acid: 2.5, salt: 3, umami: 3.5, weight: 2}
+    salad: {sauce_base: vinegar, fat: 1.5, acid: 3.5, salt: 1.5, weight: 1}
+    nicoise: {protein: fish, sauce_base: vinegar, fat: 2, acid: 3.5, salt: 3, umami: 2.5, weight: 2, also: [salade nicoise, nicoise salad]}
+    caprese: {protein: cheese, fat: 3, acid: 3, salt: 1.5, umami: 2, weight: 1.5, also: [caprese salad]}
+    gazpacho: {sauce_base: tomato, fat: 1.5, acid: 4, salt: 1.5, umami: 2, weight: 1}
+    ratatouille: {cooking_method: stewed, sauce_base: tomato, fat: 2, acid: 3, salt: 1.5, umami: 2.5, weight: 2.5}
+    onion soup: {cooking_method: stewed, sauce_base: stock, fat: 3, salt: 3, umami: 4, sweetness: 2, weight: 3, also: [french onion soup]}
+    soup: {sauce_base: stock, salt: 2, umami: 2, weight: 2}
+    ramen: {protein: pork, sauce_base: stock, fat: 3.5, salt: 4, umami: 4.5, weight: 3.5, also: [tonkotsu]}
+    pho: {protein: red_meat, sauce_base: stock, fat: 1.5, acid: 2, salt: 3, umami: 4, spice_heat: 1, weight: 2.5}
+    banh mi: {protein: pork, fat: 2.5, acid: 3.5, salt: 2.5, umami: 2.5, spice_heat: 2, weight: 2.5}
+    pad thai: {sauce_base: nut, cooking_method: stir_fried, fat: 2.5, acid: 2.5, salt: 3, sweetness: 2.5, umami: 3, spice_heat: 1.5, weight: 3}
+    green curry: {sauce_base: coconut, fat: 3.5, acid: 1.5, salt: 2.5, sweetness: 1.5, umami: 2.5, spice_heat: 3.5, weight: 3, also: [red curry, thai curry, laksa]}
+    butter chicken: {protein: poultry, sauce_base: cream, fat: 4, acid: 2, salt: 2, umami: 2.5, spice_heat: 2, sweetness: 1, weight: 3.5, also: [tikka masala, chicken tikka masala, korma]}
+    vindaloo: {protein: pork, sauce_base: chilli, fat: 2.5, acid: 3, salt: 2.5, umami: 2.5, spice_heat: 5, weight: 3.5, also: [phaal]}
+    tandoori: {protein: poultry, cooking_method: roasted, sauce_base: yogurt, fat: 1.5, acid: 2, salt: 2, umami: 2, spice_heat: 2, smoke: 2.5, weight: 2.5, also: [tandoori chicken]}
+    tagine: {cooking_method: stewed, fat: 2.5, acid: 1.5, salt: 2, sweetness: 2, umami: 3, spice_heat: 1.5, weight: 3.5}
+    bulgogi: {protein: red_meat, cooking_method: grilled, sauce_base: soy, fat: 3, salt: 3, sweetness: 2.5, umami: 4, smoke: 2, weight: 3.5, also: [galbi, korean barbecue, korean bbq]}
+    bibimbap: {sauce_base: chilli, fat: 2.5, acid: 1, salt: 2.5, sweetness: 1.5, umami: 3.5, spice_heat: 3, weight: 3}
+    mapo tofu: {protein: plant, sauce_base: chilli, fat: 3, salt: 3, umami: 4, spice_heat: 4.5, weight: 3}
+    kung pao: {protein: poultry, cooking_method: stir_fried, sauce_base: chilli, fat: 3, acid: 1.5, salt: 3, sweetness: 2, umami: 3, spice_heat: 3.5, weight: 3, also: [kung pao chicken]}
+    dan dan noodle: {protein: pork, sauce_base: chilli, fat: 3.5, salt: 3, umami: 3.5, spice_heat: 4, weight: 3}
+    peking duck: {protein: poultry, cooking_method: roasted, sauce_base: sweet, fat: 4, salt: 3, sweetness: 2.5, umami: 3.5, weight: 3.5}
+    dumpling: {protein: pork, sauce_base: soy, fat: 2, acid: 1.5, salt: 3, umami: 3, weight: 2, also: [gyoza, dim sum, potsticker, wonton]}
+    spring roll: {fat: 1.5, acid: 2, salt: 2, umami: 2, sweetness: 1, weight: 1.5, also: [summer roll, egg roll]}
+    kebab: {protein: red_meat, cooking_method: grilled, fat: 3, acid: 1.5, salt: 2.5, umami: 2.5, smoke: 2.5, weight: 3.5, also: [shawarma, gyro, souvlaki, kofta]}
+    moussaka: {protein: red_meat, cooking_method: baked, sauce_base: cream, fat: 4, acid: 2, salt: 2, umami: 3, weight: 4}
+    shakshuka: {protein: egg, sauce_base: tomato, fat: 2, acid: 3.5, salt: 2, umami: 2.5, spice_heat: 2, weight: 2.5}
+    club sandwich: {protein: poultry, fat: 3, acid: 1, salt: 2.5, umami: 2, weight: 3, also: [sandwich, panini, blt]}
+    hot dog: {protein: pork, cooking_method: grilled, fat: 3.5, acid: 1.5, salt: 4, umami: 2, weight: 3}
+    popcorn: {fat: 2.5, salt: 3, weight: 1}
+    crisps: {fat: 3, salt: 3.5, weight: 1.5, also: [potato chip, tortilla chip, nachos]}
+
+  desserts:
+    dessert: {sauce_base: sweet, fat: 2.5, sweetness: 4, weight: 2.5}
+    chocolate: {sauce_base: sweet, fat: 3.5, sweetness: 4, weight: 3.5, also: [brownie, chocolate cake, chocolate mousse]}
+    cake: {sauce_base: sweet, fat: 3, sweetness: 4, weight: 3, also: [cookie, biscuit, pastry]}
+    cheesecake: {sauce_base: sweet, fat: 4.5, acid: 1.5, sweetness: 4, weight: 3.5}
+    fruit tart: {sauce_base: sweet, fat: 2.5, acid: 2, sweetness: 4, weight: 2.5, also: [apple tart, tarte tatin, apple pie, pie, crumble]}
+    lemon tart: {sauce_base: citrus, fat: 3, acid: 4, sweetness: 4, weight: 2.5, also: [key lime pie, lemon meringue pie]}
+    creme brulee: {sauce_base: sweet, fat: 4, sweetness: 4, weight: 3, also: [custard, panna cotta, creme caramel]}
+    tiramisu: {sauce_base: sweet, fat: 4, sweetness: 4, weight: 3}
+    fruit: {acid: 2, sweetness: 3, weight: 1, also: [berry, strawberry, peach, apple, pear, pineapple, mango]}
+
+# What a rule may ask of a wine: the seven structure axes, and
+#   sweetness: from dim_wines.sweetness on the same 0 to 5 scale; a wine that states nothing is taken as dry,
+#   abv: percent, colour: as in dim_wines.
+sweetness_scale: {dry: 0.5, off_dry: 2, sweet: 4.5}
+
+# A rule applies when the dish has the trait. `when.<trait>: [a, b]`: not at all at a, fully at b, in between in
+# proportion (b below a: the less the more). `when.protein`, `when.sauce_base`, `when.cooking_method`: fully when the
+# dish has one of them. Several conditions: the strongest.
+# `wine` is what it looks at; `than` compares it with a dish trait (wine less dish), `near` with a level (distance).
+# The match runs from +1 at `best` to -1 at `worst`, straight in between; `one_of` is +1 inside the list, -1 outside.
+# `bonus: true`: it can only help. A bottle's score is the weighted mean of its matches, times the strength of each rule.
+# {source} is the word of the dish that brought the trait. `for` and `against` are the reasons given to people.
+rules:
+  # Acid in the dish needs at least as much in the wine. (spec)
+  - id: acid_needs_acidity
+    when: {acid: [1, 3.5]}
+    wine: acidity
+    than: acid
+    best: 0
+    worst: -2
+    weight: 1.2
+    for: "enough acidity to stand up to the {source}"
+    against: "less acidity than the {source}, so it may taste flat"
+
+  # Heat: little tannin, little oak, moderate alcohol; aromatic, fresh and off-dry wines gain. (spec)
+  - id: heat_against_tannin
+    when: {spice_heat: [1, 3.5]}
+    wine: tannin
+    best: 2
+    worst: 4
+    weight: 1
+    for: "little tannin for the {source} to sharpen"
+    against: "its tannin will make the {source} burn more"
+  - id: heat_against_oak
+    when: {spice_heat: [1, 3.5]}
+    wine: oak_level
+    best: 1
+    worst: 3.5
+    weight: 0.8
+    for: "no heavy oak to clash with the {source}"
+    against: "its oak turns bitter against the {source}"
+  - id: heat_against_alcohol
+    when: {spice_heat: [1, 3.5]}
+    wine: abv
+    best: 12.5
+    worst: 15
+    weight: 0.6
+    for: "moderate alcohol, which keeps the {source} in check"
+    against: "its alcohol will fan the heat of the {source}"
+  - id: heat_likes_aromatic
+    when: {spice_heat: [1, 3.5]}
+    wine: aromatic_spice
+    best: 4
+    worst: 0.5
+    weight: 1.2
+    for: "aromatic and spicy enough itself not to be silenced by the {source}"
+    against: "too quiet in aroma for the {source}"
+  - id: heat_likes_acidity
+    when: {spice_heat: [1, 3.5]}
+    wine: acidity
+    best: 4.5
+    worst: 2
+    weight: 0.6
+    for: "fresh enough to cool the {source}"
+    against: "too soft to refresh against the {source}"
+  - id: heat_likes_a_touch_of_sweetness
+    when: {spice_heat: [1.5, 4]}
+    wine: sweetness
+    near: 2
+    best: 0.5
+    worst: 2
+    bonus: true
+    weight: 0.8
+    for: "a touch of sweetness soothes the {source}"
+
+  # Cream, butter and shellfish: textured, mineral whites. (spec)
+  - id: rich_and_white
+    when: {sauce_base: [butter, cream], protein: [shellfish]}
+    wine: colour
+    one_of: [white]
+    weight: 1.2
+    for: "a white, the usual company for the {source}"
+    against: "not a white, the usual company for the {source}"
+  - id: rich_and_mineral
+    when: {sauce_base: [butter, cream], protein: [shellfish]}
+    wine: minerality
+    best: 4
+    worst: 1
+    weight: 0.8
+    for: "a mineral edge that cuts through the {source}"
+    against: "no mineral edge against the {source}"
+  - id: rich_and_textured
+    when: {sauce_base: [butter, cream]}
+    wine: body
+    best: 3
+    worst: 1
+    weight: 0.8
+    for: "texture to match the {source}"
+    against: "too thin beside the {source}"
+
+  - id: fat_needs_acidity
+    when: {fat: [1.5, 4]}
+    wine: acidity
+    best: 4.5
+    worst: 2
+    weight: 0.8
+    for: "acidity that cuts the fat of the {source}"
+    against: "too little acidity to cut the fat of the {source}"
+  - id: red_meat_softens_tannin
+    when: {protein: [red_meat, game]}
+    wine: tannin
+    best: 3.5
+    worst: 0.5
+    weight: 1.5
+    for: "tannin to grip the {source}, and be softened by it"
+    against: "no tannin to grip the {source}"
+  - id: salt_likes_acidity
+    when: {salt: [1.5, 4]}
+    wine: acidity
+    best: 4.5
+    worst: 2
+    weight: 0.5
+    for: "acidity that freshens the salt of the {source}"
+    against: "flat beside the salt of the {source}"
+  - id: umami_against_tannin
+    when: {umami: [2.5, 4.5]}
+    wine: tannin
+    best: 2
+    worst: 4.5
+    weight: 0.7
+    for: "soft tannin, which stays soft beside the savoury {source}"
+    against: "its tannin turns harsh with the savoury {source}"
+  - id: fish_against_tannin
+    when: {protein: [fish, shellfish]}
+    wine: tannin
+    best: 0.5
+    worst: 3
+    weight: 1.5
+    for: "no tannin to turn metallic with the {source}"
+    against: "its tannin can turn metallic with the {source}"
+  - id: body_matches_weight
+    when: {weight: [0, 0.5]}
+    wine: body
+    near: weight
+    best: 0.5
+    worst: 2.5
+    weight: 1
+    for: "about as much body as the dish"
+    against: "its body doesn't match the weight of the dish"
+  - id: delicate_dish_against_heavy_wine
+    when: {weight: [2, 1]}
+    wine: body
+    than: weight
+    best: 1
+    worst: 2.5
+    weight: 1
+    for: "light enough not to cover the dish"
+    against: "so full that it covers a delicate dish"
+  - id: sweet_dish_needs_a_sweeter_wine
+    when: {sweetness: [2.5, 4]}
+    wine: sweetness
+    than: sweetness
+    best: 0
+    worst: -2
+    weight: 4
+    for: "at least as sweet as the {source}"
+    against: "drier than the {source}, which will make it taste sour"
+  - id: smoke_likes_body
+    when: {smoke: [1.5, 4]}
+    wine: body
+    best: 3.5
+    worst: 1
+    weight: 0.6
+    for: "body enough for the smoke of the {source}"
+    against: "light for the smoke of the {source}"
+  - id: smoke_likes_gentle_oak
+    when: {smoke: [1.5, 4]}
+    wine: oak_level
+    near: 2
+    best: 0.5
+    worst: 2
+    bonus: true
+    weight: 0.4
+    for: "a little oak that echoes the smoke of the {source}"
