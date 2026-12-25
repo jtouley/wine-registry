@@ -119,7 +119,9 @@ def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
         path = _exported(lake, name)
         if not path.exists():
             con.close()
-            raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
+            raise WarehouseError(
+                "the tables have not been built yet, or another version of wine-registry built them: run `wine-registry build`"
+            )
         # Parquet has no fixed-size arrays, so the vectors come back as lists.
         columns = ", ".join(f"CAST({c} AS {t}) AS {c}" for c, t in contracts.load(name).columns.items())
         try:

@@ -3,7 +3,8 @@
 
 Of the questions whose wine is in the data: how often it comes first, and among the first five. Of those whose wine or whole
 producer was taken out of the data: how often a wine is given as found all the same. And how often the first is given as the
-same wine, not as one that is only alike, and is another. Each with its Wilson interval at 95%.
+same wine, not as one that is only alike, and is another. An answer is right only when its row holds nothing but the wine
+asked for: one that has another wine's years and prices as well is wrong. Each with its Wilson interval at 95%.
 Choose settings with `tune` only; `test` is for the numbers that are reported.
 
 Usage: measure_search.py <lake folder> <questions.json> <tune|test> [--show N]
@@ -77,15 +78,18 @@ def measured(
 
 
 def _judged(question: dict[str, Any], found: Sequence[search.Fit]) -> dict[str, Any]:
-    right = [bool(set(f.wine["reference_ids"]) & set(question["ids"])) for f in found]
+    right = [set(f.wine["reference_ids"]) <= set(question["ids"]) for f in found]
     sure = bool(found) and not search.doubts(found[0], found)
     return question | {
         "found": bool(found),
         "first": right[:1] == [True],
+        "first, with another wine in its row": right[:1] == [False]
+        and bool(set(found[0].wine["reference_ids"]) & set(question["ids"])),
         "among the first five": any(right[:FIRST]),
         "as the same wine": sure,
         "wrongly as the same wine": sure and not right[0],
         "best": f"{found[0].wine['producer']} | {found[0].wine['name']}" if found else None,
+        "best_ids": list(found[0].wine["reference_ids"]) if found else [],
     }
 
 
@@ -110,11 +114,14 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
     for row in rows:
         by_kind[row["kind"]].append(row)
         by_form[row["kind"], row["form"]].append(row)
-    for what in ("first", "among the first five", "found", "as the same wine", "wrongly as the same wine"):
-        print(f"{'present, ' + what:42}", share(by_kind["present"], what))
-    for kind in ("absent_producer", "absent_wine"):
-        for what in ("found", "wrongly as the same wine"):
-            print(f"{kind + ', ' + what:42}", share(by_kind[kind], what))
+    wrongly, every = "wrongly as the same wine", ("first", "first, with another wine in its row")
+    for kind, some in by_kind.items():
+        whats = (
+            (*every, "among the first five", "found", "as the same wine") if kind == "present" else ("found",)
+        )
+        for what in (*whats, wrongly):
+            print(f"{kind + ', ' + what:46}", share(some, what))
+    print(f"{'all, ' + wrongly:46}", share(rows, wrongly))
     for (kind, form), some in sorted(by_form.items()):
         print(f"  {kind}, {form}: {share(some, 'first' if kind == 'present' else 'found')}")
 
@@ -127,12 +134,15 @@ def main() -> None:
     parser.add_argument("questions", type=Path)
     parser.add_argument("side", choices=("tune", "test"))
     parser.add_argument("--show", type=int, default=0, help="print so many of the wrong answers of each kind")
+    parser.add_argument("--out", type=Path, help="write every question with its answer here")
     args = parser.parse_args()
     questions = json.loads(args.questions.read_text(encoding="utf-8"))[args.side]
-    gone = [i for kind in ("absent_producer", "absent_wine") for q in questions[kind] for i in q["ids"]]
+    gone = [i for kind, asked in questions.items() if kind != "present" for q in asked for i in q["ids"]]
     con = without(Lake(args.lake), gone)
     rows = measured(con, questions)
     report(rows)
+    if args.out:
+        args.out.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
     labels = [{"text": q["query"]} for q in questions["present"][:10]]
     print(
         f"seconds: {seconds(con, labels[:1]):.2f} for one label, {seconds(con, labels):.2f} for ten in one call"

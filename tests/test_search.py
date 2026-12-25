@@ -60,6 +60,23 @@ OUTSIDE += [
     outside("Eskrigg", 2013, "Cabernet Sauvignon", "Sorrel Valley", "Cabernet Sauvignon", "red"),
     outside("Garrowby Cellars", 2013, "Cabernet Sauvignon", "Upper Osmond", "Cabernet Sauvignon", "red"),
 ]
+# Wines that are nearly another one: by a number, a letter, a colour, a grape, or by having no name of their own.
+OUTSIDE += [
+    outside("Corvane", 2012, "Bin 7 Shiraz", "Alder Valley", "Shiraz", "red", price_usd=12.0),
+    outside("Corvane", 2013, "Bin 9 Shiraz", "Alder Valley", "Shiraz", "red", price_usd=300.0),
+    outside("Corvane", 2013, "Cuvée A Shiraz", "Alder Valley", "Shiraz", "red"),
+    outside("Fenwold", 2014, "Grenache Blanc", "Alder Valley", "Grenache Blanc", "white"),
+    outside("Garrowby", 2014, "White Zinfandel", "Alder Valley", "Zinfandel", "rose"),
+    outside("Ilmarsh", 2014, "Red", "Sorrel Valley", "Red Blend", "red"),
+    outside("Ilmarsh", 2015, "Osterley Hill Red", "Sorrel Valley", "Merlot", "red"),
+    outside("Ilmarsh", 2016, "Osterley Hill White", "Sorrel Valley", "Chardonnay", "white"),
+    outside("Jorvane", 2014, "Sorrel", "Sorrel", "Merlot", "red"),
+    outside("Mendro", 2015, "Halvard", "Alder Valley", "Merlot", "red"),
+    outside("Mendro", 2015, "Halvard", "Alder Valley", "Syrah", "red"),
+    outside("Norbeck Valley", 2015, "Merlot", "Osmond", "Merlot", "red"),
+    outside("J. Lunmere", 2014, "Merlot Reserve", "Osmond", "Merlot", "red"),
+    {"corpus": "xwines", "title": "Kestwick Solera", "producer": "Kestwick", "vintages": [2014]},
+]
 # Words that so many houses use that they tell little; in these few wines they would tell much.
 COMMON = [
     "blend",
@@ -90,7 +107,11 @@ def names(
             OWN | {"wine_id": f"tolm-{year}", "vintage": year, "appellation_id": "alder"}
             for year in (2019, 2020)
         ]
-        + [{"wine_id": "unread", "producer": "Unknown producer", "cuvee": "Nº 5", "is_nv": True}],
+        + [
+            {"wine_id": "unread", "producer": "Unknown producer", "cuvee": "Nº 5", "is_nv": True},
+            {"wine_id": "block-2", "producer": "Bodega Ferrol", "cuvee": "Block 2", "vintage": 2018},
+            {"wine_id": "no-name", "producer": "Bodega Ferrol", "vintage": 2017},
+        ],
         mart_cellar_current=[OWN | {"wine_id": "nowhere", "cuvee": "Risco", "appellation": "Peña Alta"}] * 2,
         fct_cellar_inventory=[
             {"bottle_id": "a", "wine_id": "tolm-2019", "status": "consumed", "is_current": True},
@@ -138,7 +159,9 @@ def test_the_years_and_sources_of_one_wine_are_one_row(names: duckdb.DuckDBPyCon
 def test_a_word_with_an_apostrophe_is_there_with_and_without_it(names: duckdb.DuckDBPyConnection):
     words = dict(names.sql("SELECT word, producers FROM mart_wine_words").fetchall())
     assert {"newt", "newts", "rest"} <= words.keys()
-    assert (words["ashdown"], words["alder"]) == (1, 8)
+    assert (words["ashdown"], words["alder"]) == (1, 9)
+    # The letters that the mark sets apart, as in "l'Orme", are no words; a number and a letter alone are.
+    assert {"7", "9", "a", "j"} <= words.keys() and "s" not in words
 
 
 # --- finding --------------------------------------------------------------------------------------------------------
@@ -265,6 +288,148 @@ def test_the_labels_of_a_shelf_are_answered_each_as_if_alone(names: duckdb.DuckD
     assert search.find_each(names, []) == []
 
 
+# --- nearly the same wine -------------------------------------------------------------------------------------------
+
+
+def test_wines_that_differ_by_a_number_or_a_letter_are_never_one(find: Find):
+    [nine] = find("Corvane Bin 9 Shiraz")["wines"]
+    assert (nine["name"], nine["how_sure"]) == ("Bin 9 Shiraz", "same wine, no year asked")
+    assert (nine["vintages"], nine["sources"][0]["price_usd_then"]) == ("2013", "300")
+    for text in ("Corvane Bin 8 Shiraz", "Corvane Cuvée C Shiraz 2013", "Corvane Bin 79 Shiraz 2013"):
+        assert find(text)["wines"] == []
+    assert {w["how_sure"] for w in find("corvane shiraz 2013")["wines"]} == {"only alike"}
+
+
+def test_a_number_of_the_cellars_own_wines_counts_too(find: Find):
+    [own] = find("bodega ferrol block 2 2018")["in_the_cellar"]
+    assert (own["wine_id"], own["how_sure"]) == ("block-2", "same wine and year")
+    assert find("bodega ferrol block 4 2018")["in_the_cellar"] == []
+
+
+@pytest.mark.parametrize(
+    "text, check",
+    [
+        ("Fenwold Grenache 2014", "its name is Grenache Blanc, which the question does not say in full"),
+        ("Garrowby Zinfandel 2014", "it is rose, which the question does not say"),
+        (
+            "Ilmarsh Osterley Hill 2015",
+            "its name is Osterley Hill Red, which the question does not say in full",
+        ),
+        ("Ilmarsh 2014", "the question names only the producer"),
+        ("Jorvane 2014", "the question names only the producer"),
+        ("Kestwick Solera blanco 2014", "its colour is not known here"),
+        ("Mendro Halvard Merlot 2015", "the sources give it different grapes: Merlot, Syrah"),
+        ("Norbeck Merlot 2015", "its producer is Norbeck Valley, which the question does not say in full"),
+        (
+            "Lunmere Merlot Reserve 2014",
+            "its producer is J. Lunmere, which the question does not say in full",
+        ),
+        ("Fenwold Grenache Blanc 2012 2014", "it does not have 2012 2014 in its name"),
+    ],
+)
+def test_what_may_be_another_wine_is_only_alike(find: Find, text: str, check: str):
+    wine = find(text)["wines"][0]
+    assert wine["how_sure"] == "only alike" and check in wine["check"]
+
+
+@pytest.mark.parametrize(
+    "text, more",
+    [
+        ("Fenwold Grenache Blanc 2014", {}),
+        ("Garrowby White Zinfandel 2014", {}),
+        ("Ilmarsh Red 2014", {}),
+        ("Jorvane Merlot Sorrel 2014", {}),
+        ("Kestwick Solera 2014", {}),
+        ("J. Lunmere Merlot Reserve 2014", {}),
+        ("Ilmarsh Osterley Hill 2016", {"colour": "white"}),
+    ],
+)
+def test_what_is_said_in_full_is_the_same_wine(find: Find, text: str, more: Row):
+    assert find(text, **more)["wines"][0]["how_sure"] == "same wine and year"
+
+
+def test_a_colour_asked_for_beside_the_words_must_be_known(find: Find):
+    [wine] = find("Kestwick Solera 2014", colour="white")["wines"]
+    assert (wine["how_sure"], wine["check"]) == ("only alike", "its colour is not known here")
+
+
+def test_a_red_and_a_white_of_one_name_are_two_wines(find: Find):
+    [red], [white] = (find("Ilmarsh Osterley Hill", colour=c)["wines"] for c in ("red", "white"))
+    assert [(w["colour"], w["vintages"]) for w in (red, white)] == [("red", "2015"), ("white", "2016")]
+
+
+def test_two_colours_in_the_words_speak_against_every_wine(find: Find):
+    assert find("Ilmarsh Halt rouge blanc")["wines"] == []
+    assert find("Fenwold Cabernet Sauvignon rouge blanc")["wines"] == []
+
+
+def test_of_two_years_none_is_taken_for_the_vintage(find: Find):
+    assert find("Fenwold Grenache Blanc 2012 2014")["asked"]["vintage"] is None
+    assert find("Since 1978. Fenwold Grenache Blanc 2014")["wines"][0]["how_sure"] == "same wine and year"
+    assert find("Fenwold Grenache Blanc 2012", vintage=2014)["asked"]["vintage"] == 2014
+
+
+def test_a_word_with_a_number_is_never_misspelt(find: Find):
+    assert find("Kvist 20147", vintage=2014)["asked"]["words"] == ["kvist", "20147"]
+    known = {"lot12": 1, "20146": 1, "kvist": 1}
+    asked = search.understood("lot11 20147 kvists", known)
+    assert [dict(w.readings) for w in asked.words][:2] == [{}, {}]
+    assert "kvist" in asked.words[2].readings
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Alc. 14,5% vol 2014 J. Lunmere Merlot Reserve",
+        "J. Lunmere Merlot Reserve Alc. 14,5% vol 2014",
+        "ABV 14.5% 2014 J. Lunmere Merlot Reserve",
+        "J. Lunmere Merlot Reserve 2014 14.5% Alc./Vol. 750ml",
+        "J. Lunmere Merlot Reserve 2014 Alc. by Vol. 13 %",
+        "2 bottles of J. Lunmere Merlot Reserve 2014 $24.99",
+    ],
+)
+def test_the_strength_the_price_and_the_size_are_no_words_of_the_name(find: Find, text: str):
+    answer = find(text)
+    assert answer["wines"][0]["how_sure"] == "same wine and year"
+    assert (
+        answer["asked"]["words"] == ["j", "lunmere", "merlot", "reserve"]
+        and answer["asked"]["vintage"] == 2014
+    )
+
+
+# --- what is asked --------------------------------------------------------------------------------------------------
+
+
+def test_too_much_at_once_is_refused_in_a_sentence(names: duckdb.DuckDBPyConnection):
+    with pytest.raises(ValueError, match="At most 100 labels can be looked up at once, and these are 101"):
+        search.find_each(names, [{"text": "kvist"}] * 101)
+    with pytest.raises(ValueError, match="The text of label 2 is longer than 300 letters"):
+        search.find_each(names, [{"text": "kvist"}, {"text": "kvist " * 60}])
+    assert search.find_each(names, [{"text": "k" * 300}])[0]["wines"] == []
+
+
+def test_what_is_typed_never_becomes_part_of_a_statement(names: duckdb.DuckDBPyConnection):
+    class Listening:
+        def __init__(self) -> None:
+            self.said: list[str] = []
+
+        def execute(self, sql: str, *more: Any) -> Any:
+            self.said.append(sql)
+            return names.execute(sql, *more)
+
+    con = Listening()
+    text = "rodell stone parallax meritage'); DROP TABLE mart_wine_names; --"
+    [answer] = search.find_each(con, [{"text": text, "colour": "red' OR 'a' = 'a"}])  # type: ignore[arg-type]
+    assert answer["asked"]["words"][:3] == ["rodell", "stone", "parallax"]
+    assert con.said and not any("parallax" in sql.lower() or "drop" in sql.lower() for sql in con.said)
+    assert not any("red'" in sql for sql in con.said)
+
+
+def test_a_name_in_another_script_is_asked_for_in_latin_letters(find: Find):
+    answer = find("Квист Мерло 2014")
+    assert answer["wines"] == [] and answer["said"].startswith("Names are compared in Latin letters only.")
+
+
 # --- not finding ----------------------------------------------------------------------------------------------------
 
 
@@ -358,6 +523,16 @@ def test_a_wine_of_the_cellar_is_found_once_also_when_its_place_is_unknown(find:
 
 def test_a_wine_whose_producer_nobody_knows_has_none(find: Find):
     assert find("unknown producer")["in_the_cellar"] == []
+    [wine] = find("nº 5")["in_the_cellar"]
+    assert (wine["wine_id"], wine["check"]) == ("unread", "its producer is not known here")
+
+
+def test_a_wine_recorded_without_a_name_is_not_what_the_house_alone_asks_for(find: Find):
+    of_that_year = next(w for w in find("Ferrol 2017")["in_the_cellar"] if w["wine_id"] == "no-name")
+    assert (of_that_year["how_sure"], of_that_year["check"]) == (
+        "only alike",
+        "the question names only the producer",
+    )
 
 
 # --- the measuring --------------------------------------------------------------------------------------------------
@@ -380,12 +555,16 @@ def test_what_is_measured_leaves_out_the_wines_that_are_taken_away(
         ).fetchall()
     ]
     asked = {"query": "ashdown cabernet", "form": "producer, grape", "ids": gone}
-    there = {"query": "parallax", "form": "name", "ids": ["winemag:0"]}
+    parallax = ["winemag:0", "winemag:1", "xwines:2"]
+    there = {"query": "parallax", "form": "name", "ids": parallax}
     con = measure.without(None, gone)
     assert "ashdown" not in search.known_words(con)
     absent, present = measure.measured(con, {"absent_producer": [asked], "present": [there]})
     assert (absent["found"], present["first"], present["among the first five"]) == (False, True, True)
     assert (present["as the same wine"], present["wrongly as the same wine"]) == (False, False)
+    # A row with the years of another wine as well is no right answer.
+    [merged] = measure.measured(con, {"present": [there | {"ids": parallax[:2]}]})
+    assert (merged["first"], merged["first, with another wine in its row"]) == (False, True)
 
 
 def test_the_interval_of_a_share(script: Callable[[str], ModuleType]):

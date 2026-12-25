@@ -5,14 +5,21 @@ It knows the wines only as dim_reference_wines holds them and shares no code wit
 the datasets, whose licences keep them private: write them outside the repository.
 
 Producers are split by a salted hash of their name, so that all wines of one are on the same side: `tune` is for choosing the
-settings in config/search.yaml, `test` for the numbers that are reported. Within a side there are three kinds of question:
+settings in config/search.yaml, `test` for the numbers that are reported. "Château Bélisse" and "Belisse" are one producer, and
+one is left out when its spellings fall on two sides. Within a side there are five kinds of question:
 
 present          the wine is in the data
 absent_producer  every wine of its producer is taken out of the data first
 absent_wine      this wine is taken out, others of the producer stay; its name has a word that none of theirs has and that
                  few producers use, so not "Estate" or "Reserve"
+absent_number    this wine is taken out, and one stays whose name differs by a number or a single letter: "Bin 7", "Bin 9".
+                 The size of a box and the shares of a blend are no such numbers
+absent_colour    asked for by its grape alone, "Grenache", where only the "Grenache Blanc" is there: the wines of that grape in
+                 its usual colour are taken out
 
-Usage: search_questions.py <registry.duckdb> <out.json> [--each N]
+`ids` has the rows that hold the wine asked for, or that are taken out.
+
+Usage: search_questions.py <registry.duckdb> <out.json> [--each N] [--asked <older.json> ...]
 """
 
 from __future__ import annotations
@@ -23,17 +30,26 @@ import json
 import random
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
 import duckdb
 
+from wine_registry import settings
+
 SALT = "cellar-search-1"
 COMMON = 20  # producers that use a word of a name
 TUNE_SHARE = 30  # percent of the producers
 KINDS = {"absent_producer": 12, "absent_wine": 24}  # percent of the producers of a side; the rest is present
+SPECIAL = {"absent_number": 100, "absent_colour": 50}  # percent, of the producers that have such wines
+HOUSE_WORDS = frozenset(settings.config("recommendations")["matching"]["generic_words"])
+COLOUR_WORDS = {
+    word for names in settings.config("extraction")["matching"]["colour_words"].values() for word in names
+}
+NO_GRAPE = COLOUR_WORDS | {"blend", "meritage", "portuguese", "style", "champagne", "sparkling"}
+SAYS_LITTLE = COLOUR_WORDS | {"blend", "wine", "nv"}
 NEIGHBOURS = {
     "a": "sq",
     "e": "wr",
@@ -78,15 +94,21 @@ def share(*parts: str) -> int:
 def read(database: Path) -> list[Wine]:
     with duckdb.connect(str(database), read_only=True) as con:
         found = con.execute(
-            "SELECT reference_id, title, producer, vintage, variety, coalesce(appellation_label, region) AS place"
+            "SELECT reference_id, title, producer, vintage, variety, colour, coalesce(appellation_label, region) AS place"
             " FROM dim_reference_wines WHERE producer IS NOT NULL ORDER BY reference_id"
         )
         names = [d[0] for d in found.description or []]
         wines = [dict(zip(names, row, strict=True)) for row in found.fetchall()]
     for wine in wines:
-        wine["maker"] = "".join(words(wine["producer"]))
+        wine["maker"] = house(wine["producer"])
         wine["name"] = own_name(wine)
     return wines
+
+
+def house(producer: str) -> str:
+    """A producer's name without what many call themselves: "Domaine Arsène Quillon Père & Fils" is "arsenequillon"."""
+    every = words(producer)
+    return "".join([w for w in every if w not in HOUSE_WORDS] or every)
 
 
 def own_name(wine: Wine) -> str:
@@ -101,16 +123,19 @@ def own_name(wine: Wine) -> str:
     return re.sub(r"^NV ", "", name)
 
 
-def kind(maker: str) -> tuple[str, str]:
-    side = "tune" if share("side", maker) < TUNE_SHARE else "test"
-    number = share("kind", maker)
-    return side, next((k for k, below in KINDS.items() if number < below), "present")
+def side_of(maker: str, spellings: Iterable[str]) -> str | None:
+    """None when it depends on the spelling."""
+    sides = {
+        "tune" if share("side", name) < TUNE_SHARE else "test"
+        for name in (maker, *("".join(words(spelling)) for spelling in spellings))
+    }
+    return sides.pop() if len(sides) == 1 else None
 
 
 # --- how it is typed ------------------------------------------------------------------------------------------------
 
 
-def typed(wine: Wine, rng: random.Random, brand: bool) -> tuple[str, str]:
+def typed(wine: Wine, rng: random.Random, brand: bool = False) -> tuple[str, str]:
     """One question about the wine, and which form it has. `brand` says that its name alone tells it apart."""
     maker, name, grape = wine["producer"], wine["name"], wine["variety"] or ""
     place, year = wine["place"] or "", str(wine["vintage"] or "")
@@ -204,63 +229,174 @@ def slip(word: str, rng: random.Random) -> str:
 # --- the set --------------------------------------------------------------------------------------------------------
 
 
-def questions(wines: list[Wine], each: int) -> dict[str, Any]:
-    by_maker: dict[str, list[Wine]] = defaultdict(list)
-    makers_of: dict[str, set[str]] = defaultdict(set)
-    for wine in wines:
-        by_maker[wine["maker"]].append(wine)
-        for word in words(wine["name"]):
-            makers_of[word].add(wine["maker"])
-    pools: dict[tuple[str, str], list[tuple[Wine, list[Wine]]]] = defaultdict(list)
-    for maker, own in sorted(by_maker.items()):
-        side, what = kind(maker)
-        rare = {word for wine in own for word in words(wine["name"]) if len(makers_of[word]) < COMMON}
-        picked = pick(own, what, rare, random.Random(share("pick", maker)))
-        if picked:
-            pools[side, what].append(picked)
+class Pool:
+    """The wines of the producers that may be asked about, and what tells them apart."""
+
+    def __init__(self, wines: list[Wine], left_out: set[str]):
+        self.of: dict[str, list[Wine]] = defaultdict(list)
+        self.makers_of: dict[str, set[str]] = defaultdict(set)
+        colours: dict[str, Counter[str]] = defaultdict(Counter)
+        for wine in wines:
+            self.of[wine["maker"]].append(wine)
+            for word in words(wine["name"]):
+                self.makers_of[word].add(wine["maker"])
+            if wine["variety"] and wine["colour"]:
+                colours[" ".join(words(wine["variety"]))][wine["colour"]] += 1
+        # The usual colour of each grape that is not named by one.
+        self.colour = {
+            grape: count.most_common(1)[0][0]
+            for grape, count in colours.items()
+            if not NO_GRAPE & set(grape.split())
+        }
+        self.sides = {
+            maker: side_of(maker, {w["producer"] for w in own})
+            for maker, own in sorted(self.of.items())
+            if maker not in left_out
+        }
+
+    def picked(self, maker: str) -> tuple[str, Wine, list[Wine]] | None:
+        """A kind of question, a wine to ask about, and the rows that are the right answer or that are taken out."""
+        own, rng, number = self.of[maker], random.Random(share("pick", maker)), share("kind", maker)
+        numbered, coloured = with_sibling(own), [w for w in own if self.bare(w)]
+        if numbered and number < SPECIAL["absent_number"]:
+            wine = rng.choice(numbered)
+            return "absent_number", wine, [w for w in own if one_name(w, wine)]
+        if coloured and number < SPECIAL["absent_colour"]:
+            wine = rng.choice(coloured)
+            name, grape = self.bare(wine) or ("", "")
+            asked = wine | {"name": name, "variety": None, "place": None}
+            of_grape = [w for w in own if grape in " ".join(words(own_label(w))) or is_blend(w)]
+            return "absent_colour", asked, [w for w in of_grape if w["colour"] in (self.colour[grape], None)]
+        if number < KINDS["absent_producer"]:
+            return "absent_producer", rng.choice(own), own
+        if number < KINDS["absent_wine"]:
+            rare = {w for wine in own for w in words(wine["name"]) if len(self.makers_of[w]) < COMMON}
+            apart = [w for w in own if only_its(w, own, rare)]
+            if not apart:
+                return None
+            wine = rng.choice(apart)
+            return "absent_wine", wine, [w for w in own if one_name(w, wine)]
+        wine = rng.choice(own)
+        return "present", wine, [w for w in own if same_wine(w, wine)]
+
+    def is_brand(self, wine: Wine) -> bool:
+        return any(len(w) > 4 and len(self.makers_of[w]) <= 2 for w in words(wine["name"]))
+
+    def bare(self, wine: Wine) -> tuple[str, str] | None:
+        """The name without its colour word, and its grape, when that would be the name of a wine of another colour."""
+        every = words(own_label(wine))
+        left = [w for i, w in enumerate(every) if w not in COLOUR_WORDS and not joins(every, i)]
+        grape = next(
+            (" ".join(left[i:]) for i in range(len(left)) if " ".join(left[i:]) in self.colour), None
+        )
+        other = grape and wine["colour"] and self.colour[grape] != wine["colour"]
+        return (" ".join(left), grape) if grape and other and len(left) < len(every) else None
+
+
+def questions(wines: list[Wine], each: int, left_out: set[str]) -> dict[str, Any]:
+    pool, found = Pool(wines, left_out), defaultdict(list)
+    for maker, side in pool.sides.items():
+        if side and (picked := pool.picked(maker)):
+            found[side, picked[0]].append(picked[1:])
     out: dict[str, Any] = {}
-    for (side, what), pool in sorted(pools.items()):
+    for (side, what), some in sorted(found.items()):
         rng = random.Random(f"{SALT} {side} {what}")
-        chosen = rng.sample(pool, min(each if what == "present" else each // 2, len(pool)))
+        chosen = rng.sample(some, min(each if what == "present" else each // 2, len(some)))
         asked = []
-        for wine, same in chosen:
-            brand = any(len(w) > 4 and len(makers_of[w]) <= 2 for w in words(wine["name"]))
-            query, form = typed(wine, rng, brand)
-            asked.append({"query": query, "form": form, "ids": [w["reference_id"] for w in same]})
+        for wine, rows in chosen:
+            query, form = typed(wine, rng, what[-6:] not in ("number", "colour") and pool.is_brand(wine))
+            asked.append({"query": query, "form": form, "ids": [w["reference_id"] for w in rows]})
         out.setdefault(side, {})[what] = asked
     return out
 
 
-def pick(own: list[Wine], what: str, rare: set[str], rng: random.Random) -> tuple[Wine, list[Wine]] | None:
-    """A wine to ask about, with the rows that are the right answer, or that are taken out."""
-    if what == "absent_wine":
-        own_words = {id(w): set(words(w["name"])) for w in own}
-        apart = [w for w in own if only_its(w, own, own_words, rare)]
-        if not apart:
-            return None
-        wine = rng.choice(apart)
-        return wine, [w for w in own if words(w["name"]) == words(wine["name"])]
-    wine = rng.choice(own)
-    return wine, (own if what == "absent_producer" else [w for w in own if same_name(w, wine)])
-
-
-def only_its(wine: Wine, own: Iterable[Wine], own_words: dict[int, set[str]], rare: set[str]) -> bool:
-    """Its name has a longer word that no wine of the producer has under another name."""
-    others = [w for w in own if words(w["name"]) != words(wine["name"])]
-    taken = set().union(
-        *(own_words[id(w)] | set(words(w["variety"])) for w in others), words(wine["producer"])
-    )
-    return bool(others) and any(len(w) > 4 and w in rare - taken for w in own_words[id(wine)])
-
-
-def same_name(a: Wine, b: Wine) -> bool:
-    """The same name, grape and place, whatever the year. The place may be missing on one side."""
-    places = {tuple(words(w["place"])) for w in (a, b) if w["place"]}
+def own_label(wine: Wine) -> str:
+    """Its name with the grape, which the title may leave out."""
     return (
-        words(a["name"]) == words(b["name"])
-        and words(a["variety"]) == words(b["variety"])
-        and len(places) <= 1
+        wine["name"]
+        if set(words(wine["variety"])) <= set(words(wine["name"]))
+        else f"{wine['name']} {wine['variety']}"
     )
+
+
+def joins(every: list[str], i: int) -> bool:
+    """Whether a word only joins a colour to a grape: "Rosé of Pinot Noir"."""
+    return every[i] in ("of", "de", "di") and i > 0 and every[i - 1] in COLOUR_WORDS
+
+
+def is_blend(wine: Wine) -> bool:
+    return bool(NO_GRAPE & set(words(wine["variety"])))
+
+
+def marks(wine: Wine) -> list[str]:
+    """The numbers and single letters of its name."""
+    name = re.sub(r"\b\d+([.,]\d+)? ?(l|ml|%)(?!\w)", " ", wine["name"].lower())
+    return [w for w in words(name) if len(w) == 1 or w.isdigit()]
+
+
+def with_sibling(own: Iterable[Wine]) -> list[Wine]:
+    """The wines from which another of the house differs by nothing but its numbers and single letters."""
+    by_rest: dict[tuple[str, ...], list[Wine]] = defaultdict(list)
+    for wine in own:
+        by_rest[tuple(sorted(set(words(wine["name"])) - set(marks(wine))))].append(wine)
+    alike = [some for some in by_rest.values() if len({tuple(marks(w)) for w in some}) > 1]
+    return [wine for some in alike for wine in some if marks(wine)]
+
+
+def only_its(wine: Wine, own: Iterable[Wine], rare: set[str]) -> bool:
+    """Its name has a longer word that no wine of the producer has under another name."""
+    others = [w for w in own if not one_name(w, wine)]
+    taken = {word for w in others for word in (*words(w["name"]), *words(w["variety"]))}
+    taken |= set(words(wine["producer"]))
+    return bool(others) and any(len(w) > 4 and w in rare - taken for w in words(wine["name"]))
+
+
+def one_name(a: Wine, b: Wine) -> bool:
+    """The same words but for those of colour, grape and place, whatever their order, and "vineyards" for "vineyard"; the same
+    numbers in the same order."""
+    grapes = {word for w in (a, b) for word in words(w["variety"])}
+    names = [{x.rstrip("s") for x in {*words(without_place(w))} - SAYS_LITTLE - grapes} for w in (a, b)]
+    return names[0] == names[1] and marks(a) == marks(b)
+
+
+def without_place(wine: Wine) -> str:
+    """Its name without the whole name of its place: "Rosso di Montalcino" keeps all when the place is a Brunello."""
+    return f" {' '.join(words(wine['name']))} ".replace(f" {' '.join(place(wine)) or '-'} ", " ")
+
+
+def place(wine: Wine) -> tuple[str, ...]:
+    """The words of its place, without the state in brackets behind it."""
+    return tuple(words(re.sub(r"\(.*\)", "", wine["place"] or "")))
+
+
+def same_wine(a: Wine, b: Wine) -> bool:
+    """The same name, place, colour and grape, whatever the year. Each but the name may be missing on one side, and a blend
+    is named in many ways."""
+    places = {place(w) for w in (a, b)} - {()}
+    colours = {w["colour"] for w in (a, b) if w["colour"]}
+    grapes = [set(words(w["variety"])) for w in (a, b)]
+    of_one = all(grapes) and not is_blend(a) and not is_blend(b)
+    return (
+        one_name(a, b)
+        and len(places) <= 1
+        and len(colours) <= 1
+        and not (of_one and not grapes[0] & grapes[1])
+    )
+
+
+def asked_before(files: Iterable[Path], wines: Iterable[Wine]) -> set[str]:
+    """The producers that an older set of questions was about: what came out for them may have been seen."""
+    maker = {w["reference_id"]: w["maker"] for w in wines}
+    sets = [json.loads(file.read_text(encoding="utf-8")) for file in files]
+    ids = {
+        i
+        for kinds in sets
+        for some in kinds.values()
+        for asked in some.values()
+        for q in asked
+        for i in q["ids"]
+    }
+    return {maker[i] for i in ids if i in maker}
 
 
 def main() -> None:
@@ -272,8 +408,12 @@ def main() -> None:
     parser.add_argument(
         "--each", type=int, default=3000, help="questions per side about wines that are there"
     )
+    parser.add_argument(
+        "--asked", type=Path, nargs="*", default=[], help="older sets, whose producers are left out"
+    )
     args = parser.parse_args()
-    made = questions(read(args.database), args.each)
+    wines = read(args.database)
+    made = questions(wines, args.each, asked_before(args.asked, wines))
     args.out.write_text(json.dumps(made, ensure_ascii=False, indent=1), encoding="utf-8")
     for side, kinds in made.items():
         print(side, {what: len(asked) for what, asked in kinds.items()})

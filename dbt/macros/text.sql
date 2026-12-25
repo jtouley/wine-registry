@@ -8,12 +8,14 @@
     trim(regexp_replace({{ ns.sql }}, '\s+', ' ', 'g'))
 {%- endmacro %}
 
-{#- The words of a name, normalised, those of one letter left out. With an apostrophe in it, both ways: "D'Or" gives "or"
-    and "dor", because people leave the mark out. -#}
+{#- The words of a name, normalised. With an apostrophe in it, both ways: "D'Or" gives "or" and "dor", because people leave
+    the mark out. A letter that only the mark sets apart, that "d", is no word; any other is one, and so is a number: "Bin 7"
+    is not "Bin 9". -#}
 {% macro words_of(text) -%}
+    {%- set apart = "regexp_replace(" ~ text ~ ", '(^|[^\\p{L}\\p{N}])\\p{L}[''’`´]|[''’`´]\\p{L}([^\\p{L}\\p{N}]|$)', ' ', 'g')" -%}
+    {%- set joined = "regexp_replace(" ~ text ~ ", '[''’`´]', '', 'g')" -%}
     list_distinct(list_filter(
-        string_split({{ normalise("concat_ws(' ', " ~ text ~ ", regexp_replace(" ~ text ~ ", '[''’`]', '', 'g'))") }}, ' '),
-        lambda w: length(w) > 1
+        string_split({{ normalise("concat_ws(' ', " ~ apart ~ ", " ~ joined ~ ")") }}, ' '), lambda w: w <> ''
     ))
 {%- endmacro %}
 

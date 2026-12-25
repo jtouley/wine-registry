@@ -5,13 +5,18 @@ same_wine_without: [red, white, rouge, blanc, tinto, blanco, rosso, bianco, bran
 
 # What a label says besides the wine: removed before the words are looked at. Then words that say nothing about a wine.
 not_the_wine:
-  - '\b\d+([.,]\d+)? ?(ml|cl|l|litres?|liters?|oz|fl\.? ?oz)\b'
-  - '\b(alc(ohol)?|abv)\b[^a-z]*(\d+([.,]\d+)? ?%?)?( ?(by|/) ?vol(ume)?)?'
-  - '\d+([.,]\d+)? ?%( ?(alc(ohol)?|abv|(by |/ ?)?vol(ume)?)\b)*'
+  - '\b\d+([.,]\d+)? ?(ml|cl|l|litres?|liters?|oz|fl\.? ?oz)\b(?![''’])'
+  # "Alc. 14.5% by vol.", "14,5 % vol", "ABV 14.5% 2014": one number, and the year stays.
+  - '\b(alc(ohol)?|abv)\b([ ./:]*(by|vol(ume)?)\b)*([ ./:]*\d{1,2}(?!\d)([.,]\d+)?( ?%)?([ ./]*(by|vol(ume)?)\b)*)?'
+  - '\d+([.,]\d+)?( ?%([ ./]*(alc(ohol)?|abv|by|vol(ume)?)\b)*| ?vol\b)'
   - '\b(contains|contient) (added )?sul(ph|f)ites\b'
   - '\b(product|produce|wine) of (the )?(winery|usa|france|italy|spain)\b'
   - '\bmise? en bouteilles?( (au|à la|a la|par|dans|du) \S+)*'
   - '\b(estate[ -])?bottled( (by|at))?\b'
+  - '(us)?[$€£] ?\d+([.,]\d+)?'
+  - '\b\d+([.,]\d+)? ?([$€£](?! ?\d)|(usd|eur|gbp|dollars?|euros?|pounds?)\b)'
+  - '^\s*(\d+ ?x|(a|\d+) (glass|bottle|btl|case)(e?s)?)\b( of\b)?'
+  - '\b(since|est(ablished|\.)?|founded( in)?|depuis|seit|dal|desde) (1[5-9]|20)\d\d\b'
 passed_over: [the, of, by, and, with, bottle, bottles, wine, wines, my, from, some, nv]
 
 short_for: {cab: [cabernet], chard: [chardonnay], sauv: [sauvignon], sav: [sauvignon], zin: [zinfandel], gewurz: [gewurztraminer],
@@ -25,8 +30,11 @@ cost_of_an_edit: 12 # divided by the letters of the word: in a short one, a lett
 cost_of_a_start: 1.5 # "montepulc", cut off
 letters_of_a_start: 4
 letters_of_a_part: 3 # of a word that was run together
+longest_word_to_cut: 40 # letters; no two words of a name are longer together, and each cut takes time
 cost_of_joining: 0.5 # "font sane" for "Fontsane"
 
+labels_at_once: 100
+letters_of_a_label: 300
 candidates: 300
 least_explained: 0.85 # of the worth of the question; less, and it is another wine
 least_explained_to_name: {of_the_house: 0.4, of_another: 0.65} # to be named at all, as a wine that is not the one asked for

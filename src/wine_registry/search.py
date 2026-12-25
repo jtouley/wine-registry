@@ -14,7 +14,7 @@ import math
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, partial
 from typing import Any
 
 import duckdb
@@ -44,8 +44,10 @@ class Word:
 class Question:
     words: tuple[Word, ...]
     vintage: int | None
+    other_years: frozenset[str]  # in the text, and not the vintage: a wine may have one in its name
     colour: str | None  # given beside the words
     grapes: Mapping[str, tuple[int, ...]]  # grape_id to the places of its words
+    in_another_script: bool = False  # Cyrillic, say: no word of it can be compared
 
     @property
     def worth(self) -> float:
@@ -63,10 +65,10 @@ class Fit:
     unexplained: tuple[str, ...]  # words of the question that name something, and that the wine does not have
     left_over: tuple[str, ...]  # those, and the ones that say little, like "dry"
     unstated: tuple[str, ...]  # telling words of its producer that the question does not have
-    unstated_name: tuple[
-        str, ...
-    ]  # words of its name that the question does not have, and that may tell two wines apart
+    unstated_initials: tuple[str, ...]  # others of its producer, like "J." or "Valley"
+    unstated_name: tuple[str, ...]  # of its name, that the question lacks and that may tell two wines apart
     against: tuple[str, ...]  # what the question says that the wine is not
+    unsure: tuple[str, ...]  # what else keeps it from being this wine for sure, in words
     shares_producer: bool  # the question has a telling word of its producer
 
     @property
@@ -81,7 +83,8 @@ class Fit:
     @property
     def is_in_full(self) -> bool:
         """Whether the question has the producer's name and the wine's, written alike, and nothing else that names a wine."""
-        return self.names_house and not (self.unstated_name or self.left_over or self.read_as)
+        unstated = self.unstated_initials or self.unstated_name
+        return self.names_house and not (unstated or self.left_over or self.read_as)
 
 
 @cache
@@ -94,8 +97,11 @@ def _rules() -> dict[str, Any]:
 
 def words_of(text: str) -> list[str]:
     """The words as in mart_wine_words. The apostrophe goes first: such names are there without the mark too."""
-    words = ontology.normalise(_APOSTROPHE.sub("", text)).split()
-    return list(dict.fromkeys(w for w in words if len(w) > 1))
+    return list(dict.fromkeys(_each_word(text)))
+
+
+def _each_word(text: str) -> list[str]:
+    return ontology.normalise(_APOSTROPHE.sub("", text)).split()
 
 
 @cache
@@ -109,23 +115,27 @@ def understood(
     """What is asked. `known` has the words of the names that are there, with how many producers use each."""
     text = _not_the_wine().sub(" ", text)
     years = {int(y) for y in _YEAR.findall(text) if int(y) <= settings.today().year}
-    words = [w for w in words_of(_YEAR.sub(" ", text)) if w not in _rules()["passed_over"]]
-    words = [part for w in words for part in _parts(w, known)]
+    said = _each_word(_YEAR.sub(" ", text))
+    every = [part for w in said if w not in _rules()["passed_over"] for part in _parts(w, known)]
+    words = list(dict.fromkeys(every))
     readings = _readings(words, known)
+    vintage = vintage or (next(iter(years)) if len(years) == 1 else None)
     return Question(
         tuple(Word(w, r, _worth(w, r, known)) for w, r in zip(words, readings, strict=True)),
-        vintage or (years.pop() if len(years) == 1 else None),
+        vintage,
+        frozenset(str(year) for year in years - {vintage}),
         colour,
-        _grapes(words),
+        # Of all words, because a grape may share one with the rest of the name: "Blanc de Noir, Pinot Noir".
+        {grape: tuple(words.index(every[i]) for i in places) for grape, places in _grapes(every).items()},
+        any(map(str.isalpha, text)) and not re.search("[a-z]", " ".join(said)),
     )
 
 
 def _parts(word: str, known: Mapping[str, int]) -> list[str]:
     """A word that is in no name, nor nearly in one, as the two it was run together from: "saintveran"."""
     least = _rules()["letters_of_a_part"]
-    if word in known or process.extractOne(
-        word, known.keys(), scorer=OSA.distance, score_cutoff=min(_edits(word), 1)
-    ):
+    nearly = partial(process.extractOne, scorer=OSA.distance, score_cutoff=min(_edits(word), 1))
+    if word in known or len(word) > _rules()["longest_word_to_cut"] or nearly(word, known.keys()):
         return [word]
     cuts = [(word[:i], word[i:]) for i in range(least, len(word) - least + 1)]
     cuts = [(ontology.normalise(a), ontology.normalise(b)) for a, b in cuts]
@@ -134,8 +144,8 @@ def _parts(word: str, known: Mapping[str, int]) -> list[str]:
 
 
 def _edits(word: str) -> int:
-    """How many letters of a word may be wrong. A number is never misspelt."""
-    return 0 if word.isdigit() else sum(len(word) >= n for n in _rules()["letters_for_an_edit"])
+    """How many letters of a word may be wrong. One with a number in it is never misspelt."""
+    return 0 if re.search(r"\d", word) else sum(len(word) >= n for n in _rules()["letters_for_an_edit"])
 
 
 def _readings(words: Sequence[str], known: Mapping[str, int]) -> list[dict[str, float]]:
@@ -249,9 +259,10 @@ def _candidates(con: duckdb.DuckDBPyConnection, questions: Sequence[Question]) -
     numbers = ", ".join(str(n) for n in sorted({n for _, n in best})) or "NULL"
     rows = queries.rows(con, f"SELECT * FROM mart_wine_names WHERE wine_number IN ({numbers})")
     wines = {row["wine_number"]: row for row in rows}
-    return [
-        [wines[number] for n, number in sorted(best) if n == question] for question in range(len(questions))
-    ]
+    near: list[list[Wine]] = [[] for _ in questions]
+    for question, number in sorted(best):
+        near[question].append(wines[number])
+    return near
 
 
 def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
@@ -262,7 +273,7 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
         i for grape, places in question.grapes.items() if grape in wine["grape_ids"] for i in places
     }
     of_its_grape = _of_grapes(grape for grape in question.grapes if grape in wine["grape_ids"])
-    lost, used, read_as, left_over = 0.0, set[str](), dict[str, str](), list[Word]()
+    lost, used, read_as, left_over = 0.0, {*question.other_years} & every, dict[str, str](), list[Word]()
     for i, word in enumerate(question.words):
         cost, reading = min(((c, w) for w, c in word.readings.items() if w in every), default=(math.inf, ""))
         if reading:
@@ -275,24 +286,68 @@ def fit(question: Question, wine: Wine, known: Mapping[str, int]) -> Fit:
         elif cost:
             read_as[word.text] = reading
     worth = {w: _tells(w, known.get(w, 1)) for w in producer | name}
-    telling = [w for w in producer if worth[w] >= _rules()["telling"]]
+    telling = {w for w in producer if len(w) > 1 and worth[w] >= _rules()["telling"]}
+    asked = _colours_asked(question, every)
+    own_name = _own_name(wine) - of_its_grape | _colours_unsaid(question, wine, asked)
     return Fit(
         wine,
-        1 - lost / question.worth if question.worth else 0.0,
-        sum(worth[w] for w in worth.keys() & used) / (sum(worth.values()) or 1),
-        read_as,
-        tuple(w.text for w in left_over if _names(w)),
-        tuple(w.text for w in left_over if w.text not in _rules()["same_wine_without"]),
-        tuple(sorted(w for w in telling if not _is_used(w, used))),
-        tuple(w for w in _own_name(wine) - of_its_grape if not _is_used(w, used)),
-        tuple(_against(question, wine, every)),
-        any(_is_used(w, used) for w in telling),
+        explained=1 - lost / question.worth if question.worth else 0.0,
+        stated=sum(worth[w] for w in worth.keys() & used) / (sum(worth.values()) or 1),
+        read_as=read_as,
+        unexplained=tuple(w.text for w in left_over if _names(w)),
+        left_over=(
+            *(w.text for w in left_over if w.text not in _rules()["same_wine_without"]),
+            *sorted(question.other_years - every),
+        ),
+        unstated=_unused(telling, used),
+        unstated_initials=_unused(producer - telling - _house_words(), used),
+        unstated_name=_unused(own_name, used),
+        against=tuple(_against(question, wine, every, asked)),
+        unsure=tuple(_unsure(question, wine, asked, used - producer)),
+        shares_producer=any(_is_used(w, used) for w in telling),
     )
+
+
+def _unused(words: Iterable[str], used: set[str]) -> tuple[str, ...]:
+    return tuple(sorted(w for w in words if not _is_used(w, used)))
 
 
 def _own_name(wine: Wine) -> set[str]:
     """The words of its name that may tell it from others: not a colour or its place, which are known beside the name."""
     return {*wine["name_words"]} - {*_rules()["same_wine_without"]} - {*words_of(wine["place"] or "")}
+
+
+def _colours_asked(question: Question, every: Iterable[str]) -> set[str | None]:
+    """The colour that is stated: beside the words, or in one that is neither in the wine's name, as in "Cheval Blanc", nor in
+    that of a grape."""
+    if question.colour:
+        return {question.colour}
+    of_grapes = {i for grape, places in question.grapes.items() if not _is_blend(grape) for i in places}
+    words = [w.text for i, w in enumerate(question.words) if i not in of_grapes and w.text not in every]
+    return {_colour(word) for word in words} - {None}
+
+
+def _colours_unsaid(question: Question, wine: Wine, asked: set[str | None]) -> set[str]:
+    """Words of the wine's name for a colour that follows from nothing in the question: "Grenache" is no "Grenache Blanc", but
+    "Meritage" is a red wine all the same."""
+    follow = asked | {wine["colour"] if g in wine["grape_ids"] else _colour_of(g) for g in question.grapes}
+    return {w for w in wine["name_words"] if _colour(w) not in follow | {None}}
+
+
+def _unsure(question: Question, wine: Wine, asked: set[str | None], beyond: set[str]) -> Iterator[str]:
+    """What keeps a wine that fits from being the one asked for, for sure. `beyond` has the words found outside its producer."""
+    colour = wine["colour"]
+    if not (beyond or asked or question.grapes):
+        yield "the question names only the producer"
+    if asked and not colour:
+        yield "its colour is not known here"
+    said = asked | {_colour(word.text) for word in question.words}
+    expected = {colour, *map(_colour, wine["name_words"])} - {None}  # a White Zinfandel is a rosé
+    if colour and not said & expected and {_colour_of(grape) for grape in question.grapes} - {None, colour}:
+        yield f"it is {colour}, which the question does not say"
+    grapes = [] if "wine_id" in wine else [grape for grape in wine["grape_ids"] if not _is_blend(grape)]
+    if len(grapes) > 1:
+        yield f"the sources give it different grapes: {', '.join(ontology.grape(g)['name'] for g in grapes)}"
 
 
 def _of_grapes(grapes: Iterable[str]) -> set[str]:
@@ -306,6 +361,8 @@ def _names(word: Word) -> bool:
 
 def _is_used(word: str, used: Iterable[str]) -> bool:
     """Whether the question has the word, or its other spelling: "frog" and "frogs" both stand for "Frog's"."""
+    if len(word) == 1 or word.isdigit():
+        return word in used
     return any(word == u or word + "s" == u or u.endswith(word) and len(u) == len(word) + 1 for u in used)
 
 
@@ -315,14 +372,10 @@ def _colour(word: str) -> str | None:
     return next((colour for colour, names in colours.items() if word in names), None)
 
 
-def _against(question: Question, wine: Wine, every: set[str]) -> Iterator[str]:
-    """Colour and grape that the question states and the wine contradicts. A colour in the wine's own name, as in "Cheval
-    Blanc", is no colour; neither is the one in the name of a grape."""
+def _against(question: Question, wine: Wine, every: set[str], asked: set[str | None]) -> Iterator[str]:
+    """Colour and grape that the question states and the wine contradicts."""
     grapes = {g: places for g, places in question.grapes.items() if not _is_blend(g)}
-    of_grapes = {i for places in grapes.values() for i in places}
-    words = [w for i, w in enumerate(question.words) if i not in of_grapes and w.text not in every]
-    stated = {question.colour} if question.colour else {_colour(w.text) for w in words} - {None}
-    if wine["colour"] and stated - {wine["colour"]}:
+    if wine["colour"] and asked - {wine["colour"]}:
         yield "colour"
     of_one = wine["grape_ids"] and not any(map(_is_blend, wine["grape_ids"]))
     for grape, places in grapes.items():
@@ -366,7 +419,8 @@ def find_each(
     con: duckdb.DuckDBPyConnection, labels: Sequence[Mapping[str, Any]], *, limit: int = 5
 ) -> list[dict[str, Any]]:
     """`find` for several labels at once, as on a photo of a shelf: each with `text`, and `vintage` and `colour` if known.
-    The tables are read once for all of them."""
+    The tables are read once for all of them. Raises ValueError for more than anyone reads off a photo."""
+    _refuse_too_much(labels)
     own = _own_wines(con)
     known = {w: 1 for wine in own for w in _every(wine)} | known_words(con)
     asked = [understood(x["text"], known, x.get("vintage"), x.get("colour")) for x in labels]
@@ -377,6 +431,17 @@ def find_each(
         _answer(question, own, fits, there, known, about, limit)
         for question, fits, there in zip(asked, others, found, strict=True)
     ]
+
+
+def _refuse_too_much(labels: Sequence[Mapping[str, Any]]) -> None:
+    most, longest = _rules()["labels_at_once"], _rules()["letters_of_a_label"]
+    if len(labels) > most:
+        raise ValueError(f"At most {most} labels can be looked up at once, and these are {len(labels)}.")
+    for number, label in enumerate(labels, 1):
+        if len(label["text"]) > longest:
+            raise ValueError(
+                f"The text of label {number} is longer than {longest} letters: give only the wine's name."
+            )
 
 
 def _answer(
@@ -400,8 +465,8 @@ def _answer(
             "colour": asked.colour,
         },
         "said": _said(found, found_mine, near, general=not found and any(map(is_it, others)))
-        if asked.words
-        else "These words name no wine. Give the producer's or the wine's name as the label has it.",
+        if asked.words and not asked.in_another_script
+        else _names_nothing(asked),
         "in_the_cellar": [_described_own(f, found_mine, asked) for f in found_mine[:limit]],
         "wines": [_described(f, found, asked, about) for f in found[:limit]],
         "more_wines_fit": max(len(found) - limit, 0),
@@ -454,6 +519,12 @@ def _said(found: Sequence[Fit], mine: Sequence[Fit], near: Sequence[Fit], genera
     return nothing + warning if near else nothing
 
 
+def _names_nothing(asked: Question) -> str:
+    if asked.in_another_script:
+        return "Names are compared in Latin letters only. Give the producer's and the wine's name in those."
+    return "These words name no wine. Give the producer's or the wine's name as the label has it."
+
+
 def _references(con: duckdb.DuckDBPyConnection, fits: Sequence[Fit]) -> dict[str, Mapping[str, Any]]:
     """The rows of the sources that these wines were made of. Only the columns that are shown: the texts are long."""
     ids = ", ".join(contracts.literal(i) for f in fits for i in f.wine["reference_ids"]) or "NULL"
@@ -498,13 +569,16 @@ def doubts(fit: Fit, found: Sequence[Fit]) -> list[str]:
     they are written, and those of no other wine here."""
     producer, name = fit.wine["producer"], fit.wine["name"]
     why = []
-    if not fit.names_house:
+    if producer is None:
+        why.append("its producer is not known here")
+    elif not fit.names_house or fit.unstated_initials:
         why.append(f"its producer is {producer}, which the question does not say in full")
     if fit.unstated_name:
         why.append(f"its name is {name}, which the question does not say in full")
     if fit.left_over:
         why.append(f"it does not have {' '.join(fit.left_over)} in its name")
     why += [f"{word} was read as {other}" for word, other in fit.read_as.items()]
+    why += fit.unsure
     if not why and any(f.is_in_full and not _one_wine(f.wine, fit.wine) for f in found):
         why.append("another wine here has the same name, from another place or in another colour")
     return why
@@ -514,7 +588,8 @@ def _one_wine(a: Wine, b: Wine) -> bool:
     """Whether two rows are one wine, as far as names tell: a source may give a wider place than another, "California", or
     leave the grape out of the name."""
     houses = [{*w["producer_words"]} - _house_words() for w in (a, b)]
-    names = [_own_name(w) - _house_words() - _of_grapes(w["grape_ids"]) for w in (a, b)]
+    general = {w for w in _house_words() if len(w) > 1}
+    names = [_own_name(w) - general - _of_grapes(w["grape_ids"]) for w in (a, b)]
     places = [{*words_of(w["place"] or "")} for w in (a, b)]
     alike = all(a[c] == b[c] or not (a[c] and b[c]) for c in ("colour", "grape_ids"))
     return (
