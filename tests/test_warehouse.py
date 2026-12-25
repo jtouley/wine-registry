@@ -2904,38 +2904,64 @@ def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: L
 
 # What a review states of its own wine, a red grape called Oskin.
 REVIEWED = {
-    "This is a lean, crisply fruity dry rosé from old vines.": "rose",
+    "This is a brisk, chalky dry rosé grown on a slope.": "rose",
     "A bright, dry rose\u0301.": "rose",
     "Pale and quick. It's an easygoing Rosato": "rose",
-    "“Gris” in this case means a pale rosé; the Oskin is light.": "rose",
-    "With this in mind, this bright rosato offers cherries.": "rose",
+    "“Ember” on a jug means a light rosé.": "rose",
+    "Served cold, this copper rosato tastes of plums.": "rose",
     "Here is a still white Oskin, tasting of pear.": "white",
-    "A sparkler of the plains. A Blanc de Noirs made with Oskin, it has bite.": "white",
-    "Oskin, vinified as a white wine with great care.": "white",
+    "A sparkler of the plains. A Blanc de Noirs pressed from Oskin, it has bite.": "white",
+    "Oskin, vinified as a white wine behind the barn.": "white",
     "This is a rosé, not a white wine.": "rose",
+    "This no-frills white wine has bite.": "white",
     # Another wine, a comparison, a shade, or a flower.
-    "This works better with the rosé of the house.": None,
-    "Like its rosé partner, this is round.": None,
-    "This wine, and its partner rosé, are for summer.": None,
-    "This is almost a rosé. This is not a rosé.": None,
-    "A blend that lies between rosé and red.": None,
-    "A rosé-coloured red. This rosé hue is lovely.": None,
-    "This has a rose scent and a white pepper note.": None,
-    "A red for white wine lovers, made by this white wine producer.": None,
-    "This one has a deep core, long tannins and more bite than any other rosé.": None,
-    "This is a red wine.": None,
+    "This jug sits well with the rosé upstairs.": None,
+    "Like its rosé twin, the jug is square.": None,
+    "This jug, and its rosé twin, are sold out.": None,
+    "This jug is almost a rosé.": None,
+    "This jug isn't a rosé.": None,
+    "This is not rosé at all.": None,
+    "This is no rosé: it is black and tannic.": None,
+    "This was never rosé.": None,
+    "This isn't quite rosé.": None,
+    "This jug pours unlike any rosé.": None,
+    "A blend halfway between rosé and red.": None,
+    "A rosé-coloured red. This rosé hue is lovely. This rosé tint fades.": None,
+    "This has a rose scent and some white pepper.": None,
+    "A jug for white wine lovers, sold by this white wine producer.": None,
+    "This has a chalky core, square tannins and more bite than any other rosé.": None,
+    "There is a rosé hiding in this jug.": None,
+    # Said of the next sentence's wine, or after the text has called this one red.
+    "This is a dark red. Rosé is what the house is known for.": None,
+    "This is tannic; rosé is made next door.": None,
+    "This red, beside any rosé, is black.": None,
+    "This jug is one rosé fans adore.": None,
+    "This saw white wine barrels for a year.": None,
+    "This jug is a red wine.": None,
 }
 
 
-def test_a_review_only_states_the_colour_of_its_own_wine(rendered: Rendered):
+def _colours_of_reviews(rendered: Rendered, reviews: list[str], variety: str) -> dict[str, str]:
     con = duckdb.connect()
     con.execute(
-        "CREATE TABLE stg_reference_corpus AS SELECT t AS reference_id, t AS note_text, 'Oskin' AS variety"
-        " FROM (SELECT unnest(?::VARCHAR[]) AS t)",
-        [list(REVIEWED)],
+        "CREATE TABLE stg_reference_corpus AS SELECT t AS reference_id, t AS note_text, $variety AS variety"
+        " FROM (SELECT unnest($reviews::VARCHAR[]) AS t)",
+        {"reviews": reviews, "variety": variety},
     )
-    got = con.sql(rendered(Path(_path("int_review_colours")).read_text())).fetchall()
-    assert dict(got) == {review: colour for review, colour in REVIEWED.items() if colour}
+    return dict(con.sql(rendered(Path(_path("int_review_colours")).read_text())).fetchall())
+
+
+def test_a_review_only_states_the_colour_of_its_own_wine(rendered: Rendered):
+    got = _colours_of_reviews(rendered, list(REVIEWED), "Oskin")
+    assert got == {review: colour for review, colour in REVIEWED.items() if colour}
+
+
+def test_a_white_zinfandel_is_a_rose_in_a_review_as_in_a_title(rendered: Rendered):
+    titles = settings.ontology("colour_words")["titles"]["rose"]
+    for grape in ("Zinfandel", "Merlot"):
+        assert f"white {grape.lower()}" in titles
+        review = f"This white {grape} is sweet and pink."
+        assert _colours_of_reviews(rendered, [review], grape) == {review: "rose"}
 
 
 def test_the_names_of_storage_units_are_compared_alike_in_python_and_in_sql(rendered: Rendered):
