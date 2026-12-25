@@ -3,8 +3,10 @@ its tables, the other one starts with nothing but the address."""
 
 from __future__ import annotations
 
+import ast
 import json
 import multiprocessing
+import re
 import shutil
 import stat
 import threading
@@ -456,3 +458,61 @@ def test_programs_in_one_folder_do_not_get_in_each_others_way(here: Computer, hu
 def test_nobody_else_on_the_computer_can_read_the_tables(here: Computer) -> None:
     here.reads()
     assert stat.S_IMODE((here.lake.root / ".build/finished").stat().st_mode) == 0o700
+
+
+@pytest.fixture
+def sources(tmp_path, monkeypatch):
+    """A copy of everything the definitions are looked for in, to change a file of it."""
+    copy = tmp_path / "copy"
+    for name in ("CONTRACTS", "ONTOLOGY", "DBT", "CONFIG"):
+        shutil.copytree(getattr(settings, name), copy / name.lower())
+        monkeypatch.setattr(settings, name, copy / name.lower())
+    shutil.copytree(settings.ROOT / "src", copy / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(warehouse, "__file__", str(copy / "src/wine_registry/warehouse.py"))
+    return copy
+
+
+@pytest.mark.parametrize(
+    ("path", "counts"),
+    [
+        ("dbt/models/marts/mart_drink_now.sql", True),
+        ("contracts/dim_wines.odcs.yaml", True),
+        ("ontology/grapes.yaml", True),
+        ("config/recommendations.yaml", True),
+        ("src/wine_registry/warehouse.py", True),
+        ("src/wine_registry/enrichment/pdo.py", True),
+        ("src/wine_registry/mcp_server.py", False),
+        ("src/wine_registry/finished.py", False),
+        ("src/wine_registry/ingest/cellar.py", False),
+        ("config/extraction.yaml", False),
+    ],
+)
+def test_only_what_the_tables_are_made_with_makes_them_look_outdated(lake, sources, path, counts):
+    before = warehouse.definitions(lake)
+    with (sources / path).open("a") as file:
+        file.write("\n# changed\n")
+    assert (warehouse.definitions(lake) != before) is counts
+
+
+def test_every_module_and_setting_of_a_build_counts():
+    """What the warehouse imports, itself or through others, and the settings those modules read."""
+    root, seen, waiting = settings.ROOT / "src/wine_registry", {}, ["warehouse"]
+    while waiting:
+        name = waiting.pop()
+        path = next(p for p in (root / f"{name}.py", root / name / "__init__.py") if p.exists())
+        if path not in seen:
+            seen[path] = path.read_text()
+            waiting += _imported(path, root)
+    assert {str(p.relative_to(root).with_suffix("")) for p in seen} == {*warehouse.MODULES}
+    read = {name for text in seen.values() for name in re.findall(r"config\(\"(\w+)\"\)", text)}
+    assert read == {*warehouse.SETTINGS}
+
+
+def _imported(path, root):
+    """The modules of this package that a file imports, as paths under `root`."""
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            folder = path.parents[node.level - 1] / (node.module or "").replace(".", "/")
+            for found in (folder, *(folder / alias.name for alias in node.names)):
+                if found.with_suffix(".py").exists() or ((found / "__init__.py").exists() and found != root):
+                    yield str(found.relative_to(root))

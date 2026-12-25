@@ -52,6 +52,12 @@ KEPT = {
     ),
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
+# What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
+SETTINGS = ("corpora", "recommendations", "vivino")
+MODULES = (
+    *("contracts", "lake", "ontology", "settings", "warehouse"),
+    *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "pdo", "vivino")),
+)
 _TEST = "_keeps_its_contract"
 
 
@@ -90,10 +96,10 @@ def build(lake: Lake, as_of: date | None = None) -> BuildResult:
         return _build(lake, as_of or settings.today(), lock, download=True)
 
 
-def ensure_fresh(lake: Lake) -> None:
+def ensure_fresh(lake: Lake, *, download: bool = False) -> None:
     """Rebuild when a raw file, a definition, the owner's profile or the day has changed since the last build.
 
-    Downloads nothing: whoever asks a question or adds a bottle does not wait for the network.
+    Downloads the text model only when told to: whoever waits for an answer does not wait for the network.
     """
     as_of = settings.today()
     if _is_fresh(lake, as_of):
@@ -101,7 +107,7 @@ def ensure_fresh(lake: Lake) -> None:
     with _lock(lake) as lock:
         # Another process may have built it while this one waited.
         if not _is_fresh(lake, as_of):
-            _build(lake, as_of, lock)
+            _build(lake, as_of, lock, download)
 
 
 def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
@@ -394,11 +400,13 @@ def _export(
 
 
 def definitions(lake: Lake) -> str:
-    """One hash of everything besides the raw files that shapes the tables, this package's code included."""
-    files = [lake.root / "profile.yaml"]
-    folders = (settings.CONTRACTS, settings.ONTOLOGY, settings.CONFIG, settings.DBT, Path(__file__).parent)
-    for folder in folders:
-        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql", ".py")]
+    """One hash of everything besides the raw files that shapes the tables: the models, contracts and ontology, the
+    settings the build reads, and its own code. What only asks or records is left out, so changing that makes no table
+    look outdated."""
+    files = [lake.root / "profile.yaml", *(settings.CONFIG / f"{name}.yaml" for name in SETTINGS)]
+    for folder in (settings.CONTRACTS, settings.ONTOLOGY, settings.DBT):
+        files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql")]
+    files += [Path(__file__).parent / f"{name}.py" for name in MODULES]
     return _key("", [p for p in files if p.exists()])
 
 
