@@ -31,7 +31,7 @@ def ensure_installed() -> Path:
             sys.exit("the copy-paste check needs Node 18 or later, and there is no npm here: install Node")
         env = {**os.environ, "npm_config_ignore_scripts": "true"}
         ci = [npm, "ci", "--no-audit", "--no-fund", "--loglevel=error"]
-        proc = subprocess.run(ci, cwd=TOOL, env=env, capture_output=True, text=True, check=False)
+        proc = subprocess.run(ci, cwd=TOOL, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - fixed arguments
         if proc.returncode != 0:
             sys.exit(f"npm ci in {TOOL} failed ({proc.returncode}):\n{proc.stdout}{proc.stderr}")
         STAMP.write_bytes(lock)
@@ -43,7 +43,7 @@ def command() -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    return subprocess.run([*command(), *argv], check=False).returncode
+    return subprocess.run([*command(), *argv], check=False).returncode  # noqa: S603 - fixed command, the caller's own arguments
 
 
 if __name__ == "__main__":

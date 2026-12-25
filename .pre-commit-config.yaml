@@ -104,6 +104,32 @@ repos:
         files: ^(src|scripts|tests)/.*\.py$|^\.jscpd(-baseline)?\.json$|^tools/jscpd/package(-lock)?\.json$
         pass_filenames: false
 
+  # Every change lands through a pull request, and a contract that changes gets a new version (scripts/commit_checks.py).
+  # A floor never goes down. Both compare with the merge base, found as for complexipy below.
+  - repo: local
+    hooks:
+      - id: not-on-main
+        name: commit is on a branch, not main
+        entry: uv run --frozen python scripts/commit_checks.py not-on-main
+        language: system
+        stages: [pre-commit]
+        always_run: true
+        pass_filenames: false
+      - id: contract-versions
+        name: a changed contract has a new version
+        entry: uv run --frozen python scripts/commit_checks.py contract-versions
+        language: system
+        stages: [pre-commit]
+        always_run: true
+        pass_filenames: false
+      - id: floors
+        name: no floor is lowered (coverage, evals/taste/floors.yaml)
+        entry: uv run --frozen python scripts/commit_checks.py floors
+        language: system
+        stages: [pre-commit]
+        always_run: true
+        pass_filenames: false
+
   # Cognitive complexity gate ([tool.complexipy] in pyproject.toml): complexipy --diff fails any new or worsened
   # function, compared with the merge base of HEAD and the base branch, that scores over the limit. It matches
   # functions by path and name, so a moved file or a renamed function counts as new. The base branch is

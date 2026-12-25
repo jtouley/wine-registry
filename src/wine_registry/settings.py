@@ -24,7 +24,7 @@ USER_AGENT = "wine-registry/0.1"
 # for a list of AI agents before its first request of the day, and names the one it runs in with every request.
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 # Read then too. Otherwise it sends the owner's key with every call that does not say, also for other libraries.
-os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"  # noqa: S105 - a switch, not a token
 
 
 def lake_dir() -> Path:
@@ -36,10 +36,14 @@ def lake_dir() -> Path:
 YAML_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
+def parse_yaml(text: str) -> Any:
+    return yaml.load(text, Loader=YAML_LOADER)  # noqa: S506 - a safe loader, by either name
+
+
 @cache
 def read_yaml(path: Path) -> Any:
     """A YAML file, read once. Callers must not change what it returns."""
-    return yaml.load(path.read_text(encoding="utf-8"), Loader=YAML_LOADER)
+    return parse_yaml(path.read_text(encoding="utf-8"))
 
 
 def config(name: str) -> dict[str, Any]:

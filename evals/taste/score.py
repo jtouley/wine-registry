@@ -11,6 +11,7 @@ import math
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -260,6 +261,22 @@ def _table(title: str, columns: Sequence[str], rows: Sequence[tuple[str, ...]]) 
     yield from (f"| {' | '.join(row)} |" for row in rows)
 
 
+READERS = ("large", "small")
+# What is shown of a reading: which part of which whole.
+SHOWN = {
+    "feelings found": ("found", "labels"),
+    "the right way": ("same_way", "found"),
+    "read in: in neither key": ("read_in", "entries"),
+    "not in both keys, the worst case": ("not_agreed", "entries"),
+}
+
+
+@cache
+def _counts(checked: bool) -> list[Counter[str]]:
+    """Of the large and of the small reader, as read or as far as the check lets it count."""
+    return [_count(_remarks(), _load(f"readings_{size}"), checked) for size in READERS]
+
+
 def reading_tables() -> Iterator[str]:
     remarks = _remarks()
     both = sum(len(_pairs(r.words, r.writer, r.labeller)) for r in remarks.values())
@@ -267,14 +284,8 @@ def reading_tables() -> Iterator[str]:
     yield f"The two keys have the same thing in {_share(both, of_all)}."
     yield ""
     for title, checked in (("As read", False), ("What the check lets count at the first go", True)):
-        by_reader = [_count(remarks, _load(f"readings_{size}"), checked) for size in ("large", "small")]
-        lines = {
-            "feelings found": ("found", "labels"),
-            "the right way": ("same_way", "found"),
-            "read in: in neither key": ("read_in", "entries"),
-            "not in both keys, the worst case": ("not_agreed", "entries"),
-        }
-        rows = [(name, *(_share(n[a], n[b]) for n in by_reader)) for name, (a, b) in lines.items()]
+        by_reader = _counts(checked)
+        rows = [(name, *(_share(n[a], n[b]) for n in by_reader)) for name, (a, b) in SHOWN.items()]
         yield from _table(title, ("large reader", "small reader"), rows)
         yield ""
     rows = [
@@ -316,12 +327,20 @@ def _heard(row: Mapping[str, str]) -> tuple[bool, str | None]:
     return bool(names.written(row["kind"], key, row["heard"])), names.basis(row["kind"], key, row["heard"])
 
 
-def name_tables() -> Iterator[str]:
-    halves = ("tuning", "held_out")
-    heard = {half: [_heard(row) for row in _load("names") if row["half"] == half] for half in halves}
-    wrong = {half: Counter(basis for right, basis in heard[half] if not right) for half in halves}
+HALVES = ("tuning", "held_out")
+
+
+@cache
+def _names() -> tuple[dict[str, Counter[str | None]], dict[str, Counter[str | None]]]:
+    """What the check says of the misheard names and of the everyday words, by half."""
+    heard = {half: [_heard(row) for row in _load("names") if row["half"] == half] for half in HALVES}
+    wrong = {half: Counter(basis for right, basis in heard[half] if not right) for half in HALVES}
     said_of = _nearest()
-    everyday = {half: Counter(map(said_of, words)) for half, words in _load("everyday").items()}
+    return wrong, {half: Counter(map(said_of, words)) for half, words in _load("everyday").items()}
+
+
+def name_tables() -> Iterator[str]:
+    wrong, everyday = _names()
     answers = (
         ("counts", names.SAID),
         ("the person is asked", names.TO_CONFIRM),
@@ -333,7 +352,7 @@ def name_tables() -> Iterator[str]:
         ("Everyday words, under the nearest name", everyday),
     ):
         rows = [
-            (what, *(_share(counted[half][basis], counted[half].total()) for half in halves))
+            (what, *(_share(counted[half][basis], counted[half].total()) for half in HALVES))
             for what, basis in answers
         ]
         yield from _table(title, columns, rows)
@@ -342,6 +361,23 @@ def name_tables() -> Iterator[str]:
 
 def tables() -> str:
     return "\n".join([*reading_tables(), "", *name_tables()]).strip()
+
+
+def counted() -> dict[str, int]:
+    """What floors.yaml holds a limit for. Of the names, those the check was not set on. Counts, not shares: one more entry
+    sent back makes the whole smaller, and so a share of wrong ones larger."""
+    found = {}
+    for size, n in zip(READERS, _counts(checked=True), strict=True):
+        found |= {
+            f"feelings found, {size} reader": n["found"],
+            f"found the wrong way, {size} reader": n["found"] - n["same_way"],
+            f"in neither key, {size} reader": n["read_in"],
+            f"not in both keys, {size} reader": n["not_agreed"],
+        }
+    for what, by_half in zip(("misheard names", "everyday words"), _names(), strict=True):
+        n = by_half["held_out"]
+        found |= {f"{what} that count": n[names.SAID], f"{what} asked about": n[names.TO_CONFIRM]}
+    return found
 
 
 if __name__ == "__main__":

@@ -1008,7 +1008,7 @@ def test_no_model_is_asked_for_a_reading_even_with_a_key():
     """The code that asks one is never loaded by the server, so a key in the environment changes nothing."""
     look = "import sys, wine_registry.mcp_server; print([m for m in sys.modules if 'anthropic' in m or 'api_reader' in m])"
     keyed = os.environ | {"ANTHROPIC_API_KEY": "sk-ant-FAKE"}
-    done = subprocess.run([sys.executable, "-c", look], env=keyed, capture_output=True, text=True, timeout=60)
+    done = subprocess.run([sys.executable, "-c", look], env=keyed, capture_output=True, text=True, timeout=60)  # noqa: S603 - this Python, a fixed program
     assert done.stdout.strip() == "[]", done.stderr
 
 

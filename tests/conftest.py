@@ -115,7 +115,7 @@ def tables() -> Tables:
             con.execute(f"CREATE TABLE {name} ({', '.join(f'{c} {t}' for c, t in columns.items())})")
             for row in rows.pop(name, []):
                 marks = ", ".join(f"CAST(? AS {columns[c]})" for c in row)
-                con.execute(f"INSERT INTO {name} ({', '.join(row)}) VALUES ({marks})", list(row.values()))
+                con.execute(f"INSERT INTO {name} ({', '.join(row)}) VALUES ({marks})", list(row.values()))  # noqa: S608 - invented rows in the test's own database
         assert not rows, f"not marts: {list(rows)}"
         return con
 
@@ -130,7 +130,7 @@ def export(lake: Lake, tables: Tables, *bottles: str, **manifest: Any) -> None:
     known = {}
     for name in contracts.names("mart"):
         path = lake.root / "warehouse" / f"{name}.parquet"
-        con.sql(f"SELECT * FROM {name}").write_parquet(f"{path}.new")
+        con.sql(f"SELECT * FROM {name}").write_parquet(f"{path}.new")  # noqa: S608 - invented rows in the test's own database
         Path(f"{path}.new").replace(path)
         known[name] = {"rows": 1, "sha256": warehouse.file_sha256(path)}
     about = {
@@ -212,7 +212,7 @@ class FakeHub:
 
 
 def git_sha(data: bytes) -> str:
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
 @pytest.fixture

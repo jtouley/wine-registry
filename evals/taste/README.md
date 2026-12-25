@@ -6,7 +6,7 @@ is kept (`src/wine_registry/taste/`). This folder measures both.
     uv run python evals/taste/score.py
 
 prints the tables below. A test compares them with this page, so a change to the check, the tasting words or the ontology's names that
-changes a figure has to change it here too, better or worse.
+changes a figure has to change it here too, better or worse. Another fails when the check gets worse than `floors.yaml` allows.
 
 The two keys have the same thing in 76 of 91, 84% (75% to 90%).
 

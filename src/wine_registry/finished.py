@@ -93,13 +93,12 @@ def tables(lake: Lake, *, build: bool = True) -> Iterator[Reading]:
     if build:
         notes = [*notes, *_built(lake, state)]
     mine = _mine(lake)
-    if state is None and mine is None:
-        raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
     if mine is not None and (state is None or _is_better(lake, mine, state)):
         held, manifest, more = None, mine, _notes_on_this_computer(lake, mine, state)
-    else:
-        assert state is not None
+    elif state is not None:
         held, manifest, more = state.held, state.manifest, _notes_on_the_dataset(lake, state)
+    else:
+        raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
     _drop_the_unused(lake, [manifest for manifest in (mine, state and state.manifest) if manifest])
     waiting = {name: partial(_table, lake, manifest, name, held) for name in contracts.names("mart")}
     with _Connection(waiting) as con:

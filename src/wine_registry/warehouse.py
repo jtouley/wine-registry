@@ -137,7 +137,7 @@ def add_view(con: duckdb.DuckDBPyConnection, name: str, path: Path) -> bool:
     # Parquet has no fixed-size arrays, so the vectors come back as lists.
     columns = ", ".join(f"CAST({c} AS {t}) AS {c}" for c, t in contracts.load(name).columns.items())
     try:
-        con.execute(f"CREATE VIEW {name} AS SELECT {columns} FROM read_parquet({_literal(path)})")
+        con.execute(f"CREATE VIEW {name} AS SELECT {columns} FROM read_parquet({_literal(path)})")  # noqa: S608 - names from contracts/, quoted path
     except duckdb.BinderException:
         return False
     return True
@@ -242,7 +242,7 @@ def _sources(staged: Path) -> dict[str, int | None]:
 
         def rows(file: str, where: str = "true") -> int | None:
             path = staged / f"{file}.parquet"
-            row = con.execute(f"SELECT count(*) FROM read_parquet({_literal(path)}) WHERE {where}").fetchone()
+            row = con.execute(f"SELECT count(*) FROM read_parquet({_literal(path)}) WHERE {where}").fetchone()  # noqa: S608 - fixed conditions, quoted path
             return row[0] or None if row else None
 
         # A register adds the nodes that are not written by hand.
@@ -329,7 +329,7 @@ def _run_dbt(
         # Cautious: a test is only left out when everything it reads is.
         command += ["--exclude", *skip, "--indirect-selection", "cautious"]
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603 - fixed command, no shell
             command,
             cwd=folder,
             env=os.environ | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"},
@@ -402,7 +402,7 @@ def _export(
             else:
                 order = ", ".join(contracts.load(name).primary_key)
                 con.execute(
-                    f"COPY (SELECT * FROM {name} ORDER BY {order}) TO {_literal(path)} (FORMAT parquet, COMPRESSION zstd)"
+                    f"COPY (SELECT * FROM {name} ORDER BY {order}) TO {_literal(path)} (FORMAT parquet, COMPRESSION zstd)"  # noqa: S608 - names from contracts/, quoted path
                 )
             count = con.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()
             tables[name] = {"rows": count[0] if count else 0, "sha256": file_sha256(path)}

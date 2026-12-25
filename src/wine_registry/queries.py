@@ -133,7 +133,7 @@ _CALLED = {"region": "place", "storage_unit": "kept in"}
 def _all_bottles(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     return rows(
         con,
-        f"SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current ORDER BY display_name, bottle_id",
+        f"SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current ORDER BY display_name, bottle_id",  # noqa: S608 - a fixed query
     )
 
 
@@ -229,7 +229,7 @@ def look_up(
     params = [*asked, *([colour] if colour else [])]
     found = rows(
         con,
-        f"WITH wines AS (SELECT *, {_OUTSIDE_NAMES} AS names FROM dim_reference_wines)"
+        f"WITH wines AS (SELECT *, {_OUTSIDE_NAMES} AS names FROM dim_reference_wines)"  # noqa: S608 - fixed names and conditions, values bound
         f" SELECT {', '.join(_OUTSIDE)}, count(*) OVER () AS of FROM wines WHERE {' AND '.join(where)}"
         " ORDER BY coalesce(vintage = ?, false) DESC, length(title), title, vintage DESC LIMIT ?",
         [*params, vintage, limit],
@@ -264,7 +264,7 @@ def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str
         sandbox.execute("SET enable_external_access = false")
         sandbox.execute("SET lock_configuration = true")
         # The newline keeps a trailing comment from swallowing the bracket.
-        sql = f"SELECT bottle_id FROM mart_cellar_current WHERE ({condition}\n)"
+        sql = f"SELECT bottle_id FROM mart_cellar_current WHERE ({condition}\n)"  # noqa: S608 - the caller's own SQL, in the sandbox above
         statements = sandbox.extract_statements(sql)
         if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
             raise FilterError("sql_filter must be one condition, as after WHERE, not a statement")
@@ -301,7 +301,7 @@ def drink_now(
     kept = [b["bottle_id"] for b in _all_bottles(con) if all(test(b) for test in tests)]
     return rows(
         con,
-        "SELECT q.*, c.storage_name, c.no_year_on_record FROM mart_drink_now AS q"
+        "SELECT q.*, c.storage_name, c.no_year_on_record FROM mart_drink_now AS q"  # noqa: S608 - fixed expressions, values bound
         f" JOIN (SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current) AS c USING (bottle_id)"
         " WHERE list_contains(?, bottle_id)"
         f" ORDER BY {'q.drink_by NULLS LAST, ' if by_date else ''}q.queue_position LIMIT ?",

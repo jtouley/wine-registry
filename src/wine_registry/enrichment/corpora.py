@@ -37,12 +37,12 @@ def stage(lake: Lake, staged: Path) -> None:
             path = staged / f"{spec['staged']}.parquet" if "staged" in spec else outside.table(lake, name)
             if path and path.exists():
                 con.execute(
-                    f"CREATE OR REPLACE TEMP VIEW source AS SELECT * FROM read_parquet({contracts.literal(str(path))})"
+                    f"CREATE OR REPLACE TEMP VIEW source AS SELECT * FROM read_parquet({contracts.literal(str(path))})"  # noqa: S608 - quoted path
                 )
                 con.execute(f"INSERT INTO corpus BY NAME {_select(name, spec, columns)}")
         out = contracts.literal(str(staged / "corpus.parquet"))
         con.execute(
-            f"COPY (SELECT * FROM corpus ORDER BY reference_id) TO {out} (FORMAT parquet, COMPRESSION zstd)"
+            f"COPY (SELECT * FROM corpus ORDER BY reference_id) TO {out} (FORMAT parquet, COMPRESSION zstd)"  # noqa: S608 - quoted path
         )
 
 
@@ -58,7 +58,7 @@ def _select(name: str, spec: Mapping[str, Any], columns: Mapping[str, str]) -> s
     ]
     text = ", sha256(tidy(note_text)) AS text_sha" if "note_text" in spec["columns"] else ""
     return (
-        f"SELECT '{name}:' || id AS reference_id, '{name}' AS corpus, {', '.join(values)}{text}"
+        f"SELECT '{name}:' || id AS reference_id, '{name}' AS corpus, {', '.join(values)}{text}"  # noqa: S608 - names and queries from config/
         f" FROM (SELECT {id_} AS id, {', '.join(wanted)} FROM source WHERE {spec.get('keep', 'true')}"
         f" QUALIFY row_number() OVER (PARTITION BY {keys} ORDER BY {spec['prefer']}) = 1)"
     )

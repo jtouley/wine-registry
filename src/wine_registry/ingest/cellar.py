@@ -531,7 +531,7 @@ def store_photo(lake: Lake, source: Path | bytes, role: str) -> dict[str, Any]:
     _refuse_what_does_not_go_together(role, None, None, None, None, False)
     photo = photos.read_image(source)
     with changing(lake) as change:
-        row, was_here = _photo_row(change, _Sent(photo, None), role)
+        row, was_here = _photo_row(change, photo, _Sent(photo, None), role)
         change.write(photo)
     kept = ("photo_sha256", "photo_role", "extraction_status", "near_duplicate_of")
     return {k: row[k] for k in kept} | {"already_here": was_here, "messages": change.messages}
@@ -878,7 +878,7 @@ def _row(change: Change, sent: _Sent, role: str, said: _Said) -> tuple[Mapping[s
     this change only: raw_bottle_photos holds photos. `call` then tells this call, with what was `said`, from others."""
     reading = sent.reading
     if sent.photo:
-        return _photo_row(change, sent, role)
+        return _photo_row(change, sent.photo, sent, role)
     if reading is None:
         raise ValueError("Send the photo, or what can be read on it.")
     return {
@@ -893,10 +893,8 @@ def _row(change: Change, sent: _Sent, role: str, said: _Said) -> tuple[Mapping[s
     }, False
 
 
-def _photo_row(change: Change, sent: _Sent, role: str) -> tuple[Mapping[str, Any], bool]:
-    """The row of a photo that came, and whether it was here already."""
-    photo = sent.photo
-    assert photo is not None
+def _photo_row(change: Change, photo: Photo, sent: _Sent, role: str) -> tuple[Mapping[str, Any], bool]:
+    """The row of the photo that came (sent.photo), and whether it was here already."""
     earlier = wines.latest(change.lake, PHOTOS)
     before = earlier.get(photo.sha256)
     if before and (stays := _why_it_stays(before, role, sent)):
@@ -2481,7 +2479,7 @@ def log_tasting(
             if tasting.taste or image:
                 change.say("The bottle was already open: only the note was added.")
         if image:
-            _photo_row(change, sent, "pour_color")
+            _photo_row(change, image, sent, "pour_color")
             _say_when_unchecked(change, sent)
         elif sent.reading:
             change.say(

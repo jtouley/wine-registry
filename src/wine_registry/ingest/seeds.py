@@ -63,7 +63,7 @@ def _entry_problems(node: Any, listed: list[Any], entries: list[Entry]) -> Itera
 def _parsed(path: Path) -> tuple[Any, Any]:
     """The file as YAML's nodes, which know their lines and hold every key, and as plain values."""
     text = path.read_text(encoding="utf-8")
-    return yaml.compose(text, Loader=settings.YAML_LOADER), yaml.load(text, Loader=settings.YAML_LOADER)
+    return yaml.compose(text, Loader=settings.YAML_LOADER), settings.parse_yaml(text)
 
 
 def _file_problems(node: Any, document: Any) -> Iterator[str]:

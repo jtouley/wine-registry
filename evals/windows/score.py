@@ -61,7 +61,7 @@ def _rest(title: str, *said: str | None) -> str:
 def wines() -> list[Wine]:
     """The reviewed still reds and whites whose grape has a curve."""
     rows = duckdb.execute(
-        "SELECT producer, coalesce(title, ''), appellation_label, variety, colour, grape_id FROM read_parquet("
+        "SELECT producer, coalesce(title, ''), appellation_label, variety, colour, grape_id FROM read_parquet("  # noqa: S608 - a fixed query, on the lake's own table
         f"'{settings.lake_dir()}/warehouse/dim_reference_wines.parquet')"
         " WHERE colour IN ('red', 'white') AND grape_id IS NOT NULL"
     ).fetchall()

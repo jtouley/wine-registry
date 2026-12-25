@@ -1,0 +1,17 @@
+# How good the check has to stay: today's counts (score.py `counted`), of the 76 feelings in both keys, and of the 130
+# misheard names and 234 everyday words held out. A limit only gets stricter (the hook `floors`): when a count has got
+# better, put it here.
+at_least:
+  feelings found, large reader: 66
+  feelings found, small reader: 65
+  misheard names asked about: 75
+at_most:
+  found the wrong way, large reader: 0
+  found the wrong way, small reader: 1
+  in neither key, large reader: 6
+  in neither key, small reader: 6
+  not in both keys, large reader: 15
+  not in both keys, small reader: 12
+  misheard names that count: 0
+  everyday words that count: 0
+  everyday words asked about: 26

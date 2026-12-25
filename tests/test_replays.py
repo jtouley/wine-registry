@@ -190,7 +190,7 @@ def any_call(r, so_far):
 def a_random_cellar(lake, monkeypatch):
     """A lake that random calls have written, and how often each of them did what. The clock and the ids are of the
     test too, so that every run writes the same."""
-    r, now, did = random.Random(8), [datetime(2026, 5, 1)], Counter()
+    r, now, did = random.Random(8), [datetime(2026, 5, 1)], Counter()  # noqa: S311 - a seeded draw, to repeat a failure
 
     def ticking():
         now[0] += timedelta(minutes=7)
@@ -224,7 +224,7 @@ def test_what_is_on_record_is_the_same_in_python_and_in_sql(a_random_cellar, no_
     with warehouse.connect(lake) as con:
 
         def table(name, *columns):
-            return con.sql(f"SELECT {', '.join(columns)} FROM {name}").fetchall()
+            return con.sql(f"SELECT {', '.join(columns)} FROM {name}").fetchall()  # noqa: S608 - invented rows in the test's own database
 
         state = ("bottle_id", "wine_id", "status", "storage_unit", "rack_slot")
         in_sql = table("(FROM fct_cellar_inventory WHERE is_current)", *state)

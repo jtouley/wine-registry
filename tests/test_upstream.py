@@ -142,13 +142,13 @@ def test_a_query_that_is_not_allowed_or_not_right_says_why(files, sql, code, sai
 )
 def test_a_refused_way_to_look_inside_a_list_is_named_as_typed_with_one_that_works(files, condition, typed):
     with pytest.raises(upstream.QueryRefused) as refused:
-        upstream.select(f"SELECT bottle_id FROM bottles WHERE {condition}", files)
+        upstream.select(f"SELECT bottle_id FROM bottles WHERE {condition}", files)  # noqa: S608 - invented rows in the test's own database
     assert str(refused.value).startswith(
         f"{typed} is not allowed here. To look inside a list, write list_contains"
     )
     for works in ("list_contains(grapes, 'Gamay')", "'Gamay' IN grapes"):
         assert works in str(refused.value)
-        assert upstream.select(f"SELECT bottle_id FROM bottles WHERE {works}", files)[1] == [["b1"]]
+        assert upstream.select(f"SELECT bottle_id FROM bottles WHERE {works}", files)[1] == [["b1"]]  # noqa: S608 - invented rows in the test's own database
 
 
 def test_tables_that_do_not_go_together_are_told_with_those_that_do(files):
@@ -199,8 +199,8 @@ def test_nothing_that_was_typed_is_checked_or_run_in_this_process(files, monkeyp
 
 def _chained() -> str:
     """Each part reads the one before it twice, so the check takes twice as long with each."""
-    parts = [f"p{n} AS (SELECT a.n FROM p{n - 1} a JOIN p{n - 1} b USING (n))" for n in range(1, 22)]
-    return f"WITH p0 AS (SELECT n FROM numbers), {', '.join(parts)} SELECT count(*) FROM p21"
+    parts = [f"p{n} AS (SELECT a.n FROM p{n - 1} a JOIN p{n - 1} b USING (n))" for n in range(1, 22)]  # noqa: S608 - invented rows in the test's own database
+    return f"WITH p0 AS (SELECT n FROM numbers), {', '.join(parts)} SELECT count(*) FROM p21"  # noqa: S608 - invented rows in the test's own database
 
 
 @pytest.mark.parametrize(
@@ -244,7 +244,8 @@ def test_a_query_that_needs_too_much_memory_is_stopped(files, limits, rows, chan
     limits(**{"seconds": 60, **changed})
     with pytest.raises(upstream.QueryRefused, match="more memory") as refused:
         upstream.select(
-            f"SELECT count(DISTINCT a.word || b.word) FROM numbers a, numbers b WHERE b.n < {rows}", files
+            f"SELECT count(DISTINCT a.word || b.word) FROM numbers a, numbers b WHERE b.n < {rows}",  # noqa: S608 - invented rows in the test's own database
+            files,
         )
     assert refused.value.code == "too_much_memory"
 
@@ -354,7 +355,7 @@ if __name__ == "__main__":
 def test_the_processes_of_a_server_have_no_key_and_end_without_it(files, tmp_path):
     (tmp_path / "server.py").write_text(SERVER)
     key = "an-invented-key"
-    with subprocess.Popen(
+    with subprocess.Popen(  # noqa: S603 - this Python, invented input
         [sys.executable, "server.py", SLOW],
         cwd=tmp_path,
         env={**os.environ, "HF_TOKEN": key},

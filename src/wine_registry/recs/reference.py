@@ -281,7 +281,7 @@ wines AS (
         ON a.scope = 'appellation' AND a.id = t.place AND a.colour = t.colour AND a.is_sparkling = t.is_sparkling
     LEFT JOIN styles AS g ON g.scope = 'grape' AND g.id = t.grape_id AND g.colour = t.colour
     WHERE {_of_kind(limits)}
-)"""
+)"""  # noqa: S608 - words from ontology/ and config/, values bound or quoted
     places = [{**row, "is_sparkling": row["place"] in fizz} for row in atlas.labels]
     return sql, {"places": _rows(places, _PLACE), "styles": _rows(found, _STYLE)}
 

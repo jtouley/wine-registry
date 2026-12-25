@@ -177,7 +177,7 @@ class Lake:
         key, latest = ", ".join(contract.primary_key), contract.custom("latestBy")
         _load(con, "earlier", contract.columns, self.files(table))
         con.execute(
-            f"INSERT INTO {table} SELECT * FROM earlier WHERE ({key}) NOT IN (SELECT ({key}) FROM {table})"
+            f"INSERT INTO {table} SELECT * FROM earlier WHERE ({key}) NOT IN (SELECT ({key}) FROM {table})"  # noqa: S608 - names from contracts/
             f" QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY {latest} DESC) = 1"
         )
 
@@ -259,11 +259,11 @@ class Lake:
             _load(con, table, columns, self.files(table))
             if "hf_blob_uri" in columns and self.remote:
                 con.execute(
-                    f"UPDATE {table} SET hf_blob_uri = replace(hf_blob_uri, ?, ?)",
+                    f"UPDATE {table} SET hf_blob_uri = replace(hf_blob_uri, ?, ?)",  # noqa: S608 - names from contracts/
                     [UNSET_REMOTE, self.remote],
                 )
             con.execute(f"COPY {table} TO '{_quote(out)}' (FORMAT parquet)")
-            count = con.execute(f"SELECT count(*) FROM {table}").fetchone()
+            count = con.execute(f"SELECT count(*) FROM {table}").fetchone()  # noqa: S608 - names from contracts/
             return count[0] if count else 0
 
     def sources(self) -> dict[str, int]:
@@ -555,7 +555,7 @@ def _load(
     con.execute(f"CREATE TABLE {table} ({', '.join(f'{c} {t}' for c, t in columns.items())})")
     if files:
         con.execute(
-            f"INSERT INTO {table} BY NAME SELECT * FROM read_json(?, format='newline_delimited',"
+            f"INSERT INTO {table} BY NAME SELECT * FROM read_json(?, format='newline_delimited',"  # noqa: S608 - names from contracts/, paths bound
             f" columns={dict(columns)!r}, maximum_object_size={_LONGEST_LINE}, hive_partitioning=false)",
             [[str(f) for f in files]],
         )
@@ -596,7 +596,7 @@ def _is_copy(path: Path, entry: Any) -> bool:
     data = path.read_bytes()
     if entry.lfs:
         return hashlib.sha256(data).hexdigest() == entry.lfs.sha256
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == entry.blob_id
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest() == entry.blob_id
 
 
 def _few(names: Sequence[str]) -> str:

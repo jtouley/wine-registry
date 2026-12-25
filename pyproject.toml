@@ -34,6 +34,7 @@ dev = [
     "mypy>=1.13",
     "pre-commit>=4.0",
     "pytest>=8",
+    "pytest-cov>=6",
     # scripts/check_sprawl.py: dead fixtures (pytest --dead-fixtures) and dead code (vulture), against a baseline.
     "pytest-deadfixtures==4.0.1",
     "pytest-xdist>=3.6",
@@ -55,8 +56,12 @@ line-length = 110
 target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM"]
+select = ["E", "F", "I", "B", "UP", "SIM", "S"]
 ignore = ["E501"]
+
+# S, the security rules: an exception is a noqa with its reason, on the line. Nothing else goes in here.
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert
 
 [tool.mypy]
 python_version = "3.13"
@@ -71,6 +76,16 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = ["dbt: builds the warehouse with dbt over a temporary lake (slower)"]
+
+# make test fails under this share of lines and branches; it is only ever raised (the hook `floors`). Counted is what the tests run of
+# src/wine_registry in their own processes. Not counted: dbt and its models, the process of its own that a query runs
+# in, other programs a test starts, scripts/ and evals/.
+[tool.coverage.run]
+source_pkgs = ["wine_registry"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
 
 # scripts/check_sprawl.py (make sprawl): new test-to-test imports, duplicate fixture names, dead code and dead
 # fixtures fail; what was there when the check came in is listed in .sprawl-baseline.json, which only shrinks.

@@ -302,7 +302,7 @@ def _field(text: str) -> tuple[str, Any]:
     try:
         if not (name.strip() and equals):
             raise ValueError
-        return name.strip(), yaml.load(value, Loader=settings.YAML_LOADER)
+        return name.strip(), settings.parse_yaml(value)
     except (ValueError, yaml.YAMLError) as e:
         raise argparse.ArgumentTypeError(f"{text!r} is not FIELD=VALUE, such as vintage=2022") from e
 

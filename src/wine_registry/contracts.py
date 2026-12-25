@@ -328,12 +328,12 @@ def checks(table: str) -> tuple[Check, ...]:
 
     def add(id_: str, description: str, condition: str) -> None:
         rows = f"{table} WHERE {condition}"
-        found.append(Check(table, id_, description, f"{_COUNT}{rows}", f"SELECT * FROM {rows}"))
+        found.append(Check(table, id_, description, f"{_COUNT}{rows}", f"SELECT * FROM {rows}"))  # noqa: S608 - names and rules from contracts/
 
     def duplicates(id_: str, columns: list[str]) -> None:
         cols = ", ".join(columns)
         inner = (
-            f"SELECT {cols} FROM {table} WHERE {columns[0]} IS NOT NULL GROUP BY {cols} HAVING COUNT(*) > 1"
+            f"SELECT {cols} FROM {table} WHERE {columns[0]} IS NOT NULL GROUP BY {cols} HAVING COUNT(*) > 1"  # noqa: S608 - names and rules from contracts/
         )
         found.append(Check(table, id_, f"{cols} is unique", f"{_COUNT}({inner})", inner))
 
@@ -364,7 +364,7 @@ def checks(table: str) -> tuple[Check, ...]:
             add(f"{c}_limits", f"{c} within {limits}", " OR ".join(sides))
         for r in p.get("relationships", []):
             other, key = r["to"].split(".")
-            condition = f"{c} IS NOT NULL AND {c} NOT IN (SELECT {key} FROM {other} WHERE {key} IS NOT NULL)"
+            condition = f"{c} IS NOT NULL AND {c} NOT IN (SELECT {key} FROM {other} WHERE {key} IS NOT NULL)"  # noqa: S608 - names and rules from contracts/
             add(f"{c}_exists_in_{other}", f"{c} exists in {r['to']}", condition)
         found += [_sql_rule(table, rule, c) for rule in p.get("quality", [])]
     found += [_sql_rule(table, rule) for rule in contract.object.get("quality", [])]
@@ -394,8 +394,8 @@ def _sql_rule(table: str, rule: Mapping[str, Any], column: str = "") -> Check:
             f"{table}: rule {rule.get('id')} is not type sql; write limits as column properties"
         )
     query = rule["query"].replace("{object}", table).replace("{property}", column)
-    broken = f"SELECT CASE WHEN {_operator(rule, 'n')} THEN GREATEST(n, 1) ELSE 0 END FROM ({query}) AS q(n)"
-    rows = f"SELECT * FROM {query.removeprefix(_COUNT)}" if query.startswith(_COUNT) else ""
+    broken = f"SELECT CASE WHEN {_operator(rule, 'n')} THEN GREATEST(n, 1) ELSE 0 END FROM ({query}) AS q(n)"  # noqa: S608 - names and rules from contracts/
+    rows = f"SELECT * FROM {query.removeprefix(_COUNT)}" if query.startswith(_COUNT) else ""  # noqa: S608 - names and rules from contracts/
     return Check(table, rule["id"], rule["description"], broken, rows)
 
 
