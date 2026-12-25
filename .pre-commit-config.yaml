@@ -1,7 +1,8 @@
-# Install once with `make hooks`. CI runs the same hooks on every file.
+# Install once with `make hooks`. CI runs the same hooks on every file. Hooks run on our computers, so each is pinned to a
+# commit, not to a tag, which can be moved. Dependabot moves the commit and the version beside it, except for uv.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
@@ -29,22 +30,23 @@ repos:
           |\.(jpe?g|jfif|png|webp|hei[cf]|avif|gif|tiff?|dng|bmp|parquet|jsonl|duckdb|xml\.gz)$
 
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.5
+    rev: eeca16c54e09b4d9a848259e46bae14737944348  # frozen: 0.13.5
     hooks:
       - id: uv-lock  # keeps uv.lock in step with pyproject.toml
 
   # The workflows: actionlint for mistakes (shellcheck reads their `run` blocks), zizmor for security. Offline, zizmor needs
-  # no token, and gives the same answer whether there is one in the environment or not.
+  # no token, and gives the same answer whether there is one in the environment or not. Its default persona lets
+  # `permissions: write-all` pass; the pedantic one doesn't, and below `low` there is only style.
   - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
-    rev: v1.7.12.25
+    rev: 805f85e558841bf4d852335e036b33d2b26be1cc  # frozen: v1.7.12.25
     hooks:
       - id: actionlint
         additional_dependencies: [shellcheck-py==0.12.0.1]
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.33.1
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
     hooks:
       - id: zizmor
-        args: [--offline, --no-progress]
+        args: [--offline, --no-progress, --persona=pedantic, --min-severity=low]
 
   # ruff and mypy run from the project environment (uv.lock), so the hooks, `make lint` and CI use the same
   # versions and mypy sees the real dependencies.

@@ -1,13 +1,15 @@
-# A pull request that changes uv.lock fails when a package in it has a known vulnerability. One found later in what is
-# already here is for Dependabot's alerts. Not for the list of required checks: a pull request that leaves uv.lock alone
-# doesn't run this, and would wait for it forever.
+# Fails when a package in uv.lock has a known vulnerability: for a pull request that changes uv.lock, and once a week on
+# main, for what was found since. Not for the list of required checks: a pull request that leaves uv.lock alone doesn't
+# run this, and would wait for it forever.
 name: dependencies
 on:
   pull_request:
     paths: [uv.lock, .github/workflows/dependencies.yml]
+  schedule:
+    - cron: "23 6 * * 2"
 permissions: {}
 concurrency:
-  group: dependencies-${{ github.event.pull_request.number }}
+  group: dependencies-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 jobs:
   audit:
