@@ -7,7 +7,7 @@ All of it is read here and nowhere else in recs/. Only their own words count, an
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -54,6 +54,8 @@ class Habit:
 class Before:
     liked: Sequence[OfAWine] = ()  # the favourite first
     let_down: Sequence[OfAWine] = ()
+    makers: Sequence[OfAWine] = ()  # those they like, whatever the wine
+    makers_less: Sequence[OfAWine] = ()  # those they want nothing from
     wishes: Sequence[Wish] = ()  # how wine should taste
     names: Sequence[str] = ()  # of places and grapes that they like, whoever makes the wine
     names_less: Sequence[str] = ()
@@ -66,10 +68,13 @@ class Before:
 
 def said_before(con: duckdb.DuckDBPyConnection) -> Before:
     said, habits = rows(con, _TASTE), rows(con, _HABITS, [settings.today()])
-    wines = _of_wines(said)
+    of_makers = [a for a in said if a["about_kind"] == "winery"]
+    wines, makers = _of_wines(a for a in said if a not in of_makers), _of_wines(of_makers)
     return Before(
         liked=[w for w, feeling in wines if feeling in GOOD],
         let_down=[w for w, feeling in wines if feeling in BAD],
+        makers=[w for w, feeling in makers if feeling in GOOD],
+        makers_less=[w for w, feeling in makers if feeling in BAD],
         wishes=_wishes(said),
         names=[ontology.name(kind, term) for kind, term in _terms(said, ("place", "grape"), GOOD)],
         names_less=[ontology.name(kind, term) for kind, term in _terms(said, ("place", "grape"), BAD)],
@@ -82,7 +87,7 @@ def said_before(con: duckdb.DuckDBPyConnection) -> Before:
 
 
 def _of_wines(said: Iterable[Mapping[str, Any]]) -> list[tuple[OfAWine, str]]:
-    """Of each wine the last word."""
+    """Of each wine, or of each maker, the last word."""
     last: dict[str, tuple[int, OfAWine, str]] = {}
     for aspect in said:
         name = aspect["term"] or aspect["subject"]
@@ -115,7 +120,7 @@ def _wishes(said: Iterable[Mapping[str, Any]]) -> list[Wish]:
             continue
         is_unwanted = (aspect["feeling"] in BAD) != (aspect["amount"] == "a_little")
         if wish := of_word(term, is_unwanted=is_unwanted, of_axis=term if kind == "axis" else None):
-            found.setdefault(wish.word, wish)
+            found.setdefault(wish.word, replace(wish, is_a_fault=is_unwanted))
     return list(found.values())
 
 

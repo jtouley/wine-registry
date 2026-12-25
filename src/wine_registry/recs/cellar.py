@@ -175,10 +175,10 @@ class _Names:
         self._parents = {n["appellation_id"]: n["parent_id"] for n in nodes}
 
     def is_a_wine(self, name: str) -> bool:
-        return bool(ontology.grape_id(name) or ontology.resolve(name))
+        return bool(ontology.grape_meant(name) or ontology.resolve(name))
 
     def fits(self, name: str, bottle: Mapping[str, Any]) -> bool:
-        grape = ontology.grape_id(name)
+        grape = ontology.grape_meant(name)
         if grape and grape in likely_grapes(bottle):  # a Champagne is no Pinot, whatever is in it
             return bottle["colour"] != "white" or grape_colours().get(grape) == "white"
         place, at = ontology.resolve(name), bottle["appellation_id"]

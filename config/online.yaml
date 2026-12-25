@@ -33,7 +33,7 @@ tools:
   - query_cellar
   - get_drink_now_queue
   - look_up_wine
-  - suggest_what_to_buy
+  # suggest_what_to_buy waits here until its first answer alone meets every number and limit often enough on unseen requests.
   - explain_bottle
   - get_orders
   - read_photo

@@ -1109,7 +1109,7 @@ def test_every_tool_of_the_server_is_online_or_left_out_on_purpose():
         async with Client(mcp_server.mcp) as client:
             return {t.name: t.annotations.read_only_hint for t in await client.list_tools()}
 
-    tools, left_out = asyncio.run(run()), set()
+    tools, left_out = asyncio.run(run()), {"suggest_what_to_buy"}
     assert set(tools) == ALL | left_out
     assert {name for name, reads in tools.items() if not reads} == WRITING
 
@@ -1339,7 +1339,9 @@ def test_an_app_that_may_only_read_can_look_up_the_labels_of_a_photo(online_serv
         ask_it("look_up_wine", {"labels": ["Weingut Erfunden"] * 41})
 
 
-def test_an_app_that_may_only_read_gets_a_case_to_buy(online_server, hub, rebuilds, tmp_path):
+def test_an_app_that_may_only_read_gets_a_case_to_buy(online_server, hub, rebuilds, tmp_path, monkeypatch):
+    """Once it is online."""
+    monkeypatch.setitem(online.settings.config("online"), "tools", [*ALL, "suggest_what_to_buy"])
     rebuilds.others = outside_wines()
     start_with_a_cellar(online_server, tmp_path / "before")
     ask_it = partial(ask, online_server, App(online_server).connect("Only read")["access_token"])

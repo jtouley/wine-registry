@@ -16,6 +16,37 @@ nothing_else: [only, exclusively, solely, "nothing but", purely, "just a", "just
 nothing_else_right_before: [just] # "just whites", and not "I just drank my whites"
 nothing_else_all: {before: [all], then: [please, this, thanks, for, tonight, ","]} # "all white, please", and not "all reds give me a headache"
 a_few: [few, couple, one, two, three, four, five, six, seven, eight, nine, ten, half, little, bit]
+# How many bottles, of what: "at least 4 reds", "no more than one bottle of any wine", "mostly whites", "a little less Barbera".
+amounts:
+  at_least: [at least, no fewer than, no less than, not less than, not fewer than, a minimum of, minimum, min]
+  at_least_behind: [or more, minimum, at least]
+  at_most: [at most, no more than, not more than, never more than, a maximum of, maximum, max, up to]
+  at_most_behind: [or fewer, or less, maximum, max, at most, tops]
+  exactly: [exactly, just, only]
+  of_any_one: [
+    each, any, any wine, any one wine, any single wine, any kind, any one kind, any one, the same, the same wine, the same kind, every wine, every kind, each wine, each kind, a wine, a kind, one wine, one kind,
+    any label, any one label, each label, a label, any bottle, the same bottle, the same label, per wine, per kind, per label,
+  ]
+  most_of_it: [mostly, mainly, predominantly, largely, chiefly, most of it, most of them]
+  half_of_it: [half, half of it, half of them]
+  a_little_less: [a little less, a bit less, slightly less, a little fewer, a bit fewer, slightly fewer, one less, one fewer, one bottle less of, not quite so much, not quite so many, not quite as much, not quite as many]
+  a_little_more: [a little more, a bit more, slightly more, some more, one more, one bottle more of]
+  words: {"no": 0, none: 0, zero: 0, a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, half a dozen: 6, a dozen: 12}
+# A sum with one of these beside it is for all the bottles together: "$300 in total".
+for_the_case: [in all, in total, total, altogether, all together, for the case, for the lot, the whole case, for all of it, for all of them, for everything, budget]
+# What somebody says around a wish, and what asks for nothing by itself. Other words that nobody can follow are quoted to them.
+around_a_wish: [
+  hi, hello, hey, cheers, thank, thanks, thx, please, kindly, ok, okay, yes, yeah, sure, well, oh, i, me, my, us, we, our, you, your, id, im, ive, ill, lets, let, its, it, is, are, was, were, will, would, could, can, may, should,
+  and, or, but, also, just, still, again, maybe, perhaps, rather, about, some, any, few, a, an, the, this, that, these, those, them, they, with, without, for, from, of, in, to, up, "on", as, at, by, so, too, very, really, quite, most, more, less, much, many, all, each, else, other, others, rest,
+  buy, buying, get, need, want, wants, wanted, looking, look, like, likes, liked, love, loves, loved, enjoy, enjoyed, drink, drinking, drank, take, give, make, put, recommend, suggest, find, pick, choose, surprise, mix, mixed, case, order, dozen, wine, wines, bottle, bottles, one, ones, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve,
+  something, anything, everything, nothing, things, stuff, kind, kinds, sort, sorts, style, styles, good, nice, great, lovely, best, fine, better, next, new, now, today, tonight, time, what, which, when, where, how, no, not, dont, only, idea, ideas, happy, open, anywhere, usual,
+  monday, tuesday, wednesday, thursday, friday, saturday, sunday, weekend, christmas, easter, thanksgiving,
+]
+# These ask for a better bottle than the others, and nothing on record tells which one is.
+a_better_one: [really good, very good, special, splurge, fancy, treat, impressive, posh, top bottle, best bottle, great bottle, better bottle]
+# In the name of an offer: no bottle that a line can stand for, and none that can be bought.
+other_sizes: [half bottle, half bottles, half size, 187 ml, 187ml, 250 ml, 250ml, 375 ml, 375ml, 37.5 cl, 37.5cl, 500 ml, 500ml, 50 cl, 50cl, magnum, 1.5 l, 1.5l, 1500 ml, 1500ml, 150 cl, 150cl, double magnum, jeroboam, 3 l, 3l, can, cans, bag in box]
+sold_out: [sold out, out of stock, not in stock, no stock, unavailable, not available, no longer available, discontinued]
 # And so it is before one of these: "red wine braised short ribs".
 cooked_as: [braised, poached, stewed, steamed, marinated, marinade, butter, glaze, glazed, gravy, vinegar, based, broth, pasta, risotto]
 
@@ -37,6 +68,8 @@ nicknames:
   cab: cabernet sauvignon
   cabs: cabernet sauvignon
   cab franc: cabernet franc
+  cab sauv: cabernet sauvignon
+  cabernet sauv: cabernet sauvignon
   chard: chardonnay
   chards: chardonnay
   zin: zinfandel
@@ -49,6 +82,8 @@ nicknames:
   gewurz: gewurztraminer
   burg: burgundy
   nebb: nebbiolo
+  sangio: sangiovese
+  tempra: tempranillo
 
 # A taste, by the axis and the end of it that is meant. Said with a "not", it is the other end.
 tastes:

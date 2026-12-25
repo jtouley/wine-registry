@@ -5,13 +5,13 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from statistics import median
-from typing import Any
+from typing import Any, Protocol
 
 import duckdb
 
-from .. import ontology
+from .. import ontology, settings
 from ..queries import rows
-from . import AXES, clean, config, plain_words
+from . import AXES, clean, config, plain_words, typical_style
 from .colour import colour_name
 from .liking import Places, Wine
 from .reference import Atlas, styles, wines_sql
@@ -33,6 +33,7 @@ class Price:
 @dataclass(frozen=True)
 class Kind:
     place: str
+    place_name: str  # by the tables, which may hold a place that the ontology lacks
     path: Sequence[str]  # the place and those above it
     colour: str
     is_sparkling: bool
@@ -44,6 +45,7 @@ class Kind:
         str
     ] = ()  # those whose wines the reviews call what was asked for, then those most often reviewed
     made_by: int = 0
+    wines: int = 0  # as many as were reviewed
     is_well_known: bool = False  # enough reviews and makers to be suggested by itself
     price: Price | None = None
     called_so: Mapping[str, float] = field(default_factory=dict)  # share of the reviews that use a word
@@ -53,14 +55,19 @@ class Kind:
         return self.colour, self.is_sparkling, self.sweetness, self.grape
 
     @property
+    def look_there(self) -> tuple[object, ...]:
+        return self.place, self.colour, self.is_sparkling
+
+    @property
     def called(self) -> str:
         """The place, the colour and the grape."""
         fizz = "sparkling " if self.is_sparkling else ""
         look = " ".join(filter(None, (_SWEET.get(self.sweetness), f"{fizz}{colour_name(self.colour)}")))
         says_nothing = config()["case"]["unnamed_grapes"]  # "White Blend"
         grape = ontology.name("grape", self.grape) if self.grape and self.grape not in says_nothing else None
-        place = ontology.name("place", self.place)
-        return ", ".join(filter(None, (place, look, None if grape and grape in place else grape)))
+        return ", ".join(
+            filter(None, (self.place_name, look, None if grape and grape in self.place_name else grape))
+        )
 
     def as_wine(self) -> Wine:
         return Wine(
@@ -74,6 +81,12 @@ class Kind:
         )
 
 
+class AskedFor(Protocol):
+    @property
+    def grape(self) -> str | None: ...
+    def holds(self, kind: Kind) -> bool: ...
+
+
 # --- the kinds ------------------------------------------------------------------------------------------------------
 
 
@@ -83,11 +96,13 @@ def kinds(
     *,
     leave_out: Sequence[str] = (),
     named: Collection[str] = (),
+    asked_for: Sequence[AskedFor] = (),
     described_as: Iterable[str] = (),
     told_by: Sequence[str] = (),
     max_price: float | None = None,
 ) -> list[Kind]:
-    """Every kind that enough makers make, and all of the `named` places. A single vineyard counts as the place it is in.
+    """Every kind that enough makers make, all of the `named` places, and the best known of what was `asked_for`. A single
+    vineyard counts as the place it is in. A kind with few reviews that its place doesn't make is left out.
     Of each kind the makers come first whose wines the reviews call one of `described_as`, and Kind.called_so has how many
     of its reviews use each word of `told_by`."""
     limits = Limits(leave_out=tuple(leave_out))
@@ -131,13 +146,58 @@ ORDER BY c.wines DESC, {kind}
     params |= {"makers": config()["case"]["makers"], "says": _any_of(described_as)}
     params |= {f"word{i}": _any_of([word]) for i, word in enumerate(told_by)}
     found = rows(con, sql, params | ({} if max_price is None else {"most": max_price}))
-    listed = (
+    listed = [
         replace(_kind(row, places, max_price), called_so=dict(zip(told_by, row["called_so"], strict=True)))
         for row in found
-    )
-    kept = [k for k in listed if k.is_well_known or k.place in named]
+    ]
+    kept = _made(listed, places, named, asked_for)
     # "Bourgogne, Aligoté" and "Bourgogne Aligoté" are one: the one that is reviewed most stands for both.
     return list({frozenset(plain_words(k.called)): k for k in reversed(kept)}.values())[::-1]
+
+
+def _made(
+    listed: Sequence[Kind], places: Places, named: Collection[str], asked_for: Sequence[AskedFor]
+) -> list[Kind]:
+    """The well-known kinds, and of the others those that they speak of: a Barbaresco of Dolcetto is a slip in two reviews,
+    and no wine."""
+    known = {k.look_there for k in listed if k.is_well_known}
+    left = [config()["case"]["little_known"]] * len(asked_for)
+    kept = []
+    for kind in listed:
+        if kind.is_well_known:
+            kept.append(kind)
+            continue
+        of_it = [i for i, one in enumerate(asked_for) if left[i] and one.holds(kind)]
+        if not (of_it or kind.place in named) or _is_vague(kind) and kind.look_there in known:
+            continue
+        is_named = any(asked_for[i].grape == kind.grape for i in of_it) and not kind.is_an_appellation
+        if is_named or is_made(kind, places):
+            kept.append(kind)
+            left = [n - (i in of_it) for i, n in enumerate(left)]
+    return kept
+
+
+def _is_vague(kind: Kind) -> bool:
+    return kind.grape is None or ontology.is_blend(kind.grape)
+
+
+def best_years(kind: Kind) -> tuple[int, int] | None:
+    """How many years after its vintage such a wine is at its best, from the first to the last, by the ageing curves."""
+    grapes, now = [kind.grape] if kind.grape else [], settings.today().year
+    style = typical_style(kind.place, grapes, kind.colour, kind.is_sparkling)
+    window = ontology.window(style, None, now) if style and not kind.is_sparkling else None
+    return (window[1] - now, window[2] - now) if window else None
+
+
+def is_made(kind: Kind, places: Places) -> bool:
+    """Whether a place makes such a wine, by the colours and grapes that the ontology has of it."""
+    node = places.nodes[kind.place]
+    colours, grapes = node["colours"] or (), node["grapes"] or ()
+    if colours and kind.colour not in colours:
+        return False
+    if not grapes or kind.grape in grapes:
+        return True
+    return kind.grape is None or (ontology.is_blend(kind.grape) and len(grapes) > 1)
 
 
 def _any_of(words: Iterable[str]) -> str:
@@ -149,6 +209,7 @@ def _kind(row: Mapping[str, Any], places: Places, most: float | None) -> Kind:
     rule = config()["case"]
     return Kind(
         place=row["place"],
+        place_name=places.nodes[row["place"]]["name"],
         path=places.above(row["place"]),
         colour=row["colour"],
         is_sparkling=row["is_sparkling"],
@@ -158,6 +219,7 @@ def _kind(row: Mapping[str, Any], places: Places, most: float | None) -> Kind:
         is_an_appellation=is_an_appellation(places, row["place"]),
         makers=[clean(m, 60) for m in row["makers"] or ()],
         made_by=row["made_by"],
+        wines=row["wines"],
         is_well_known=row["wines"] >= rule["min_wines"] and row["made_by"] >= rule["min_makers"],
         price=_price(row, most),
     )

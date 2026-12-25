@@ -49,14 +49,13 @@ class Target:
     grape: str | None = None
     sparkling: bool = False
     maker: str | None = None
-    called: str | None = None  # the words before the place, when no maker of that name is on record
     has_a_name: bool = False  # "Langhe Rosso", which is a wine and no "red Langhe"
     wine: Mapping[str, Any] | None = None
 
     @property
     def is_one(self) -> bool:
         """Whether it is a single wine, however wide its place is."""
-        return bool(self.maker or self.called or self.has_a_name)
+        return bool(self.maker or self.has_a_name)
 
 
 class Namer:
@@ -64,18 +63,18 @@ class Namer:
 
     def __init__(self, con: duckdb.DuckDBPyConnection, places: Places, stock: Stock) -> None:
         self._con, self._places, self._stock = con, places, stock
+        self._known: dict[frozenset[str], dict[str, list[tuple[str, str | None]]]] = {}
 
     def of_text(
         self, text: str, said: str = _NOW, *, is_complaint: bool = False
     ) -> tuple[list[Target], list[Named]]:
         """The single wines, and the names that stand for many: a region, a grape."""
         parts = clauses(text, self._places, is_complaint=is_complaint)
-        in_capitals = {w for name in _CAPITALS.findall(text) for w in plain_words(name)}
         refused = {name for part in parts for name in (*part.refused, *_all_it_says(part))}
         words = frozenset(w for part in parts for w in (*part.words, *(part.not_by if is_complaint else ())))
         found = [
             (
-                self._of_name(named, part, words, in_capitals, said),
+                self._of_a_place(named, part, words, said) if named.place else None,
                 replace(named, colour=part.wishes.limits.colour),
             )
             for part in parts
@@ -91,13 +90,21 @@ class Namer:
         """ "I'm off Soave" is said of all of it, "a dull Soave" of one."""
         return not (target.is_one or is_an_appellation(self._places, target.place) and not is_turned_down)
 
-    def _of_name(
-        self, named: Named, part: Said, words: Collection[str], in_capitals: Collection[str], said: str
-    ) -> Target | None:
-        target = self._of_a_place(named, part, words, said) if named.place else None
-        if target and not target.maker:
-            return replace(target, called=_before(named, part, in_capitals))
-        return target
+    def makers_named(self, text: str) -> list[str]:
+        """The makers whose whole name is in it, with a capital letter: "Juicy" may be one, and "juicy" is none."""
+        words = {w for name in _CAPITALS.findall(text) for w in plain_words(name)}
+        theirs = [w["producer"] for w in self._stock.wines if w["producer"]]
+        return [m for m in dict.fromkeys((*theirs, *self._makers_from(words))) if names_maker(words, m)]
+
+    def _makers_from(self, words: Collection[str]) -> dict[str, list[tuple[str, str | None]]]:
+        """The makers among the outside wines of whose name one of the words is a part, each with the places and colours of
+        their wines."""
+        of_them: dict[str, list[tuple[str, str | None]]] = {}
+        if (key := frozenset(words)) not in self._known:
+            for maker, place, colour in makers_from(self._con, self._places, words):
+                of_them.setdefault(maker, []).append((place, colour))
+            self._known[key] = of_them
+        return self._known[key]
 
     def of_before(self, wines: Iterable[OfAWine]) -> tuple[list[Target], list[Named]]:
         """The same for the wines they spoke of earlier."""
@@ -144,8 +151,10 @@ class Namer:
         """A maker of whom no wine is on record here, but among the outside wines from there."""
         found = [
             (where != place, maker)
-            for maker, where, made in makers_from(self._con, self._places, words)
-            if colour in (None, made) and place in self._places.above(where) and names_maker(words, maker)
+            for maker, wines in self._makers_from(words).items()
+            if names_maker(words, maker)
+            for where, made in wines
+            if colour in (None, made) and place in self._places.above(where)
         ]
         return min(found, default=(False, None))[1]
 
@@ -184,26 +193,15 @@ def _all_it_says(part: Said) -> Iterator[str]:
     yield from (n.name for n in part.named if part.text.split() == words_of(n.name))
 
 
-def _before(named: Named, part: Said, in_capitals: Collection[str]) -> str | None:
-    """The name right before that of the place, as in "the Dupont Volnay". Only a word in capitals is taken for one."""
-    words = part.text.split()
-    first = next((i for i, w in enumerate(words) if w == words_of(named.name)[0]), 0)
-    found: list[str] = []
-    while first and words[first - 1] in part.words & set(in_capitals):
-        first -= 1
-        found.insert(0, words[first].title())
-    return " ".join(found) or None
-
-
 def liked(target: Target, found: Sequence[Kind], places: Places) -> Liked | None:
     """With the kind it is of, or the one that the ontology describes where no review does. None when even its colour is not
     known."""
     kind = _kind_of(target, found) or _from_the_ontology(target, places)
     if kind is None:
         return None
-    if target.maker is None and target.called is None:
+    if target.maker is None:
         return Liked(kind.called, kind, target.said)
-    maker, wine = clean(target.maker or target.called, 60), target.wine
+    maker, wine = clean(target.maker, 60), target.wine
     kind = replace(kind, makers=[maker, *(m for m in kind.makers if m != maker)])
     if wine and wine["structure_basis"] != "unknown":
         kind = replace(kind, axes=wine["axes"])
@@ -246,6 +244,7 @@ def _from_the_ontology(target: Target, places: Places) -> Kind | None:
     )
     return Kind(
         place=target.place,
+        place_name=node["name"],
         path=places.above(target.place),
         colour=colour,
         is_sparkling=target.sparkling,

@@ -127,8 +127,8 @@ def server(online: Online) -> FastMCP:
     about = (
         "This server is not on the person's computer: a photo is in the chat, and its file stays there. Call read_photo"
         " without it for the instructions, and pass on what you read.\n"
-        "When a tool named here is not among yours, the person lets this app only read. Say so, and never that something was"
-        f" saved. They can change it at {online.url}"
+        "When a tool that saves is not among yours, the person lets this app only read. Say so, and never that something was"
+        f" saved. They can change it at {online.url}. Another tool that is named here and not among yours is not online yet."
     )
     mcp = FastMCP(
         mcp_server.mcp.name,

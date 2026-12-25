@@ -82,8 +82,13 @@ class Places:
         ]
 
     def called(self, name: str) -> str | None:
-        known = self._by_name.get(ontology.normalise(name)) or ontology.resolve(name)
-        return known or ontology.place_meant(name)
+        """None for a place that the tables don't have: they may have been built with another file of names."""
+        known = (
+            self._by_name.get(ontology.normalise(name)),
+            ontology.resolve(name),
+            ontology.place_meant(name),
+        )
+        return next((place for place in known if place in self.nodes), None)
 
 
 @dataclass(frozen=True)
@@ -373,7 +378,7 @@ def _said(
     plain = {*matching["generic_words"], *matching["wine_words"]}  # "white" is no name of a blend
 
     def is_a_wine(name: str) -> bool:
-        return not plain.issuperset(name.split()) and bool(places.called(name) or ontology.grape_id(name))
+        return not plain.issuperset(name.split()) and bool(places.called(name) or ontology.grape_meant(name))
 
     parts = in_parts(words)
     read_so = read_parts(words, parts, is_a_wine, _is_a_quality, is_complaint=is_complaint)
@@ -420,7 +425,7 @@ def _small_words() -> Iterable[str]:
 
 
 def _named(name: str, places: Places) -> Named:
-    place, grape = places.called(name), ontology.grape_id(name)
+    place, grape = places.called(name), ontology.grape_meant(name)
     if place:
         return Named(places.nodes[place]["name"], place, None, tuple(places.styles(place)))
     style = typical_style(None, [grape] if grape else [], None, None)

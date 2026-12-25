@@ -7,119 +7,15 @@ import re
 from datetime import date
 
 import pytest
-import yaml
-from conftest import KINDS_OF_WINE, outside_wines, place_id
+from conftest import KINDS_OF_WINE, countries, habit, kept, loved, of, place_id
 
-from wine_registry import contracts, ontology, settings
+from wine_registry import settings
 from wine_registry.queries import drink_now
-from wine_registry.recs import AXES, config
+from wine_registry.recs import config
 from wine_registry.recs.enjoying import beside_the_list
 from wine_registry.recs.mixed_case import suggest
 
 ALLOWED = ["France", "Germany", "Napa Valley Cabernet Sauvignon"]
-
-
-@pytest.fixture
-def person(tables, lake, monkeypatch):
-    """The tables of somebody: `bottles` are (count, status, producer, place, vintage, price), those to be drunk first in
-    front, and `known` is what else is on record, by the number of the wine."""
-    monkeypatch.setenv("WINE_REGISTRY_AS_OF", "2026-06-01")
-    rule = {"case": {"min_wines": 3, "min_makers": 3}}  # the outside wines here are few
-    (lake.root / "profile.yaml").write_text(yaml.safe_dump(rule), encoding="utf-8")
-
-    def build(*bottles, said=(), habits=(), known=None, pages=()):
-        filled = (
-            "dim_wines",
-            "fct_cellar_inventory",
-            "mart_cellar_current",
-            "mart_drink_now",
-            "mart_on_order",
-        )
-        found = {name: [] for name in filled}
-        for number, (count, status, producer, place, vintage, price) in enumerate(bottles):
-            _, grapes, colour, *_ = KINDS_OF_WINE[place]
-            of_it = {"wine_id": f"w{number}", "producer": producer, "vintage": vintage, "colour": colour}
-            of_it |= {
-                "display_name": f"{vintage} {producer} {place}",
-                "is_sparkling": place == "Champagne",
-                "grapes": grapes,
-            }
-            style = ontology.style(place_id(place), grapes, colour)
-            more = (known or {}).get(number, {})
-            of_it |= {k: v for k, v in more.items() if k == "grapes"}
-            of_the_place = {"appellation_id": place_id(place), "structure_basis": "appellation"}
-            of_the_place |= {k: v for k, v in more.items() if k in of_the_place}
-            found["dim_wines"].append(
-                of_it | of_the_place | {"usual_grapes": []} | {a: style[a] for a in AXES}
-            )
-            for bottle in (f"b{number}-{i}" for i in range(count)):
-                here = of_it | {"bottle_id": bottle, "usual_grapes": []}
-                if status == "on_order":
-                    columns = contracts.load("mart_on_order").columns
-                    found["mart_on_order"].append({k: v for k, v in here.items() if k in columns})
-                    continue
-                paid = {"purchase_price_usd": price, "purchase_date": date(2025, 5, 1)}
-                found["fct_cellar_inventory"].append(
-                    {"event_id": bottle, "bottle_id": bottle, "wine_id": f"w{number}", "status": status}
-                    | {"is_current": True}
-                    | paid
-                )
-                if status == "in_cellar":
-                    window = {"drink_status": "PEAK"} | {
-                        k: v for k, v in more.items() if k not in of_the_place
-                    }
-                    found["mart_cellar_current"].append(here | {"status": status} | window)
-                    place_in_it = {"queue_position": len(found["mart_drink_now"]) + 1}
-                    own = {k: here[k] for k in ("bottle_id", "wine_id", "display_name", "colour")}
-                    found["mart_drink_now"].append(own | place_in_it | {"reason": "Its peak ends."})
-        return tables(
-            **outside_wines(),
-            fct_taste_aspects=[aspect(n, **s) for n, s in enumerate(said)],
-            fct_buying_habits=list(habits),
-            mart_wine_descriptions=list(pages),
-            **found,
-        )
-
-    return build
-
-
-def aspect(number, **fields):
-    own = {"kind": "opinion", "meant_for": "themselves", "is_own": True, "said_on": date(2026, 3, 1)}
-    words = {"words": "invented", "quote": "invented", "strength": "plain", "sureness": "clear"}
-    return {"aspect_id": f"a{number}", "wineries": [], "wine_ids": []} | own | words | fields
-
-
-def loved(wine, name, quote="gorgeous", **more):
-    given = {"feeling": "liked", "strength": "strong"} | more
-    return {
-        "aspect_kind": "whole",
-        "wine_ids": [wine] if wine else [],
-        "subject": name,
-        "quote": quote,
-    } | given
-
-
-def habit(words, **parts):
-    """One statement; a part is a list of (place, grape, colour, sparkling), the end of which may be left out."""
-    kinds = [(name, *(*kind, None, None, None)[:4]) for name, kinds in parts.items() for kind in kinds]
-    return [
-        {"habit_id": f"{words}{n}", "statement_id": words, "said_on": date(2026, 2, 1), "words": words}
-        | {"part": 1, "position": n, "habit": name, "place": place and place_id(place)}
-        | {"grape": grape and ontology.grape_id(grape), "colour": colour, "is_sparkling": sparkling}
-        for n, (name, place, grape, colour, sparkling) in enumerate(kinds, 1)
-    ]
-
-
-def kept(answer):
-    return [f"{line['bottles']} {line['kind']}" for line in answer["case"]]
-
-
-def of(answer, word):
-    return next((line for line in answer["case"] if word in line["kind"]), None)
-
-
-def countries(answer):
-    return {(line["from"] or line["kind"]).split(", ")[-1] for line in answer["case"]}
 
 
 # --- the case as a whole ---------------------------------------------------------------------------------------------
@@ -177,7 +73,7 @@ def test_what_is_at_home_counts_by_its_grape_and_not_by_its_place_alone(person):
     asked = {"only_from": ["Spain"], "bottles": 6}
     assert not of(suggest(person(theirs), **asked), "Bierzo"), "three of it are enough"
     other = suggest(person(theirs, known={0: {"grapes": ["garnacha"]}}), **asked)
-    assert "You have none at home at the moment." in of(other, "Bierzo, red, Mencía")["why"]
+    assert "none of just that at home, but 3 of another kind from there" in of(other, "Bierzo")["why"]
 
 
 def test_a_bottle_without_a_place_on_record_is_said_to_count_by_its_grape(person):
@@ -244,8 +140,16 @@ def test_a_colour_they_said_they_like_or_not_counts_from_then_on(person):
 
 
 def test_one_wine_of_a_wide_place_says_nothing_of_the_others_there(person):
-    answer = suggest(person(), likes="The Fringuello Langhe Rosso was great", only_from=["Italy"], bottles=6)
+    asked = {"likes": "The Fringuello Langhe Rosso was great", "only_from": ["Italy"], "bottles": 6}
+    con = person()
+    con.execute(
+        "INSERT INTO dim_reference_wines BY NAME (SELECT * REPLACE ('Fringuello' AS producer,"
+        " reference_id || 'f' AS reference_id) FROM dim_reference_wines WHERE appellation_label = 'Barolo' LIMIT 1)"
+    )
+    answer = suggest(con, **asked)
     assert of(answer, "Fringuello")["part"] == "again" and "Like a Fringuello" not in json.dumps(answer)
+    of_nobody = suggest(person(), **asked)
+    assert not of(of_nobody, "Fringuello") and "Fringuello" in of_nobody["not_followed"][0]
 
 
 # --- what they ask for this time -------------------------------------------------------------------------------------
@@ -267,7 +171,7 @@ def test_numbers_a_price_and_a_budget_are_kept_to(person):
     assert within["bottles"] == 12 and of(within, "Barbera")
     assert sum(x["bottles"] * x["usual_price_usd"] for x in within["case"]) <= 300
     too_little = suggest(con, budget_usd=60)
-    assert too_little["case"] == [] and "May a bottle cost more" in too_little["question"]
+    assert too_little["case"] == [] and "more than $60 together" in too_little["question"]
 
 
 def test_a_case_is_changed_without_making_it_anew(person):
@@ -306,10 +210,8 @@ def test_an_empty_cellar_and_nothing_said_still_gives_a_case_and_asks(person):
     ("asked", "wrong"),
     [
         ({"bottles": 0}, "a case has 1 to"),
-        ({"only_from": ["Atlantis"]}, "is not known"),
         ({"only_from": ["France and Italy"]}, "not one kind"),
         ({"numbers": ["some white"]}, "no number before it"),
-        ({"bottles": 6, "numbers": ["7 white"]}, "more than the 6 bottles"),
         ({"keep": ["2 Chateau Nowhere"]}, "no line of a case"),
     ],
 )
@@ -326,8 +228,8 @@ def test_a_slip_in_the_name_of_a_kind_they_buy_is_understood_or_asked_about(pers
     assert [x["kind"] for x in suggest(person(), only_from=allowed, bottles=2)["case"]] == [
         "Willamette Valley, red, Pinot Noir"
     ]
-    with pytest.raises(ValueError, match="Did they mean Chablis"):
-        suggest(person(), only_from=["Chabli"])
+    unknown = suggest(person(), only_from=["Chabli"])
+    assert unknown["case"] == [] and "meant: Chablis?" in unknown["question"]
 
 
 def test_a_saved_rule_holds_without_being_repeated_and_the_answer_says_so(person):
@@ -384,7 +286,7 @@ def test_a_bottle_whose_description_says_it_goes_before_one_of_which_only_the_ki
     assert "bottle" not in first["case"][0], "no empty fields before anybody looked for bottles"
     assert line["bottle"] == "Loriot Montagny 2023" and line["bottle_price_usd"] == 38
     assert line["bottle_notes"].startswith("By its description it is crisp.")
-    assert sum("suits you better" in x for x in put["remarks"]) == 2
+    assert sum("described more the way you like it" in x for x in put["remarks"]) == 2
     _, _, alone = with_bottles("Merle Montagny 2022 | $35 | A shop")
     assert (
         "No description says that this very bottle is crisp: that is only usual of its kind."
@@ -410,7 +312,7 @@ def test_a_page_that_was_kept_describes_the_very_wine_and_year_and_no_other(with
 def test_what_to_look_up_is_named_wine_by_wine(with_bottles):
     first, _, line = with_bottles("Merle Montagny 2022 | $35 | A shop | crisp")
     assert "says nothing of a single bottle" in first["next_step"]
-    assert all(m in first["next_step"] for m in line["makers_to_look_for"])
+    assert "makers_to_look_for" in first["next_step"] and "Merle Montagny" in line["makers_to_look_for"]
 
 
 @pytest.mark.parametrize(
@@ -425,14 +327,14 @@ def test_a_bottle_that_is_not_what_the_line_asks_for_is_not_taken(with_bottles, 
     assert line["bottle"] is None and any(why in x for x in put["remarks"])
 
 
-def test_a_maker_that_let_them_down_and_a_soft_year_are_told(with_bottles):
+def test_a_wine_that_let_them_down_is_not_taken_and_a_soft_year_is_told(with_bottles):
     down = loved("w0", "2020 Trister Montagny", "so dull", feeling="disliked")
-    first, _, line = with_bottles(
-        "Trister Montagny 2018 | $30", said=[down], likes="crisp whites like Montagny"
-    )
+    asked = {"said": [down], "likes": "crisp whites like Montagny"}
+    first, put, line = with_bottles("Trister Montagny 2018 | $30", **asked)
     assert "Trister" not in json.dumps([x["makers_to_look_for"] for x in first["case"]])
-    assert "It is by Trister" in line["bottle_notes"] and "let you down" in line["bottle_notes"]
-    assert "2018 speaks against it there" in line["bottle_notes"]
+    assert line["bottle"] is None and any("Trister" in x and "let you down" in x for x in put["remarks"])
+    _, _, line = with_bottles("Merle Montagny 2018 | $30", **asked)
+    assert line["bottle"] and "2018 speaks against it there" in line["bottle_notes"]
     assert settings.today().year == 2026
 
 

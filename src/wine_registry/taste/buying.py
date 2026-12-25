@@ -113,7 +113,7 @@ class Kind:
         """That the grape is a usual one where the wine comes from: said beside the answer, and no answer."""
         known = [place for place in wine.places if place != _ELSEWHERE]
         place = max(known, key=lambda one: len(ontology.path(one)), default=None)
-        if place is None or self.grape not in ontology.entry("place", place)["grapes"]:
+        if place is None or self.grape not in ontology.entry("place", place).get("grapes", ()):
             return ""
         return f" ({ontology.name('grape', str(self.grape))} is usual in {ontology.name('place', place)})"
 
@@ -290,6 +290,6 @@ def _examples(every: Iterable[Rule]) -> Iterator[Wine]:
     for path, grape, colour, is_sparkling in product(
         sorted(places), sorted(grapes), contracts.enum("dim_wines", "colour"), (False, True)
     ):
-        made = ontology.entry("place", path[-1])["colours"] if path else []
+        made = ontology.entry("place", path[-1]).get("colours", ()) if path else ()
         if not made or colour in made:
             yield Wine((*path, _ELSEWHERE), (grape,), colour, is_sparkling)

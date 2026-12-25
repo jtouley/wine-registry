@@ -1,17 +1,24 @@
-"""What was asked for this time, and what their words leave open about it."""
+"""What was asked for this time: the numbers, limits and kinds in what was handed in and in their words, and what those words
+leave open."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .. import settings
+from ..taste import vocabulary
+from . import dollars, quoted
+from .amounts import Total, of_any_one, said_in, total
 from .liking import Named, Places, Said
 from .liking import read as read_liking
-from .refusals import Item
-from .wanted import Wanted, wanted
-from .wishes import Unclear
+from .refusals import BREAK, Item
+from .wanted import UnknownName, Wanted, wanted
+from .wishes import Unclear, plain, split_price, words_of
+
+_SUM = re.compile(r"\$\s*(\d[\d,]*(?:\.\d\d)?)|(\d[\d,]*)\s*(?:\$|dollars|bucks|usd)")
 
 
 @dataclass(frozen=True)
@@ -24,10 +31,131 @@ class Asked:
     liked_less: str | None = None
     most: float | None = None  # what a bottle may cost
     budget: float | None = None  # and all of them together
-    numbers: Sequence[tuple[int, str]] = ()  # totals they gave, each with what it counts
+    numbers: Sequence[Total] = ()  # totals they gave
+    most_of_one: int | None = None  # of any one kind
     keep: Mapping[str, int] = field(default_factory=dict)  # the lines of the last answer
     only_new: bool = False
     without_rules: bool = False
+
+
+@dataclass(frozen=True)
+class Request:
+    """What was handed in, and what of it is a question or can't be followed."""
+
+    asked: Asked
+    questions: Sequence[str]
+    not_followed: Sequence[str]
+
+
+def read_request(places: Places, asked: Asked, numbers: Sequence[str]) -> Request:
+    """`asked` as it was handed in, with the numbers and the prices that stand in their words, and without the names that
+    nobody knows. What is given by itself goes before the same in their words. Raises ValueError for a number that is none."""
+    totals, tastes = _handed_in(places, numbers, asked)
+    kinds = [_without_taste(places, name) for name in asked.only_from]
+    tastes += [name for name, kind in zip(asked.only_from, kinds, strict=True) if name != kind]
+    likes, of_words, late = _out_of_words(places, asked)
+    given = {one_kind(t.what, places) for t in totals}
+    totals += [t for t in of_words if one_kind(t.what, places) not in given - {None}]
+    most_of_one = of_any_one(totals)
+    totals = [t for t in totals if not (t.most == most_of_one and t.is_of_any_one)]
+    prices, budget = sums(likes)
+    most = asked.most or max(prices, default=None)
+    known, unknown = _known_names(places, kinds)
+    of_prices = [
+        f"“{dollars(p)}”: every bottle goes by one highest price, {dollars(most)}"
+        for p in prices
+        if most and p != most and p != asked.budget
+    ]
+    return Request(
+        replace(
+            asked,
+            only_from=known,
+            likes=" , ".join(filter(None, (likes, *tastes))) or None,
+            most=most,
+            budget=asked.budget or budget,
+            numbers=totals,
+            most_of_one=most_of_one,
+        ),
+        [] if known or not unknown else [_what_is_it(unknown)],
+        [*late, *of_prices, *([_not_known(unknown)] if known and unknown else [])],
+    )
+
+
+def _handed_in(places: Places, numbers: Sequence[str], asked: Asked) -> tuple[list[Total], list[str]]:
+    """Each number, and how its wines should taste: "6 crisp whites"."""
+    totals, tastes = [], []
+    for line in numbers:
+        one = total(line, asked.size)
+        what = one.what if one.is_of_any_one or one.what in asked.keep else _without_taste(places, one.what)
+        tastes += [one.what] if what != one.what else []
+        totals.append(replace(one, what=what))
+    return totals, tastes
+
+
+def _without_taste(places: Places, name: str) -> str:
+    """ "Light reds" names a kind and says how its wines should taste."""
+    words = name.split()
+    start = next((i for i, w in enumerate(words) if not is_a_taste(w)), 0)
+    rest = " ".join(words[start:])
+    return rest if one_kind(name, places) is None and one_kind(rest, places) else name
+
+
+def _out_of_words(places: Places, asked: Asked) -> tuple[str, list[Total], list[str]]:
+    """What they say without the numbers in it, those, and what asks for a change where there is no case to change."""
+    if not asked.likes:
+        return "", [], []
+    totals, likes = said_in(
+        asked.likes,
+        asked.size,
+        lambda what: one_kind(what, places) is not None,
+        is_a_taste,
+        has_a_case=bool(asked.keep),
+    )
+    late = [f"“{t.said}”: there is no case yet of which it could be less" for t in totals if t.change < 0]
+    if asked.keep:
+        return likes, totals, []
+    return likes, [t for t in totals if not t.change], late
+
+
+def is_a_taste(word: str) -> bool:
+    return vocabulary.term_id("word", plain(word)) is not None
+
+
+def sums(text: str) -> tuple[list[float], float | None]:
+    """The highest prices of a bottle that a text names, and what may be spent on all."""
+    together = settings.ontology("wine_wishes")["for_the_case"]
+    prices: list[float] = []
+    budget: float | None = None
+    for part in re.split(r"[;!?\n]+|[.,](?!\d)", text):
+        line = plain(part)
+        if any(re.search(rf"\b{re.escape(w)}\b", line) for w in together) and (found := _SUM.search(line)):
+            budget = float((found[1] or found[2]).replace(",", ""))
+            continue
+        price: float | None = 0.0
+        while price is not None:
+            line, price, _ = split_price(line)
+            prices += [price] if price else []
+    return prices, budget
+
+
+def _known_names(places: Places, names: Sequence[str]) -> tuple[list[str], list[str]]:
+    """The kinds that are on record, and what is written like none. Raises ValueError for a wish that is no name."""
+    known, unknown = [], []
+    for name in names:
+        try:
+            wanted(name, places)
+            known.append(name)
+        except UnknownName as error:
+            unknown.append((name, error.meant))
+    return known, [f"{quoted(name, 60)}{f' (meant: {meant}?)' if meant else ''}" for name, meant in unknown]
+
+
+def _not_known(names: Sequence[str]) -> str:
+    return f"{' and '.join(names)}: no place, grape or colour on record here has that name"
+
+
+def _what_is_it(names: Sequence[str]) -> str:
+    return f"{_not_known(names)}. What shall I look for instead?"
 
 
 def to_ask_before(places: Places, asked: Asked) -> list[str]:
@@ -39,7 +167,7 @@ def to_ask_before(places: Places, asked: Asked) -> list[str]:
     ]  # of two that will do both have a place
     if not unclear:
         return []
-    given = [one_kind(name, places) for name in (*asked.only_from, *(what for _, what in asked.numbers))]
+    given = [one_kind(name, places) for name in (*asked.only_from, *(t.what for t in asked.numbers))]
     settled = {
         t for w in given if w for t in ("colour", "sparkling", "sweetness") if getattr(w, t) is not None
     }
@@ -86,6 +214,28 @@ def _is_all_they_want(words: Sequence[str], look: Item, known: Mapping[str, Any]
 def let_in(unclear: Unclear, places: Places) -> Wanted | None:
     """What an "except" takes out of a refusal: "no reds but Pinot Noir". Among the bottles of a case both have a place."""
     return one_kind(" ".join([*unclear.only_with, unclear.word]), places) if unclear.is_a_way_out else None
+
+
+def but_for(text: str, likes: Said, places: Places) -> Iterator[Wanted]:
+    """ "No Chardonnay but Chablis" can only take Chablis out of the refusal, while "no Burgundy but Chardonnay" asks for
+    one from elsewhere."""
+    refused = [n for name in likes.refused for n in names_of(name, places)]
+    is_of_a_place = any(n.place for n in refused)
+    for behind in _behind_a_but(text):
+        kind = one_kind(behind, places)
+        if kind is None or any((n.place, n.grape) == (kind.place, kind.grape) for n in refused):
+            continue
+        is_wide = kind.place is None or places.nodes[kind.place]["level"] == "country"
+        if not is_wide or kind.place is None and kind.grape and not is_of_a_place:
+            yield kind
+
+
+def _behind_a_but(text: str) -> Iterator[str]:
+    """What stands between an "except" or a "but" and the end of the clause."""
+    for clause in " ".join(words_of(text)).split(f" {BREAK} "):
+        for word in settings.ontology("wine_wishes")["refusals"]["lifts"]:
+            if behind := f" {clause} ".partition(f" {word} ")[2].strip():
+                yield behind
 
 
 def together(unclear: Unclear, places: Places) -> Iterator[Wanted]:

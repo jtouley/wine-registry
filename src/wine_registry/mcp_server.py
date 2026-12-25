@@ -1885,7 +1885,8 @@ def suggest_what_to_buy(
     numbers: Annotated[
         list[str] | None,
         Field(
-            description="Totals they gave, each as a number and what it counts: '8 white', '3 Chablis', '0 rosé'."
+            description="Totals they gave, each as a number and what it counts: '8 white', 'at least 3 Chablis', '0 rosé',"
+            " 'at most 2 of any one wine'."
         ),
     ] = None,
     only_new: Annotated[bool, Field(description="True when they want nothing that they ever had.")] = False,
@@ -1912,10 +1913,11 @@ def suggest_what_to_buy(
     "fill my fridge", "12 bottles", or one bottle.
 
     Call it as soon as they ask, before you search the web and before you pick wines of your own. It goes by what they said
-    they like, their saved rules, what is at home, on order and drunk up. One call gives the whole case: show every line with
-    its number and its reason, then left_out and how_it_was_made in a sentence or two, so that they can change something.
-    Then do what next_step says. It names kinds and makers, since what a shop has today is not known here: a price is an old,
-    usual one unless you found the bottle. When the answer has a question, ask it.
+    they like, their saved rules, what is at home, on order and drunk up. One call gives the whole case, with every number and
+    limit met: show every line with its number and its reason, then left_out and how_it_was_made in a sentence or two, so that
+    they can change something. Tell them what stands in not_followed: nothing in the case goes by it. Then do what next_step
+    says. It names kinds and makers, since what a shop has today is not known here: a price is an old, usual one unless you
+    found the bottle. When the answer has a question, ask it. Without a case it says what is in the way.
     """
     return _read(
         lambda reading: mixed_case.suggest(

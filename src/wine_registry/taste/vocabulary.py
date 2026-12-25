@@ -115,7 +115,7 @@ def term_id(kind: str, said: str) -> str | None:
     if kind == "style":
         return next((s for s in styles() if s.replace("_", " ") == plain), None)
     if kind == "grape":
-        return ontology.grape_id(said)
+        return ontology.grape_meant(said)
     return names.known(kind).get(ontology.normalise(said)) or ontology.resolve(said)
 
 

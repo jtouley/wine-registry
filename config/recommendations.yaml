@@ -139,6 +139,8 @@ case:
   others: 2 # of a kind near to what they like
   most: 3 # of any one kind, unless they ask for more
   drunk_up: 3 # so many bottles of a kind drunk and none left: it comes first when buying again
+  # And so it does when so many were drunk in the last 12 months, and what is left lasts for less than this many months. Estimate.
+  lasts_months: 6
   # One in so many bottles is of a place and a grape that is new to them, one bottle of each.
   one_new_in: 6
   most_new: 2
@@ -155,10 +157,14 @@ case:
   # A kind needs so many reviews and makers to be suggested. One they named needs none.
   min_wines: 30
   min_makers: 10
+  little_known: 6 # so many of the others are looked at for each kind that they ask for, the best known first
+  clearly: 0.5 # so far from the middle a description says something of an axis; estimate
+  very_dry: 6 # grams of sugar a litre: the terms on a label up to that are told for a sparkling wine; estimate
   min_prices: 3 # below that no usual price is given, and up to `few_prices` it is called one of a few
   few_prices: 10
   affordable_from: 0.25 # share of its priced wines within the highest price
   makers: 3 # names to look for
+  orders_told: 5 # wines on order that an answer names
 
 # Of the bottles that, as they say, stay put, one whose best years end within so many years is worth a sentence when they ask what
 # to drink. Only when the window comes from them, from Vivino or from its place: by the grape alone it is a guess.

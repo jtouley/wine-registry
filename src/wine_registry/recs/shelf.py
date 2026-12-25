@@ -177,7 +177,7 @@ def _against_the_limits(bottle: Bottle, limits: Limits, places: Places) -> str |
 
 
 def _is_a(bottle: Bottle, name: str, places: Places) -> bool:
-    place, grape = places.called(name), ontology.grape_id(name)
+    place, grape = places.called(name), ontology.grape_meant(name)
     return place in bottle.places if place else grape is not None and grape in bottle.grapes
 
 

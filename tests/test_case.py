@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import random
+
 from wine_registry.recs import config
 from wine_registry.recs.case import Option, compose
+from wine_registry.recs.room import Range
 
 RULES = config()["case"]
 
@@ -17,6 +20,10 @@ def option(name, tier=0, *, group=None, look=None, region=None, **more):
     }
     of = frozenset() if group is None else frozenset({group})
     return Option(name=name, order=(tier,), of=of, **(given | more))
+
+
+def exactly(count):
+    return Range(count, count)
 
 
 def many(count, prefix="Kind", **more):
@@ -61,9 +68,9 @@ def test_one_or_two_are_new_and_one_bottle_of_each():
 def test_a_change_leaves_the_rest_as_it_was():
     white, red = many(6, "White", counted=frozenset({0})), many(6, "Red")
     options = [o for pair in zip(white, red, strict=True) for o in pair]
-    first = compose(options, 12)
+    first = compose(options, 12, numbers=[Range(0, None)])
     whites = sum(n for name, n in first.bottles.items() if name.startswith("White"))
-    more = compose(options, 12, numbers=[whites + 1], former=first.bottles)
+    more = compose(options, 12, numbers=[exactly(whites + 1)], former=first.bottles)
     assert more.total == 12
     changed = {n for n in {*first.bottles, *more.bottles} if first.bottles.get(n) != more.bottles.get(n)}
     assert len(changed) <= 2, "one more here and one less there"
@@ -72,9 +79,12 @@ def test_a_change_leaves_the_rest_as_it_was():
 def test_the_numbers_they_gave_are_kept_to():
     white = many(8, "White", counted=frozenset({0}))
     red = many(8, "Red", counted=frozenset({1}))
-    case = compose([*white, *red], 12, numbers=[8, 4])
+    case = compose([*white, *red], 12, numbers=[exactly(8), exactly(4)])
     assert sum(n for name, n in case.bottles.items() if name.startswith("White")) == 8 and case.total == 12
-    assert not any(name.startswith("Red") for name in compose([*white, *red], 6, numbers=[6, 0]).bottles)
+    assert not any(
+        name.startswith("Red")
+        for name in compose([*white, *red], 6, numbers=[exactly(6), exactly(0)]).bottles
+    )
 
 
 def test_a_budget_is_kept_with_a_place_for_what_they_like():
@@ -91,5 +101,55 @@ def test_too_few_options_give_more_of_each_and_say_so():
     assert compose([], 12).total == 0
 
 
-def test_a_kind_that_may_cost_too_much_never_fills_the_case():
-    assert compose([option("Loved", may_be_dear=True)], 12).total == RULES["most"]
+def test_numbers_that_can_be_met_together_are_met(seed=7):
+    """Drawn at random around a case that meets them, so that there always is one."""
+    draw = random.Random(seed)
+    for _ in range(400):
+        options = [
+            option(
+                f"Kind {i}",
+                draw.randrange(4),
+                region=f"r{draw.randrange(6)}",
+                look=(draw.choice(["white", "red"]), draw.randrange(5)),
+                is_liked=(is_liked := draw.random() < 0.15),
+                again=draw.randrange(1, 4) if is_liked else 0,
+                is_new=draw.random() < 0.3,
+                usd=draw.randrange(8, 90),
+                counted=frozenset(n for n in range(3) if draw.random() < 0.35),
+            )
+            for i in range(draw.randrange(2, 14))
+        ]
+        size = draw.randrange(1, 15)
+        taken = [draw.choice(options) for _ in range(size)]
+        counts = [sum(n in o.counted for o in taken) for n in range(3)]
+        numbers = [
+            draw.choice([Range(n, n), Range(max(0, n - 1), None), Range(0, n), Range(n, n + 1)])
+            for n in counts
+        ]
+        budget = draw.choice([None, sum(o.usd for o in taken)])
+        case = compose(options, size, numbers=numbers, budget=budget, groups=0)
+        assert case.is_whole, (numbers, budget)
+        got = [
+            sum(n for name, n in case.bottles.items() if i in case.options[name].counted) for i in range(3)
+        ]
+        assert case.total == size and all(r.holds(n) for r, n in zip(numbers, got, strict=True))
+        assert budget is None or sum(case.options[k].usd * n for k, n in case.bottles.items()) <= budget
+
+
+def test_numbers_that_can_not_be_met_together_make_no_case():
+    white, red = many(4, "White", counted=frozenset({0})), many(4, "Red", counted=frozenset({1}))
+    for numbers in ([exactly(5), exactly(5)], [exactly(2), exactly(2)], [Range(7, None), exactly(0)]):
+        case = compose([*white, *red], 6, numbers=numbers)
+        assert not case.is_whole and not case.bottles
+
+
+def test_no_more_of_one_wine_than_they_want():
+    case = compose(many(9), 9, most_of_one=1)
+    assert case.is_whole and set(case.bottles.values()) == {1}
+    assert not compose(many(5), 9, most_of_one=1).bottles
+
+
+def test_a_case_that_is_over_the_budget_loses_the_dear_bottles():
+    dear, cheap = option("Dear", usd=90), many(6, "Cheap", usd=12)
+    case = compose([dear, *cheap], 6, former={"Dear": 3, "Cheap 0": 2}, budget=170)
+    assert case.is_whole and case.bottles["Dear"] == 1 and case.bottles["Cheap 0"] == 2

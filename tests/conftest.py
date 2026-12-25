@@ -9,6 +9,7 @@ import shutil
 import socket
 import threading
 from collections.abc import Callable, Iterator, Mapping
+from datetime import date, datetime
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -403,9 +404,11 @@ def place_id(name: str) -> str:
     return str(ontology.place_meant(name) or ontology.resolve(name))
 
 
-def outside_wines() -> dict[str, list[Mapping[str, Any]]]:
-    """The tables of those kinds and their places, with a review of each kind for each of three makers."""
-    ids = dict.fromkeys(p for name in KINDS_OF_WINE for p in ontology.path(place_id(name)))
+def outside_wines(*others: Mapping[str, Any]) -> dict[str, list[Mapping[str, Any]]]:
+    """The tables of those kinds and their places, with a review of each kind for each of three makers. `others` are rows of
+    `reviews_of`."""
+    names = (*KINDS_OF_WINE, *(r["appellation_label"] for r in others))
+    ids = dict.fromkeys(p for name in names for p in ontology.path(place_id(name)))
     places = [
         {"appellation_id": p, "name": e["name"], "level": e["level"], "parent_id": e["parent_id"]}
         | {k: e.get(k) or [] for k in ("aliases", "colours", "grapes")}
@@ -413,25 +416,145 @@ def outside_wines() -> dict[str, list[Mapping[str, Any]]]:
         for p in ids
         if (e := ontology.entry("place", p))
     ]
-    return {"dim_appellations": places, "dim_reference_wines": list(_reviews())}
+    those = [
+        row
+        for place, (_, grapes, colour, price, says) in KINDS_OF_WINE.items()
+        for row in reviews_of(place, grapes[0], colour, price, says)
+    ]
+    return {"dim_appellations": places, "dim_reference_wines": [*those, *others]}
 
 
-def _reviews() -> Iterator[Mapping[str, Any]]:
+def reviews_of(
+    place: str, grape: str, colour: str, price: int | None, says: str = "", makers: int = 3, called: str = ""
+) -> Iterator[Mapping[str, Any]]:
+    """A review for each maker. `called` stands behind the name of the place, as "Brut"."""
     of_today = settings.config("recommendations")["prices"]["winemag"]["factor"]
-    for place, (country, grapes, colour, price, says) in KINDS_OF_WINE.items():
-        axes = ontology.style(place_id(place), grapes, colour) or {}
-        for maker in ("Vole", "Merle", "Loriot"):
-            yield {
-                "reference_id": f"winemag:{place}{maker}",
-                "corpus": "winemag",
-                "title": f"{maker} 2013 {place}",
-                "producer": f"{maker} {place.split()[0]}",
-                "country": country,
-                "appellation_label": place,
-                "grape_id": grapes[0],
-                "variety": ontology.name("grape", grapes[0]),
-                "colour": colour,
-                "price_usd": price / of_today,
-                "note_text": f"{says} and long" if maker == "Vole" else says,
-                "structure_basis": "grape",
-            } | {a: axes[a] for a in AXES}
+    axes = ontology.style(place_id(place), [grape], colour) or {}
+    for maker in ("Vole", "Merle", "Loriot")[:makers]:
+        yield {
+            "reference_id": f"winemag:{place}{grape}{colour}{called}{maker}",
+            "corpus": "winemag",
+            "title": f"{maker} 2013 {place} {called}".strip(),
+            "producer": f"{maker} {place.split()[0]}",
+            "country": ontology.name("place", ontology.path(place_id(place))[0]),
+            "appellation_label": place,
+            "grape_id": grape,
+            "variety": ontology.name("grape", grape),
+            "colour": colour,
+            "price_usd": None if price is None else price / of_today,
+            "note_text": f"{says} and long" if maker == "Vole" else says,
+            "structure_basis": "grape",
+        } | {a: axes.get(a) for a in AXES}
+
+
+# --- somebody who buys wine ------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def person(tables, lake, monkeypatch):
+    """The tables of somebody: `bottles` are (count, status, producer, place, vintage, price), those to be drunk first in
+    front, and `known` is what else is on record, by the number of the wine."""
+    monkeypatch.setenv("WINE_REGISTRY_AS_OF", "2026-06-01")
+    rule = {"case": {"min_wines": 3, "min_makers": 3}}  # the outside wines here are few
+    (lake.root / "profile.yaml").write_text(yaml.safe_dump(rule), encoding="utf-8")
+
+    def build(*bottles, said=(), habits=(), known=None, pages=(), others=()):
+        found = {name: [] for name in OF_THE_CELLAR}
+        for number, bottle in enumerate(bottles):
+            _put_in(found, number, bottle, (known or {}).get(number, {}))
+        return tables(
+            **outside_wines(*others),
+            fct_taste_aspects=[aspect(n, **s) for n, s in enumerate(said)],
+            fct_buying_habits=list(habits),
+            mart_wine_descriptions=list(pages),
+            **found,
+        )
+
+    return build
+
+
+OF_THE_CELLAR = (
+    "dim_wines",
+    "fct_cellar_inventory",
+    "mart_cellar_current",
+    "mart_drink_now",
+    "mart_on_order",
+)
+
+
+def _put_in(found, number, bottle, more):
+    """The rows of `count` bottles of one wine."""
+    count, status, producer, place, vintage, price = bottle
+    _, grapes, colour, *_ = KINDS_OF_WINE[place]
+    style = ontology.style(place_id(place), grapes, colour)
+    of_the_place = {"appellation_id": place_id(place), "structure_basis": "appellation"}
+    here = {
+        "wine_id": f"w{number}",
+        "display_name": f"{vintage} {producer} {place}",
+        "producer": producer,
+        "vintage": vintage,
+        "colour": colour,
+        "is_sparkling": place == "Champagne",
+        "grapes": more.get("grapes", grapes),
+        "usual_grapes": [],
+    }
+    found["dim_wines"].append(
+        here | {k: more.get(k, v) for k, v in of_the_place.items()} | {a: style[a] for a in AXES}
+    )
+    window = {"drink_status": "PEAK"} | {k: v for k, v in more.items() if k not in of_the_place}
+    for bottle_id in (f"b{number}-{i}" for i in range(count)):
+        one = here | {"bottle_id": bottle_id}
+        if status == "on_order":
+            columns = contracts.load("mart_on_order").columns
+            found["mart_on_order"].append({k: v for k, v in one.items() if k in columns})
+            continue
+        event = {"event_id": bottle_id, "bottle_id": bottle_id, "wine_id": f"w{number}", "status": status}
+        paid = {"purchase_price_usd": price, "purchase_date": date(2025, 5, 1)}
+        found["fct_cellar_inventory"].append(
+            event | paid | {"is_current": True, "occurred_at": datetime(2026, 3, 1)}
+        )
+        if status in ("in_cellar", "opened"):
+            found["mart_cellar_current"].append(one | {"status": status} | window)
+        if status == "in_cellar":
+            own = {k: one[k] for k in ("bottle_id", "wine_id", "display_name", "colour")}
+            place_in_it = {"queue_position": len(found["mart_drink_now"]) + 1}
+            found["mart_drink_now"].append(own | place_in_it | {"reason": "Its peak ends."})
+
+
+def aspect(number, **fields):
+    own = {"kind": "opinion", "meant_for": "themselves", "is_own": True, "said_on": date(2026, 3, 1)}
+    words = {"words": "invented", "quote": "invented", "strength": "plain", "sureness": "clear"}
+    return {"aspect_id": f"a{number}", "wineries": [], "wine_ids": []} | own | words | fields
+
+
+def loved(wine, name, quote="gorgeous", **more):
+    given = {"feeling": "liked", "strength": "strong"} | more
+    return {
+        "aspect_kind": "whole",
+        "wine_ids": [wine] if wine else [],
+        "subject": name,
+        "quote": quote,
+    } | given
+
+
+def habit(words, **parts):
+    """One statement; a part is a list of (place, grape, colour, sparkling), the end of which may be left out."""
+    kinds = [(name, *(*kind, None, None, None)[:4]) for name, kinds in parts.items() for kind in kinds]
+    return [
+        {"habit_id": f"{words}{n}", "statement_id": words, "said_on": date(2026, 2, 1), "words": words}
+        | {"part": 1, "position": n, "habit": name, "place": place and place_id(place)}
+        | {"grape": grape and ontology.grape_id(grape), "colour": colour, "is_sparkling": sparkling}
+        for n, (name, place, grape, colour, sparkling) in enumerate(kinds, 1)
+    ]
+
+
+def kept(answer):
+    return [f"{line['bottles']} {line['kind']}" for line in answer["case"]]
+
+
+def of(answer, word):
+    return next((line for line in answer["case"] if word in line["kind"]), None)
+
+
+def countries(answer):
+    return {(line["from"] or line["kind"]).split(", ")[-1] for line in answer["case"]}

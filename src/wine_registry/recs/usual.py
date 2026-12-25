@@ -9,15 +9,17 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from .. import settings
 from ..taste import vocabulary
 from . import MIDDLE, config
+from .colour import colour_name
 from .liking import Fit, Places, clauses
 from .refusals import REFUSED, WANTED
 from .reviewed import Kind
+from .rules import how_met
 from .wishes import Taste, plain
 
 _FOR_SURE = (WANTED, REFUSED)
@@ -31,6 +33,7 @@ class Wish:
     says: Mapping[str, float]  # of the axes, from -1 to 1; empty for a word that is of none, as "earthy"
     is_unwanted: bool = False
     colour: str | None = None  # of the wines it was said of: "crisp whites"
+    is_a_fault: bool = False  # they found it in a wine: that wines without it are what they like, nobody said
 
     @property
     def said(self) -> str:
@@ -91,7 +94,7 @@ def wishes_in(text: str | None, places: Places, *, is_unwanted: bool = False) ->
             wish = of_word(word, is_unwanted=is_refused, colour=colour) if meaning in _FOR_SURE else None
             if wish:
                 found.setdefault(word, wish)
-    return list(found.values())
+    return [replace(w, is_a_fault=is_unwanted and w.is_unwanted) for w in found.values()]
 
 
 def _wish_of(taste: Taste, *, is_unwanted: bool, colour: str | None) -> Wish:
@@ -108,11 +111,23 @@ def tastes_of(wishes: Iterable[Wish]) -> list[Taste]:
     return [w.taste for w in wishes if w.taste]
 
 
+_WHAT = ("as wanted", "too little", "too much")
+
+
+@dataclass(frozen=True)
+class _Judged:
+    wish: Wish
+    points: float
+    what: str | None  # one of _WHAT, or the opposite; None when there is nothing to say
+    much: str = "more"
+
+
 class Usual:
     """Where a kind stands among the well-known kinds of its colour."""
 
     def __init__(self, found: Iterable[Kind], wishes: Sequence[Wish]) -> None:
         self.wishes = [w for w in wishes if not w.is_of_one_bottle]
+        self._limit = float(config()["case"]["usually_from"])
         known = [k for k in found if k.is_well_known]
         self._all = {
             (wish.word, colour): sorted(
@@ -129,29 +144,72 @@ class Usual:
             return None
         return (bisect_left(every, much) + bisect_right(every, much)) / 2 / len(every)
 
+    def is_much(self, kind: Kind, wish: Wish) -> bool:
+        """Whether it has more of it than most of its colour, and more than the middle: the least tannic of all whites is
+        no tannic wine."""
+        return (self.share_below(kind, wish) or 0) >= self._limit and (_much(wish, kind) or 0) > 0
+
+    def _tells_nothing(self, wish: Wish, colour: str) -> bool:
+        """What they don't want, and most wines of the colour are not anyway: then it speaks for none of them."""
+        every = self._all.get((wish.word, colour), ())
+        return wish.is_unwanted and sum(m <= 0 for m in every) >= self._limit * len(every)
+
     def fit(self, kind: Kind) -> Fit | None:
-        """None when they said nothing of such wines. Of what they don't want little is as good as none."""
-        limit = config()["case"]["usually_from"]
-        shares = [
-            (wish, share)
-            for wish in self.wishes
-            if wish.colour in (None, kind.colour) and (share := self.share_below(kind, wish)) is not None
-        ]
-        if not shares:
+        """None when they said nothing that tells this kind from others."""
+        judged = [one for wish in self.wishes if (one := self._judged(kind, wish))]
+        if not judged:
             return None
-        good = float(config()["pairing"]["good_from"])  # of what they don't want, little is as good as none
-        points = [min(good, _points(1 - s, limit)) if w.is_unwanted else _points(s, limit) for w, s in shares]
-        is_so = [w.said for w, share in shares if (share <= 1 - limit if w.is_unwanted else share >= limit)]
-        seldom = [w.word for w, share in shares if not w.is_unwanted and share <= 1 - limit]
-        often = [w.word for w, share in shares if w.is_unwanted and share >= limit]
-        return Fit(
-            sum(points) / len(points),
-            [f"As you like it: such wines are usually {', '.join(is_so)}."] if is_so else [],
-            [
-                *([f"Such wines are seldom {' or '.join(seldom)}."] if seldom else []),
-                *([f"Such wines are often {' and '.join(often)}, which you don't like."] if often else []),
-            ],
-        )
+        others = f"most {colour_name(kind.colour)} wines"
+        told = {what: [(j.much, j.wish) for j in judged if j.what == what] for what in _WHAT}
+        said = {what: _beside(some, others) for what, some in told.items() if some}
+        against = []
+        if opposite := [j.wish.said for j in judged if j.what == "opposite"]:
+            against.append(f"By its kind it is rather the opposite of what you want: {', '.join(opposite)}.")
+        if "too little" in said:
+            against.append(f"It is {said['too little']}.")
+        if "too much" in said:
+            against.append(f"It is {said['too much']}, and you don't want that.")
+        reasons = [f"As you like it: {said['as wanted']}."] if "as wanted" in said else []
+        return Fit(sum(j.points for j in judged) / len(judged), reasons, against)
+
+    def _judged(self, kind: Kind, wish: Wish) -> _Judged | None:
+        """How a kind meets one wish."""
+        share = self.share_below(kind, wish) if wish.colour in (None, kind.colour) else None
+        if share is None:
+            return None
+        if wish.is_unwanted:
+            return self._judged_by_a_dislike(kind, wish, share)
+        is_little = share <= 1 - self._limit
+        points = _points(share, self._limit)
+        if self.is_much(kind, wish):
+            return _Judged(wish, points, "as wanted")
+        return _Judged(wish, points, "too little" if is_little else None, "less")
+
+    def _judged_by_a_dislike(self, kind: Kind, wish: Wish, share: float) -> _Judged | None:
+        """Little of it is as good as none."""
+        if _is_opposite(wish, kind):
+            return _Judged(wish, 0, "opposite")
+        points = min(float(config()["pairing"]["good_from"]), _points(1 - share, self._limit))
+        if self.is_much(kind, wish):
+            return _Judged(wish, points, "too much")
+        if self._tells_nothing(wish, kind.colour):
+            return None
+        is_little = share <= 1 - self._limit
+        return _Judged(wish, points, "as wanted" if is_little and not wish.is_a_fault else None, "less")
+
+
+def _is_opposite(wish: Wish, kind: Kind) -> bool:
+    """By the rule for what to drink: whatever other wines are like, it is far from what they want."""
+    axes = {a: v for a, v in kind.axes.items() if v is not None}
+    return bool(wish.taste and how_met(wish.taste, axes) <= -float(config()["pairing"]["reason_from"]))
+
+
+def _beside(some: Sequence[tuple[str, Wish]], others: str) -> str:
+    """Always beside the other kinds, since none is "crisp" in itself: "more crisp than most white wines, by an estimate"."""
+    of_axes = " and ".join(f"{much} {w.word}" for much, w in some if w.says)
+    said = [f"{of_axes} than {others}, by an estimate"] if of_axes else []
+    said += [f"called {w.word} {much} often than {others} in reviews" for much, w in some if not w.says]
+    return ", and ".join(said)
 
 
 def _points(share: float, limit: float) -> float:

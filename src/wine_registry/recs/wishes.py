@@ -289,6 +289,10 @@ def read_parts(
 def _with_names(
     words: Sequence[str], said: list[_Said], is_a_wine: Callable[[str], bool], all_food: Collection[int] = ()
 ) -> list[_Said]:
+    for wish in said:
+        if _name_in(words, wish):  # "Crémant de Loire" is one name
+            ends = range(min(len(words), wish.start + _LONGEST_NAME), wish.end, -1)
+            wish.end = next((end for end in ends if is_a_wine(" ".join(words[wish.start : end]))), wish.end)
     taken = {*all_food, *(p for w in said for p in range(w.start, w.end))}
     named = names_at(words, is_a_wine, taken)
     names = [_Said(at, end, "name", called(" ".join(words[at:end]))) for at, end in named]
@@ -385,7 +389,7 @@ def _which_of_them(words: Sequence[str], one: _Said, other: _Said) -> Unclear:
 def _name_in(words: Sequence[str], wish: _Said) -> str | None:
     """Prosecco: a name says more than that bubbles are wanted, and "not Prosecco" refuses only that one."""
     said = " ".join(words[wish.start : wish.end])
-    return said if said in _table().file["sparkling_names"] else None
+    return said if any(f"{said} ".startswith(f"{n} ") for n in _table().file["sparkling_names"]) else None
 
 
 _OTHER_END = {"high": "low", "low": "high"}
@@ -520,7 +524,7 @@ def _is_an_ingredient(words: Sequence[str], wish: _Said) -> bool:
 def _names_a_wine(words: Sequence[str], start: int, food: Collection[int]) -> bool:
     names = [called(" ".join(words[start:end])) for end in range(start + 1, min(start + 3, len(words)) + 1)]
     return start not in food and any(
-        BREAK not in n and (ontology.grape_id(n) or ontology.resolve(n)) for n in names
+        BREAK not in n and (ontology.grape_meant(n) or ontology.resolve(n)) for n in names
     )
 
 
@@ -551,7 +555,7 @@ def called(name: str) -> str:
     """The name of a wine in full: "cab" is Cabernet Sauvignon."""
     names = [name, *([name[:-1]] if name.endswith("s") else [])]
     known = (
-        n for n in names if n in _table().file["nicknames"] or ontology.grape_id(n) or ontology.resolve(n)
+        n for n in names if n in _table().file["nicknames"] or ontology.grape_meant(n) or ontology.resolve(n)
     )
     one = next(known, name)  # "Rieslings", but "Graves"
     return str(_table().file["nicknames"].get(one, one))

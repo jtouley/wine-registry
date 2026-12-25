@@ -226,7 +226,7 @@ def read(description: str, names: Collection[str] = ()) -> Reading:
     asked = wishes.read(
         written,
         {p for start, end in spans if _is_a_food(words[start:end], lexicon) for p in range(start, end)},
-        is_a_wine=lambda name: bool(ontology.grape_id(name) or ontology.resolve(name)),
+        is_a_wine=lambda name: bool(ontology.grape_meant(name) or ontology.resolve(name)),
         all_food={
             p for start, end in spans if tuple(words[start:end]) in lexicon.phrases for p in range(start, end)
         },

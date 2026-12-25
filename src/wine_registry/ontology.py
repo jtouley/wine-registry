@@ -11,6 +11,8 @@ import hashlib
 import re
 import unicodedata
 from collections.abc import Container, Hashable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cache, lru_cache
 from itertools import pairwise
@@ -99,7 +101,22 @@ class _Graph:
     rose_places: frozenset[str]  # ids of the places where black grapes do not tell the colour
 
 
+_HELD: ContextVar[_Graph | None] = ContextVar("held", default=None)
+
+
+@contextmanager
+def held() -> Iterator[None]:
+    """Looks once for what is on this computer, and not for every name. For an answer that looks up thousands."""
+    before = _HELD.set(_current())
+    try:
+        yield
+    finally:
+        _HELD.reset(before)
+
+
 def _current(lake: Lake | None = None) -> _Graph:
+    if lake is None and (graph := _HELD.get()):
+        return graph
     return _graph(settings.ONTOLOGY, outside.table(lake or Lake(settings.lake_dir()), "eambrosia_pdo"))
 
 
@@ -665,6 +682,11 @@ def grape_id(name: str | None) -> str | None:
     return graph.grape_names.get(wanted) or graph.cut_grape_names.get(wanted)
 
 
+def grape_meant(name: str) -> str | None:
+    """The grape that somebody names. What people type is never cut off: "merle" is no Merlot."""
+    return _current().grape_names.get(normalise(name))
+
+
 def grape_key(name: str) -> str:
     """What two spellings of one grape have in common: its id, else the normalised name. A name that was cut off has one
     of its own."""
@@ -697,12 +719,13 @@ def entry(kind: str, key: str) -> Mapping[str, Any]:
 
 
 def name(kind: str, key: str) -> str:
-    """What a grape or a place is called, by its id."""
-    return str(entry(kind, key)["name"])
+    """What a grape or a place is called, by its id. The tables hold some that are not in here, a grape that only the reviews
+    know or a place of a register that is missing on this computer: the id of such a grape is its name in small letters."""
+    return str(entry(kind, key).get("name") or key.replace("_", " ").title())
 
 
 def is_blend(grape: str) -> bool:
-    return bool(_current().grapes[grape].get("is_blend"))
+    return bool(entry("grape", grape).get("is_blend"))
 
 
 def all_names(kind: str) -> dict[str, str]:
@@ -713,8 +736,8 @@ def all_names(kind: str) -> dict[str, str]:
 
 
 def path(place: str) -> tuple[str, ...]:
-    """The ids from the country of a place down to itself."""
-    return _current().paths[place]
+    """The ids from the country of a place down to itself: that alone for a place that is not in here."""
+    return _current().paths.get(place, (place,))
 
 
 def place_meant(text: str) -> str | None:
