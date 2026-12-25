@@ -385,6 +385,26 @@ def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model
 
 
 @pytest.mark.dbt
+def test_validate_judges_the_line_of_a_key_that_the_tables_keep(lake, no_text_model, photo, capsys):
+    cellar.store_photo(lake, photo, "front_label")
+    label = {"producer": "Domaine Invente", "vintage": 2020, "legibility": "clear"}
+    reading = {"labels": [label], "unread_bottles": 0}
+    cellar.ingest_photo(lake, photo, "front_label", purpose="cellar", reading=reading)
+    assert len(list(lake.rows("raw_bottle_photos"))) == 2
+    assert cli.main(["build"]) == 0
+    capsys.readouterr()
+    assert cli.main(["validate"]) == 0, capsys.readouterr().out
+    # A later line that breaks a rule is the one that counts. `append` refuses such a line, so it is written by hand.
+    [first, *_] = lake.files("raw_bottle_photos")
+    later = json.loads(first.read_text()) | {"media_type": "text/plain", "ingested_at": "2099-01-01T00:00:00"}
+    first.with_name("later.jsonl").write_text(json.dumps(later) + "\n")
+    capsys.readouterr()
+    assert cli.main(["validate"]) == 1
+    out = capsys.readouterr().out
+    assert "media_type_allowed_values" in out and "primary_key_unique" not in out
+
+
+@pytest.mark.dbt
 def test_a_bottle_without_a_vintage_asks_for_a_photo(lake, no_text_model, capsys):
     assert cli.main(["seed", "seeds/example.yaml"]) == 0 and cli.main(["build"]) == 0
     capsys.readouterr()

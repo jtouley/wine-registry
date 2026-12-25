@@ -270,8 +270,11 @@ class Lake:
                 for line in lines:
                     yield columns | json.loads(line)
 
-    def stage(self, table: str, out: Path) -> int:
-        """Write every line of a table to one Parquet file with the contract's types; returns the line count."""
+    def stage(self, table: str, out: Path, *, latest_only: bool = False) -> int:
+        """Write the lines of a table to one Parquet file with the contract's types; returns how many were written.
+
+        A build stages every line and its base model keeps the latest of each key; `latest_only` writes just those.
+        """
         columns = contracts.load(table).columns
         with duckdb.connect() as con:
             _load(con, table, columns, self.files(table))
@@ -280,8 +283,9 @@ class Lake:
                     f"UPDATE {table} SET hf_blob_uri = replace(hf_blob_uri, ?, ?)",
                     [UNSET_REMOTE, self.remote],
                 )
-            con.execute(f"COPY {table} TO '{_quote(out)}' (FORMAT parquet)")
-            count = con.execute(f"SELECT count(*) FROM {table}").fetchone()
+            rows = f"SELECT * FROM {table}{_the_latest(table) if latest_only else ''}"
+            con.execute(f"COPY ({rows}) TO '{_quote(out)}' (FORMAT parquet)")
+            count = con.execute(f"SELECT count(*) FROM ({rows})").fetchone()
             return count[0] if count else 0
 
     def sources(self) -> dict[str, int]:
@@ -797,6 +801,15 @@ def _load_earlier(con: duckdb.DuckDBPyConnection, table: str, files: Sequence[Pa
         f" QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY {latest} DESC) = 1"
     )
     con.execute(f"INSERT INTO {table} SELECT * FROM on_record")
+
+
+def _the_latest(table: str) -> str:
+    """The clause that keeps of each key the line a base model keeps: the latest, and where those tie the same one."""
+    contract = contracts.load(table)
+    latest = contract.custom("latestBy")
+    ties = [c for c in contract.columns if c not in (*contract.primary_key, latest)]
+    order = ", ".join([f"{latest} DESC", *ties])
+    return f" QUALIFY row_number() OVER (PARTITION BY {', '.join(contract.primary_key)} ORDER BY {order}) = 1"
 
 
 def _rows(path: Path) -> Iterator[dict[str, Any]]:

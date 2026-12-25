@@ -251,7 +251,7 @@ def _validate(args: argparse.Namespace) -> int:
             raw = contracts.names("raw")
             for name in raw:  # the rules of a mart may compare it with these
                 staged = Path(folder) / f"{name}.parquet"
-                lake.stage(name, staged)
+                lake.stage(name, staged, latest_only=True)  # the rows a build judges
                 con.read_parquet(str(staged)).create(name)
             problems += contracts.broken_rules(con, [*raw, *contracts.names("mart")])
         checked = "contracts, ontology, dbt files and the lake's tables"
