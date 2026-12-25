@@ -20,7 +20,7 @@ from PIL import Image
 
 from wine_registry import contracts, finished, renewal, settings, warehouse
 from wine_registry import lake as lake_module
-from wine_registry.enrichment import embeddings
+from wine_registry.enrichment import embeddings, openfoodfacts
 from wine_registry.ingest import cellar
 from wine_registry.ingest.change import NEVER_HERE
 from wine_registry.lake import Lake
@@ -46,6 +46,12 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(socket, "getaddrinfo", here_only)
     yield
     assert not tried, "a test tried to reach another computer"
+
+
+@pytest.fixture
+def no_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A barcode that nobody knows."""
+    monkeypatch.setattr(openfoodfacts, "lookup", lambda code: None)
 
 
 @pytest.fixture

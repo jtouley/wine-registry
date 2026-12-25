@@ -490,7 +490,7 @@ CLAIMS = [
 ]
 FULL = {"storage_unit": "walk_in_cellar", "merchant": "Shop", "purchase_price_usd": 30.0}
 SHOTS = ("label", "again", "failed", "haul", "glass", "gone", "gone-again", "undated", "double")
-SHOTS += ("cider", "cider-again", "too-big", "no-list", "had", "nameless")
+SHOTS += ("cider", "cider-again", "too-big", "no-list", "had", "nameless", "like-failed")
 SHA = {n: warehouse._sha256(n.encode()) for n in SHOTS}
 EVENTS = [
     *(event(wine, "acquired", -9, wine, photo_sha256=SHA["label"], **FULL) for wine in WINDOWS),
@@ -1092,7 +1092,8 @@ LATE_AT_NIGHT = datetime(2026, 6, 16, 1, 30)  # in UTC; in New York it is still 
 
 
 def odd_events() -> list[Row]:
-    wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, *NO_GRAPE, "greek", "short", "meritage-of-merlot"]
+    wines = [*TOLD, *PEAKS, *NO_WINDOW, *SHOWN_AS, *NO_GRAPE]
+    wines += ["greek", "short", "yearless-uncoloured", "meritage-of-merlot"]
     found = [event(wine, "acquired", -9, wine, **FULL) for wine in dict.fromkeys(wines)]
     for name, (history, _) in HISTORIES.items():
         bought = {"purchase_date": NOW.date()} if name == "opened-too-early" else {}
@@ -1154,7 +1155,11 @@ def odd_claims() -> list[Row]:
     for wine, (said, corrected, _) in PEAKS.items():
         found.append(says(wine, producer="Mas Essai", appellation_label="Barolo", **said))
         found.append(says(wine, "owner", 5, **corrected))
-    found.append(says("undated-uncoloured", producer="Mas Essai", appellation_label="Rioja"))
+    rioja = {"producer": "Mas Essai", "appellation_label": "Rioja"}
+    found += [
+        says("undated-uncoloured", **rioja),
+        says("yearless-uncoloured", **rioja, no_year_on_label=True),
+    ]
     for wine in ("only-a-mistake", "tasting-taken-back"):
         found.append(says(wine, producer="Mas Erreur", appellation_label="Planet of Nobody"))
     found.append(says("placeless", producer="Mas Essai", colour="red", vintage=2020))
@@ -1182,6 +1187,7 @@ def odd_photos() -> list[Row]:
         photo("no-list", "front_label", "read", {"labels": "none", "pour_hue": None}),
         photo("nameless", "front_label", "read", reading(0, "")),
         photo("failed", "front_label", "failed"),
+        photo("like-failed", "front_label", "read", reading(0, "Mas Essai"), near_duplicate_of=SHA["failed"]),
     ]
 
 
@@ -1219,11 +1225,16 @@ def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyP
             ]
             + [note("late", IN_DOUBT, 8, recorded_at=NOW + timedelta(days=5))],
         )
+        late = NOW + timedelta(days=5)
         for days, taken_back in enumerate((None, True)):
             at = {"recorded_at": NOW + timedelta(days=days), "taken_back": taken_back}
             of_a_wine = note("undone", None, 9, wine_id="tasting-taken-back", own_bottle=False, **at)
             of_a_bottle = note("undone too", "unplaced", 9, **at)
-            first.append("raw_tasting_notes", [of_a_wine, of_a_bottle])
+            nowhere = note("undone nowhere", "nowhere either", 9, **at)
+            of_a_mistake = note(
+                "undone late", "mistaken-twin", 9, **at | {"recorded_at": late + timedelta(days=days)}
+            )
+            first.append("raw_tasting_notes", [of_a_wine, of_a_bottle, nowhere, of_a_mistake])
         lake = Lake(first.root.rename(root / "l'autre lake"))
         built = build(lake, AS_OF)
     with duckdb.connect(str(lake.root / ".build/registry.duckdb"), read_only=True) as con:
@@ -1312,6 +1323,8 @@ def test_the_queue_says_which_word_is_missing(odd_cellar: OddCellar):
         "unknown_colour:chablis-of-black-grapes"
     )
     assert "drinking window" not in detail("unknown_colour:peak-only")  # it has one, of the owner's years
+    # A colour would give it no window either, as its label states no year.
+    assert detail("unknown_colour:yearless-uncoloured").endswith("the wine has no structure.")
     assert detail("no_ageing_curve:vouvray-brut") == (
         "No ageing curve covers 2016 Mas Essai Vouvray Brut (sparkling white), so it has no drinking window."
         " State the first and the last year of its peak."
@@ -1398,10 +1411,16 @@ def test_what_belongs_to_no_bottle_is_in_no_table_but_asked_about(odd_cellar: Od
 def test_what_was_entered_by_mistake_is_nowhere_and_nothing_is_asked_about_it(odd_cellar: OddCellar):
     built = odd_cellar.built
     names = {bottle("mistaken"), bottle("mistaken-twin"), "only-a-mistake", SHA["failed"]}
-    names |= {"tasting-taken-back", bottle("note undone"), bottle("note undone too")}
+    names |= {
+        "tasting-taken-back",
+        bottle("note undone"),
+        bottle("note undone too"),
+        bottle("nowhere either"),
+    }
     for table, rows in built.tables.items():
         assert not [r for r in rows if names & {str(v) for v in r.values()}], table
     assert not [r for r in built.tables["mart_review_queue"] if "Mas Erreur" in r["detail"]]
+    assert not built.all("mart_review_queue", item_id=f"near_duplicate_photo:{SHA['like-failed']}")
     back = built.one("fct_cellar_inventory", bottle_id=bottle("brought-back"), is_current=True)
     assert (back["status"], back["wine_id"]) == ("opened", "burgundy")
 
@@ -2425,9 +2444,13 @@ def test_who_made_it_is_asked_until_that_label_is_answered(lake: Lake, patched: 
     photo_of(lake, "Juliett", named("Juliett"), nameless("Juliett"), purpose="past")
     again = {"purpose": "past", "replace_reading": True}
     asked.add(photo_of(lake, "Juliett", nameless("Juliett"), named("Juliett"), **again))
+    # Read again, and no wine at all.
+    photo_of(lake, "Kilo", named("Kilo"), nameless("Kilo"), purpose="past")
+    cider = nameless("Kilo") | {"not_wine": "cider"}
+    settled.add(photo_of(lake, "Kilo", named("Kilo"), cider, **again))
 
     items = build(lake, AS_OF).all("mart_review_queue", kind="missing_producer")
-    assert {item["photo_sha256"] for item in items} == asked and len(asked | settled) == 10
+    assert {item["photo_sha256"] for item in items} == asked and len(asked | settled) == 11
     assert all("2015" in item["detail"] and ";" not in item["detail"] for item in items)
 
 

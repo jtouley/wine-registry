@@ -232,6 +232,23 @@ ones stay.
 With `instead`, the wrong entry is taken back and the right one recorded. A bottle that was here before its photo came only loses
 the photo. A bottle is never opened or finished because a photo came again.
 
+### When more is said of a wine they drank
+
+What is said now goes to the time on record (`ingest/occasions.py`). The label decides which wine that is, not the picture: an app
+that sends a photo on makes another file of it. It holds for a photo, for `add_past_wines` and for `log_drunk_elsewhere`.
+
+| On record for the wine | Said now | What follows |
+|---|---|---|
+| one time | nothing new | Nothing is noted, and the answer says what is on record |
+| one time | a word, a score or a day that was not known | It is added there. Words come after those that are there |
+| one time | another score | Asked: it is written there with the answer, or is of another time (`new`) |
+| any | that they had it again (`again`), another day, another place, or one they are drinking now | Another time is noted |
+| several that can be meant | anything new | Asked, with the latest first (`tastings` in `open_labels`), before anything is written |
+| one time, and a bottle is here | anything | Asked, with both: the time with its day, the bottle with its place |
+
+The answer to such a question is a `note_id`, a `bottle_id` or `new`. A bottle that is still here stays as it is unless it is the
+answer. One that was given away was not drunk by them, so words about the wine are of another bottle.
+
 ## Wine on order
 
 What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `ordered` event, and the bottles of one order share an
