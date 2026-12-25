@@ -466,6 +466,7 @@ CLAIMS = [
         "nowhere",
         producer="Somebody\u202e",
         appellation_label="Planet of Test",
+        region_label="Orbit of Test",
         vintage=2021,
         grapes=["Testtwo"],
     ),
@@ -1927,13 +1928,46 @@ def test_an_unresolved_wine_waits_in_the_queue_and_its_bottle_stays_listed(built
     )
     row = built_cellar.first.one("mart_cellar_current", bottle_id=bottle("nowhere"))
     assert (row["needs_review"], row["appellation"], row["producer"]) == (True, "Planet of Test", "Somebody")
-    assert row["window_source"] == "grape"
+    assert (row["region"], row["region_label"], row["window_source"]) == ("Orbit of Test",) * 2 + ("grape",)
     ghost = built_cellar.first.one("mart_cellar_current", bottle_id=bottle("ghost"))
     assert (ghost["display_name"], ghost["needs_review"], ghost["drink_status"]) == (
         "never-described",
         True,
         None,
     )
+    assert (ghost["structure_basis"], ghost["grapes_basis"], ghost["unknown_grapes"]) == (
+        "unknown",
+        "unknown",
+        [],
+    )
+
+
+@dbt
+def test_a_bottle_says_where_its_wines_facts_come_from(built_cellar: BuiltCellar, odd_cellar: OddCellar):
+    same = (
+        "grapes",
+        "usual_grapes",
+        "grapes_basis",
+        "structure_basis",
+        "region",
+        "computed_peak_start",
+        "computed_peak_end",
+        "window_override_reason",
+    )
+    for built in (built_cellar.first, odd_cellar.built):
+        wines = {wine["wine_id"]: wine for wine in built.tables["dim_wines"]}
+        bottles = [b for b in built.tables["mart_cellar_current"] if b["wine_id"] in wines]
+        assert {b["structure_basis"] for b in bottles} > {"unknown"}
+        for here in bottles:
+            assert {c: here[c] for c in same} == {c: wines[here["wine_id"]][c] for c in same}
+    # Only the two columns together tell a grape nobody stated from one that is stated and not known.
+    first = built_cellar.first
+    told = {
+        wine: (here["grapes_basis"], here["unknown_grapes"])
+        for wine in ("no-grape", "unread-grape")
+        for here in first.all("mart_cellar_current", wine_id=wine)
+    }
+    assert told == {"no-grape": ("unknown", []), "unread-grape": ("unknown", ["Mystery Grape"])}
 
 
 @dbt

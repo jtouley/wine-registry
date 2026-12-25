@@ -74,6 +74,7 @@ select
     n.hierarchy,
     coalesce(n.country, c.country_label) as country,
     coalesce(n.region, c.region_label) as region,
+    c.region_label,
     t.grapes,
     t.usual_grapes,
     t.grapes_basis,

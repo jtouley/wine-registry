@@ -10,10 +10,13 @@ select
     w.is_sparkling,
     w.country,
     w.region,
+    w.region_label,
     coalesce(w.appellation_name, w.appellation_label) as appellation,
     w.hierarchy,
     w.grapes,
     w.usual_grapes,
+    w.grapes_basis,
+    w.unknown_grapes,
     b.status,
     b.storage_unit,
     u.storage_name,
@@ -38,6 +41,9 @@ select
     d.peak_start_is_estimate,
     d.peak_end_is_estimate,
     d.drink_by_is_estimate,
+    d.computed_peak_start,
+    d.computed_peak_end,
+    d.window_override_reason,
     case
         when {{ year }} > d.drink_by then 'PAST_PEAK'
         when b.provenance_risk = 'retail_warm_shelf' then 'DRINK_SOON'
@@ -49,6 +55,7 @@ select
     {% for axis in axes() %}
     w.{{ axis }},
     {% endfor %}
+    w.structure_basis,
     w.questions <> [] as needs_review,
     date '{{ var("as_of") }}' as as_of
 from {{ ref('int_bottle_states') }} as b
