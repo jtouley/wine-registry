@@ -39,7 +39,7 @@ EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is expor
 # The marts that are kept, with the models that make them and the staged files those read.
 KEPT = {
     "dim_reference_wines": (
-        ("int_reference_words", "dim_reference_wines"),
+        ("int_reference_words", "int_review_colours", "dim_reference_wines"),
         (
             "corpus",
             "ontology_grape_names",
@@ -286,6 +286,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "time_zone": _time_zone(),
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "title_colours": settings.ontology("colour_words")["titles"],
+        "review_colours": settings.ontology("colour_words")["reviews"],
         "after_peak": settings.ontology("serving")["after_peak"],
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),

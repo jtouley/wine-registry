@@ -97,7 +97,8 @@ models:
     description: Variety as the source writes it.
   - name: colour
     data_type: VARCHAR
-    description: Colour, as the source states it, else as the title plainly states it, else from the grape.
+    description: Colour, as the source states it, else as the title plainly states it, else as the review does,
+      else from the grape.
   - name: country
     data_type: VARCHAR
     description: Country as the source writes it.

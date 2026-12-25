@@ -219,6 +219,7 @@ TITLED = {
     "Quillo Rose\u0301 (Marn)": "rose",  # the accent as a mark of its own
     "Quillo Rosato": "rose",
     "Quillo Rosado Brut": "rose",
+    "Quillo Brut Rosat": "rose",
     "Quillo Rose of Testthree": "rose",
     "Quillo NV Brut Rose (Marn)": "rose",
     "Rosé Blanc de Noirs": "rose",
@@ -236,6 +237,9 @@ CORPUS += [
     outside("Rosé, says the title", "Testthree", colour="red"),
     outside("Quillo Brut Rosé", "Testblend"),
     outside("Quillo Sparkling Red", "Testblend"),
+    outside("told by its review", "Testthree", "A crisp, dry rosé."),
+    outside("Quillo White Port", "Testthree", "This is a rosé."),
+    outside("said by its source", "Testthree", "This is a rosé.", colour="red"),
 ]
 EXTRA = [outside("newcomer", "Testone", "quillo marn")]
 
@@ -2045,20 +2049,26 @@ def test_the_words_of_a_review_move_the_axes_once_and_a_pair_uses_up_its_words(b
 
 
 @dbt
-def test_the_title_states_the_colour_before_the_grape_does_and_after_the_source(built_cellar: BuiltCellar):
+def test_the_title_and_the_review_state_the_colour_before_the_grape_does_and_after_the_source(
+    built_cellar: BuiltCellar,
+):
     wines = {w["title"]: w for w in built_cellar.first.all("dim_reference_wines")}
     assert {title: wines[title]["colour"] for title in TITLED} == TITLED
     assert wines["Rosato 2014 Testthree"]["colour"] == "red"  # its maker is called so
     assert wines["unsaid"]["colour"] == "red"
     assert wines["Rosé, says the title"]["colour"] == "red"
     assert wines["Quillo Sparkling Red"]["colour"] == "red"
+    # The review comes after the title and before the grape.
+    assert wines["told by its review"]["colour"] == "rose"
+    assert wines["Quillo White Port"]["colour"] == "white"
+    assert wines["said by its source"]["colour"] == "red"
     # A rosé of a white blend keeps the structure of the blend; no other colour is given another's.
     pink, red = wines["Quillo Brut Rosé"], wines["Quillo Sparkling Red"]
     assert (pink["colour"], pink["structure_basis"], pink["acidity"]) == ("rose", "grape", 4)
     assert (red["structure_basis"], red["acidity"]) == ("unknown", None)
-    assert settings.ontology("colour_words")["titles"].keys() <= set(
-        contracts.enum("dim_reference_wines", "colour")
-    )
+    words, colours = settings.ontology("colour_words"), set(contracts.enum("dim_reference_wines", "colour"))
+    assert words["titles"].keys() | words["reviews"]["states"].keys() <= colours
+    assert words["reviews"]["outright"].keys() <= words["reviews"]["states"].keys()
 
 
 @dbt
@@ -2132,7 +2142,8 @@ def test_a_failed_build_names_the_broken_rules(built_cellar: BuiltCellar):
 
 @dbt
 def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar: BuiltCellar):
-    reference = {"int_reference_words", "dim_reference_wines", "dim_reference_wines_keeps_its_contract"}
+    models = {"int_reference_words", "int_review_colours", "dim_reference_wines"}
+    reference = models | {"dim_reference_wines_keeps_its_contract"}
     assert reference <= built_cellar.first.ran
     assert not reference & built_cellar.second.ran
     assert "mart_recommendations_keeps_its_contract" in built_cellar.second.ran
@@ -2605,8 +2616,11 @@ def _path(model: str) -> str:
 def rendered(sql: str) -> str:
     """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
     macros = (settings.DBT / "macros" / "text.sql").read_text()
-    steps = settings.ontology("name_normalisation")["steps"]
-    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": lambda _: steps}
+    variables = {
+        "name_steps": settings.ontology("name_normalisation")["steps"],
+        "review_colours": settings.ontology("colour_words")["reviews"],
+    }
+    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
     return jinja2.Environment().from_string(macros + sql).render(names)
 
 
@@ -2624,6 +2638,42 @@ def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: L
     sql = rendered("{{ normalise('t') }}").strip()
     got = con.execute(f"SELECT t, {sql} FROM (SELECT unnest(?::VARCHAR[]) AS t)", [texts]).fetchall()
     assert dict(got) == {t: ontology.normalise(t) for t in texts}
+
+
+# What a review states of its own wine, a red grape called Oskin.
+REVIEWED = {
+    "This is a lean, crisply fruity dry rosé from old vines.": "rose",
+    "A bright, dry rose\u0301.": "rose",
+    "Pale and quick. It's an easygoing Rosato": "rose",
+    "“Gris” in this case means a pale rosé; the Oskin is light.": "rose",
+    "With this in mind, this bright rosato offers cherries.": "rose",
+    "Here is a still white Oskin, tasting of pear.": "white",
+    "A sparkler of the plains. A Blanc de Noirs made with Oskin, it has bite.": "white",
+    "Oskin, vinified as a white wine with great care.": "white",
+    "This is a rosé, not a white wine.": "rose",
+    # Another wine, a comparison, a shade, or a flower.
+    "This works better with the rosé of the house.": None,
+    "Like its rosé partner, this is round.": None,
+    "This wine, and its partner rosé, are for summer.": None,
+    "This is almost a rosé. This is not a rosé.": None,
+    "A blend that lies between rosé and red.": None,
+    "A rosé-coloured red. This rosé hue is lovely.": None,
+    "This has a rose scent and a white pepper note.": None,
+    "A red for white wine lovers, made by this white wine producer.": None,
+    "This one has a deep core, long tannins and more bite than any other rosé.": None,
+    "This is a red wine.": None,
+}
+
+
+def test_a_review_only_states_the_colour_of_its_own_wine():
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE stg_reference_corpus AS SELECT t AS reference_id, t AS note_text, 'Oskin' AS variety"
+        " FROM (SELECT unnest(?::VARCHAR[]) AS t)",
+        [list(REVIEWED)],
+    )
+    got = con.sql(rendered(Path(_path("int_review_colours")).read_text())).fetchall()
+    assert dict(got) == {review: colour for review, colour in REVIEWED.items() if colour}
 
 
 def test_the_names_of_storage_units_are_compared_alike_in_python_and_in_sql():

@@ -51,7 +51,7 @@ new_clause: [but]
 # Written in lower case with a space for any other mark; {grape} is the wine's own grape or blend.
 titles:
   rose: [
-    rosé, rosè, rosato, rosado, cruasé, blush, vin gris, oeil de perdrix, white zinfandel, white merlot,
+    rosé, rosè, rosato, rosado, rosat, cruasé, blush, vin gris, oeil de perdrix, white zinfandel, white merlot,
     bardolino chiaretto, cerasuolo d abruzzo,
     "rose of {grape}", "rose de {grape}", brut rose, rose brut, sparkling rose, rose sparkling, espumante rose,
     pink sparkling, pink brut, pink bubbly, pink moscato, pink port,
@@ -61,3 +61,27 @@ titles:
     white barbera, white meritage, white port, white dry port, white reserva port, porto branco,
   ]
   red: [sparkling red, rouge sparkling, red spumante]
+
+# What the review of a reference wine states of its colour, where the title is silent; it outranks the grape
+# (dbt/models/intermediate/int_review_colours.sql). A colour counts within six words of one of `this_wine`, unless one of
+# `leads_away` stands between or one of `not_before` follows; the phrases of `outright` count anywhere. The first list
+# that matches decides. No red is read from a review: those that seem to call the wine of a white grape red speak of
+# something else. A comma stands for the start of a clause.
+reviews:
+  this_wine: [this, these, is a, is an, s a, s an, are a, are an, means a, means an, ", a", ", an"]
+  states:
+    rose: [rosé, rosato, rosado, pink wine, blush wine]
+    white: [white wine, blanc de noir, blanc de noirs]
+  leads_away: [
+    a, an, the, not, than, like, as, almost, between, either, or, of, for, with, to, by, from, in, its,
+    think,
+  ]
+  not_before: [
+    colored, coloured, color, colour, hue, hued, like, lover, lovers, drinkers, producer, producers,
+    portfolio,
+  ]
+  outright:
+    white: [
+      made as a white wine, vinified as a white wine, made like a white wine, vinified like a white wine,
+      white wine made from red grapes,
+    ]
