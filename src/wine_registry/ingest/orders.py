@@ -304,7 +304,7 @@ def record_arrival(
         if answer:
             return _say_what_differs(change, answer, broken, place, facts)
         whole = _those_that_came_whole(came, broken, place, facts)
-        _refuse_a_day(change, came, day, "arrived_on")
+        _refuse_before_the_order(came, day, "arrived_on")
         for bottle in whole:
             about = {k: bottle[k] for k in ("wine_id", "order_id")}
             _event(change, bottle["bottle_id"], _ARRIVED, at, **about, **place)
@@ -494,7 +494,7 @@ def cancel_order(
         named, answer = _those(change, _Meant(order_id, wine_id, bottles, besides), at, ("cancelled",))
         if answer:
             return answer
-        _refuse_a_day(change, named, day, "cancelled_on")
+        _refuse_before_the_order(named, day, "cancelled_on")
         for bottle in named:
             _event(change, bottle["bottle_id"], "cancelled", at, order_id=bottle["order_id"])
         if at is None:
@@ -705,31 +705,32 @@ def _of(change: Change, order_id: str) -> list[dict[str, Any]]:
     return found
 
 
-def _refuse_a_day(change: Change, found: Iterable[Mapping[str, Any]], day: date | None, name: str) -> None:
-    """A day that is still to come, or before the order."""
-    # Where the owner is, the day may already be the next one.
-    if day and day > change.now.date() + timedelta(days=1):
-        raise ValueError(f"{name} is in the future")
+def _refuse_before_the_order(found: Iterable[Mapping[str, Any]], day: date | None, name: str) -> None:
     since = min((b["purchase_date"] for b in found if b["purchase_date"]), default=None)
     if day and since and day.isoformat() < since:
         raise ValueError(f"{name} is {day}, before the order of {since}.")
 
 
 def _day(said: date | str | None, name: str) -> date | None:
-    """A day, or the text of one. A time is none: it would have to be of some place."""
+    """A day that has come for the owner, or the text of one. A time is none: it would have to be of some place."""
     if isinstance(said, str):
         try:
             said = date.fromisoformat(said.strip()) if said.strip() else None
         except ValueError:
             raise ValueError(f"{name} is a day: YYYY-MM-DD.") from None
-    if said is not None and type(said) is not date:
+    if said is None:
+        return None
+    if type(said) is not date:
         raise ValueError(f"{name} is a day: YYYY-MM-DD.")
+    # When nobody said where the owner is, their day may already be the next one.
+    if said > settings.day_of(settings.utcnow()) + timedelta(days=0 if settings.time_zone() else 1):
+        raise ValueError(f"{name} is in the future")
     return said
 
 
 def _begin(day: date | None) -> datetime | None:
-    """A day as the time of an event: where it begins on this clock, and nobody's guess when there is none."""
-    return settings.start_of(min(day, date.today())) if day else None
+    """A day as the time of an event: where it begins for the owner, and nobody's guess when there is none."""
+    return settings.start_of(min(day, settings.day_of(settings.utcnow()))) if day else None
 
 
 def _now(change: Change, bottle_ids: Sequence[str]) -> dict[str, Any]:

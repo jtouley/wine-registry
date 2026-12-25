@@ -4,7 +4,7 @@ import json
 import re
 import shutil
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from itertools import product
 
 import duckdb
@@ -577,6 +577,32 @@ def test_a_day_can_be_said_as_text_and_a_year_as_a_number(lake):
     assert {found[i]["status_since"] for i in (*came, *cancelled)} == {begins}
     [told] = orders.correct_order(lake, done["order_id"], expected_arrival=date(2099, 3, 1))["orders"]
     assert told["expected_arrival"] == "2099-03-01"
+
+
+@pytest.mark.parametrize(
+    ("zone", "utc", "today"),
+    [
+        ("Asia/Tokyo", datetime(2026, 5, 2, 20), "2026-05-03"),
+        ("Pacific/Honolulu", datetime(2026, 5, 2, 3), "2026-05-01"),
+        ("UTC", datetime(2026, 5, 2, 20), "2026-05-02"),
+    ],
+)
+def test_a_day_is_the_owners_wherever_the_server_runs(lake, monkeypatch, zone, utc, today):
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+    monkeypatch.setattr(settings, "utcnow", lambda: utc)
+    order(lake, RIDGE | {"bottles": 3}, ordered_on=today)
+    waiting = next(iter(cellar.bottles(lake)))
+    with pytest.raises(ValueError, match=f"on order, since {today}"):
+        cellar.log_tasting(lake, waiting, "opened")
+    tomorrow = str(date.fromisoformat(today) + timedelta(days=1))
+    with pytest.raises(ValueError, match="ordered_on is in the future"):
+        order(lake, SHORE | {"bottles": 1}, ordered_on=tomorrow)
+    for step, name in ((orders.record_arrival, "arrived_on"), (orders.cancel_order, "cancelled_on")):
+        with pytest.raises(ValueError, match=f"{name} is in the future"):
+            step(lake, bottles=1, **{name: tomorrow})
+        [bottle_id] = step(lake, bottles=1, **{name: today})["bottles"]
+        since = datetime.fromisoformat(cellar.bottles(lake)[bottle_id]["status_since"])
+        assert str(settings.day_of(since)) == today
 
 
 def test_every_step_can_be_told_first_with_nothing_written(lake):

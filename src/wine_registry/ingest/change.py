@@ -109,7 +109,9 @@ def refuse_unless_it_arrived(bottle: Mapping[str, Any]) -> None:
         return
     since = bottle["status_since"]
     day = (
-        f"{'since' if bottle['status'] == 'on_order' else 'on'} {since[:10]}" if since else "nobody said when"
+        f"{'since' if bottle['status'] == 'on_order' else 'on'} {settings.day_of(datetime.fromisoformat(since))}"
+        if since
+        else "nobody said when"
     )
     then = "Record its arrival first, with record_arrival." if bottle["status"] == "on_order" else ""
     raise ValueError(
