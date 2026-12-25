@@ -39,6 +39,7 @@ assistant_prompts_from: v3 # the first that an assistant was given; those before
 # What the wine on a photo is to the person. Nothing is written until they said: a missing answer is asked for with these
 # words, never taken to mean a new bottle.
 purpose:
+  one_evening_hours: 6 # a wine they are drinking may be the one of a photo of that day, or of so long before midnight
   question: >-
     What is this wine to you? One answer is enough for the whole photo; name the bottles it does not hold for. If a bottle
     looks open or empty, ask about that too.

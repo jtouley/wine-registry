@@ -1396,10 +1396,12 @@ def _was_passed_over(number: int, said: _Said, was_here: bool) -> bool:
 
 def _drunk_before(change: Change, purpose: str | None) -> list[dict[str, Any]]:
     """What is on record of wines that they drank in such a way: tastings, and bottles that are gone. Of one that they
-    are drinking now, what is of today."""
+    are drinking now, what is of today, or of an evening that went on past midnight."""
     notes = [n for n in change.notes() if n["wine_id"] and purpose in _DRUNK and led_to(str(purpose), n)]
     if purpose == "drinking":
-        return [n for n in notes if settings.day_of(n["opened_at"]) == settings.day_of(change.now)]
+        hours = settings.config("extraction")["purpose"]["one_evening_hours"]
+        today, begun = settings.day_of(change.now), as_kept(change.now - timedelta(hours=hours))
+        return [n for n in notes if settings.day_of(n["opened_at"]) == today or n["opened_at"] >= begun]
     gone = [b for b in change.bottles.values() if b["status"] in LEAVES] if purpose == "past" else []
     return notes + gone
 

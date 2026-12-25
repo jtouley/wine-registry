@@ -112,9 +112,9 @@ def minute_of(moment: datetime | str) -> str:
 
 
 def latest_day() -> date:
-    """The last day that has begun: the owner's, and when nobody said where they are the next one, which it may be
-    there already."""
-    return day_of(utcnow()) + timedelta(days=0 if time_zone() else 1)
+    """The last day that has begun: the owner's, and when nobody said where they are the last one that has begun
+    anywhere, which is this long before it does in UTC."""
+    return day_of(utcnow() + (timedelta() if time_zone() else timedelta(hours=14)))
 
 
 def today() -> date:

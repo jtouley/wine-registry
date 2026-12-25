@@ -33,8 +33,6 @@ OF_ONE_WINE = (
     "menu_price",
     "menu_price_for",
 )  # what does not hold for each of several wines drunk together
-# Where nobody said where the owner is, their day may have begun already: somewhere it has, this long before.
-_FIRST_TO_SEE_A_DAY = timedelta(hours=14)
 ONLY_ELSEWHERE = f"{', '.join(SERVED)}: these are for a wine drunk elsewhere, not for a bottle of their own."
 
 
@@ -88,10 +86,12 @@ def when(stated: datetime | date | str | None) -> datetime | date | None:
             stated = stated.date()
     if stated is None:
         return None
-    begins = stated if isinstance(stated, datetime) else settings.start_of(stated)
-    ahead = timedelta() if isinstance(stated, datetime) or settings.time_zone() else _FIRST_TO_SEE_A_DAY
-    if begins - ahead > settings.utcnow():
-        raise ValueError(f"{stated:%Y-%m-%d} is still to come: occurred_at is a day that has been, or today.")
+    if isinstance(stated, datetime):
+        day, is_to_come = settings.day_of(stated), stated > settings.utcnow()
+    else:
+        day, is_to_come = stated, stated > settings.latest_day()
+    if is_to_come:
+        raise ValueError(f"{day} is still to come: occurred_at is a day that has been, or today.")
     return stated
 
 
@@ -275,4 +275,4 @@ def _what_happened(bottle: Mapping[str, Any]) -> str:
 
 def refuse_before(since: datetime | None, occurred: datetime | None, event: str) -> None:
     if since and occurred and occurred < since:
-        raise ValueError(f"occurred_at is before the bottle was {event} ({since:%Y-%m-%d %H:%M} UTC).")
+        raise ValueError(f"occurred_at is before the bottle was {event} ({settings.minute_of(since)}).")

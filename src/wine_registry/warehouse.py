@@ -230,6 +230,7 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
     manifest = {
         "as_of": as_of.isoformat(),
+        "time_zone": variables["time_zone"],
         "built_at": built_at.isoformat(timespec="seconds"),
         **inputs,
         "raw_files": [*read],
@@ -488,6 +489,7 @@ def _is_fresh(lake: Lake, as_of: date) -> bool:
         return False
     wanted = {
         "as_of": as_of.isoformat(),
+        "time_zone": _time_zone(),  # the tables say of some days which they were
         "raw_sha256": lake.fingerprint(),
         "definitions_sha256": definitions(lake),
     }
