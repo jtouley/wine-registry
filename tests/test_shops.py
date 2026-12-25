@@ -385,6 +385,7 @@ def test_a_name_that_several_shops_can_have(
         ("Quill Cellars", "Quill Package Store", "maybe"),
         ("Quill Wine & Beer", "Quill Wine & Spirits", "maybe"),
         ("Quill Wines", "Quill Wine & Spirits", "yes"),
+        ("Quill Wine & Liquor", "Quill Wines", "yes"),
         ("Quill Shop", "Quill Liquors", "yes"),
         ("Quill Beer", "Quill", "maybe"),
         ("Quill Wine Shop", "Quill", "yes"),
@@ -400,3 +401,8 @@ def test_a_name_that_several_shops_can_have(
 )
 def test_words_that_many_shops_have(on_record: str, listed: str, said: str) -> None:
     assert shops.same_shop(on_record, listed, "Osprey") == said
+
+
+def test_the_town_in_a_name_counts_as_a_whole() -> None:
+    assert shops.same_shop("Quill Wines, Port Calder", "Quill Wines", "Port Calder") == "yes"
+    assert shops.same_shop("Port Quill Wines", "Quill Wines", "Port Calder") == "maybe"
