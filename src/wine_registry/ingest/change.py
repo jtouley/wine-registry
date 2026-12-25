@@ -30,12 +30,19 @@ PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
 WEB = "raw_web_facts"
 HERE = ("in_cellar", "opened")
 NEVER_HERE = ("on_order", "cancelled", "arrived_broken")  # that were ordered: dbt's never_here has the same
-LEAVES = ("consumed", "gifted", "flawed_premox")  # events after which the bottle is gone
+FAULTY = ("corked", "flawed_premox", "flawed_other")
+LEAVES = ("consumed", "gifted", *FAULTY)  # after these the bottle is gone
 TASTINGS = ("opened", *LEAVES)
 MISTAKE = "entered_by_mistake"  # the event of a bottle that never was
 # What comes first in the life of a bottle, whatever the dates say. Of what became of an order an arrival counts before
 # a cancellation: a bottle that somebody had in hand did come.
 _FIRST = ("ordered", "acquired", "arrived_broken", "cancelled")
+_IN_WORDS = {  # that do not say it by themselves
+    "gifted": "given away",
+    "corked": "found corked",
+    "flawed_premox": "found faulty",
+    "flawed_other": "found faulty",
+}
 # The status after an event that is not called like it.
 _STATUS_AFTER = {"ordered": "on_order", "acquired": "in_cellar"}
 
@@ -100,7 +107,7 @@ def bottle_among(known: Mapping[str, dict[str, Any]], bottle_id: str) -> dict[st
 
 def ended(bottle: Mapping[str, Any]) -> str:
     """How a bottle left the cellar, and when, in words."""
-    how = bottle["status"].replace("_", " ")
+    how = _IN_WORDS.get(bottle["status"], bottle["status"].replace("_", " "))
     since = bottle["status_since"]
     return f"{how} on {settings.day_of(since)}" if since else f"{how}, nobody said when"
 
@@ -199,6 +206,11 @@ class Change:
         new = {line["note_id"]: _kept(NOTES, line) for line in self.lines[NOTES]}
         notes = (self.noted | new).values()
         return [note for note in notes if bool(note["taken_back"]) == taken_back]
+
+    def first_said(self, table: str, **of: Any) -> datetime:
+        """When this was first written down. What adds to it later is a line of its own, with a later time."""
+        said = [line["recorded_at"] for line in self.lake.rows(table) if of.items() <= line.items()]
+        return datetime.fromisoformat(min(said)) if said else self.now
 
     def mistakes(self) -> set[str]:
         """The bottles that were entered by mistake."""

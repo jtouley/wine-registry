@@ -55,10 +55,11 @@ from pydantic import ValidationError as WrongValues
 
 from . import confirmations, contracts, finished, order_words, provenance, queries, search, settings
 from .ingest import assistant, cellar, drinking, orders, photos, undo, units, web, wines
-from .ingest.change import HERE
+from .ingest.change import FAULTY, HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
 from .lake import Lake, LakeError, Pull, Sync
-from .renewal import Renewal, in_no_table
+from .recs import shops
+from .renewal import Renewal, by_a_newer_version, in_no_table, new_lines
 from .waiting import in_the_background
 from .warehouse import NO_VECTORS, WarehouseError
 
@@ -75,12 +76,16 @@ OUT_OF_REACH = (  # what it says of a change while it has not reached the datase
     "NOT SAVED. The wine server has just started and has not reached the cellar yet, so it does not know what is in it. Tell"
     " the person, and try again in a few minutes"
 )
+BY_A_NEWER_VERSION = (
+    "Something here was recorded by a newer version of this program, so this answer may be without it."
+)
 UPDATED = (  # what the online server says until it has made the tables of the version before anew
     "The wine server was updated and is working its tables out again. Nothing is lost. Ask again in a minute or two."
 )
 WAITS_TO_SEND = 15.0  # seconds until a change that is still on its way to the dataset is answered
 PULL_AFTER = 300.0  # seconds until what other computers added is fetched again before a change
-REPEAT_WITHIN = timedelta(minutes=15)  # the same bottle added twice within this is one call that came twice
+# The same bottle added twice within this is one call that came twice.
+REPEAT_WITHIN = timedelta(minutes=settings.config("extraction")["occasions"]["repeated_call_minutes"])
 MAX_SHOWN = 2000  # characters of one field in a confirmation
 MOST_BOTTLES = 60  # in one call of add_bottle: five cases
 MOST_ORDERS = 5  # to choose from
@@ -105,9 +110,10 @@ mcp: FastMCP = FastMCP(
         "One person's wine cellar.\n"
         "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
         " Where a fact comes from: explain_bottle. How to read a photo: read_photo."
-        " What they ordered, and when it comes: get_orders.\n"
+        " What they ordered, and when it comes: get_orders. Where to buy near a place, and any shop they name:"
+        " find_wine_shops.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
-        " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away),"
+        " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away, corked or otherwise faulty),"
         " add_order (bought and not here yet), update_order (it came, was cancelled or changed),"
         " take_back (undo any of these)."
         " Something is saved only when an answer has `recorded`.\n"
@@ -117,8 +123,9 @@ mcp: FastMCP = FastMCP(
         " they are.\n"
         f"{TASTE_LATER}\n"
         "Look here before you search the web, and say which facts come from the web. What a page says of a wine is kept with"
-        " save_web_pages, so that nobody has to search for it again. When they name a shop, search that"
-        " shop's own site. Show at most three wines with name, size, price and page, and ask which one it is, also when"
+        " save_web_pages, so that nobody has to search for it again. When they name a shop, ask find_wine_shops for it, with"
+        " its town, and search that shop's own site. Show at most three wines with name, size, price and page, and ask which"
+        " one it is, also when"
         " only one fits. Take the year from the bottle or the person, never from the shop, and call a price 'online, store"
         " not confirmed' unless the page names the store.\n"
         "A bottle with no_year_on_record: ask for a photo of its label or capsule when you recommend or show that very"
@@ -329,12 +336,16 @@ def _read(question: Callable[[finished.Reading], dict[str, Any]]) -> dict[str, A
 
 def _notes(lake: Lake, reading: finished.Reading, renewal: Renewal) -> list[str]:
     """What an answer from these tables has to say first."""
-    unsent = in_no_table(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else []
+    here = new_lines(lake, {"raw_files": finished.in_the_dataset(lake)}) if _is_online() else {}
+    unsent, recorded = in_no_table(lake, here), new_lines(lake, reading.manifest)
     notes = [f"{ONLY_HERE}: {'; '.join(unsent)}."] if unsent else []
-    if lacks := [line for line in in_no_table(lake, reading.manifest) if line not in unsent]:
+    if lacks := [line for line in in_no_table(lake, recorded) if line not in unsent]:
         notes.append(f"Recorded, but not in this answer yet: {'; '.join(lacks)}.")
+    if newer := by_a_newer_version(recorded):
+        notes.append(BY_A_NEWER_VERSION)
     # That they are being worked out needs no advice to do it by hand.
-    notes += [note for note in reading.notes if not ((lacks or unsent) and finished.BEHIND in note)]
+    named = lacks or unsent or newer
+    notes += [note for note in reading.notes if not (named and finished.BEHIND in note)]
     if by_others := [note for note in notes if finished.OTHER_DEFINITIONS in note]:
         _log.info(by_others[0])  # changes no answer here, and the person can do nothing about it
     # None of these tools compares tastes, so texts without a vector change no answer.
@@ -348,13 +359,14 @@ def _nothing_to_read(lake: Lake, renewal: Renewal) -> str:
         return "No bottle is on record yet. Add one, from a photo of its label or by its name."
     if trouble := renewal.trouble():
         return "; ".join(map(_for_the_chat, trouble))
-    lacks = "; ".join(in_no_table(lake, {"raw_files": []}))
+    lacks = "; ".join(in_no_table(lake, new_lines(lake, {"raw_files": []})))
     return f"The tables are being worked out for the first time, with {lacks}. Ask again in a minute."
 
 
 _COMMAND = re.compile(
     r"wine-registry (sync|build|init|fetch|correct|seed)|hf auth login|the next sync\b"
-    r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+)\b"
+    r"|\b(log_tasting|add_to_tasting|move_to_wine|correct_from_photo|state_no_year|(take|bring)_back_\w+"
+    r"|occurred_at in tasting)\b"
 )
 _STEP = re.compile(r"\b(record_arrival|cancel_order|correct_order)\b")  # one tool has all of these
 _PLACING = re.compile(r"\bplace_bottles\b")
@@ -601,6 +613,15 @@ async def _write(change: Callable[[Lake], dict[str, Any]], what: str) -> dict[st
 
 
 IN_A_MINUTE = "For about a minute an answer may still lack this, and then names it."
+ONLY_THEY_KNOW = (
+    "Put the question to the person now, and search nothing before they answer. Towns of one name are in several states, and the"
+    " states named here are only those with a shop on record: no reason to choose one, and neither are the web or their records."
+)
+ONLY_THE_KIND = (
+    "Search for the kind of wine, with `search_its_page` and `search_words`. A bottle of theirs stays out of every search, also of"
+    " one to learn what it is like: no maker, name, year, price or note. What isn't on record about it, ask them. Only when they"
+    " want that very wine is it searched by its name."
+)
 CAN_BE_UNDONE = "If they say that it was wrong, take_back undoes all of it."
 
 
@@ -703,7 +724,7 @@ def _without_ids(lake: Lake, text: str) -> str:
 _CODE = re.compile(r"[a-z]+(_[a-z0-9]+)+|[{}]")  # a name that only a program knows
 
 
-_LISTED_IDS = re.compile(r" \([0-9a-f]{8}-[0-9a-f-]{27}(, [0-9a-f]{8}-[0-9a-f-]{27})*\)")
+_LISTED_IDS = re.compile(r" \((note )?[0-9a-f]{8}-[0-9a-f-]{27}(, [0-9a-f]{8}-[0-9a-f-]{27})*\)")
 
 
 def _for_a_person(lake: Lake, message: str) -> str:
@@ -853,6 +874,8 @@ async def add_bottle(
 RESULTS = {
     "new_bottle": "adds a bottle",
     "drunk": "is noted as drunk, adds none",
+    "already_drunk": "is on record as drunk already, nothing is added to that",
+    "already_gone": "is on record as a bottle that is gone, nothing is added to that",
     "opened": "marks your bottle as opened, adds none",
     "consumed": "marks your bottle as drunk, adds none",
     "looked_at": "adds none, only looked at",
@@ -867,9 +890,10 @@ RESULTS = {
 NO_WINE_OF_THEIRS = {"no_producer", "not_wine", "looked_at", "not_said"}
 NOTHING_TO_RECORD = {"question", "waits", *NO_WINE_OF_THEIRS}
 ASK_WHICH = (
-    "Nothing was written. For each of open_labels ask the person whether it is one of its candidates or another bottle."
-    " Then call this again with the same photo and reading, and with answers."
+    "Nothing was written. For each of open_labels ask the person whether it is one of its candidates, one of its"
+    " tastings, or another bottle or another time. Then call this again with the same photo and reading, and with answers."
 )
+NOT_THEIR_WORDS = "Anything they said of the wine is not saved by this: tell them so, or give it, with the wine_id, to a tool that takes it."
 
 
 @mcp.tool(title="Add a bottle from its photo", annotations=WRITE)
@@ -896,8 +920,8 @@ async def ingest_bottle_photo(
     answers: Annotated[
         dict[int, str] | None,
         Field(
-            description="For open_labels, by label number: the bottle_id it is, or `new` for one more bottle. Labels"
-            " left out stay open; {} leaves them all open and records the rest."
+            description="For open_labels, by label number: the bottle_id it is, the note_id of the tasting it is, or"
+            " `new` for one more bottle. Labels left out stay open; {} leaves them all open and records the rest."
         ),
     ] = None,
     confirmation: Confirmation = None,
@@ -911,7 +935,8 @@ async def ingest_bottle_photo(
     shows them what would be saved and waits for a yes. It is saved only when the answer has `recorded`. A photo from
     the chat is not kept, so don't say that it is. A label that may be of a bottle they have adds nothing: it comes back
     in open_labels, and the person says which it is. changes_to_confirm lists what the photo says otherwise about a
-    bottle that was here: ask, then use update_bottle.
+    bottle that was here: ask, then use update_bottle. What they say of the wine, such as that it was disappointing, is
+    not saved by this tool: say so, or give it, with the wine_id of the answer, to a tool that takes it.
     """
     source = await anyio.to_thread.run_sync(partial(_photo, image_path, image_base64))
     details: dict[str, Any] = {
@@ -936,6 +961,7 @@ async def ingest_bottle_photo(
     look = partial(_guarded, lambda: record(_lake_to_change(), dry_run=True))
     plan = await anyio.to_thread.run_sync(look)
     del plan["recorded"]  # what the cellar says of itself, before anything is written
+    news = plan.pop("would_record", True)
     if plan["read"] is None:
         raise ToolError("Nothing was written: read the photo first (read_photo), and pass on what you read.")
     if plan.pop("question"):
@@ -953,6 +979,11 @@ async def ingest_bottle_photo(
         return plan | {
             "next": "Nothing was written, and there is nothing to save: don't offer to keep the photo."
         }
+    if not news:
+        return plan | {
+            "next": "Nothing was written: all of this is on record already.",
+            "what_they_said": NOT_THEIR_WORDS,
+        }
     question, shown, adds = await anyio.to_thread.run_sync(
         partial(_what_it_does, plan, details, source is not None)
     )
@@ -960,7 +991,7 @@ async def ingest_bottle_photo(
     if ask := await _confirm(ctx, question, shown, confirmation, also=sent, new_bottles=adds):
         return ask
     names = ", ".join(str(label["read"]) for label in plan["labels"][:5]) or photo_role
-    return await _write(record, f"Photo: {names}")
+    return await _write(record, f"Photo: {names}") | {"what_they_said": NOT_THEIR_WORDS}
 
 
 def _results(plan: Mapping[str, Any]) -> set[str]:
@@ -1120,22 +1151,48 @@ async def _put_together(
     return await _step(ctx, record, in_words, confirmation)
 
 
-IN_SHORT = {"opened": "Opened", "consumed": "Drunk", "gifted": "Given away", "flawed_premox": "Faulty"}
+IN_SHORT = {
+    "opened": "Opened",
+    "consumed": "Drunk",
+    "gifted": "Given away",
+    "corked": "Corked",
+    "flawed_premox": "Oxidised",
+    "flawed_other": "Faulty",
+}
+HAPPENED = {
+    "opened": "is open since",
+    "consumed": "you drank on",
+    "gifted": "you gave away on",
+    "corked": "you found corked on",
+    "flawed_premox": "you found faulty on",  # older lines have it for any fault
+    "flawed_other": "you found faulty on",
+}
+TURNED_OUT = {
+    "consumed": "there was nothing wrong with it",
+    "corked": "it was corked",
+    "flawed_premox": "it was oxidised",
+    "flawed_other": "it was faulty",
+}
 DONE = {
     "opened": "opened this bottle? It stays in your cellar as open",
     "consumed": "drank this bottle? It then leaves your cellar",
     "gifted": "gave this bottle away? It then leaves your cellar",
-    "flawed_premox": "found this bottle faulty? It then leaves your cellar",
+    "corked": "found this bottle corked? It then leaves your cellar",
+    "flawed_premox": "found this bottle oxidised? It then leaves your cellar",
+    "flawed_other": "found this bottle faulty? It then leaves your cellar",
 }
 
 
-@mcp.tool(title="Opened, drunk or given away", annotations=WRITE)
+@mcp.tool(title="Opened, drunk, given away or faulty", annotations=WRITE)
 async def log_tasting_event(
     ctx: Context,
     bottle_id: BottleId,
     status: Annotated[
         Annotated[str, _OneOf("raw_bottle_events", "event_type", only=tuple(DONE))],
-        Field(description="consumed: drunk. flawed_premox: faulty, such as corked or oxidised."),
+        Field(
+            description="consumed: drunk. A faulty bottle is corked, flawed_premox when it was oxidised, or flawed_other,"
+            " with what was wrong in notes: what they say of it then does not count as their taste."
+        ),
     ],
     day: Annotated[
         str | None,
@@ -1155,38 +1212,95 @@ async def log_tasting_event(
     When they have several of the wine, ask which place it was taken from, unless that is clear. Never ask for a score.
     What they like in general is no note on this bottle and can't be saved here yet: say so. It shows them what it
     records and waits for a yes. It is saved only when the answer has `recorded`. When it was another bottle ("no, the
-    other one"), take_back the first, then record the right one.
+    other one"), take_back the first, then record the right one. When a bottle they drank "was corked, by the way", give
+    that one's bottle_id again with the new status: its entry is changed, and no other bottle is touched.
     """
 
     said = _given(notes=notes, paired_dish=paired_dish)
     when = _guarded(lambda: _the_day(day))
 
-    def look() -> tuple[dict[str, Any], str, bool]:
+    def look() -> tuple[dict[str, Any], str, bool, dict[str, Any] | None]:
         lake = _lake_to_change()
         if (bottle := cellar.bottles(lake).get(bottle_id)) is None:
             raise ValueError(f"There is no bottle {bottle_id[:60]!r}: take the id from query_cellar.")
-        if adds := drinking.would_add(lake, bottle, status, {"occurred_at": when, **said}):
-            cellar.log_tasting(lake, bottle_id, status, occurred_at=when, check=True, **said)
-        return bottle, wines.name(wines.on_record(lake).get(bottle["wine_id"], {})), adds
+        otherwise = drinking.ended_otherwise(bottle, status)
+        if adds := otherwise or drinking.would_add(lake, bottle, status, {"occurred_at": when, **said}):
+            cellar.log_tasting(
+                lake, bottle_id, status, occurred_at=when, instead=otherwise, check=True, **said
+            )
+        name = wines.name(wines.on_record(lake).get(bottle["wine_id"], {}))
+        return bottle, name, adds, _the_one_before(lake, bottle) if status in FAULTY else None
 
-    bottle, name, adds = await anyio.to_thread.run_sync(partial(_guarded, look))
+    bottle, name, adds, before = await anyio.to_thread.run_sync(partial(_guarded, look))
     if not adds:
-        return {
-            "already_recorded": STATUS[bottle["status"]]
-            + (
-                f" since {settings.day_of(bottle['status_since'])}"
-                if bottle["status_since"]
-                else ", nobody said since when"
-            ),
-            "next": "Nothing was written. If they mean another bottle of the wine, take its id from query_cellar.",
-        }
-    asked = {"wine": name, "day": when or NOT_SAID, **said}
-    if ask := await _confirm(ctx, f"Record that you {DONE[status]}.", asked, confirmation):
+        return _nothing_to_add(bottle, bool(said))
+    otherwise = drinking.ended_otherwise(bottle, status)
+    is_new = bottle["status"] in HERE and bottle["status"] != status
+    asked = {"wine": name, "day": when or (NOT_SAID if is_new else None), **said}
+    if ask := await _confirm_which(ctx, _what_to_record(bottle, status), asked, confirmation, before):
         return ask
     return await _write(
-        lambda lake: cellar.log_tasting(lake, bottle_id, status, occurred_at=when, **said),
+        lambda lake: cellar.log_tasting(lake, bottle_id, status, occurred_at=when, instead=otherwise, **said),
         f"{IN_SHORT[status]}: {name}",
     )
+
+
+def _nothing_to_add(bottle: Mapping[str, Any], said_something: bool) -> dict[str, Any]:
+    since = f" since {_since(bottle)}" if bottle["status_since"] else ", nobody said since when"
+    return {
+        "already_recorded": STATUS[bottle["status"]] + since,
+        "wine_id": bottle["wine_id"],
+        "next": "Nothing was written. If they mean another bottle of the wine, take its id from query_cellar.",
+    } | ({"what_they_said": NOT_THEIR_WORDS} if said_something else {})
+
+
+def _what_to_record(bottle: Mapping[str, Any], status: str) -> str:
+    """The question: a new status, one in place of that on record, or something to add to that."""
+    if bottle["status"] != status and not drinking.ended_otherwise(bottle, status):
+        return f"Record that you {DONE[status]}."
+    happened, since = HAPPENED[bottle["status"]], bottle["status_since"]
+    ended = f"the bottle that {f'{happened} {_since(bottle)}' if since else happened.rsplit(' ', 1)[0]}"
+    if bottle["status"] != status:
+        return f"Change what is on record of {ended}: {TURNED_OUT[status]}?"
+    return f"Add this to what is on record of {ended}?" + ("" if since else " No day is on record.")
+
+
+def _since(bottle: Mapping[str, Any]) -> str:
+    return str(settings.day_of(bottle["status_since"])) if bottle["status_since"] else "nobody said when"
+
+
+async def _confirm_which(
+    ctx: Context,
+    question: str,
+    asked: dict[str, Any],
+    confirmation: str | None,
+    before: Mapping[str, Any] | None,
+) -> InputRequiredResult | dict[str, Any] | None:
+    """The question, with the bottle that they drank `before`, if there is one that they can mean."""
+    if before is None:
+        return await _confirm(ctx, question, asked, confirmation)
+    asked["you drank one before"] = f"{_since(before)}. Say no if it was that one"
+    that_one = (
+        f"The one they drank before has the bottle_id {before['bottle_id']}: give that when they mean it."
+    )
+    try:
+        ask = await _confirm(ctx, question, asked, confirmation)
+    except ToolError as no:
+        raise ToolError(f"{no} {that_one}") from no
+    return ask | {"another_one": that_one} if isinstance(ask, dict) else ask
+
+
+def _the_one_before(lake: Lake, bottle: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The last bottle of the same wine that is on record as drunk, when this one is still closed. "It was corked" can
+    mean that one: then this one stays as it is, so the question shows both."""
+    drunk = [
+        b
+        for b in cellar.bottles(lake).values()
+        if b["wine_id"] == bottle["wine_id"] and b["status"] == "consumed"
+    ]
+    if bottle["status"] != "in_cellar":
+        return None
+    return max(drunk, key=lambda b: b["status_recorded_at"], default=None)
 
 
 def _the_day(said: str | None) -> date | None:
@@ -1205,7 +1319,9 @@ STATUS = {
     "opened": "open",
     "consumed": "drunk",
     "gifted": "given away",
+    "corked": "corked",
     "flawed_premox": "faulty",
+    "flawed_other": "faulty",
     "on_order": "on order and not here yet",
     "cancelled": "an order that was cancelled",
     "arrived_broken": "broken when it arrived",
@@ -1268,15 +1384,21 @@ async def save_web_pages(
 ) -> dict[str, Any] | InputRequiredResult:
     """Keep what you read about wines on the web, each fact with its page, so that it is there the next time.
 
-    Search with your own tools, by the wine's name alone, and open the pages, the producer's own first; never vivino.com. Bring
-    all pages in one call. A wine of theirs goes by the wine_id that look_up_wine or explain_bottle gives, any other by its
-    wine_name. Copy a few exact words, never your summary. A page about another year is other_vintage, however well the rest
-    fits: its facts are not this wine's. What only a search result or an AI's answer says settles nothing: mark it so. If a page
-    did not open, say so, and never give a search result's words as the page's.
+    Search with your own tools, by the wine's name alone, and open the pages, the producer's own first; never vivino.com.
+    Bring all pages in one call. A wine of theirs goes by the wine_id that look_up_wine or explain_bottle gives, any other
+    by its wine_name. Copy a few exact words, never your summary: the years of a window, the alcohol and the shares stand in
+    them. A page about another year is other_vintage, however well the rest fits: its facts are not this wine's. What only a
+    search result or an AI's answer says settles nothing: mark it so. If a page did not open, say so, and never give a
+    search result's words as the page's.
 
     When it matters how wines taste, as with a crisp one to buy, open the page of each wine that is left to choose from and bring
     its taste_words. Put a wine that is described so before one that nobody described, and say whose words they are: a shop
     praises what it sells. A wine without a description is unknown, not worse.
+
+    A drinking window that a critic, the producer or a shop gives for this wine goes into windows, with whose it is. It counts
+    before the years worked out here, and after the person's own. "Now" is the year the page was written: without a day on the page
+    there are no years, so say that instead. Producer, place, colour, grapes with their shares and alcohol are used where neither
+    the person nor the label states them.
 
     It shows them what it saves and waits for a yes. It is saved only when the answer has `recorded`. When a page
     turns out to be about something else, save it again with what it is about.
@@ -1332,7 +1454,11 @@ def _window_in_words(window: Mapping[str, Any]) -> str:
         if window.get("first_year")
         else f"{window['first_after']} to {window['last_after']} years after the vintage"
     )
-    return f"{years}, says {window['stated_by']}"
+    day = f" on {window['stated_on']}" if window.get("stated_on") else ""
+    words = (
+        f', worked out from the words "{window["worked_out_from"]}"' if window.get("worked_out_from") else ""
+    )
+    return f'{years}, says the {window["voice"]} "{window["stated_by"]}"{day}{words}'
 
 
 def _as_it_is(lake: Lake, bottle_id: str) -> str:
@@ -1351,10 +1477,43 @@ def _what_goes_back(lake: Lake, plan: undo.TakenBack) -> tuple[dict[str, Any], l
         changed = _differences(lake, now or {}, then or {}, wines.FIELDS)
         if changed and then and any(then.get(k) for k in wines.NAMES):
             lines[f"wine {len(lines) + 1}"] = f"{wines.name(now or then)}: {changed}"
-    if plan.notes:
-        lines["what you said of the taste"] = "no longer kept"
     lines |= _pages_go_back(plan.pages)
-    return lines, [str(line) for line in lines.values()]
+    short = [str(line) for line in lines.values()]
+    return lines | _tastings_that_go(plan), short + ["what you said of the taste"] * bool(plan.notes)
+
+
+def _tastings_that_go(plan: undo.TakenBack) -> dict[str, str]:
+    names = ("tasting", *(f"tasting {n}" for n in range(2, len(plan.notes) + 1)))
+    return {name: _unsaid(*of) for name, of in zip(names, plan.notes, strict=False)}
+
+
+def _unsaid(now: Mapping[str, Any] | None, then: Mapping[str, Any] | None) -> str:
+    """Of a tasting: which of the words go, or come back, and what else is then otherwise."""
+    if now is None or then is None:
+        said = ", ".join(filter(None, _said_of_it(now or then or {}).values()))
+        return ("no longer on record" if now else "on record again") + (f": {said}" if said else "")
+    words, before = (about["note_text"] or "" for about in (now, then))
+    lines = [f"no longer “{words.removeprefix(before).strip()}”"] if not before.startswith(words) else []
+    lines += [f"again “{before.removeprefix(words).strip()}”"] if not words.startswith(before) else []
+    is_now, was = _said_of_it(now), _said_of_it(then)
+    lines += [
+        f"{was.get(k, 'as if never said')} (now: {is_now.get(k, 'unknown')})"
+        for k in {**is_now, **was}
+        if k != "notes" and was.get(k) != is_now.get(k)
+    ]
+    return ", ".join(lines) or "as it was"
+
+
+def _said_of_it(note: Mapping[str, Any]) -> dict[str, str]:
+    """What a tasting holds, each part in words."""
+    named = {
+        name: f"{SAID_AS.get(name, name).replace('_', ' ')} {_worded(note[column])}"
+        for name, column in {**drinking.TASTE, **drinking.SERVED}.items()
+        if note[column] is not None
+    }
+    words, day = note["note_text"], note["opened_at"]
+    named |= {"notes": f"“{words}”"} if words else {}
+    return named | ({"day": f"on {settings.day_of(day)}"} if day else {})
 
 
 def _bottles_go_back(lake: Lake, plan: undo.TakenBack) -> dict[str, Any]:
@@ -1716,7 +1875,8 @@ def query_cellar(
     they buy it again. When there is none, the answer says what was searched
     and what comes closest: name that before you say that they have none. What is left out is unknown: say so. Call the years
     under estimated_years estimates. usual_grapes are only what is usual there, since nobody stated any: never say that
-    the wine is made of them. When you show a bottle with no_year_on_record, ask for a photo of its label.
+    the wine is made of them. facts_from_the_web are from the pages it names, not from the label: say whose word it is. When you
+    show a bottle with no_year_on_record, ask for a photo of its label.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
@@ -1754,7 +1914,8 @@ def get_drink_now_queue(
     A bottle without a window says why in `reason`, and that is not a reason to wait: nobody knows its years, so name
     none. For white and red,
     call it once for each. There are no pairing rules here yet: for a meal choose from this queue, by date and place, and
-    say that the match with the dish is your own judgement.
+    say that the match with the dish is your own judgement. facts_from_the_web are from the pages it names, not from the label:
+    say whose word it is.
     """
 
     def queue(reading: finished.Reading) -> dict[str, Any]:
@@ -1813,13 +1974,68 @@ def look_up_wine(
 
     The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
     a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
-    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. For
-    bottles of a place or a grape use query_cellar.
+    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. Not
+    so when they want something like a bottle of theirs from a shop: then its name stays out of every search, so go by what is on
+    record, and ask them for the rest. For bottles of a place or a grape use query_cellar.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
         found = search.find_each(reading.con, [{"text": label} for label in labels], limit=limit)
         return {"labels": found, "outside_data": provenance.outside(reading.manifest)}
+
+    return _read(find)
+
+
+@mcp.tool(title="Wine shops near a place", annotations=READ)
+def find_wine_shops(
+    place: Annotated[
+        str,
+        Field(
+            max_length=100,
+            description="Town and state, such as 'Springfield, IL', or a ZIP code, in the person's own words. Only the United States"
+            " is listed. When they say only 'near me', ask them for it: never take it from their account, their time zone or an earlier"
+            " purchase.",
+        ),
+    ],
+    looking_for: Annotated[
+        str | None,
+        Field(
+            max_length=300, description="The kind of wine: colour, place, grape, sweetness, sparkling or not."
+        ),
+    ] = None,
+    shop: Annotated[
+        str | None,
+        Field(
+            max_length=100,
+            description="The name of the shop they speak of, or the one on record for that bottle when they say 'the shop where"
+            " I bought it'. Only the name.",
+        ),
+    ] = None,
+    radius_miles: Annotated[
+        float, Field(gt=0, le=100, description="How far a shop may be, in a straight line.")
+    ] = 10,
+    limit: Annotated[int, Field(ge=1, le=50, description="How many shops.")] = 10,
+) -> dict[str, Any]:
+    """The shop that they name, as in "I bought it at Dram Liquors in Quillhaven", or shops near a place where they could buy wine.
+
+    Whenever they name a shop, call this with it as `shop` before you search the web, whatever they ask about the wine, and go by
+    `about_the_shop`. For wine like one of theirs, look that one up first, and pass on its place, grape and colour. An answer with
+    `question` has no shops: put that to the person and wait. Don't settle it yourself.
+
+    The shops come from a stored listing that knows nothing of their stock. So search the web: a shop's own page with its
+    `search_its_page` first, then the `search_words`, and look at what is under `check`. In searches of your own too, name only
+    the kind of wine: no maker, year, price or note of a bottle of theirs, unless they want that very wine. Say "online, store
+    not confirmed" unless the page names the shop, and to call before going where `call_first` is true. Ask about `to_confirm`
+    only when they say that they bought there.
+
+    End with the `credit`, word for word, whenever you name a shop from here.
+    """
+
+    def find(reading: finished.Reading) -> dict[str, Any]:
+        found = shops.find_wine_shops(
+            reading.con, place, radius_miles=radius_miles, looking_for=looking_for, limit=limit, shop=shop
+        )
+        return {"next": ONLY_THEY_KNOW if found["question"] else ONLY_THE_KIND} | found
 
     return _read(find)
 

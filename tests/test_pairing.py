@@ -413,6 +413,11 @@ def test_the_average_is_that_of_its_place_and_the_owners_words_go_before_it(cell
     noted = pair(cellar(MYSTERY, change=change, fct_tasting_notes=note, **more), "goat cheese salad")
     assert "white wines from Somewhere, and what you wrote about it." in noted["pairings"][0]["reasons"][-1]
     assert noted["pairings"][0]["_points"] > plain["_points"]
+    of_a_faulty_bottle = [note[0] | {"is_faulty": True}]
+    faulty = pair(
+        cellar(MYSTERY, change=change, fct_tasting_notes=of_a_faulty_bottle, **more), "goat cheese salad"
+    )
+    assert faulty["pairings"][0]["_points"] == plain["_points"]
 
 
 def test_no_year_on_the_label_is_said_and_asked_about_no_more(cellar):

@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import itertools
 import json
 import shutil
 import socket
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import duckdb
 import httpx2
@@ -23,7 +26,7 @@ from PIL import Image
 
 from wine_registry import contracts, finished, ontology, renewal, settings, warehouse
 from wine_registry import lake as lake_module
-from wine_registry.enrichment import embeddings, outside
+from wine_registry.enrichment import embeddings, openfoodfacts, outside
 from wine_registry.ingest import cellar
 from wine_registry.ingest.change import NEVER_HERE
 from wine_registry.lake import Lake
@@ -52,6 +55,12 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture
+def no_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A barcode that nobody knows."""
+    monkeypatch.setattr(openfoodfacts, "lookup", lambda code: None)
+
+
+@pytest.fixture
 def lake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
     """An empty lake in a temporary folder, with no remote."""
     root = tmp_path / "lake"
@@ -59,6 +68,21 @@ def lake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
     monkeypatch.setenv("WINE_REGISTRY_LAKE", str(root))
     monkeypatch.delenv("WINE_REGISTRY_AS_OF", raising=False)
     return Lake(root)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
+    """Set the time, as in "2026-10-01T21:30", where the owner lives: in the evening it is the next day in UTC."""
+    zone = "America/New_York"
+    monkeypatch.setenv("WINE_REGISTRY_TIME_ZONE", zone)
+
+    def at(text: str) -> None:
+        there = datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone))
+        now = there.astimezone(UTC).replace(tzinfo=None)
+        ticks = itertools.count()  # no two lines at one moment
+        monkeypatch.setattr(settings, "utcnow", lambda: now + timedelta(microseconds=next(ticks)))
+
+    return at
 
 
 @pytest.fixture(params=["HF_TOKEN", "a saved login"])
@@ -113,6 +137,7 @@ def rendered() -> Callable[[str], str]:
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
+        "web_facts": settings.config("web_facts"),
     }
     names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
 
@@ -149,9 +174,12 @@ def tables() -> Tables:
     return build
 
 
-def export(lake: Lake, tables: Tables, *bottles: str, **manifest: Any) -> None:
+def export(
+    lake: Lake, tables: Tables, *bottles: str, shops: Iterable[Mapping[str, Any]] = (), **manifest: Any
+) -> None:
     """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now."""
-    con = tables(mart_cellar_current=[{"bottle_id": b, "display_name": b} for b in bottles])
+    cellar = [{"bottle_id": b, "display_name": b} for b in bottles]
+    con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops])
     (lake.root / "manifest.json").unlink(missing_ok=True)
     (lake.root / "warehouse").mkdir(exist_ok=True)
     known = {}
@@ -254,6 +282,30 @@ def hub(monkeypatch: pytest.MonkeyPatch) -> FakeHub:
     return hub
 
 
+SHOPS_RELEASE = "2031-05-21.0"
+
+
+def wine_shop(
+    shop_id: str, name: str, *, miles: float = 0, town: str = "Quillhaven", **more: Any
+) -> dict[str, Any]:
+    """A shop so many miles north of the middle of Quillhaven."""
+    return {
+        "shop_id": shop_id,
+        "name": name,
+        "listed_as": "beer_wine_spirits_store",
+        "address": f"{len(shop_id)} Invented St",
+        "town": town,
+        "state": "VT",
+        "zip": "05999",
+        "latitude": 44.5 + miles / 69.09,
+        "longitude": -73.2,
+        "is_open_stated": True,
+        "confidence": 0.9,
+        "release": SHOPS_RELEASE,
+        **more,
+    }
+
+
 def store_shops(lake: Lake, folder: Path, patch: pytest.MonkeyPatch, *places: Mapping[str, Any]) -> Path:
     """Store a release of Overture Maps with these places: the file that config/shops.yaml says how to make, with an entry
     for it beside those of the catalog. Returns that file."""
@@ -270,7 +322,7 @@ def store_shops(lake: Lake, folder: Path, patch: pytest.MonkeyPatch, *places: Ma
     entry = {
         "id": config["source"],
         "title": "Invented places",
-        "version": "2031-05-21.0",
+        "version": SHOPS_RELEASE,
         "licence": {"id": "cc0-1.0", "name": "CC0 1.0", "stated_at": "its page"},
         "citation": "Nobody (2031)",
         "source": {"landing_url": "https://example.org", "files": {"shops": file}},
@@ -302,6 +354,7 @@ def write_overture(path: Path, *places: Mapping[str, Any]) -> None:
     usual = {
         "version": 1,
         "category": "liquor_store",
+        "under": "shopping",
         "alternates": None,
         "address": ("1 Invented St", "Quillhaven", "05999", "VT", "US"),
         "at": (44.5, -73.2),
@@ -317,7 +370,7 @@ def write_overture(path: Path, *places: Mapping[str, Any]) -> None:
                 "names": {"primary": place["name"]},
                 "taxonomy": {
                     "primary": place["category"],
-                    "hierarchy": ["shopping", place["category"]],
+                    "hierarchy": [place["under"], place["category"]] if place["category"] else None,
                     "alternates": place["alternates"],
                 },
                 "addresses": [

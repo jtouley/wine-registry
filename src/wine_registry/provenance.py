@@ -43,6 +43,8 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
     if found := rows(reading.con, "SELECT * FROM mart_cellar_current WHERE bottle_id = ?", [bottle_id]):
         [bottle] = found
         name, worked_out = bottle["display_name"], _worked_out(reading.con, bottle)
+        if from_pages := bottle.get("facts_from_the_web"):
+            worked_out = {"nobody_stated_but_a_web_page_says": from_pages, **worked_out}
     else:
         if bottle_id not in bottles(lines):
             lines = here

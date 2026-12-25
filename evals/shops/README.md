@@ -28,7 +28,7 @@ cases as shops (50 held out, 90 set on), because the names of one shop may well 
 - **The price is questions:** about 6 of 10 such pairs are asked about, and a quarter of the right ones. Real records and real towns will
   have fewer names this close.
 - **Eight of 150 went unrecognised:** a number written as a digit (three), "St" for Street, a dropped apostrophe (two), a town written
-  in one word, and a shop called Castle noted with its town, Castle Ferry. The answer gives the noted name and asks which shop it is.
+  in one word, and a shop called Castle noted with its town, Castle Ferry. When they name such a shop, the answer says that none is listed.
 - **The rule was changed twice.** At first a name with another kind of shop was a yes, which no pair here showed: the review of the pull
   request did. Then 50 new shops showed "Cork Lantern Beer" taken for "Cork Lantern", in 8 of 150. Both sets now belong to the names the rule
   is set on, and the held-out ones were written after its last change and used once. Whoever changes it again needs new ones.

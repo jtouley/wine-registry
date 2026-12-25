@@ -26,6 +26,7 @@ select
     w.abv,
     w.importer,
     w.barcode,
+    w.facts_from_the_web,
     {% for axis in axes() %}
     w.{{ axis }},
     {% endfor %}

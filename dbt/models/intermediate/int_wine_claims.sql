@@ -84,6 +84,15 @@ merged as (
         {% for field in fields %}
         arg_min({{ field }}, strength) as {{ field }},
         {% endfor %}
+        -- Which facts only reference data gives. A page goes before those (int_wine_facts).
+        list_filter([
+            {% for fact in ["appellation_label", "region_label", "country_label", "colour", "abv"] %}
+            case
+                when list_contains({{ var("web_facts")["weaker_than_a_page"] }}, arg_min(source, strength) filter (where {{ fact }} is not null))
+                    then '{{ fact }}'
+            end{{ "," if not loop.last }}
+            {% endfor %}
+        ], lambda fact: fact is not null) as only_in_reference_data,
         arg_min(vintage, strength) as stated_vintage,
         min(strength) filter (where vintage is not null) as vintage_strength,
         case when arg_min(is_nv, strength) then min(strength) filter (where is_nv is not null) end as nv_strength,

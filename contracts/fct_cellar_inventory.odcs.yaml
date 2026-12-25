@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cellar_inventory
 name: Cellar inventory, event by event
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -26,7 +26,7 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "What happened."
-        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
+        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
       - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived; of acquired without a purchase date or an order it is the time that was recorded."}
       - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of dim_wines, or an open item of mart_review_queue while nobody has described it. An earlier row may name a wine the bottle was corrected away from, which is no longer asked about."}
@@ -61,13 +61,13 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Status before the event; null for the first."
-        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
       - name: status
         logicalType: string
         physicalType: VARCHAR
         required: true
         description: "Status after the event."
-        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: flawed_premox}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
       - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for the bottle's latest event."}
     quality:
       - id: inventory_conservation
@@ -75,7 +75,7 @@ schema:
         severity: error
         type: sql
         description: "A bottle can only be opened, drunk, given away or found faulty when it is in the cellar or already open."
-        query: "SELECT COUNT(*) FROM {object} WHERE event_type IN ('opened', 'consumed', 'gifted', 'flawed_premox') AND COALESCE(prior_status, 'absent') NOT IN ('in_cellar', 'opened')"
+        query: "SELECT COUNT(*) FROM {object} WHERE event_type IN ('opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other') AND COALESCE(prior_status, 'absent') NOT IN ('in_cellar', 'opened')"
         mustBe: 0
       - id: first_event_is_ordered_or_acquired
         dimension: consistency

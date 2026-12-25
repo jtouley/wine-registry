@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_tasting_notes
 name: Tasting notes by wine
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -43,6 +43,7 @@ schema:
         enum:
           - {value: glass}
           - {value: bottle}
+      - {name: is_faulty, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It was said of a faulty bottle: that tells nothing about the wine, and mart_palate leaves it out. False for what was said of it on an earlier day, before anybody found a fault, and for a wine drunk elsewhere, which has no bottle here."}
     quality:
       - id: bottle_exists
         dimension: consistency

@@ -33,6 +33,7 @@ tools:
   - query_cellar
   - get_drink_now_queue
   - look_up_wine
+  - find_wine_shops
   - explain_bottle
   - get_orders
   - read_photo

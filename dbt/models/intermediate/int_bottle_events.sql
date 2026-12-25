@@ -8,7 +8,7 @@
 with events as (
     select
         *,
-        event_type in ('consumed', 'gifted', 'flawed_premox') as is_the_end,
+        event_type in ('consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other') as is_the_end,
         event_type in ('acquired', 'arrived_broken', 'cancelled') as settles_an_order
     from {{ ref('raw_bottle_events') }}
     where bottle_id not in (select bottle_id from {{ ref('raw_bottle_events') }} where event_type = 'entered_by_mistake')

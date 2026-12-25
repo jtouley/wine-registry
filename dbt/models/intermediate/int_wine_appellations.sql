@@ -10,7 +10,7 @@ with labels as (
         {{ normalise("appellation_label") }} as label,
         {{ normalise("appellation_label || ' ' || cuvee") }} as whole,
         ' ' || {{ normalise("cuvee") }} || ' ' as cuvee
-    from {{ ref('int_wine_claims') }}
+    from {{ ref('int_wine_facts') }}
 ),
 
 tiers as (

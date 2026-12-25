@@ -17,17 +17,18 @@ claims as (
                 case when list_has_any(string_split({{ normalise("c.cuvee") }}, ' '), l.unoaked) then 'unoaked' end
             ) as oak_regime
         ),
-        g.only_name as grape,
+        -- Of a page's only one that the ontology knows: a page can write anything there, and a name is no place for it.
+        case when not (c.has_grapes_of_a_page and g.unknown_names <> []) then g.only_name end as grape,
         g.shares,
         concat_ws(' ', c.producer, c.appellation_label, c.classification, c.cuvee, '') as said,
-        string_split({{ normalise("g.only_name") }}, ' ') as grape_words,
+        string_split({{ normalise("grape") }}, ' ') as grape_words,
         -- What tells the grape in a name: its first and its last word ("Barbera d'Asti", "Verduno Pelaverga"), but no
         -- colour or other word that many grapes share. One in the middle is mostly a "d" or a "de".
         list_filter([grape_words[1], grape_words[-1]], lambda w: w <> '' and not list_contains(l.fillers, w)) as telling_words,
         -- The whole name is compared in any alphabet; normalise leaves only the Latin one.
         list_has_any(string_split({{ normalise("said") }}, ' '), telling_words)
-        or contains({{ name_key("said") }}, {{ name_key("g.only_name") }}) as says_the_grape
-    from {{ ref('int_wine_claims') }} as c
+        or contains({{ name_key("said") }}, {{ name_key("grape") }}) as says_the_grape
+    from {{ ref('int_wine_facts') }} as c
     cross join label_words as l
     left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
 )
@@ -98,6 +99,9 @@ select
     c.abv,
     c.importer,
     c.barcode,
+    list_filter(
+        coalesce(c.facts_from_the_web, []), lambda fact: t.colour_basis = 'page' or not starts_with(fact, 'colour: ')
+    ) as facts_from_the_web,
     {% for axis in axes() %}
     coalesce(
         c.{{ axis }},

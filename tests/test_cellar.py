@@ -1055,9 +1055,70 @@ def test_opened_then_consumed_with_notes(lake):
     [photo] = lake.rows("raw_bottle_photos")
     assert first["photo_sha256"] == photo["photo_sha256"] and photo["photo_role"] == "pour_color"
     assert photo["extraction_status"] == "skipped"
-    for status in ("opened", "consumed", "gifted", "flawed_premox"):
+    for status in ("opened", "consumed", "gifted", "corked", "flawed_premox", "flawed_other"):
         with pytest.raises(ValueError, match="consumed"):
             cellar.log_tasting(lake, bottle_id, status)
+
+
+@pytest.mark.parametrize("fault", ["corked", "flawed_premox", "flawed_other"])
+def test_a_faulty_bottle_is_gone_and_what_was_wrong_is_noted(lake, fault):
+    bottle_id, other = add(lake), add(lake)
+    answer = cellar.log_tasting(lake, bottle_id, fault, notes="Wet cardboard.")
+    states = cellar.bottles(lake)
+    assert (states[bottle_id]["status"], states[other]["status"]) == (fault, "in_cellar")
+    [note] = lake.rows("raw_tasting_notes")
+    assert (note["note_id"], note["note_text"]) == (answer["note_id"], "Wet cardboard.")
+    with pytest.raises(ValueError, match=r"already gone: found (corked|faulty)"):
+        cellar.log_tasting(lake, bottle_id, fault, notes="It was awful.")
+
+
+@pytest.mark.parametrize(("first", "then"), [("consumed", "corked"), ("flawed_premox", "consumed")])
+def test_a_bottle_that_ended_otherwise_is_put_right_when_asked_to(lake, first, then):
+    bottle_id = add(lake)
+    drunk = cellar.log_tasting(lake, bottle_id, first, notes="Dull.", occurred_at=date(2026, 5, 1))
+    with pytest.raises(ValueError, match="already gone.*`instead` puts it right"):
+        cellar.log_tasting(lake, bottle_id, then)
+    with pytest.raises(ValueError, match="and not on 2026-05-09.*leave the day out"):
+        cellar.log_tasting(lake, bottle_id, then, occurred_at=date(2026, 5, 9), instead=True)
+    answer = cellar.log_tasting(lake, bottle_id, then, notes="By the way.", instead=True)
+    state = cellar.bottle_state(lake, bottle_id)
+    assert (answer["event_id"], state["status"]) == (drunk["event_id"], then), "one end, said anew"
+    assert settings.day_of(state["status_since"]) == date(2026, 5, 1), "the day stays"
+    notes = wines.latest(lake, "raw_tasting_notes").values()
+    assert {n["note_text"]: settings.day_of(n["opened_at"]) for n in notes} == {
+        "Dull.": date(2026, 5, 1),
+        "By the way.": date(2026, 5, 1),
+    }
+
+
+def test_the_day_can_come_with_the_word_that_it_was_corked(lake):
+    bottle_id = add(lake)
+    cellar.log_tasting(lake, bottle_id, "consumed", notes="Dull.")
+    cellar.log_tasting(lake, bottle_id, "corked", occurred_at=settings.today(), instead=True)
+    state, [note] = cellar.bottle_state(lake, bottle_id), wines.latest(lake, "raw_tasting_notes").values()
+    assert state["status"] == "corked" and state["status_since"] == note["opened_at"] is not None
+
+
+@pytest.mark.parametrize("given", ["in_cellar", "opened", "gifted"])
+def test_only_a_bottle_that_was_drunk_or_faulty_ended_otherwise(lake, given):
+    bottle_id = add(lake)
+    if given != "in_cellar":
+        cellar.log_tasting(lake, bottle_id, given)
+    if given == "gifted":
+        with pytest.raises(ValueError, match="already gone: given away, nobody said when.$"):
+            cellar.log_tasting(lake, bottle_id, "corked", instead=True)
+    else:
+        cellar.log_tasting(lake, bottle_id, "corked", instead=True)
+    kinds = [e["event_type"] for e in wines.latest(lake, "raw_bottle_events").values()]
+    assert (
+        kinds[0] == "acquired"
+        and kinds[1:]
+        == {
+            "in_cellar": ["corked"],
+            "opened": ["opened", "corked"],
+            "gifted": ["gifted"],
+        }[given]
+    ), "a line of its own, and nothing in place of another"
 
 
 def test_without_a_word_on_the_taste_there_is_no_note(lake):

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_review_queue
 name: "What needs a look"
-version: 0.3.0
+version: 0.5.0
 status: draft
 domain: wine
 description:
@@ -33,6 +33,10 @@ schema:
           - {value: no_ageing_curve, description: "Appellation, colour and vintage are known, but no ageing curve covers the wine, for example a sparkling wine from a place known for still ones. It has no drinking window until the owner states one."}
           - {value: missing_peak_year, description: "The owner stated only the first or only the last peak year, and no curve gives the other, so the wine has no drinking window."}
           - {value: contradictory_peak, description: "The peak years stated in several lines lie before the vintage or cross. The stronger one stands, the other was left out."}
+          - {value: published_windows_disagree, description: "Published drinking windows share no year, or one page has two of the same voice, so none is used, or none of theirs meets the peak the owner stated, which stands."}
+          - {value: page_of_another_producer, description: "A page names another producer than the one on record, or two pages name two while nobody stated one. Nothing of such a page is used."}
+          - {value: pages_disagree, description: "Pages of one kind, the producer's own or all others, say different things about what nobody else states. None of it is used."}
+          - {value: page_contradicts, description: "A page says something else than the owner or the label, whose word stands."}
           - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, never acquired, both arrived and cancelled, or moved while it was on order. What cannot have happened was left out of its history."}
           - {value: mistake_in_doubt, description: "A bottle that was taken back as entered by mistake, and arrived, was opened, drunk or tasted by an entry written after that, on another computer. It stays out of the cellar until it is brought back."}
           - {value: note_without_bottle, description: "A tasting note about a bottle that is not on record. It was left out of fct_tasting_notes."}
