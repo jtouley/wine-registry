@@ -31,6 +31,9 @@ flowchart TD
 | `raw/bottle_events/` | Acquired, moved, corrected, opened, consumed, gifted, faulty |
 | `raw/tasting_notes/` | Scores and notes |
 | `raw/storage_units/` | What the owner calls each place where bottles are kept, and how cold it is there |
+| `raw/taste_remarks/` | What the person said about wine, word for word |
+| `raw/taste_readings/` | How a remark was read: the aspects of wine it speaks of, and the feeling about each |
+| `raw/bottle_origins/` | How bottles came: subscription, gift, to try, chosen, bought again |
 | `raw/vivino/` | Vivino answers, as received |
 | `raw/external_snapshots/` | Pinned open datasets |
 | `warehouse/`, `manifest.json` | The tables, rebuilt from the above |
@@ -111,6 +114,32 @@ command line and only with `--read-with-api`.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.
+
+## What the person says about wine
+
+`taste/`. Nobody is asked for a score. The person talks about wine, and what they say is kept in two parts:
+
+- **The remark** is their own words, what they were about, and on what occasion. A wine that is on no record keeps the name they
+  gave it. Words that hold no feeling about wine are not kept.
+- **The reading** is made by the assistant they talk to, with the instructions in `config/taste_prompt.md`. It has one line per
+  aspect: an axis, a tasting word, a grape, a place, a style, an occasion, a dish or the wine as a whole; the feeling about it;
+  and the words it rests on. A comparison ("not as crisp as the other one") names the other wine. What the ontology has no term
+  for is kept as `other`, and counts for nothing.
+
+A reading is checked before anything is written. Its quote has to be in the words and its term in the ontology. A grape or a place
+has to be named in them, as it is written or as a transcript would hear it: the reader says which words stand for the name, and
+those are compared with every name there is, by letters and by sound (`taste/names.py`). What fails is refused with the reason. So
+is a bottle spoiled by its cork: that is a fault, not a taste.
+
+The check can't tell whether a feeling was read rightly, and now and then one is read in that nobody had. So the person gets one
+line that says what was noted, and can take it back. Later remarks replace earlier ones by a new line, and kept words can be read
+again with better instructions.
+
+A tasting word keeps its own term. What it says about the seven axes is this project's estimate (`ontology/taste_words.yaml` and
+the taxonomy), so "crisp" is not kept as "high acidity".
+
+How a bottle came is kept as said, for a bottle, a wine or a winery, and never worked out from the number of bottles. None of this
+changes the cellar.
 
 ## From a label to a drinking window
 

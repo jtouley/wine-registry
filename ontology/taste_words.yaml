@@ -1,0 +1,134 @@
+# How a person's taste is said back to them, in words that need no wine course, and what their own words mean.
+# The names and explanations are this project's; so are the shares under `several` and the list `sounds`, which are estimates.
+
+# The seven axes of tasting_taxonomy.yaml.
+#   name       what it is called to a person
+#   is         what it feels like, for someone who never heard the word
+#   a_lot      how a wine with much of it is described, to follow "wines that are ..."
+#   a_little   the same with little of it
+axes:
+  acidity:
+    name: freshness
+    is: "acidity: the sourness that makes your mouth water, as in lemon or a green apple"
+    a_lot: fresh and lively
+    a_little: soft, without much bite
+  minerality:
+    name: a stony or salty side
+    is: "what people call mineral: a taste of wet stone, chalk or sea salt rather than of fruit"
+    a_lot: stony or a little salty
+    a_little: more about fruit than about stone
+  body:
+    name: weight
+    is: "body: how heavy it feels in the mouth, as cream does against water"
+    a_lot: full and weighty
+    a_little: light
+  tannin:
+    name: drying grip
+    is: "tannin: the drying feeling on your gums, as from strong black tea"
+    a_lot: firm, with a drying grip
+    a_little: smooth, without a drying grip
+  oak_level:
+    name: oak
+    is: "the taste of the barrel: vanilla, toast, sweet spice"
+    a_lot: clearly oaky
+    a_little: free of oak, or nearly
+  fruit_ripeness:
+    name: ripe fruit
+    is: "how ripe the fruit tastes: jam and raisins at one end, tart berries and green apple at the other"
+    a_lot: ripe and fruity
+    a_little: lean, with tart fruit
+  aromatic_spice:
+    name: spice and perfume
+    is: "how much it smells of flowers, herbs, pepper or spice"
+    a_lot: spicy or perfumed
+    a_little: quiet on the nose
+
+# Everyday words that mean several of these at once. The shares run from -1 to 1. Any other word means what
+# tasting_taxonomy.yaml says, on one axis; an aroma without an entry there means the average of its family.
+several:
+  crisp: {acidity: 1, oak_level: -0.4, fruit_ripeness: -0.4, body: -0.3}
+  fresh: {acidity: 1, oak_level: -0.3, fruit_ripeness: -0.3}
+  bright: {acidity: 1, fruit_ripeness: -0.2}
+  sharp: {acidity: 1, body: -0.3}
+  bite: {acidity: 0.7, tannin: 0.3}
+  light: {body: -1, tannin: -0.4, oak_level: -0.3}
+  easy: {body: -0.5, tannin: -0.7}
+  soft: {tannin: -0.7, acidity: -0.5}
+  smooth: {tannin: -1, acidity: -0.3}
+  round: {acidity: -0.5, body: 0.4, tannin: -0.4}
+  heavy: {body: 1, oak_level: 0.3, fruit_ripeness: 0.3}
+  big: {body: 1, tannin: 0.4, fruit_ripeness: 0.3, oak_level: 0.3}
+  bold: {body: 1, tannin: 0.4, fruit_ripeness: 0.3, oak_level: 0.3}
+  rich: {body: 1, fruit_ripeness: 0.4, oak_level: 0.4, acidity: -0.3}
+  buttery: {oak_level: 0.7, body: 0.5, acidity: -0.5}
+  fruity: {fruit_ripeness: 0.7, oak_level: -0.3}
+  jammy: {fruit_ripeness: 1, body: 0.3, acidity: -0.3}
+  dry: {fruit_ripeness: -0.6, tannin: 0.4}
+  bitter: {tannin: 1}
+  thin: {body: -1}
+  watery: {body: -1}
+  elegant: {body: -0.5, oak_level: -0.3, tannin: -0.3}
+  sour: {acidity: 1, fruit_ripeness: -0.3}
+  juicy: {fruit_ripeness: 0.4, acidity: 0.4, tannin: -0.3}
+  grassy: {acidity: 0.4, aromatic_spice: 0.4, fruit_ripeness: -0.4}
+  full: {body: 1}
+  mellow: {tannin: -0.6, acidity: -0.4}
+  rough: {tannin: 1}
+  scratchy: {tannin: 1}
+  velvety: {tannin: -0.7, body: 0.3}
+  boozy: {body: 0.5, fruit_ripeness: 0.5}
+  hot: {body: 0.5, fruit_ripeness: 0.5}
+  alcoholic: {body: 0.5, fruit_ripeness: 0.5}
+  strong: {body: 0.7, fruit_ripeness: 0.3}
+  intense: {body: 0.5, aromatic_spice: 0.5}
+  weak: {body: -0.8}
+  harsh: {tannin: 0.8, acidity: 0.4}
+
+# Words people say about a smell or a taste that tell nothing about an axis. They are known, so that a liking for them is kept.
+known: [
+  petrol, diesel, kerosene, cat pee, wet wool, wet dog, barnyard, farmyard, funky, horsey, sweaty, cidery, nutty, bready, yeasty,
+  smoky, gamey, meaty, earthy, honeyed, musty, soapy, metallic, medicinal, rubbery,
+  fizzy, sticky, burnt, bland, boring, plain, simple, complex,
+]
+
+# A bottle spoiled by its cork says nothing about their taste, nor about the wine.
+faults: [corked, corky, cork taint]
+
+# What people call a place in speech, where a label leaves it out ("Product of France") or means a narrower one (the
+# appellation Bourgogne).
+places:
+  fr-burgundy: [burgundy, burgundies, burgundian]
+  fr: [france, french]
+  it: [italy, italian]
+  es: [spain, spanish]
+  pt: [portugal, portuguese]
+  de: [germany, german]
+  at: [austria, austrian]
+  us: [united states, american, america, usa, us, states]
+  au: [australia, australian, aussie]
+  nz: [new zealand, kiwi]
+  ar: [argentina, argentinian, argentine]
+  cl: [chile, chilean]
+  za: [south africa, south african]
+  gr: [greece, greek]
+  hu: [hungary, hungarian]
+
+# How a name sounds, to tell a misheard one ("barrel oh") from one that was never said. Pairs of a pattern and what stands for
+# it, one after the other, on a name without accents and spaces. Made for English ears.
+sounds:
+  - ["sch|ch|sh", s]
+  - ["tch", s]
+  - ["ph", f]
+  - ["gn", n]
+  - ["ck", k]
+  - ["c(?=[eiy])", s]
+  - ["[cq]u?", k]
+  - ["x", ks]
+  - ["z", s]
+  - ["w", v]
+  - ["gh|h", ""]
+  - ["ee|ea|ie|ei|y", i]
+  - ["oo|ou|eu|ue", u]
+  - ["ai|e", i]
+  - ["eau|au", o]
+  - ['(.)\1+', '\1']

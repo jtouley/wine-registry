@@ -1,0 +1,82 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_taste_remarks
+name: What was said about wine
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner said about wine, in their own words. The reading of the words is kept apart, in raw_taste_readings, so that a better one can be made later."
+  usage: "Append one line per remark. A remark is taken back by a line with the same remark_id that says so; one that takes the place of an earlier one names it in `replaces`."
+  limitations: "Private. Only words about wine belong here: nothing about health, other people or whatever else came up beside it. Having, trying or being sent a wine is no remark, and a remark changes nothing in the cellar."
+schema:
+  - name: raw_taste_remarks
+    physicalName: raw_taste_remarks
+    physicalType: table
+    logicalType: object
+    description: "One row per remark."
+    dataGranularityDescription: "One row per remark_id."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/taste_remarks}
+      - {property: latestBy, value: recorded_at}
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the remark.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said, by the owner's calendar. Null when nobody knows."}
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of remark it is. An opinion says the most about their taste."
+        enum:
+          - {value: opinion, description: "What they think of a wine, or of wine in general."}
+          - {value: request, description: "What they asked for: a wish, not yet an opinion."}
+          - {value: choice, description: "They took a wine that was suggested, or picked it out themselves."}
+          - {value: refusal, description: "They turned a suggested wine down."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "Their words as they said them, slips and all. Null only in the line that takes the remark back."}
+      - name: about_kind
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the entries of `about` are. Null when the talk was of no wine in particular, or of one that is not on record."
+        enum:
+          - {value: bottle, description: "Bottles of the cellar, by bottle_id."}
+          - {value: wine, description: "Wines on record, by wine_id."}
+          - {value: winery, description: "Producers and all they make, by name."}
+      - {name: about, logicalType: array, physicalType: "VARCHAR[]", description: "The bottles, wines or wineries the words are about.", items: {logicalType: string}}
+      - {name: about_name, logicalType: string, physicalType: VARCHAR, description: "What they called a wine that is not on record. Its place and grape count for nothing until a later line names the wine in `about`."}
+      - {name: any_vintage, logicalType: boolean, physicalType: BOOLEAN, description: "True when they meant a wine without saying which year they had: `about` then stands for its name, not for its vintage."}
+      - {name: occasion, logicalType: string, physicalType: VARCHAR, description: "When, where or with what they had it, if they said so."}
+      - name: meant_for
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whose taste it speaks of. Only `themselves` counts for the profile."
+        enum:
+          - {value: themselves, description: "Their own taste."}
+          - {value: someone_else, description: "A guest, a gift: somebody else's taste."}
+          - {value: dish, description: "What a dish or an occasion calls for, whatever they like otherwise."}
+      - {name: replaces, logicalType: string, physicalType: VARCHAR, description: "remark_id of an earlier remark that this one takes the place of."}
+      - {name: taken_back, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True in the line that takes the remark back: it no longer counts."}
+    quality:
+      - id: words_unless_taken_back
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "A remark that stands has their words."
+        query: "SELECT COUNT(*) FROM {object} WHERE NOT taken_back AND trim(coalesce(words, '')) = ''"
+        mustBe: 0
+      - id: about_says_what_it_names
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "What the words are about comes with what kind of thing it is, and neither goes without the other."
+        query: "SELECT COUNT(*) FROM {object} WHERE (about_kind IS NULL) <> (len(coalesce(about, [])) = 0)"
+        mustBe: 0
+      - id: replaces_another
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A remark does not take its own place."
+        query: "SELECT COUNT(*) FROM {object} WHERE replaces = remark_id"
+        mustBe: 0

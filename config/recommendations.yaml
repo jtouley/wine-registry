@@ -8,6 +8,18 @@ weights: {structure: 0.5, notes: 0.5} # spec
 # A personal_score_10 at or above this counts as liked; the weight of a tasting is score - threshold + 1.
 liking_threshold: 7.0
 
+# What the person says about wine (contracts/raw_taste_remarks.odcs.yaml).
+taste:
+  # True: an opinion on wine is noted without asking for a yes each time. The person is told what was noted and can take
+  # it back. Adding, moving or removing a bottle always asks. Only the person sets this, in profile.yaml.
+  note_without_asking: false
+  longest_remark: 2000 # characters
+  # When a name that a reading understood can be what they said: 0 to 100, rapidfuzz ratio of the letters or the sounds, the
+  # better of the two. It has to be this like the words, and no more than this behind the name that is most like them. Set on
+  # 54 made-up mishearings (50 kept) and 32 names a reader could add from knowledge (none let through but synonyms).
+  name_likeness: 50
+  name_behind_closest: 15
+
 # A wine above either limit is never recommended. A wine whose value is not known passes. Null switches a limit off.
 hard_filters:
   max_abv: 15.0 # percent by volume

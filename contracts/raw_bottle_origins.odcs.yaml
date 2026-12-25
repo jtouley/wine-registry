@@ -1,0 +1,48 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: raw_bottle_origins
+name: How bottles came to the owner
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "How a bottle, a wine or all of a winery's bottles came to the owner, as they said it."
+  usage: "What was said of the bottle goes before what was said of its wine, and that before what was said of its winery; then the latest counts. A line about a winery also covers the bottles that come later."
+  limitations: "Only what was said. Nothing is worked out from the number of bottles or the shop. No way a bottle comes says that it was liked, except the two that they gave as their reason: chosen and bought_again."
+schema:
+  - name: raw_bottle_origins
+    physicalName: raw_bottle_origins
+    physicalType: table
+    logicalType: object
+    description: "One row per statement."
+    dataGranularityDescription: "One row per origin_id."
+    customProperties:
+      - {property: layer, value: raw}
+      - {property: lakePath, value: raw/bottle_origins}
+      - {property: latestBy, value: recorded_at}
+    properties:
+      - {name: origin_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the statement.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - name: about_kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What `about` is."
+        enum:
+          - {value: bottle, description: "One bottle, by bottle_id."}
+          - {value: wine, description: "Every bottle of a wine, by wine_id: also one that was never in the cellar."}
+          - {value: winery, description: "Every bottle of a producer, by name."}
+      - {name: about, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle, the wine or the winery."}
+      - name: came_by
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How it came to them."
+        enum:
+          - {value: subscription, description: "Sent by a club or a subscription: somebody else picked it."}
+          - {value: gift, description: "Given to them."}
+          - {value: to_try, description: "Bought to find out what it is like."}
+          - {value: chosen, description: "Bought on purpose, because they like it."}
+          - {value: bought_again, description: "They had it before and bought more of it."}
+          - {value: unknown, description: "They don't know, or no longer: an earlier statement doesn't count."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "How they said it."}

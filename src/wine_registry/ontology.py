@@ -525,6 +525,19 @@ def grape_id(name: str | None) -> str | None:
     return _current().grape_names.get(normalise(name)) if name else None
 
 
+def name(kind: str, key: str) -> str:
+    """What a grape or a place is called, by its id."""
+    graph = _current()
+    return str((graph.grapes if kind == "grape" else graph.nodes)[key]["name"])
+
+
+def all_names(kind: str) -> dict[str, str]:
+    """Every normalised name of the grapes or the places, to the id it stands for."""
+    graph = _current()
+    names = graph.grape_names if kind == "grape" else graph.names
+    return {name: key for name, key in names.items() if key}
+
+
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
     """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
