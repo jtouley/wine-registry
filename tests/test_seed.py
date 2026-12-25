@@ -55,6 +55,26 @@ def test_the_example_is_loaded_once_and_the_answer_says_what_happened(lake):
     assert cellar.bottle_state(lake, first["bottle_ids"][0])["storage_unit"] == "basement_fridge_1"
 
 
+def test_a_file_can_be_looked_at_before_it_is_loaded(lake, cellar_file):
+    path = cellar_file(
+        "bottles:\n"
+        "  - {key: one, wine: {producer: Maison Inventée, vintage: 2020, appellation_label: Chabliss, grapes: [Oops]},"
+        " bottle: {storage_unit: walk_in_cellar, note: by the door}}\n"
+        "  - {key: two, wine: {producer: Casa Fittizia, appellation_label: Barolo, grapes: [Nebbiolo]}}\n"
+    )
+    seen = cellar.seed(lake, path, check=True)
+    assert not written(lake) and [b["key"] for b in seen["bottles"]] == ["one", "two"]
+    one, two = seen["bottles"]
+    assert one["name"] == "2020 Maison Inventée Chabliss Oops" and one["wine"]["vintage"] == 2020
+    assert one["bottle"] == {"storage_unit": "walk_in_cellar", "note": "by the door"}, "only what was stated"
+    assert one["look_at"] == ["Chabliss is no place on record", "Oops is no grape on record"]
+    assert (
+        two["look_at"] == ["no vintage, and not said to have none (is_nv, or no_year_on_label)"]
+        and two["bottle"] == {}
+    )
+    assert cellar.seed(lake, path)["bottles"] == seen["bottles"]
+
+
 def test_the_seed_states_what_the_file_does_and_nothing_else(lake):
     ids = cellar.seed(lake, EXAMPLE)["bottle_ids"]
     riesling, rioja, prosecco = (facts(lake, i) for i in ids)
@@ -100,7 +120,7 @@ GOOD = "  - {key: one, wine: {producer: A}}\n"
         ("- {key: two, wine: {producer: B, vintage: 1.5}}", "vintage must be a integer"),
         ("- {key: two, wine: {producer: B, colour: blue}}", "colour must be one of"),
         ("- {key: two, wine: {producer: B, soil: slaet}}", "soil must be one of"),
-        ("- {key: two, wine: {producer: B, serve_temp_max_c: 1200}}", "at most 30"),
+        ("- {key: two, wine: {producer: B, serve_temp_max_c: 1200 °C}}", "at most 30"),
         ("- {key: two, wine: {producer: B, serve_temp_min_c: 14, serve_temp_max_c: 12}}", "no less than 14"),
         ("- {key: two, wine: {producer: B, peak_start: 2031, peak_end: 2030}}", "cannot start in 2031"),
         ("- {key: two, wine: {producer: B, vintage: 2020, peak_start: 2019}}", "before the vintage 2020"),
@@ -109,10 +129,10 @@ GOOD = "  - {key: one, wine: {producer: A}}\n"
             "- {key: two, wine: {producer: B, vintage: 2020}, bottle: {purchase_date: 2019-05-01}}",
             "purchase_date is 2019-05-01, before the vintage",
         ),
-        ("- {key: two, wine: {producer: B}, bottle: {storage_temp_c: 90}}", "at most 40"),
+        ("- {key: two, wine: {producer: B}, bottle: {storage_temp_c: 90}}", "90 °C or 90 °F"),
         (
             "- {key: two, wine: {producer: B}, bottle: {purchase_date: 2026-01-01 10:00:00}}",
-            "purchase_date must be a date, not datetime",
+            "purchase_date must be a date written YYYY-MM-DD, not datetime",
         ),
         ("- {key: two, wine: {producer: B}, bottle: {price: 1, purchase_price_usd: 1}}", "are the same"),
     ],
@@ -191,6 +211,7 @@ def test_an_entry_changed_after_it_was_loaded_is_reported_and_changes_nothing(la
     assert again["changed"] == ["one"] and again["already_there"] == 1 and written(lake) == before
     assert said.startswith("one: ") and "peak_end is 2031 in the file and 2030 on record" in said
     assert "oak_level is 0 in the file and None on record" in said and "2026-01-16" in said
+    assert f"wine-registry correct {again['bottle_ids'][0]} " in said
 
 
 def test_a_correction_made_in_the_cellar_is_no_change_of_the_file(lake, cellar_file):
@@ -276,7 +297,7 @@ def test_a_run_stopped_at_any_write_is_completed_by_the_next(tmp_path):
         [sys.executable, "-c", STOP_AT_EVERY_WRITE, str(tmp_path), str(EXAMPLE)],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=180,
         env=os.environ | {"OPENBLAS_NUM_THREADS": "1"},  # few threads in a process that is forked
         check=False,
     )

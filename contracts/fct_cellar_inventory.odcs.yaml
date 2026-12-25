@@ -35,9 +35,17 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "Where it is kept; null until it has been placed."
-        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}]
-      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, °C (11.0 unless stated for this unit). Null for a bottle that never arrived."}
-      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after a move to another until it is stated."}
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, °C. What the owner last said of the unit holds for earlier events too. Null for a bottle that never arrived."}
+      - name: storage_temp_basis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Who says so. Null for a bottle that never arrived."
+        enum:
+          - {value: bottle, description: "The owner, of this bottle, while it stood where it is."}
+          - {value: storage_unit, description: "The owner, of the unit it is kept in."}
+          - {value: assumed, description: "Nobody: it is the default of raw_bottle_events."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after the bottle was put into a unit, until it is stated."}
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
       - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars; not part of the price."}
@@ -102,7 +110,7 @@ schema:
         severity: error
         type: sql
         description: "A bottle that is on order, was cancelled or came broken has no place, and any other a temperature."
-        query: "SELECT COUNT(*) FROM {object} WHERE CASE WHEN status IN ('on_order', 'cancelled', 'arrived_broken') THEN COALESCE(storage_unit, rack_slot, storage_temp_c::VARCHAR) IS NOT NULL ELSE storage_temp_c IS NULL END"
+        query: "SELECT COUNT(*) FROM {object} WHERE CASE WHEN status IN ('on_order', 'cancelled', 'arrived_broken') THEN COALESCE(storage_unit, rack_slot, storage_temp_c::VARCHAR, storage_temp_basis) IS NOT NULL ELSE storage_temp_c IS NULL OR storage_temp_basis IS NULL END"
         mustBe: 0
       - id: one_current_row_per_bottle
         dimension: uniqueness

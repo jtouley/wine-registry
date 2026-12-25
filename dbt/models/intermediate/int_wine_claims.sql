@@ -1,6 +1,6 @@
 -- What is stated about each wine. For each field the strongest source that states it wins, then its latest line.
--- A wine that only the event log knows is here too, with nothing stated. One that only bottles entered by mistake were
--- of is not.
+-- A wine that only the event log knows is here too, with nothing stated. One that is known only from bottles entered by
+-- mistake, or from tastings that were taken back, is not.
 {% set text_fields = [
     "producer", "cuvee", "appellation_label", "classification", "region_label", "country_label", "importer", "barcode",
     "window_override_reason",
@@ -10,12 +10,16 @@
     "acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness", "aromatic_spice",
     "serve_temp_min_c", "serve_temp_max_c", "decant_minutes",
 ] %}
-with mistaken as (
-    select wine_id
+with named as (
+    select wine_id, bottle_id in (select bottle_id from {{ ref('int_bottle_events') }}) as counts
     from {{ ref('raw_bottle_events') }}
     where wine_id is not null
-    group by wine_id
-    having bool_and(bottle_id not in (select bottle_id from {{ ref('int_bottle_events') }}))
+    union all
+    select wine_id, taken_back is not true as counts from {{ ref('raw_tasting_notes') }} where wine_id is not null
+),
+
+mistaken as (
+    select wine_id from named group by wine_id having not bool_or(counts)
 ),
 
 ranked as (
@@ -27,9 +31,7 @@ ranked as (
             order by list_position({{ var("sources") }}, source), recorded_at desc, record_id
         ) as strength
     from {{ ref('raw_wine_records') }}
-    where
-        wine_id not in (select wine_id from mistaken)
-        or wine_id in (select wine_id from {{ ref('raw_tasting_notes') }} where wine_id is not null)
+    where wine_id not in (select wine_id from mistaken)
 ),
 
 merged as (

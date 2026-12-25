@@ -17,18 +17,26 @@ wines as (
     select * from known where wine_id in (select wine_id from bottles)
 ),
 
--- What is wrong with the stated grapes: not authorised by the appellation, where it lists any, or not in the ontology.
+-- What is wrong with the stated grapes: not in the ontology, or not in the list of the place, where that is whole. A list
+-- with gaps says nothing of a grape that isn't in it, and an American viticultural area has none.
 odd_grapes as (
     select w.wine_id, u.name as grape, 'is not a name the grape list knows' as problem
     from wines as w
     inner join {{ ref('int_wine_grapes') }} as g on g.wine_id = w.wine_id, unnest(g.unknown_names) as u (name)
     union all
-    select w.wine_id, o.name, 'is not among the main grapes of ' || n.name
+    select w.wine_id, o.name, 'is not in the EU register''s list of grapes for ' || n.name
     from wines as w
     inner join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
     cross join unnest(w.grapes) as s (grape_id)
     inner join {{ staged('ontology_grapes') }} as o on o.grape_id = s.grape_id
-    where w.grapes_basis = 'stated' and n.grapes <> [] and not o.is_blend and not list_contains(n.grapes, s.grape_id)
+    where
+        w.grapes_basis = 'stated' and n.prescribed_is_complete and not o.is_blend
+        and not list_contains(n.prescribed_grapes, s.grape_id)
+        and not exists (
+            select *
+            from {{ staged('ontology_short_names') }} as m
+            where m.grape_id = s.grape_id and list_contains(n.prescribed_grapes, m.may_mean)
+        )
 ),
 
 -- The bottle a photo belongs to, when it is only one.
@@ -44,6 +52,30 @@ photo_bottles as (
 -- such a one, or to a wine that never was in the cellar.
 mistakes as (
     select bottle_id from {{ ref('raw_bottle_events') }} where event_type = 'entered_by_mistake'
+),
+
+-- One computer took the bottle back, and what another one wrote after that says that it was drunk, or that it arrived.
+mistakes_in_doubt as (
+    select m.bottle_id, m.wine_id, string_agg(l.what, ', ' order by l.recorded_at, l.what) as entries
+    from (
+        select
+            bottle_id,
+            max(wine_id) as wine_id,
+            max(recorded_at) filter (where event_type = 'entered_by_mistake') as taken_back_at
+        from {{ ref('raw_bottle_events') }}
+        where bottle_id in (select bottle_id from mistakes)
+        group by bottle_id
+    ) as m
+    inner join (
+        select bottle_id, recorded_at, event_type as what
+        from {{ ref('raw_bottle_events') }}
+        where event_type in ('acquired', 'opened', 'consumed', 'gifted', 'flawed_premox')
+        union all by name
+        select bottle_id, recorded_at, 'a tasting' as what
+        from {{ ref('raw_tasting_notes') }}
+        where taken_back is not true
+    ) as l on l.bottle_id = m.bottle_id and l.recorded_at > m.taken_back_at
+    group by m.bottle_id, m.wine_id
 ),
 
 photos_of_no_bottle as (
@@ -255,6 +287,14 @@ items as (
     left join {{ ref('int_wine_enriched') }} as w on w.wine_id = c.wine_id
     union all by name
     select
+        'mistake_in_doubt' as kind,
+        'check' as severity,
+        bottle_id,
+        'Bottle ' || bottle_id || coalesce(' of ' || wine_id, '') || ' was taken back as entered by mistake, and this was written after that: '
+        || entries || '. None of it counts. If there was such a bottle, bring it back with bring_back_bottle.' as detail
+    from mistakes_in_doubt
+    union all by name
+    select
         'note_without_bottle' as kind,
         'check' as severity,
         bottle_id,
@@ -263,7 +303,7 @@ items as (
         || ' under the same note_id: of two lines with one id the later counts.' as detail
     from {{ ref('raw_tasting_notes') }}
     where
-        bottle_id is not null  -- a note about a wine drunk elsewhere: null is not in an empty list either
+        taken_back is not true and bottle_id is not null  -- a note about a wine drunk elsewhere: null is not in an empty list either
         and bottle_id not in (select bottle_id from {{ ref('int_bottle_states') }})
         and bottle_id not in (select bottle_id from mistakes)
     group by bottle_id
@@ -285,6 +325,15 @@ items as (
         display_name || ' has no storage unit.' as detail
     from bottles
     where storage_unit is null
+    union all by name
+    select
+        'storage_name_taken' as kind,
+        'check' as severity,
+        storage_unit,
+        storage_unit || ' and ' || name_taken_by || ' were both named "' || stated_name || '". ' || name_taken_by
+        || ' got the name last and has it; give ' || storage_unit || ' another one.' as detail
+    from {{ ref('int_storage_units') }}
+    where name_taken_by is not null
     union all by name
     select
         'missing_price' as kind,
@@ -362,7 +411,7 @@ items as (
 )
 
 select
-    kind || ':' || coalesce(photo_sha256, bottle_id, order_id, wine_id) as item_id,
+    kind || ':' || coalesce(photo_sha256, bottle_id, order_id, wine_id, storage_unit) as item_id,
     kind,
     severity,
     wine_id,

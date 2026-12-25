@@ -14,7 +14,7 @@ schema:
     physicalName: fct_tasting_notes
     physicalType: table
     logicalType: object
-    description: "One row per tasting of a bottle on record; mart_review_queue names the others (note_without_bottle)."
+    description: "One row per tasting that counts. Left out are those that were taken back, and those of a bottle that is not on record, which mart_review_queue names (note_without_bottle)."
     dataGranularityDescription: "One row per note_id."
     customProperties: [{property: layer, value: mart}]
     properties:

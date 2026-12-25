@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with: {version: "0.13.5", python-version: "3.12"}  # the uv of the uv-lock hook
+        with: {version: "0.13.5", python-version: "3.13"}  # the uv of the uv-lock hook
       - run: uv sync --locked
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -30,6 +30,7 @@ jobs:
         run: |
           if [ -n "${BEFORE//0/}" ]; then export COMPLEXITY_BASE="$BEFORE"; fi
           make lint
+      - run: make validate-odcs
 
   # Every test. No network, no secret, no real data.
   test:
@@ -39,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with: {version: "0.13.5", python-version: "3.12"}  # the uv of the uv-lock hook
+        with: {version: "0.13.5", python-version: "3.13"}  # the uv of the uv-lock hook
       - run: uv sync --locked
       - run: make test
       # Every fixture some test requests, against .sprawl-baseline.json. It collects the whole suite, so it is not a

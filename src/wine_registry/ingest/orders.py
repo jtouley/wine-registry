@@ -17,9 +17,9 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from .. import contracts, settings
+from .. import settings
 from ..lake import Lake
-from . import cellar, wines
+from . import cellar, naming, wines
 from .change import EVENTS, HERE, MISTAKE, NEVER_HERE, TASTINGS, Change, as_kept, bottles, changing
 from .fields import given, refuse_bought_before_the_vintage, split
 from .wines import Facts
@@ -30,7 +30,7 @@ _OF_AN_ORDER = ("merchant", "ordered_on", "shipping", "duties", "expected_arriva
 _NOT_KEPT = "An order number, an address and payment details are not kept, and there is no field for them."
 _ARRIVED = "acquired"
 _ENDS = (_ARRIVED, "arrived_broken", "cancelled")  # what can become of an order
-_WHERE = "Where were the bottles put? Give place_bottles their bottle_ids and the unit: {units}."
+_WHERE = "Where were the bottles put? Give place_bottles their bottle_ids and the storage unit."
 _OTHERWISE = "came_otherwise"  # the step by which another wine came than was ordered
 # What is asked before a step is taken back, and what it is called.
 _TAKEN_BACK = {
@@ -267,7 +267,7 @@ def record_arrival(
     instead: Mapping[str, Any] | None = None,
     storage_unit: str | None = None,
     rack_slot: str | None = None,
-    storage_temp_c: float | None = None,
+    storage_temp_c: float | str | None = None,
     another: bool = False,
 ) -> dict[str, Any]:
     """Record that wine on order arrived. What did not come stays on order.
@@ -304,8 +304,7 @@ def record_arrival(
         change.replay()
         _say_what_is_still_to_come(change, {bottle["order_id"] for bottle in came})
         change.write()
-    asked = _WHERE.format(units=", ".join(contracts.enum(EVENTS, "storage_unit")))
-    question = asked if whole and "storage_unit" not in place else None
+    question = f"{_WHERE} {naming.listed(lake)}" if whole and "storage_unit" not in place else None
     return _now(change, [bottle["bottle_id"] for bottle in came]) | {"question": question}
 
 
@@ -436,7 +435,7 @@ def _say_what_is_still_to_come(change: Change, order_ids: Collection[str]) -> No
 
 
 def place_bottles(
-    lake: Lake, bottle_ids: Collection[str], *, storage_unit: str, storage_temp_c: float | None = None
+    lake: Lake, bottle_ids: Collection[str], *, storage_unit: str, storage_temp_c: float | str | None = None
 ) -> dict[str, Any]:
     """Record where several bottles of the cellar were put, such as a case that arrived."""
     _, place = split({"storage_unit": storage_unit, "storage_temp_c": storage_temp_c})
@@ -549,6 +548,8 @@ def take_back(
             for event in _what_goes_with(change, bottle_id, what):
                 at = datetime.fromisoformat(event["occurred_at"]) if event["occurred_at"] else change.now
                 change.event(bottle_id, "corrected", event_id=event["event_id"], occurred_at=at)
+            if what == _ARRIVED:
+                _unlink_photos(change, bottle_id)
         change.write()
     return _now(change, named)
 
@@ -578,6 +579,14 @@ def _what_goes_with(change: Change, bottle_id: str, what: str) -> list[dict[str,
         otherwise = change.events.get(_event_id(bottle_id, _OTHERWISE))
         found += [*([otherwise] if otherwise else []), *_events(change, [bottle_id], "moved")]
     return found
+
+
+def _unlink_photos(change: Change, bottle_id: str) -> None:
+    """A bottle that has not come is on no photo. When the photo of its label comes again, it is asked which one it is."""
+    done = {line["event_id"] for line in change.lines[EVENTS]}
+    for event in [*change.events.values()]:
+        if event["bottle_id"] == bottle_id and event["photo_sha256"] and event["event_id"] not in done:
+            change.again(EVENTS, event, photo_sha256=None, photo_label=None)
 
 
 # --- what is on order -----------------------------------------------------------------------------------------------

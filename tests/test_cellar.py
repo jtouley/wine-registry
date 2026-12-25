@@ -411,7 +411,7 @@ def test_the_same_bottle_in_a_close_up_and_in_a_group_is_added_once(lake):
     ("answers", "options", "said"),
     [
         ({3: "new"}, {}, "no wine on label 3. Labels to answer for: 1"),
-        ({2: "new"}, {}, "Label 2 already is bottle"),
+        ({2: "new"}, {}, "Label 2 is on record already, as bottle"),
         ({1: "unknown"}, {}, "no bottle 'unknown'"),
         ({1: "second"}, {}, "Two labels of this photo cannot both be"),
         ({1: "here"}, {"bottle_id": "here", "role": "front_label"}, "not both"),
@@ -718,6 +718,46 @@ def test_a_wine_is_recognised_by_its_names_and_never_against_what_is_stated(chan
     assert identity.known is same and (identity.wine_id == "known") is same and identity.why
 
 
+# How grapes were told apart when the first wines were recorded. A name that the ontology has learnt since must neither
+# split a wine on record nor join two.
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Bordeaux-style Red Blend", "Meritage"),
+        ("Cabernet Sauvignon-Merlot", "Meritage"),
+        ("Meritage", "Red Meritage"),
+        ("Cabernet Franc", "Franc"),
+        ("Muscat", "Muscat d'Alexandrie"),
+        ("Auxerrois", "Auxerrois Noir"),
+        ("Counoise", "Counoise Noire"),
+    ],
+)
+def test_a_wine_on_record_is_not_split_by_what_its_grapes_are_called(one, other):
+    name = {"producer": "Domaine Fictif", "vintage": 2020}
+    for first, second in ((one, other), (other, one)):
+        identity = wines.identify(name | {"grapes": [second]}, {"recorded": name | {"grapes": [first]}})
+        assert (identity.wine_id, identity.known) == ("recorded", True)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Sauvignon Blanc", "Sauvignon Bl"),
+        ("Bordeaux-style White Blend", "Meritage"),
+        ("Graciano", "Morrastel"),
+        ("Moscatel", "Muscadel"),
+    ],
+)
+def test_two_wines_on_record_stay_two_when_their_grapes_turn_out_to_be_one(one, other):
+    name = {"producer": "Domaine Fictif", "vintage": 2020}
+    first, second = (name | {"grapes": [grape]} for grape in (one, other))
+    known = {"domaine-fictif-2020": first, "domaine-fictif-2020-other": second}
+    assert [wines.identify(wine, known).wine_id for wine in (first, second)] == list(known)
+    # With only one of them on record, the other name is of that wine.
+    assert wines.identify(second, {"recorded": first}).known
+    assert wines.identify(first, {"recorded": second}).known
+
+
 @pytest.mark.parametrize(
     ("one", "other"),
     [
@@ -829,12 +869,13 @@ def test_a_label_may_be_of_a_wine_that_is_spelled_a_little_otherwise():
         ({"no_year_on_label": True}, "one of the three"),
         ({"purchase_date": date.today() + timedelta(days=9)}, "future"),
         ({"purchase_date": "2026-01-01"}, "purchase_date"),
-        ({"purchase_date": datetime(2026, 1, 1, 10)}, "must be a date, not datetime"),
+        ({"purchase_date": datetime(2026, 1, 1, 10)}, "must be a date written YYYY-MM-DD, not datetime"),
         ({"purchase_date": date(2019, 1, 1)}, "before the vintage"),
         ({"price": 1, "purchase_price_usd": 1}, "are the same"),
         ({"soil": "clay_limstone"}, "soil must be one of"),
         ({"serve_temp_min_c": 14, "serve_temp_max_c": 12}, "no less than 14"),
-        ({"serve_temp_max_c": 55}, "at most 30"),
+        ({"serve_temp_max_c": "55 °C"}, "at most 30"),
+        ({"storage_temp_c": 52}, "storage_temp_c: Is that 52 °C or 52 °F, which is 11.1 °C"),
         ({"peak_start": 2019}, "before the vintage"),
     ],
 )

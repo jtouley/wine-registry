@@ -15,8 +15,10 @@ select
     w.grapes,
     b.status,
     b.storage_unit,
+    u.storage_name,
     b.rack_slot,
     b.storage_temp_c,
+    b.storage_temp_basis,
     b.merchant,
     b.purchase_price_usd,
     b.shipping_usd,
@@ -54,4 +56,5 @@ from {{ ref('int_bottle_states') }} as b
 left join {{ ref('int_wine_enriched') }} as w on w.wine_id = b.wine_id
 left join {{ ref('int_drink_windows') }} as d on d.wine_id = b.wine_id
 left join {{ ref('int_vivino_matches') }} as v on v.wine_id = b.wine_id
+left join {{ ref('int_storage_units') }} as u on u.storage_unit = b.storage_unit
 where b.is_current and b.status in ('in_cellar', 'opened')

@@ -11,19 +11,21 @@ import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from operator import itemgetter
 from typing import Any
 
 from .. import contracts, settings
 from ..lake import Lake
-from . import wines
+from . import units, wines
 from .fields import BOUGHT, PLACE, refuse_what_cannot_be
 from .photos import Photo
 
-PHOTOS, WINES, EVENTS, NOTES = (
+PHOTOS, WINES, EVENTS, NOTES, PURPOSES = (
     "raw_bottle_photos",
     wines.RECORDS,
     "raw_bottle_events",
     "raw_tasting_notes",
+    "raw_label_purposes",
 )
 HERE = ("in_cellar", "opened")
 NEVER_HERE = ("on_order", "cancelled", "arrived_broken")  # that were ordered: dbt's never_here has the same
@@ -33,18 +35,18 @@ MISTAKE = "entered_by_mistake"  # the event of a bottle that never was
 # What comes first in the life of a bottle, whatever the dates say. Of what became of an order an arrival counts before
 # a cancellation: a bottle that somebody had in hand did come.
 _FIRST = ("ordered", "acquired", "arrived_broken", "cancelled")
-_STATUS_AFTER = {
-    "ordered": "on_order",
-    "acquired": "in_cellar",
-}  # of another event it is the name of the event
+# The status after an event that is not called like it.
+_STATUS_AFTER = {"ordered": "on_order", "acquired": "in_cellar"}
 
 
 def bottles(lake: Lake) -> dict[str, dict[str, Any]]:
     """Every bottle the lake knows, gone ones included, by bottle_id: its state after its last event."""
-    return replayed(wines.latest(lake, EVENTS).values())[0]
+    return replayed(wines.latest(lake, EVENTS).values(), units.on_record(lake))[0]
 
 
-def replayed(events: Iterable[Mapping[str, Any]]) -> tuple[dict[str, dict[str, Any]], set[str]]:
+def replayed(
+    events: Iterable[Mapping[str, Any]], kept_in: Mapping[str, Mapping[str, Any]]
+) -> tuple[dict[str, dict[str, Any]], set[str]]:
     """The bottles, and the event_id of what cannot have happened and is left out. dbt's int_bottle_events leaves out
     the same, and mart_review_queue names it. A bottle that was entered by mistake is in neither."""
     found: dict[str, dict[str, Any]] = {}
@@ -57,6 +59,8 @@ def replayed(events: Iterable[Mapping[str, Any]]) -> tuple[dict[str, dict[str, A
             _apply(found.setdefault(event["bottle_id"], {"bottle_id": event["bottle_id"]}), event)
         else:
             left_out.add(event["event_id"])
+    for state in found.values():
+        _fill_in_the_temperature(state, kept_in.get(state["storage_unit"], {}))
     return found, left_out
 
 
@@ -69,6 +73,18 @@ def _can_follow(kind: str, status: str | None) -> bool:
     if kind in ("arrived_broken", "cancelled"):
         return status == "on_order"
     return (status is None) == (kind == "ordered") and not (kind == "moved" and status in NEVER_HERE)
+
+
+def _fill_in_the_temperature(state: dict[str, Any], unit: Mapping[str, Any]) -> None:
+    """A bottle without a temperature of its own is as cold as its unit; where nobody said, the default is assumed. One
+    that never arrived has none."""
+    if state["status"] in NEVER_HERE:
+        state["storage_temp_basis"] = None
+        return
+    assumed = contracts.load(EVENTS).custom("default", "storage_temp_c")
+    said = {"bottle": state["storage_temp_c"], "storage_unit": unit.get("storage_temp_c"), "assumed": assumed}
+    state["storage_temp_basis"] = next(who for who, degrees in said.items() if degrees is not None)
+    state["storage_temp_c"] = said[state["storage_temp_basis"]]
 
 
 def bottle_state(lake: Lake, bottle_id: str) -> dict[str, Any] | None:
@@ -121,8 +137,8 @@ def _event_order(event: Mapping[str, Any]) -> tuple[Any, ...]:
 
 def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
     kind, unit = event["event_type"], state.get("storage_unit")
-    if unit and event["storage_unit"] not in (None, unit):
-        # The slot and the temperature are those of the unit the bottle leaves.
+    if event["storage_unit"] not in (None, unit):
+        # The slot and the temperature are those of the place the bottle leaves, also when nobody said which that was.
         state |= {"rack_slot": None, "storage_temp_c": None}
     for column in ("wine_id", "order_id", "expected_arrival", "photo_sha256", *PLACE, *BOUGHT):
         state[column] = event[column] if event[column] is not None else state.get(column)
@@ -132,20 +148,25 @@ def _apply(state: dict[str, Any], event: Mapping[str, Any]) -> None:
         state["status_recorded_at"] = event["recorded_at"]
     if state["status"] in NEVER_HERE:
         state |= dict.fromkeys(PLACE)
-    elif state["storage_temp_c"] is None:
-        state["storage_temp_c"] = contracts.load(EVENTS).custom("default", "storage_temp_c")
     state["acquired_at"] = event["occurred_at"] if kind == "acquired" else state.get("acquired_at")
     state["opened_at"] = event["occurred_at"] if kind == "opened" else state.get("opened_at")
 
 
 @contextmanager
-def changing(lake: Lake, dry_run: bool = False) -> Iterator[Change]:
-    """One change at a time, also between programs: what it finds on record still holds when it is written."""
+def alone(lake: Lake) -> Iterator[None]:
+    """One writer at a time, also between programs: what it finds on record still holds when it writes."""
     lock = lake.root / ".build" / "cellar.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("w") as handle:
         # The system lets go of the lock when its holder ends, however that ends.
         fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+@contextmanager
+def changing(lake: Lake, dry_run: bool = False) -> Iterator[Change]:
+    """A change to the cellar, alone."""
+    with alone(lake):
         yield Change(lake, dry_run)
 
 
@@ -158,14 +179,27 @@ class Change:
     def __init__(self, lake: Lake, dry_run: bool = False):
         self.lake, self.now, self.count, self.dry_run = lake, settings.utcnow(), 0, dry_run
         self.said = list(wines.latest(lake, WINES).values())
-        self.events = wines.latest(lake, EVENTS)
-        self.wines, (self.bottles, self.left_out) = wines.merged(self.said), replayed(self.events.values())
-        self.names_before = wines.names_before(self.said)
-        self.lines: dict[str, list[dict[str, Any]]] = {PHOTOS: [], WINES: [], EVENTS: [], NOTES: []}
+        self.events, self.noted = wines.latest(lake, EVENTS), wines.latest(lake, NOTES)
+        self.units, self.purposes = units.on_record(lake), wines.latest(lake, PURPOSES)
+        self.wines, self.names_before = wines.merged(self.said), wines.names_before(self.said)
+        self.bottles, self.left_out = replayed(self.events.values(), self.units)
+        self.lines: dict[str, list[dict[str, Any]]] = {
+            t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS)
+        }
         self.messages: list[str] = []
 
     def bottle(self, bottle_id: str) -> dict[str, Any]:
         return bottle_among(self.bottles, bottle_id)
+
+    def notes(self, taken_back: bool = False) -> list[dict[str, Any]]:
+        """The tastings that count, with those of this change, or the ones that were taken back."""
+        new = {line["note_id"]: _kept(NOTES, line) for line in self.lines[NOTES]}
+        notes = (self.noted | new).values()
+        return [note for note in notes if bool(note["taken_back"]) == taken_back]
+
+    def mistakes(self) -> set[str]:
+        """The bottles that were entered by mistake."""
+        return {e["bottle_id"] for e in self.events.values() if e["event_type"] == MISTAKE}
 
     def called(self, wine_id: str) -> list[wines.Facts]:
         """A wine as it is on record, and once more under each name that was corrected from a later photo."""
@@ -185,12 +219,24 @@ class Change:
         self.messages.append(message)
 
     def add(self, table: str, **fields: Any) -> dict[str, Any]:
-        """One line. Its key is a new UUID unless given; each line of a change is a microsecond after the last."""
+        """One line. Its key is a new UUID unless given; each line of a change is a microsecond after the last. A key that
+        this change has a line for already gets this one in its place."""
         contract = contracts.load(table)
+        key, latest = itemgetter(*contract.primary_key), contract.custom("latestBy")
         self.count += 1
         line = {contract.primary_key[0]: str(uuid.uuid4())} | fields
-        line[contract.custom("latestBy")] = self.now + timedelta(microseconds=self.count)
-        self.lines[table].append(line)
+        line[latest] = self.now + timedelta(microseconds=self.count)
+        on_record: dict[str, Mapping[Any, Mapping[str, Any]]] = {
+            EVENTS: self.events,
+            NOTES: self.noted,
+            PURPOSES: self.purposes,
+        }
+        if before := on_record.get(table, {}).get(key(line)):
+            # The computer that wrote that one can have a clock that is ahead of this one's.
+            line[latest] = max(
+                line[latest], datetime.fromisoformat(before[latest]) + timedelta(microseconds=1)
+            )
+        self.lines[table] = [other for other in self.lines[table] if key(other) != key(line)] + [line]
         return line
 
     def event(self, bottle_id: str, event_type: str, **fields: Any) -> dict[str, Any]:
@@ -222,7 +268,7 @@ class Change:
     def replay(self) -> None:
         """Bring `bottles` up to the lines of this change. Until then it holds what was on record before."""
         new = {line["event_id"]: _kept(EVENTS, line) for line in self.lines[EVENTS]}
-        self.bottles, self.left_out = replayed((self.events | new).values())
+        self.bottles, self.left_out = replayed((self.events | new).values(), self.units)
 
     def check(self) -> None:
         for table in self.lines:

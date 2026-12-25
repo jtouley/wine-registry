@@ -472,7 +472,8 @@ def test_a_call_without_a_photo_that_comes_twice_adds_one_bottle(lake):
     other = ingest(lake, None, "front_label", **call, price=12)
     assert results(other) == ["new_bottle"], "with something else to say it is another bottle"
     cellar.log_tasting(lake, bottle_id, "consumed")
-    assert results(ingest(lake, None, "front_label", **call)) == ["new_bottle"]
+    asked = ingest(lake, None, "front_label", **call)
+    assert results(asked) == ["question"] and "which is gone (consumed" in asked["messages"][0]
 
 
 def test_a_back_label_without_a_photo_fills_in_the_stated_bottle_or_is_not_kept(lake):

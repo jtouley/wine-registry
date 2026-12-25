@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "Everything the pipeline could not settle, for the owner to settle: nothing is dropped or guessed in silence."
-  usage: "audit_cellar_health reads it. Settle an item with update_bottle, or by adding the appellation to the ontology."
+  usage: "audit_cellar_health reads it. Settle an item with update_bottle, by adding the appellation to the ontology, or, for a name of two storage units, by giving one of them another."
   limitations: "It lists what is missing or contradictory in the records, not what is wrong with a wine. What takes a look at a bottle is no longer asked once the last bottle of the wine has left the cellar, and not yet while it is on order."
 schema:
   - name: mart_review_queue
@@ -32,9 +32,11 @@ schema:
           - {value: missing_peak_year, description: "The owner stated only the first or only the last peak year, and no curve gives the other, so the wine has no drinking window."}
           - {value: contradictory_peak, description: "The peak years stated in several lines lie before the vintage or cross. The stronger one stands, the other was left out."}
           - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, never acquired, both arrived and cancelled, or moved while it was on order. What cannot have happened was left out of its history."}
+          - {value: mistake_in_doubt, description: "A bottle that was taken back as entered by mistake, and arrived, was opened, drunk or tasted by an entry written after that, on another computer. It stays out of the cellar until it is brought back."}
           - {value: note_without_bottle, description: "A tasting note about a bottle that is not on record. It was left out of fct_tasting_notes."}
-          - {value: grape_not_authorised, description: "A stated grape is not among the appellation's authorised main varieties: a misread label, or a gap in the ontology."}
+          - {value: grape_not_authorised, description: "A stated grape is not in the ontology, or not in the EU register's list for the appellation: a misread label, or a gap in the ontology. The list is only compared where it is every grape the rules allow (dim_appellations.prescribed_is_complete)."}
           - {value: unplaced_bottle, description: "No storage unit recorded."}
+          - {value: storage_name_taken, description: "Two storage units were given one name, each on another computer. The one that got it last has it; the other has none until it gets another."}
           - {value: missing_price}
           - {value: missing_merchant}
           - {value: no_photo, description: "No photo linked to the bottle."}

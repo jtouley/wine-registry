@@ -1,14 +1,13 @@
-"""A bottle that was entered by mistake. It is taken back by a line of its own, and brought back by another."""
+"""A bottle or a tasting that was entered by mistake. It is taken back by a line of its own, and brought back by another."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
 from typing import Any
 
 from ..lake import Lake
 from . import wines
-from .change import LEAVES, MISTAKE, NEVER_HERE, NOTES, Change, bottle_state, changing, ended
+from .change import EVENTS, LEAVES, MISTAKE, NEVER_HERE, NOTES, Change, bottle_state, changing, ended
 
 # What the real one of two entries is likely to have on record.
 _TELLS = {
@@ -19,6 +18,7 @@ _TELLS = {
     "storage_unit": "a place",
     "rack_slot": "a slot",
 }
+_OF_THE_TASTING = {"personal_score_10": "a score", "note_text": "a note", "venue": "where it was"}
 
 
 def take_back_bottle(lake: Lake, bottle_id: str, *, confirmed: bool = False) -> dict[str, Any]:
@@ -29,7 +29,7 @@ def take_back_bottle(lake: Lake, bottle_id: str, *, confirmed: bool = False) -> 
     """
     with changing(lake, dry_run=not confirmed) as change:
         bottle = change.bottle(bottle_id)
-        notes = wines.latest(lake, NOTES).values()
+        notes = change.notes()
         same = [b for b in change.bottles.values() if b["wine_id"] == bottle["wine_id"]]
         about = {b["bottle_id"]: _on_record(b, {n["bottle_id"] for n in notes}) for b in same}
         if not confirmed:
@@ -55,14 +55,85 @@ def bring_back_bottle(lake: Lake, bottle_id: str) -> dict[str, Any]:
             raise ValueError(f"The bottle {str(bottle_id)[:60]!r} was not taken back.")
         for event in mistakes:
             # The same event once more, now as one that states nothing.
-            change.event(
-                bottle_id,
-                "corrected",
-                event_id=event["event_id"],
-                occurred_at=datetime.fromisoformat(event["occurred_at"]),
-            )
+            change.again(EVENTS, event, event_type="corrected")
+        change.replay()
+        _say_what_took_its_place(change, bottle_id)
         change.write()
     return _done(change, bottle_id, mistakes[-1]["event_id"])
+
+
+def _say_what_took_its_place(change: Change, bottle_id: str) -> None:
+    """A label can have led to another bottle while this one was away."""
+    labels = {b: _label_it_came_from(change, b) for b in change.bottles}
+    others = [b for b, label in labels.items() if b != bottle_id and label and label == labels[bottle_id]]
+    if others:
+        change.say(
+            f"The same label of its photo led to {', '.join(others)} since, so both count now. If they are one bottle,"
+            " take one of them back."
+        )
+
+
+def _label_it_came_from(change: Change, bottle_id: str) -> tuple[str, int | None] | None:
+    came = (
+        e for e in change.events.values() if e["bottle_id"] == bottle_id and e["event_type"] == "acquired"
+    )
+    return next(((e["photo_sha256"], e["photo_label"]) for e in came if e["photo_sha256"]), None)
+
+
+def take_back_tasting(lake: Lake, note_id: str, *, confirmed: bool = False) -> dict[str, Any]:
+    """Record that a tasting was entered by mistake, such as a wine that they never had: it counts nowhere. Until the
+    person `confirmed` it, nothing is written, and the answer is what to ask them. bring_back_tasting undoes it."""
+    with changing(lake, dry_run=not confirmed) as change:
+        note = _tasting(change, note_id, taken_back=False)
+        if confirmed:
+            change.again(NOTES, note, taken_back=True)
+            change.say(
+                f"The tasting {note_id} was taken back. If that was wrong, bring_back_tasting undoes it."
+            )
+            change.write()
+            return _of_a_tasting(change, note)
+        change.say("Nothing was recorded: ask the person, then send the same with confirmed.")
+    question = (
+        f"Was this entered by mistake? On record: {_told(change, note)}. It would no longer count anywhere."
+    )
+    if note["bottle_id"]:
+        question += " What was said of the taste would go, and the bottle would stay as it is."
+    return _of_a_tasting(change, note, question)
+
+
+def bring_back_tasting(lake: Lake, note_id: str) -> dict[str, Any]:
+    """They had that wine after all: the tasting counts again, as it was."""
+    with changing(lake) as change:
+        note = _tasting(change, note_id, taken_back=True)
+        change.again(NOTES, note, taken_back=None)
+        change.write()
+    return _of_a_tasting(change, note)
+
+
+def _tasting(change: Change, note_id: str, taken_back: bool) -> dict[str, Any]:
+    found = {note["note_id"]: note for note in change.notes(taken_back)}
+    if note_id not in found:
+        were = " that was taken back" if taken_back else ""
+        raise ValueError(f"There is no tasting {str(note_id)[:60]!r}{were}.")
+    return found[note_id]
+
+
+def _told(change: Change, note: Mapping[str, Any]) -> str:
+    """A tasting in words, with what would go with it."""
+    bottle = change.bottles.get(note["bottle_id"] or "", {})
+    wine = (
+        wines.name(change.wines.get(note["wine_id"] or bottle.get("wine_id") or "", {}))
+        or "a wine without a name"
+    )
+    how = "drunk elsewhere" if note["own_bottle"] is False else "drunk"
+    day = f"on {note['opened_at'][:10]}" if note["opened_at"] else "nobody said when"
+    kept = [words for column, words in _OF_THE_TASTING.items() if note[column] is not None]
+    return f"{wine}, {how}, {day}" + (f", with {' and '.join(kept)}" if kept else "")
+
+
+def _of_a_tasting(change: Change, note: Mapping[str, Any], question: str | None = None) -> dict[str, Any]:
+    about = {k: note[k] for k in ("note_id", "bottle_id", "wine_id")}
+    return {"question": question, "recorded": question is None} | about | {"messages": change.messages}
 
 
 def _done(change: Change, bottle_id: str, event_id: str) -> dict[str, Any]:

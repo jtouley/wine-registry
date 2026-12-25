@@ -108,7 +108,9 @@ class Told:
                 for name in contracts.names("mart")
                 if name not in warehouse.KEPT
             }
-        self.python, self.left_out = change.replayed(wines.latest(self.lake, "raw_bottle_events").values())
+        self.python, self.left_out = change.replayed(
+            wines.latest(self.lake, "raw_bottle_events").values(), {}
+        )
 
     @staticmethod
     def _no_model():
@@ -210,7 +212,7 @@ def told(tmp_path_factory):
 
 
 def test_python_and_the_tables_say_the_same_of_every_bottle(told):
-    columns = ("status", "wine_id", "order_id", "expected_arrival", *PLACE, *BOUGHT)
+    columns = ("status", "wine_id", "order_id", "expected_arrival", "storage_temp_basis", *PLACE, *BOUGHT)
     current = {r["bottle_id"]: r for r in told.rows("fct_cellar_inventory", is_current=True)}
     kept = {i: {c: change.as_kept(row[c]) for c in columns} for i, row in current.items()}
     assert kept == {i: {c: bottle[c] for c in columns} for i, bottle in told.python.items()}

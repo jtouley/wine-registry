@@ -270,7 +270,7 @@ def test_where_they_were_put_is_asked_and_can_be_said_for_all_of_them(lake):
         and "Where were the bottles put?" in came["question"]
         and "walk_in_cellar" in came["question"]
     )
-    put = orders.place_bottles(lake, came["bottles"], storage_unit="walk_in_cellar", storage_temp_c=12.5)
+    put = orders.place_bottles(lake, came["bottles"], storage_unit="walk_in_cellar", storage_temp_c="54.5 °F")
     assert put["recorded"] and len(put["bottles"]) == 12
     held = cellar.bottles(lake).values()
     assert {(b["storage_unit"], b["storage_temp_c"]) for b in held} == {("walk_in_cellar", 12.5)}
@@ -464,7 +464,7 @@ def test_the_same_arrival_from_two_computers_is_one_and_of_different_days_a_ques
     orders.record_arrival(lake, arrived_on=DAY)
     orders.record_arrival(other, arrived_on=there)
     merge(lake, other)
-    _, left_out = change.replayed(wines.latest(lake, "raw_bottle_events").values())
+    _, left_out = change.replayed(wines.latest(lake, "raw_bottle_events").values(), {})
     assert statuses(lake, bottle_ids) == ["in_cellar"] * 2 and len(left_out) == (0 if there == DAY else 2)
 
 
@@ -609,10 +609,10 @@ def test_an_arrival_here_and_a_cancellation_there_count_as_an_arrival_until_one_
     merge(lake, other)
     events = wines.latest(lake, "raw_bottle_events").values()
     [cancelled] = [e["event_id"] for e in events if e["event_type"] == "cancelled"]
-    assert statuses(lake, [bottle_id]) == ["in_cellar"] and change.replayed(events)[1] == {cancelled}
+    assert statuses(lake, [bottle_id]) == ["in_cellar"] and change.replayed(events, {})[1] == {cancelled}
     orders.take_back(lake, [bottle_id], wrong, confirmed=True)
     assert statuses(lake, [bottle_id]) == ["in_cellar" if wrong == "cancelled" else "cancelled"]
-    assert change.replayed(wines.latest(lake, "raw_bottle_events").values())[1] == set()
+    assert change.replayed(wines.latest(lake, "raw_bottle_events").values(), {})[1] == set()
 
 
 def test_two_came_here_and_the_other_two_were_cancelled_there(lake, tmp_path):
@@ -688,7 +688,8 @@ def test_the_answer_ordered_keeps_nothing_and_says_who_takes_it(lake, tmp_path):
     assert "ordered" in [choice["purpose"] for choice in asked["question"]["choices"]]
     told = show(lake, tmp_path, RIDGE, purpose="ordered", price=20, merchant=SHOP)
     assert (told["question"], told["recorded"]) == (None, False)
-    assert "add_order" in told["messages"][0] and "Leave out" in told["messages"][0]
+    assert told["messages"] == [settings.config("extraction")["papers"]["refused"]], "as for a picture of it"
+    assert "add_order takes which they are" in told["messages"][0]
     assert sum(count(lake).values()) == 0 and not (lake.root / "blobs").exists()
     with pytest.raises(ValueError, match="bottle_id is for a bottle of the cellar"):
         own = cellar.add_bottle(lake, **SHORE)["bottle_id"]
@@ -698,11 +699,45 @@ def test_the_answer_ordered_keeps_nothing_and_says_who_takes_it(lake, tmp_path):
 def test_one_label_of_a_group_is_on_order_and_the_other_one_is_here(lake, tmp_path):
     done = show(lake, tmp_path, RIDGE, SHORE, role="haul_group", purpose_by_label={2: "ordered"})
     assert [label["result"] for label in done["labels"]] == ["new_bottle", "ordered"]
-    assert "label 2, which is on order" in " ".join(done["messages"]) and len(done["bottle_ids"]) == 1
+    assert "label 2: add_order takes" in " ".join(done["messages"]) and len(done["bottle_ids"]) == 1
+    before = count(lake)
+    again = show(lake, tmp_path, RIDGE, SHORE, role="haul_group", purpose=None)
+    assert [label["result"] for label in again["labels"]] == ["bottle_here", "ordered"]
+    assert again["question"] is None and count(lake) == before, "what they said of a label holds"
+    order(lake, SHORE | {"bottles": 1})
+    came = show(lake, tmp_path, RIDGE, SHORE, role="haul_group", purpose=None, purpose_by_label={2: "cellar"})
+    [asked] = came["open_labels"]
+    assert asked["label"] == 2 and [c["status"] for c in asked["candidates"]] == ["on_order"]
+    assert len(cellar.bottles(lake)) == 2, "it is a bottle here once they say that it came"
     only = show(
         lake, tmp_path, RIDGE, SHORE, role="haul_group", purpose="looking", purpose_by_label={1: "ordered"}
     )
     assert not only["recorded"]
+
+
+def test_a_bottle_that_was_only_ordered_is_taken_back_when_they_say_so(lake, tmp_path):
+    [wrong] = show(lake, tmp_path, RIDGE)["bottle_ids"]
+    before = count(lake)
+    asked = show(lake, tmp_path, RIDGE, purpose="ordered")
+    assert asked["open_labels"][0]["on_record"][0]["bottle_id"] == wrong and count(lake) == before
+    assert "now it is said to be on order and not here yet" in " ".join(asked["messages"])
+    done = show(lake, tmp_path, RIDGE, purpose="ordered", answers={1: cellar.INSTEAD})
+    assert done["recorded"] and cellar.bottles(lake) == {} and "add_order" in " ".join(done["messages"])
+    [said] = wines.latest(lake, "raw_label_purposes").values()
+    assert said["purpose"] == "ordered"
+
+
+def test_the_photo_of_a_bottle_whose_arrival_was_a_mistake_asks_again_when_it_comes(lake, tmp_path):
+    [bottle_id] = ids(order(lake, RIDGE | {"bottles": 1}))
+    ordered = cellar.bottles(lake)[bottle_id]
+    orders.record_arrival(lake)
+    show(lake, tmp_path, RIDGE, bottle_id=bottle_id)
+    orders.take_back(lake, [bottle_id], "acquired", confirmed=True)
+    assert cellar.bottles(lake)[bottle_id] == ordered
+    [question] = show(lake, tmp_path, RIDGE)["open_labels"]
+    assert [c["bottle_id"] for c in question["candidates"]] == [bottle_id]
+    orders.record_arrival(lake)
+    assert show(lake, tmp_path, RIDGE, answers={1: bottle_id})["bottle_ids"] == [bottle_id]
 
 
 @pytest.mark.parametrize("purpose", ["cellar", "drinking"])
@@ -843,7 +878,8 @@ def life(*steps, **fields):
     return [
         {"event_id": f"{n}", "bottle_id": "b", "event_seq": n, "event_type": kind, "wine_id": "w"}
         | {"prior_status": before[n - 1], "status": status, "is_current": n == len(steps)}
-        | {"storage_temp_c": None if status in change.NEVER_HERE else 11.0}
+        | dict.fromkeys(("storage_temp_c", "storage_temp_basis"))
+        | ({} if status in change.NEVER_HERE else {"storage_temp_c": 11.0, "storage_temp_basis": "assumed"})
         | (fields if n == len(steps) else {})
         for n, (kind, status) in enumerate(steps, 1)
     ]
@@ -877,6 +913,8 @@ ORDERED, HERE = ("ordered", "on_order"), ("acquired", "in_cellar")
         (life(ORDERED, storage_unit="walk_in_cellar"), "only_what_arrived_has_a_place"),
         (life(ORDERED, storage_temp_c=11.0), "only_what_arrived_has_a_place"),
         (life(HERE, storage_temp_c=None), "only_what_arrived_has_a_place"),
+        (life(HERE, storage_temp_basis=None), "only_what_arrived_has_a_place"),
+        (life(ORDERED, storage_temp_basis="assumed"), "only_what_arrived_has_a_place"),
     ],
 )  # fmt: skip
 def test_the_life_of_a_bottle_keeps_its_rules_or_breaks_the_one_it_should(rows, broken):

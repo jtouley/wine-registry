@@ -178,7 +178,8 @@ def _problems(prop: Mapping[str, Any], value: Any, where: str) -> Iterable[str]:
         return
     kind = prop["logicalType"]
     if not _is_a(prop, value):
-        yield f"{where} must be a {kind}, not {type(value).__name__}"
+        form = " written YYYY-MM-DD" if kind == "date" else ""
+        yield f"{where} must be a {kind}{form}, not {type(value).__name__}"
         return
     if kind == "timestamp" and value.tzinfo is not None:
         yield f"{where} must be UTC without a zone: DuckDB would drop the offset"
@@ -365,6 +366,20 @@ def checks(table: str) -> tuple[Check, ...]:
     if len(ids) != len(set(ids)):
         raise ContractError(f"{table}: two rules share an id")
     return tuple(found)
+
+
+@cache
+def read_by_rules(table: str) -> dict[str, dict[str, str]]:
+    """The tables that the rules of a contract read, itself among them when a rule compares its rows: each with the
+    columns they name and their types."""
+    text = " ".join(check.sql for check in checks(table))
+    others = {name for name in names() if name != table and re.search(rf"\b(FROM|JOIN) {name}\b", text)}
+    if table in load(table).references:
+        others.add(table)
+    return {
+        name: {c: t for c, t in load(name).columns.items() if re.search(rf"\b{c}\b", text)}
+        for name in sorted(others)
+    }
 
 
 def _sql_rule(table: str, rule: Mapping[str, Any], column: str = "") -> Check:

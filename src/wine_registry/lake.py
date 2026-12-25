@@ -7,10 +7,11 @@ always be rebuilt.
     blobs/images/<sha256[:2]>/<sha256>.<ext>
     raw/<table folder>/dt=YYYY-MM-DD/<time>-<random>.jsonl
     raw/external_snapshots/<name>.parquet
-    warehouse/<table>.parquet, manifest.json        rebuilt; replaced on each sync
-    profile.yaml                                    the owner's own settings, if any; replaced on each sync
+    warehouse/<table>.parquet, manifest.json        rebuilt; replaced by a sync
+    profile.yaml                                    the owner's own settings, if any
 
-A sync sends these and nothing else that lies in the folder.
+A sync sends these and nothing else that lies in the folder. Tables and settings can replace what is in the dataset, so
+only a lake that has every photo and raw file of the dataset sends them.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -37,6 +38,11 @@ UNSET_REMOTE = "<owner>/<dataset>"
 PROFILE = "profile.yaml"
 SNAPSHOTS = "raw/external_snapshots"
 _PARTIAL = ".partial"  # a file that is still being written
+_WHY_PRIVATE = "the cellar holds prices, places and photos. Make it private."
+_WHICH = (
+    f"to keep this one, run `wine-registry sync --replace-settings`; to take the dataset's, move {PROFILE} out of the"
+    " lake and run `wine-registry sync --pull`"
+)
 _LONGEST_LINE = 64 * 2**20  # bytes; what the reader of a build takes
 
 
@@ -50,10 +56,49 @@ class HubError(LakeError):
 
 @dataclass(frozen=True)
 class Sync:
-    """How a push ended: the commit's URL, or why there is none."""
+    """How a push ended: the commit's URL, if there was one, and whether all that belongs in the dataset is there."""
 
     commit_url: str | None
     detail: str
+    complete: bool = False
+
+
+@dataclass(frozen=True)
+class Pull:
+    """What a pull brought, and what the owner should know."""
+
+    new_raw_files: int
+    notes: Sequence[str] = ()
+
+
+@dataclass(frozen=True)
+class Held:
+    """The dataset as it was when it was looked at: one commit of it, and its photos, raw files and settings."""
+
+    dataset: str
+    commit: str
+    private: bool
+    files: Mapping[str, Any]
+
+    def sources(self) -> dict[str, int]:
+        """The files a build reads, with their sizes: Lake.sources of a computer that has them all."""
+        return _sources({name: entry.size for name, entry in self.files.items()})
+
+
+def _sources(files: Mapping[str, int]) -> dict[str, int]:
+    """The files a build reads, among these: table by table, then the snapshots."""
+    folders = [(f"{Lake.folder(table)}/dt=", ".jsonl") for table in contracts.names("raw")]
+    folders.append((f"{SNAPSHOTS}/", ".parquet"))
+    return {
+        name: files[name]
+        for start, end in folders
+        for name in sorted(files)
+        if name.startswith(start) and name.endswith(end)
+    }
+
+
+def fingerprint_of(sources: Mapping[str, int]) -> str:
+    return hashlib.sha256("\n".join(f"{name}:{size}" for name, size in sources.items()).encode()).hexdigest()
 
 
 def _encode(value: Any) -> Any:
@@ -72,35 +117,60 @@ class Lake:
 
     def append(self, table: str, rows: Iterable[Mapping[str, Any]]) -> Path | None:
         """Check the rows and add them as one new file. Returns None for no rows; raises before adding anything."""
-        full = [contracts.complete_row(table, row) for row in rows]
-        if not full:
-            return None
-        dumped = (json.dumps(r, ensure_ascii=False, default=_encode, allow_nan=False) for r in full)
-        lines = [f"{line}\n".encode() for line in dumped]
-        if (longest := max(map(len, lines))) > _LONGEST_LINE:
-            raise contracts.ContractError(f"{table}: a line of {longest} bytes is too long to be read back")
-        now = settings.utcnow()
-        folder = self.root / self.folder(table) / f"dt={now:%Y-%m-%d}"
-        path = folder / f"{now:%H%M%S%f}-{uuid.uuid4().hex[:8]}.jsonl"
-        _add(path, b"".join(lines), lambda written: self._keeps_its_contract(table, written))
-        return path
+        return self.append_together({table: rows}).get(table)
 
-    def _keeps_its_contract(self, table: str, new: Path) -> None:
+    def append_together(self, lines: Mapping[str, Iterable[Mapping[str, Any]]]) -> dict[str, Path]:
+        """Check the rows of several tables, and when all are right add them, one new file for each table.
+
+        A row may point to one that comes with it. The files are put in place one after the other, so give the table that
+        is pointed to first: were the computer to stop in between, no line would point to one that is not there.
+        """
+        data = {table: found for table, rows in lines.items() if (found := _as_lines(table, rows))}
+        now = settings.utcnow()
+        paths = {
+            table: self.root
+            / self.folder(table)
+            / f"dt={now:%Y-%m-%d}"
+            / f"{now:%H%M%S%f}-{uuid.uuid4().hex[:8]}.jsonl"
+            for table in data
+        }
+        with _aside({paths[table]: text for table, text in data.items()}) as written:
+            new = {table: written[path] for table, path in paths.items()}
+            for table in new:
+                self._keeps_its_contract(table, new)
+        return paths
+
+    def _keeps_its_contract(self, table: str, new: Mapping[str, Path]) -> None:
         """Read new lines back as a build does, and run on them the rules a build runs on their table.
 
         A line that breaks one would stop every later build: it cannot be taken out again.
         """
-        contract = contracts.load(table)
+        columns = contracts.load(table).columns
         try:
             with duckdb.connect() as con:
-                _load(con, table, contract.columns, [new])
-                for other, key in contract.references.items():
-                    _load(con, other, {key: contracts.load(other).columns[key]}, self.files(other))
+                _load(con, table, columns, [new[table]])
+                for other, needed in contracts.read_by_rules(table).items():
+                    if other == table:
+                        self._load_earlier(con, table)
+                    else:
+                        _load(
+                            con, other, needed, [*self.files(other), *([new[other]] if other in new else [])]
+                        )
                 broken = contracts.broken_rules(con, [table])
         except duckdb.Error as e:
             raise contracts.ContractError(f"{table}: a line could not be read back: {str(e)[:200]}") from e
         if broken:
             raise contracts.ContractError("; ".join(broken))
+
+    def _load_earlier(self, con: duckdb.DuckDBPyConnection, table: str) -> None:
+        """Add to the new rows those on record that they don't take the place of: a new one may point to them."""
+        contract = contracts.load(table)
+        key, latest = ", ".join(contract.primary_key), contract.custom("latestBy")
+        _load(con, "earlier", contract.columns, self.files(table))
+        con.execute(
+            f"INSERT INTO {table} SELECT * FROM earlier WHERE ({key}) NOT IN (SELECT ({key}) FROM {table})"
+            f" QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY {latest} DESC) = 1"
+        )
 
     def put_blob(self, data: bytes, extension: str) -> tuple[str, Path]:
         """Store image bytes under their SHA-256; storing the same bytes again changes nothing."""
@@ -155,12 +225,15 @@ class Lake:
             count = con.execute(f"SELECT count(*) FROM {table}").fetchone()
             return count[0] if count else 0
 
+    def sources(self) -> dict[str, int]:
+        """The files a build reads, with their sizes."""
+        read = [p for table in contracts.names("raw") for p in self.files(table)]
+        read += (self.root / SNAPSHOTS).glob("*.parquet")
+        return _sources({p.relative_to(self.root).as_posix(): p.stat().st_size for p in read})
+
     def fingerprint(self) -> str:
         """Changes whenever a file that a build reads is added: names are unique and files never change."""
-        read = [p for table in contracts.names("raw") for p in self.files(table)]
-        read += sorted((self.root / SNAPSHOTS).glob("*.parquet"))
-        names = (f"{p.relative_to(self.root).as_posix()}:{p.stat().st_size}" for p in read)
-        return hashlib.sha256("\n".join(names).encode()).hexdigest()
+        return fingerprint_of(self.sources())
 
     # --- the private dataset ---
 
@@ -176,27 +249,29 @@ class Lake:
                 f"{REMOTE_FILE} is damaged: run wine-registry init --remote {UNSET_REMOTE} again"
             ) from None
 
-    def connect_remote(self, dataset: str, *, create: bool = False) -> None:
-        """Use `dataset` as the remote. Refuses one that is not private; creates it, private, when asked."""
+    def connect_remote(self, dataset: str, *, create: bool = False) -> int:
+        """Use `dataset` as the remote. Refuses one that is not private; creates it, private, when asked.
+
+        Returns how many of its files this computer does not have: they are to be pulled before anything is added.
+        """
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", dataset):
             raise LakeError(f"{dataset!r} is not '<owner>/<dataset>'")
         with _hub(dataset):
             api = _api()
             if create:
                 api.create_repo(dataset, repo_type="dataset", private=True, exist_ok=True)
-            self._require_private(api, dataset)
+            missing = self._missing(_listed(api, dataset, _private(api, dataset)))
         _add(self.root / REMOTE_FILE, (json.dumps({"dataset": dataset}) + "\n").encode())
+        return len(missing)
 
-    @staticmethod
-    def _require_private(api: Any, dataset: str) -> None:
-        if not api.repo_info(dataset, repo_type="dataset").private:
-            raise LakeError(
-                f"{dataset} is public. The cellar holds prices, places and photos: make it private first."
-            )
+    def _missing(self, there: Iterable[str]) -> list[str]:
+        return [name for name in there if not _is_there(self.root / name)]
 
-    def push(self, message: str) -> Sync:
-        """Add the new raw files and replace the rebuilt tables, in one commit. Never replaces a raw file.
+    def push(self, message: str, *, replace_settings: bool = False) -> Sync:
+        """Add the new raw files and replace the tables, in one commit. Never replaces a raw file.
 
+        Tables and settings stay here when they would replace better ones, and the answer says what to do about it.
+        `replace_settings` sends profile.yaml although the dataset holds another.
         Without a connection this returns the reason instead of raising: what was written is safe on this computer.
         """
         try:
@@ -206,25 +281,68 @@ class Lake:
         if not dataset:
             return Sync(None, f"not synced: no dataset is set (wine-registry init --remote {UNSET_REMOTE})")
         try:
-            return self._push(dataset, message)
+            return self._push(dataset, message, replace_settings)
         except HubError as e:
             return Sync(None, f"not synced ({e}); saved here, and the next sync will send it")
 
-    def _push(self, dataset: str, message: str) -> Sync:
+    def _push(self, dataset: str, message: str, replace_settings: bool) -> Sync:
         from huggingface_hub import CommitOperationAdd
 
-        added, replaced, left_out = self._to_send()
-        said = f"; left out, not files of the lake: {_few(left_out)}" if left_out else ""
+        added, replaced, strays = self._to_send()
         with _hub(dataset):
             api = _api()
-            self._require_private(api, dataset)
-            there = set(api.list_repo_files(dataset, repo_type="dataset"))
+            state = _private(api, dataset)
+            there = _listed(api, dataset, state)
             new = [name for name in added if name not in there]
-            if not new and not replaced:
-                return Sync(None, f"nothing to sync{said}")
-            operations = [CommitOperationAdd(name, str(self.root / name)) for name in [*new, *replaced]]
-            commit = api.create_commit(dataset, operations, commit_message=message, repo_type="dataset")
-        return Sync(commit.commit_url, f"{len(new)} new files{said}")
+            kept, why = self._kept_here(there, replaced, replace_settings)
+            sent = [*new, *(name for name in replaced if name not in kept)]
+            said = [*why, *([f"left out, not files of the lake: {_few(strays)}"] if strays else [])]
+            if not sent:
+                return Sync(None, "; ".join([*([] if why else ["nothing to sync"]), *said]), complete=not why)
+            # On the state just looked at: if another computer syncs in between, this one is refused.
+            commit = api.create_commit(
+                dataset,
+                [CommitOperationAdd(name, str(self.root / name)) for name in sent],
+                commit_message=message,
+                repo_type="dataset",
+                parent_commit=state,
+            )
+        return Sync(commit.commit_url, "; ".join([f"{len(new)} new files", *said]), complete=not why)
+
+    def _kept_here(
+        self, there: Mapping[str, Any], replaceable: Sequence[str], replace_settings: bool
+    ) -> tuple[Sequence[str], list[str]]:
+        """Which tables and settings must not replace those in the dataset, and what the owner can do about it.
+
+        So the tables there are always made from every file there: one computer never replaces them with fewer.
+        """
+        if missing := self._missing(there):
+            return replaceable, [
+                f"{len(missing)} files of the dataset are not on this computer, so its tables and settings were left"
+                " as they are: run `wine-registry sync --pull` first, then sync again"
+            ]
+        if not replace_settings and self._other_settings(there):
+            return replaceable, [
+                f"{PROFILE} here is not the one in the dataset, so neither it nor the tables were replaced: {_WHICH}"
+            ]
+        tables = [name for name in replaceable if name != PROFILE]
+        if tables and not self._tables_are_current():
+            return tables, [
+                "the tables here are older than the files they are made from and were not sent: run"
+                " `wine-registry build`, then sync again"
+            ]
+        return [], []
+
+    def _other_settings(self, there: Mapping[str, Any]) -> bool:
+        mine = self.root / PROFILE
+        return PROFILE in there and _is_there(mine) and not _is_copy(mine, there[PROFILE])
+
+    def _tables_are_current(self) -> bool:
+        try:
+            manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8"))
+            return manifest["raw_sha256"] == self.fingerprint()
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
 
     def _to_send(self) -> tuple[list[str], list[str], list[str]]:
         """What belongs in the dataset, by path: files it only ever gains, files a sync replaces; and what does not."""
@@ -240,61 +358,111 @@ class Lake:
         replaced = [name for name in held if _is_regular(self.root / name)]
         return added, replaced, [name for name in (*found, *held) if name not in {*added, *replaced}]
 
-    def pull(self) -> int:
-        """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
+    def look(self, known: Held | None = None) -> Held:
+        """What the dataset holds now. Raises when none is set, and HubError when it cannot be reached.
 
-        Returns how many raw files were new. The tables are not fetched: they are rebuilt from the raw files. Raises,
-        with nothing here changed, when a file here is not the one of that name in the dataset.
+        `known` is what was seen before: while the commit is the same its files are not listed again.
         """
         dataset = self.remote
         if not dataset:
             raise LakeError(f"no dataset is set: wine-registry init --remote {UNSET_REMOTE}")
         with _hub(dataset):
             api = _api()
-            commit = api.repo_info(dataset, repo_type="dataset").sha
-            listed = api.list_repo_tree(dataset, recursive=True, revision=commit, repo_type="dataset")
-            there = {f.path: f for f in listed if _kinds().fullmatch(f.path) or f.path == PROFILE}
-        missing = [name for name in there if not _is_there(self.root / name)]
+            info = api.repo_info(dataset, repo_type="dataset")
+            same = known and (known.dataset, known.commit) == (dataset, info.sha)
+            files = known.files if known and same else _listed(api, dataset, info.sha)
+            return Held(dataset, info.sha, info.private, files)
+
+    def fetch(self, name: str, held: Held, folder: Path) -> Path:
+        """One file of the dataset at that commit, downloaded into the folder. The lake itself is not touched."""
+        with _hub(held.dataset):
+            return Path(
+                _api().hf_hub_download(
+                    held.dataset, name, repo_type="dataset", revision=held.commit, local_dir=folder
+                )
+            )
+
+    def pull(self) -> Pull:
+        """Fetch the photos and raw files this computer does not have, and the owner's settings if it has none.
+
+        The tables are not fetched: they are rebuilt from the raw files. Raises, with nothing here changed, when a file
+        here is not the one of that name in the dataset.
+        """
+        held = self.look()
+        dataset, there = held.dataset, held.files
+        missing = self._missing(there)
         here = [name for name in there if name not in missing and name != PROFILE]
         if other := [name for name in here if not _is_copy(self.root / name, there[name])]:
             raise LakeError(
                 f"not pulled: {_few(other)} here and in {dataset} differ, though no file of the lake is ever changed."
                 " Find out which one is right, move the other away, and pull again."
             )
+        notes = [] if held.private else [f"{dataset} is public: {_WHY_PRIVATE}"]
+        if self._other_settings(there):
+            notes.append(f"{PROFILE} here is not the one in the dataset. Yours was kept: {_WHICH}")
         if missing:
             with _hub(dataset):
-                api.snapshot_download(
-                    dataset, repo_type="dataset", revision=commit, local_dir=self.root, allow_patterns=missing
+                _api().snapshot_download(
+                    dataset,
+                    repo_type="dataset",
+                    revision=held.commit,
+                    local_dir=self.root,
+                    allow_patterns=missing,
                 )
         # The client gives an incomplete folder back, and only logs it, when the connection is lost on the way.
         if lost := [name for name in missing if not _is_copy(self.root / name, there[name])]:
             raise HubError(f"{dataset}: {_few(lost)} did not arrive; pull again")
-        return sum(name.startswith("raw/") for name in missing)
+        return Pull(sum(name.startswith("raw/") for name in missing), notes)
 
 
 # --- files ----------------------------------------------------------------------------------------------------------
 
 
-def _add(path: Path, data: bytes, check: Callable[[Path], None] | None = None) -> None:
-    """Write a file whole or not at all: aside, onto the disk, checked, and only then under its name."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}{_PARTIAL}")
+def _as_lines(table: str, rows: Iterable[Mapping[str, Any]]) -> bytes:
+    """The rows as JSONL. Raises for one that breaks its contract, or that a build could not read back."""
+    full = [contracts.complete_row(table, row) for row in rows]
+    dumped = (json.dumps(r, ensure_ascii=False, default=_encode, allow_nan=False) for r in full)
+    lines = [f"{line}\n".encode() for line in dumped]
+    if (longest := max(map(len, lines), default=0)) > _LONGEST_LINE:
+        raise contracts.ContractError(f"{table}: a line of {longest} bytes is too long to be read back")
+    return b"".join(lines)
+
+
+def _add(path: Path, data: bytes) -> None:
+    """Write a file whole or not at all."""
+    with _aside({path: data}):
+        pass
+
+
+@contextmanager
+def _aside(files: Mapping[Path, bytes]) -> Iterator[dict[Path, Path]]:
+    """Files written aside and onto the disk, for a last look at them. They get their names, in this order, when the block
+    ends, and are gone when it raises."""
+    written = {path: path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}{_PARTIAL}") for path in files}
     try:
-        with partial.open("wb") as file:
-            file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
-        if check:
-            check(partial)
-        partial.replace(path)
+        for path, partial in written.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with partial.open("wb") as file:
+                file.write(files[path])
+                file.flush()
+                os.fsync(file.fileno())
+        yield written
+        for path, partial in written.items():
+            partial.replace(path)
+            _keep_the_name(path.parent)
     finally:
-        partial.unlink(missing_ok=True)
-    with suppress(OSError):  # the new name as well, where a folder can be synced
-        folder = os.open(path.parent, os.O_RDONLY)
+        for partial in written.values():
+            partial.unlink(missing_ok=True)
+
+
+def _keep_the_name(folder: Path) -> None:
+    """Put a new name in a folder onto the disk as well, where a folder can be synced."""
+    with suppress(OSError):
+        opened = os.open(folder, os.O_RDONLY)
         try:
-            os.fsync(folder)
+            os.fsync(opened)
         finally:
-            os.close(folder)
+            os.close(opened)
 
 
 def _load(
@@ -353,6 +521,20 @@ def _quote(path: Path) -> str:
 # --- Hugging Face ---------------------------------------------------------------------------------------------------
 
 
+def _private(api: Any, dataset: str) -> str | None:
+    """The commit the dataset is at. Raises when it is not private."""
+    info = api.repo_info(dataset, repo_type="dataset")
+    if not info.private:
+        raise LakeError(f"{dataset} is public: {_WHY_PRIVATE}")
+    return info.sha
+
+
+def _listed(api: Any, dataset: str, revision: str | None) -> dict[str, Any]:
+    """The photos, raw files and settings in the dataset, by path."""
+    listed = api.list_repo_tree(dataset, recursive=True, revision=revision, repo_type="dataset")
+    return {f.path: f for f in listed if _kinds().fullmatch(f.path) or f.path == PROFILE}
+
+
 @contextmanager
 def _hub(dataset: str) -> Iterator[None]:
     """One error for whatever goes wrong with the Hub: its client also lets the errors of its HTTP library through."""
@@ -362,10 +544,13 @@ def _hub(dataset: str) -> Iterator[None]:
         raise
     except Exception as e:
         said = str(e)
-        shown = said
-        for word in _key().split():  # an HTTP library quotes the header it refuses, and the key with it
+        # An HTTP library quotes the header it refuses, and with it the key, be it HF_TOKEN or the saved login.
+        shown = re.sub("Bearer .*", "Bearer <the key>", said, flags=re.DOTALL)
+        for word in _key().split():
             shown = shown.replace(word, "<HF_TOKEN>")
         reason = (shown.strip().splitlines() or ["no reason given"])[0][:200]
+        if type(e).__name__ == "RepositoryNotFoundError":
+            reason += " Sign in (uv run hf auth login), or make the dataset with init --remote <it> --create."
         raise HubError(f"{dataset}: {type(e).__name__}: {reason}") from (e if shown == said else None)
 
 
@@ -377,4 +562,5 @@ def _key() -> str:
 def _api() -> Any:
     from huggingface_hub import HfApi
 
-    return HfApi(library_name="wine-registry", token=_key() or None)
+    # True asks for the saved login by name: settings.py keeps the client from using it by itself.
+    return HfApi(library_name="wine-registry", token=_key() or True)

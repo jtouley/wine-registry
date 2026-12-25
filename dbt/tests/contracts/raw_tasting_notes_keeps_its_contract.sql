@@ -9,6 +9,8 @@ select 'recorded_at_required' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting
 union all
 select 'photo_sha256_exists_in_raw_bottle_photos' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE photo_sha256 IS NOT NULL AND photo_sha256 NOT IN (SELECT photo_sha256 FROM {{ ref('raw_bottle_photos') }} WHERE photo_sha256 IS NOT NULL)) as broken_rows
 union all
+select 'photo_label_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE photo_label < 1) as broken_rows
+union all
 select 'acidity_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE acidity < 0 OR acidity > 5) as broken_rows
 union all
 select 'minerality_limits' as rule, (SELECT COUNT(*) FROM {{ ref('raw_tasting_notes') }} WHERE minerality < 0 OR minerality > 5) as broken_rows
