@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_tasting_notes
 name: Tasting notes by wine
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,7 @@ schema:
     logicalType: object
     description: "One row per tasting that counts. Left out are those that were taken back, and those of a bottle that is not on record, which mart_review_queue names (note_without_bottle)."
     dataGranularityDescription: "One row per note_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties: [{property: layer, value: mart}, {property: source, value: int_tasting_notes}]
     properties:
       - {name: note_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the note.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle tasted. Null for a wine that was never in the cellar."}

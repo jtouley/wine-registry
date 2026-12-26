@@ -17,8 +17,8 @@ select
         last_value({{ clean("producer") }} ignore nulls) over one_page,
         case when publisher_kind = 'producer' then {{ clean("publisher") }} end
     ) as maker
-from {{ ref('raw_web_facts') }}
-where read_as = 'page' and taken_back is not true
+from {{ ref('raw_web_facts') }} as f
+where read_as = 'page' and {{ stands("f") }}
 window
     one_page as (
         partition by finding_id

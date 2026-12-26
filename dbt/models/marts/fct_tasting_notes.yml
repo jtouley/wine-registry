@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: fct_tasting_notes
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: note_id
     data_type: varchar

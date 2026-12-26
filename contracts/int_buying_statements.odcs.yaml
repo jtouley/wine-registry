@@ -1,0 +1,43 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_buying_statements
+name: "What the owner said on buying"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each statement on buying as one row, however many kinds of wine it names, so that it can be followed to what took its place."
+  usage: "Read fct_buying_habits for what holds."
+  limitations: "Private: how the owner buys. Not exported."
+schema:
+  - name: int_buying_statements
+    physicalName: int_buying_statements
+    physicalType: table
+    logicalType: object
+    description: "One row per statement that was not taken back."
+    dataGranularityDescription: "One row per statement_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_buying_habits}
+      - {property: filter, value: not taken_back}
+      - {property: grain, value: [statement_id]}
+    properties:
+      - {name: statement_id, logicalType: string, physicalType: VARCHAR, description: "The statement.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - name: recorded_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        required: true
+        description: "When it was written, UTC."
+        customProperties: [{property: expression, value: "max(recorded_at)"}]
+      - name: counts
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "False while it still has to be confirmed."
+        customProperties: [{property: expression, value: "bool_and(to_confirm is null)"}]
+      - name: replaces
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The statements it takes the place of."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "min(replaces)"}]
