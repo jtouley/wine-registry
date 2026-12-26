@@ -325,15 +325,11 @@
 {#- Its own words, and those many producers have: "Domaine X" and "Maison X" are two houses, "Michel Jean" is not "Jean
     Michel". -#}
 {% macro house_name(words) -%}
-    array_to_string(list_filter({{ words }}, lambda w: not list_contains(
-        {{ var("recommendations")["matching"]["generic_words"] }}, w
-    )), ' ')
+    array_to_string(list_filter({{ words }}, lambda w: w not in ({{ generic_words() }})), ' ')
 {%- endmacro %}
 
 {% macro house_kind(words) -%}
-    list_sort(list_distinct(list_filter({{ words }}, lambda w: list_contains(
-        {{ var("recommendations")["matching"]["generic_words"] }}, w
-    ))))
+    list_sort(list_distinct(list_filter({{ words }}, lambda w: w in ({{ generic_words() }}))))
 {%- endmacro %}
 
 {#- What of the words of a wine says which cru it is. -#}
@@ -345,16 +341,14 @@
     One wine of two sources has the same. -#}
 {% macro designation(words, others) -%}
     list_sort(list_distinct(list_transform(list_filter({{ words }}, lambda w: not list_contains({{ others }}, w)
-        and not list_contains({{ var("same_wine_without") + var("portrait")["same_house"] }}, w)),
+        and w not in ({{ listed(var("same_wine_without")) }}, {{ listed(var("portrait")["same_house"]) }})),
         lambda w: case when w = '1er' then 'premier' else w end)))
 {%- endmacro %}
 
 {#- The words of a maker that other makers don't share, else all it has. One maker of two sources has the same key. -#}
 {% macro own_words(producer_words) -%}
     coalesce(
-        nullif(list_filter({{ producer_words }}, lambda w: not list_contains(
-            {{ var("recommendations")["matching"]["generic_words"] }}, w
-        )), []), {{ producer_words }}
+        nullif(list_filter({{ producer_words }}, lambda w: w not in ({{ generic_words() }})), []), {{ producer_words }}
     )
 {%- endmacro %}
 

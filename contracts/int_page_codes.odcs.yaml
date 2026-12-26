@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_codes
+name: "What each page says, as codes"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What each page says, as the codes that a portrait counts."
+  usage: "int_page_evidence has them beside the wine."
+  limitations: "Codes come from a word list (ontology/tasting_taxonomy.yaml): what is said otherwise is missed. Third-party data: private use."
+schema:
+  - name: int_page_codes
+    physicalName: int_page_codes
+    physicalType: table
+    logicalType: object
+    description: "One row per page that says something."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_sayings}
+      - {property: grain, value: [reference_id]}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The text.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: codes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Its codes, in the order of the alphabet."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(said order by said)"}]

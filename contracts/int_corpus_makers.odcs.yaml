@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_corpus_makers
+name: "Producers of the outside wines"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each producer that the sources of the outside wines write, with the words that tell it from another."
+  usage: "int_outside_peers and int_scored_wines look a producer up in it."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_corpus_makers
+    physicalName: int_corpus_makers
+    physicalType: table
+    logicalType: object
+    description: "One row per producer."
+    dataGranularityDescription: "One row per producer."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: corpus}
+      - {property: filter, value: producer is not null}
+      - {property: grain, value: [producer]}
+    properties:
+      - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "The producer as it is written.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The same, normalised.", customProperties: [{property: expression, value: "normalise(producer)"}]}
+      - name: maker
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The words that tell it from another."
+        customProperties: [{property: expression, value: "array_to_string(list_sort(maker_words(producer)), ' ')"}]

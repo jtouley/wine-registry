@@ -1,0 +1,49 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_evidence
+name: "What pages say of the taste of a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What pages say of the taste of a wine, as evidence for its portrait beside the reviews."
+  usage: "A page of another year is not among them (int_page_makers), and one that names no year speaks of the wine's own."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_page_evidence
+    physicalName: int_page_evidence
+    physicalType: table
+    logicalType: object
+    description: "One row per page."
+    dataGranularityDescription: "One row per source_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_readings}
+      - {property: filter, value: gives_the_taste_words and wine_id is not null}
+      - {property: joins, value: {said: {model: int_page_codes, "on": {reference_id: finding_id}}}}
+    properties:
+      - name: source_id
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The page, the wine and the year."
+        primaryKey: true
+        primaryKeyPosition: 1
+        unique: true
+        customProperties: [{property: sourceField, value: finding_id}]
+      - {name: subject_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine.", customProperties: [{property: sourceField, value: wine_id}]}
+      - name: level
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it speaks of."
+        enum: [{value: country}, {value: region}, {value: subregion}, {value: appellation}, {value: cru_tier}, {value: climat}]
+        customProperties: [{property: expression, value: "'year'"}]
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "The year that it names.", customProperties: [{property: sourceField, value: page_vintage}]}
+      - name: codes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "What it says, as codes."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: said.codes}, {property: default, value: []}]

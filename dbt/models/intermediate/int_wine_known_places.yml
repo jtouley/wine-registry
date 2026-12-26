@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_wine_known_places
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -31,6 +31,9 @@ models:
   - name: soils
     data_type: varchar[]
     description: Its soils.
+  - name: base_id
+    data_type: varchar
+    description: The appellation that it lies in, or itself.
   data_tests:
   - odcs_checks:
       name: odcs__int_wine_known_places

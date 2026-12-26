@@ -7,4 +7,4 @@ select
     cast(j1."__j1_words" as varchar[]) as "added_words",
     cast((array_to_string(list_filter(string_split(name, ' '), lambda w: not coalesce(list_contains(added_words, w), false)), ' ')) as varchar) as "bare_name"
 from {{ ref('int_label_readings') }} as src
-left join (select "role" as "__key1", "words" as "__j1_words" from {{ ref('int_label_word_lists') }}) as j1 on j1."__key1" = 'added'
+left join (select "role" as "__key1", "words" as "__j1_words" from {{ ref('int_word_lists') }}) as j1 on j1."__key1" = 'added'

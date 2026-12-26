@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_ranked_wines
+name: "Those wines in order"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The best outside wines, closest first."
+  usage: "mart_recommendations takes the first of them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_ranked_wines
+    physicalName: int_ranked_wines
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_best_of_grape}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend."}
+      - {name: score, logicalType: number, physicalType: DOUBLE, required: true, description: "The score."}
+      - {name: structure_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the structure vectors, -1 to 1."}
+      - {name: note_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the note embeddings, -1 to 1; null when either has no text."}
+      - name: rank
+        logicalType: integer
+        physicalType: BIGINT
+        required: true
+        description: "1 is the closest."
+        customProperties: [{property: expression, value: "row_number() over (order by score desc, reference_id asc)"}]

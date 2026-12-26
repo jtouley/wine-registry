@@ -1,0 +1,41 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_review_term_codes
+name: "What each term of a review means"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The terms that stand in each review, with the axis that each moves or the code that it has."
+  usage: "int_review_sayings puts them together."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_review_term_codes
+    physicalName: int_review_term_codes
+    physicalType: view
+    logicalType: object
+    description: "One row per review and term."
+    dataGranularityDescription: "One row per text, vocabulary and term."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_review_terms}
+      - {property: keep, value: [counts]}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "The text."}
+      - name: vocabulary
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the term is for."
+        enum: [{value: axis, description: "It moves an axis of the structure."}, {value: word, description: "A portrait counts it."}]
+      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The word, or the two words."}
+      - {name: factor, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts: less than nothing when it is denied."}
+      - name: axis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The axis that it moves."
+        enum: [{value: acidity}, {value: minerality}, {value: body}, {value: tannin}, {value: oak_level}, {value: fruit_ripeness}, {value: aromatic_spice}]
+        customProperties: [{property: from, value: int_tasting_terms.axis}]
+      - {name: code, logicalType: string, physicalType: VARCHAR, description: "The code of a word that a portrait counts.", customProperties: [{property: from, value: int_tasting_terms.code}]}
+      - {name: effect, logicalType: number, physicalType: DOUBLE, description: "How far it moves the axis.", customProperties: [{property: from, value: int_tasting_terms.effect}]}
+      - {name: moves, logicalType: number, physicalType: DOUBLE, description: "The same with its factor.", customProperties: [{property: expression, value: "effect * factor"}]}
+      - {name: counts, logicalType: boolean, physicalType: BOOLEAN, description: "It says something: a word that is denied does not.", customProperties: [{property: expression, value: "is_meant(vocabulary, factor)"}]}

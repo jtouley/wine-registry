@@ -1,0 +1,45 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_owned_makers
+name: "What the owner has of each maker"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes and the colours that the owner has of each maker already."
+  usage: "int_news_to_the_owner leaves out what is like them."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_owned_makers
+    physicalName: int_owned_makers
+    physicalType: table
+    logicalType: object
+    description: "One row per producer."
+    dataGranularityDescription: "One row per producer_norm."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_owned_blends}
+      - {property: grain, value: [producer_norm]}
+    properties:
+      - {name: producer_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The producer, normalised.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The grapes of their wines."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_distinct(flatten(list(known_grapes)))"}]
+      - name: colours_without_a_grape
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The colours of those whose grape is not known."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(distinct known_colour order by known_colour) filter (where known_colour is not null and known_grapes = [])"}, {property: default, value: []}]
+      - name: colours_of_blends
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The colours of the blends."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(distinct known_colour order by known_colour) filter (where known_colour is not null and is_blend)"}, {property: default, value: []}]

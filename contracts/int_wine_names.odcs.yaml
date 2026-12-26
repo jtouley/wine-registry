@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_names
 name: "What each wine is called"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -19,7 +19,7 @@ schema:
     customProperties:
       - {property: layer, value: intermediate}
       - {property: source, value: int_wine_facts}
-      - {property: joins, value: {fillers: {model: int_label_word_lists, "on": {role: {value: grape_filler}}}}}
+      - {property: joins, value: {fillers: {model: int_word_lists, "on": {role: {value: grape_filler}}}}}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its maker."}

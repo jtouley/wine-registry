@@ -1,0 +1,24 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_listed_words
+name: "Words that are looked for, by what they do"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words of the ontology that a table wants as one list, with what each does."
+  usage: "int_word_lists has the words of a kind together."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_listed_words
+    physicalName: int_listed_words
+    physicalType: view
+    logicalType: object
+    description: "One row per role and word."
+    dataGranularityDescription: "One row per role and word."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: ontology_label_words}, {model: ontology_grape_names, columns: {word: name_norm}, values: {role: grape_name}}, {model: taxonomy_negation, filter: factor is null, values: {role: passed_over}}]}
+    properties:
+      - {name: role, logicalType: string, physicalType: VARCHAR, required: true, description: "What the word does.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: word, logicalType: string, physicalType: VARCHAR, required: true, description: "The word, or the words of one name.", primaryKey: true, primaryKeyPosition: 2}

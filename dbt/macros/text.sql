@@ -24,15 +24,28 @@
     ))
 {%- endmacro %}
 
-{#- The words that tell one producer from another: without "Domaine", "Weingut" and what else many have (matching.generic_words in
-    config/recommendations.yaml). -#}
+{#- The words of a list of config/ or ontology/, to look a word up in. -#}
+{% macro listed(words) -%}
+    {% for word in words %}{{ quoted(word) }}{{ ", " if not loop.last }}{% endfor %}
+{%- endmacro %}
+
+{#- The words that many producers have: "Domaine", "Weingut" (matching.generic_words in config/recommendations.yaml). -#}
+{% macro generic_words() -%}
+    {{ listed(var("recommendations")["matching"]["generic_words"]) }}
+{%- endmacro %}
+
+{#- The words that tell one producer from another. -#}
 {% macro maker_words(name) -%}
     coalesce(list_filter(
-        string_split({{ normalise(name) }}, ' '),
-        lambda w: w <> '' and w not in (
-            {%- for word in var("recommendations")["matching"]["generic_words"] %}{{ quoted(word) }}{{ ", " if not loop.last }}{% endfor -%}
-        )
+        string_split({{ normalise(name) }}, ' '), lambda w: w <> '' and w not in ({{ generic_words() }})
     ), [])
+{%- endmacro %}
+
+{#- The words of a wine's name that tell it from another, or all of them when it is made of nothing but the others. -#}
+{% macro telling_words(words) -%}
+    coalesce(
+        nullif(list_filter({{ words }}, lambda w: w not in ({{ listed(var("same_wine_without")) }})), []), {{ words }}
+    )
 {%- endmacro %}
 
 {#- The letters that normalise leaves out because they are not Latin. -#}

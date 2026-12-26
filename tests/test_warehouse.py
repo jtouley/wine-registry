@@ -3147,7 +3147,7 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
     """Every name of the ontology as a label, with cuvées that state a tier, a climat, an ageing word or nothing."""
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()
-    for table in ("ontology_names", "ontology_label_words"):
+    for table in ("ontology_names", "ontology_label_words", "ontology_grape_names", "taxonomy_negation"):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
     names = [n for (n,) in con.execute("SELECT name_norm FROM ontology_names ORDER BY name_norm").fetchall()]
     cuvees = [None, "Premier Cru", "Foo Grand Cru", "Riserva Foo", "Grand Cru Foo 1er Cru", *names[::7]]
@@ -3155,7 +3155,7 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
     pairs += list(zip(names, itertools.cycle(cuvees), strict=False))
     # A climat behind the place it lies in, with its tier.
     pairs += [(a, f"{b} Premier Cru") for n in names for a, _, b in [n.partition(" ")] if b]
-    con.execute("CREATE TABLE int_wine_facts (wine_id INTEGER, appellation_label VARCHAR, cuvee VARCHAR)")
+    con.execute("CREATE TABLE int_wine_facts (wine_id VARCHAR, appellation_label VARCHAR, cuvee VARCHAR)")
     con.execute(
         "INSERT INTO int_wine_facts SELECT unnest(range(len($1))), unnest($1), unnest($2)",
         [[label for label, _ in pairs], [cuvee for _, cuvee in pairs]],
@@ -3163,10 +3163,10 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
     found = made(
         con,
         rendered,
-        *("int_label_word_lists", "int_label_readings", "int_label_names", "int_label_places"),
+        *("int_listed_words", "int_word_lists", "int_label_readings", "int_label_names", "int_label_places"),
         "int_wine_appellations",
     )
-    got = {row["wine_id"]: row["appellation_id"] for row in found}
+    got = {int(row["wine_id"]): row["appellation_id"] for row in found}
     assert [got.get(i) for i in range(len(LABELS))] == [node for *_, node in LABELS]
     for i, pair in enumerate(pairs):
         assert got.get(i) == ontology.resolve(*pair), pair
@@ -3309,7 +3309,13 @@ def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: 
     """Every term of the taxonomy alone, next to every kind of neighbour, denied, and written in awkward ways."""
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()
-    for table in ("taxonomy_terms", "taxonomy_words", "taxonomy_negation"):
+    for table in (
+        "taxonomy_terms",
+        "taxonomy_words",
+        "taxonomy_negation",
+        "ontology_label_words",
+        "ontology_grape_names",
+    ):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
     terms = [term for (term,) in con.execute("SELECT term FROM taxonomy_terms ORDER BY term").fetchall()]
     texts = [*terms, *(f"{a} {b}" for a, b in zip(terms, terms[1:] + terms[:1], strict=True))]
@@ -3329,7 +3335,8 @@ def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: 
     con.execute("CREATE TABLE corpus AS SELECT note_text AS reference_id, note_text FROM notes_in")
     models = (
         "int_tasting_terms",
-        "int_passed_words",
+        "int_listed_words",
+        "int_word_lists",
         "int_review_texts",
         "int_reference_terms",
         "int_reference_moves",

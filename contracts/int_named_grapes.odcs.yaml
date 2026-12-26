@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_named_grapes
+name: "What a name of a grape means"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each name of a grape, with the grape and its colour."
+  usage: "int_variety_grapes looks a variety up in it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_named_grapes
+    physicalName: int_named_grapes
+    physicalType: view
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name_norm."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_grape_names}
+      - {property: joins, value: {grape: {model: ontology_grapes, "on": {grape_id: grape_id}}}}
+    properties:
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The name, normalised.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape."}
+      - name: grape_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour of a wine of it, in reviews if nowhere else."
+        customProperties: [{property: from, value: grape.colour}, {property: default, value: {from: grape.colour_in_reviews}}]
+      - {name: is_blend, logicalType: boolean, physicalType: BOOLEAN, description: "It is a kind of blend.", customProperties: [{property: from, value: grape.is_blend}]}

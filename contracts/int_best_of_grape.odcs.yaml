@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_best_of_grape
+name: "The best wines of each grape"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Those of them that are the best of their grape, only so many of one."
+  usage: "int_ranked_wines puts them in order."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_best_of_grape
+    physicalName: int_best_of_grape
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_best_of_producer}
+      - {property: keep, value: [is_among_the_best]}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend."}
+      - {name: score, logicalType: number, physicalType: DOUBLE, required: true, description: "The score."}
+      - {name: structure_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the structure vectors, -1 to 1."}
+      - {name: note_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the note embeddings, -1 to 1; null when either has no text."}
+      - name: is_among_the_best
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Only so many of its grape are better."
+        customProperties: [{property: expression, value: "row_number() over (partition by grape_id order by score desc, reference_id asc) <= $per_grape"}]

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_outside_colours
 name: "Colours of the outside wines like a wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,10 +16,14 @@ schema:
     logicalType: object
     description: "One row per wine and colour."
     dataGranularityDescription: "One row per wine_id, colour."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wines_in_each_colour}
+      - {property: keep, value: [is_there]}
+      - {property: joins, value: {peers: {model: int_place_colours, "on": {base_id: base_id, wine_colour: colour}}, maker: {model: int_maker_titles, "on": {base_id: base_id, wine_colour: colour, maker: maker}}}}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: is_of_the_place, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The place makes that colour, or nobody knows which it makes."}
+      - {name: place_colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The colours that its place makes.", items: {logicalType: string}}
       - name: colour
         logicalType: string
         physicalType: VARCHAR
@@ -28,5 +32,20 @@ schema:
         primaryKey: true
         primaryKeyPosition: 2
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
-      - {name: of_the_place, logicalType: integer, physicalType: BIGINT, required: true, description: "How many of its place have it."}
-      - {name: of_the_wine, logicalType: integer, physicalType: BIGINT, required: true, description: "How many of them are the same maker's of that name."}
+      - {name: is_of_the_place, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The place makes that colour, or nobody knows which it makes.", customProperties: [{property: expression, value: "makes_colour(place_colours, colour)"}]}
+      - {name: of_the_place, logicalType: integer, physicalType: BIGINT, required: true, description: "How many of its place have it.", customProperties: [{property: from, value: peers.outside_wines}, {property: default, value: 0}]}
+      - {name: name_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words of its name. A wine needs one beyond the maker and the place to be the same: else the maker's other wine of the place would answer.", items: {logicalType: string}}
+      - name: titles
+        logicalType: array
+        physicalType: "VARCHAR[][]"
+        required: true
+        description: "The titles of its maker's wines of the place, as words."
+        items: {logicalType: array}
+        customProperties: [{property: from, value: maker.titles}, {property: default, value: []}]
+      - {name: is_there, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "An outside wine of the place has it.", customProperties: [{property: expression, value: "of_the_place > 0"}]}
+      - name: of_the_wine
+        logicalType: integer
+        physicalType: BIGINT
+        required: true
+        description: "How many of them are the same maker's of that name."
+        customProperties: [{property: expression, value: "case when name_words <> [] then len(list_filter(titles, lambda t: list_has_all(t, name_words))) else 0 end"}]

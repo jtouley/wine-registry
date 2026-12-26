@@ -1,0 +1,64 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_structures
+name: "What tells the structure of an outside wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each outside wine with what its source, its grape and its review say of the seven axes."
+  usage: "dim_reference_wines works the structure out."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_outside_structures
+    physicalName: int_outside_structures
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_wines}
+      - {property: joins, value: {style: {model: ontology_styles, "on": {scope: {value: grape}, scope_id: grape_id, colour: style_colour}}, moved: {model: int_reference_words, "on": {reference_id: reference_id}}, given: {model: corpus, "on": {reference_id: reference_id}}}}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend."}
+      - {name: wine_colour, logicalType: string, physicalType: VARCHAR, description: "Its colour, as near as anybody tells it."}
+      - {name: corpus, logicalType: string, physicalType: VARCHAR, description: "Where it comes from.", customProperties: [{property: from, value: given.corpus}]}
+      - {name: title, logicalType: string, physicalType: VARCHAR, description: "Name for people.", customProperties: [{property: from, value: given.title}]}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer.", customProperties: [{property: from, value: given.producer}]}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage, when the source gives one.", customProperties: [{property: from, value: given.vintage}]}
+      - name: vintages
+        logicalType: array
+        physicalType: "INTEGER[]"
+        description: "Every vintage the source knows of the wine."
+        items: {logicalType: integer}
+        customProperties: [{property: from, value: given.vintages}]
+      - {name: variety, logicalType: string, physicalType: VARCHAR, description: "Variety as the source writes it.", customProperties: [{property: from, value: given.variety}]}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Every grape, when the source lists them.", items: {logicalType: string}, customProperties: [{property: from, value: given.grapes}]}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it.", customProperties: [{property: from, value: given.country}]}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it.", customProperties: [{property: from, value: given.region}]}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it.", customProperties: [{property: from, value: given.appellation_label}]}
+      - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Price in the source, US dollars.", customProperties: [{property: from, value: given.price_usd}]}
+      - {name: rating, logicalType: number, physicalType: DOUBLE, description: "Rating on the source's own scale.", customProperties: [{property: from, value: given.rating}]}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent.", customProperties: [{property: from, value: given.abv}]}
+      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words.", customProperties: [{property: from, value: given.note_text}]}
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the text; key of mart_wine_embeddings.", customProperties: [{property: from, value: given.text_sha}]}
+      - {name: style_of, logicalType: string, physicalType: VARCHAR, description: "The grape whose style it has.", customProperties: [{property: from, value: style.scope_id}]}
+      - {name: given_acidity, logicalType: number, physicalType: DOUBLE, description: "What the source gives, 0 to 5.", customProperties: [{property: from, value: given.acidity}]}
+      - {name: given_body, logicalType: number, physicalType: DOUBLE, description: "What the source gives, 0 to 5.", customProperties: [{property: from, value: given.body}]}
+      - {name: given_tannin, logicalType: number, physicalType: DOUBLE, description: "What the source gives, 0 to 5.", customProperties: [{property: from, value: given.tannin}]}
+      - {name: style_acidity, logicalType: number, physicalType: DOUBLE, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.acidity}]}
+      - {name: style_minerality, logicalType: number, physicalType: DOUBLE, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.minerality}]}
+      - {name: style_body, logicalType: number, physicalType: DOUBLE, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.body}]}
+      - {name: style_tannin, logicalType: number, physicalType: DOUBLE, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.tannin}]}
+      - {name: style_oak_level, logicalType: number, physicalType: DOUBLE, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.oak_level}]}
+      - {name: style_fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.fruit_ripeness}]}
+      - {name: style_aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.aromatic_spice}]}
+      - {name: moved_acidity, logicalType: number, physicalType: DOUBLE, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.acidity}]}
+      - {name: moved_minerality, logicalType: number, physicalType: DOUBLE, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.minerality}]}
+      - {name: moved_body, logicalType: number, physicalType: DOUBLE, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.body}]}
+      - {name: moved_tannin, logicalType: number, physicalType: DOUBLE, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.tannin}]}
+      - {name: moved_oak_level, logicalType: number, physicalType: DOUBLE, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.oak_level}]}
+      - {name: moved_fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.fruit_ripeness}]}
+      - {name: moved_aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.aromatic_spice}]}

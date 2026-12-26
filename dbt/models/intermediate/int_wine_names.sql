@@ -25,4 +25,4 @@ select
 from {{ ref('int_wine_facts') }} as src
 left join (select "wine_id" as "__key1", "only_name" as "__j1_only_name", "unknown_names" as "__j1_unknown_names" from {{ ref('int_wine_grapes') }}) as j1 on src."wine_id" = j1."__key1"
 left join (select "wine_id" as "__key1", "name" as "__j2_name" from {{ ref('int_wine_known_places') }}) as j2 on src."wine_id" = j2."__key1"
-left join (select "role" as "__key1", "words" as "__j3_words" from {{ ref('int_label_word_lists') }}) as j3 on j3."__key1" = 'grape_filler'
+left join (select "role" as "__key1", "words" as "__j3_words" from {{ ref('int_word_lists') }}) as j3 on j3."__key1" = 'grape_filler'

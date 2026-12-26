@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_varieties
+name: "Varieties of the outside wines"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each variety that the sources of the outside wines write, with its words."
+  usage: "int_variety_grapes says what it means."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_varieties
+    physicalName: int_varieties
+    physicalType: view
+    logicalType: object
+    description: "One row per variety."
+    dataGranularityDescription: "One row per variety."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: corpus}
+      - {property: filter, value: variety is not null}
+      - {property: grain, value: [variety]}
+    properties:
+      - {name: variety, logicalType: string, physicalType: VARCHAR, required: true, description: "The variety, as a source writes it.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, description: "The same, normalised.", customProperties: [{property: expression, value: "normalise(variety)"}]}
+      - {name: spaced, logicalType: string, physicalType: VARCHAR, description: "The same, to look for in a title.", customProperties: [{property: expression, value: "spaced_words(variety)"}]}
+      - {name: words, logicalType: array, physicalType: "VARCHAR[]", description: "Its words.", items: {logicalType: string}, customProperties: [{property: expression, value: "words_of(variety)"}]}

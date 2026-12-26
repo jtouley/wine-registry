@@ -1,0 +1,63 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_news_to_the_owner
+name: "Scored wines the owner does not know"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The scored outside wines without what the owner knows already: the producer with the same grape, or with a blend of the colour of a blend of theirs."
+  usage: "int_best_of_producer takes the best of them."
+  limitations: "A blend is told by its grapes or by its name, and one blend can have several: Meritage, Bordeaux-style Red Blend. Of a wine whose grape is not known, every wine of the producer in its colour."
+schema:
+  - name: int_news_to_the_owner
+    physicalName: int_news_to_the_owner
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_scored_wines}
+      - {property: keep, value: [not is_known]}
+      - {property: joins, value: {owned: {model: int_owned_makers, "on": {producer_norm: producer_norm}}}}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend."}
+      - {name: score, logicalType: number, physicalType: DOUBLE, required: true, description: "The score."}
+      - {name: structure_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the structure vectors, -1 to 1."}
+      - {name: note_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the note embeddings, -1 to 1; null when either has no text."}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour, as the source states it, else as the title plainly states it, else as the review does, else from the grape."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: producer_norm, logicalType: string, physicalType: VARCHAR, description: "Its producer, normalised."}
+      - {name: is_blend, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Its grape is a kind of blend."}
+      - name: owned_grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The grapes that the owner has of the producer."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: owned.grapes}, {property: default, value: []}]
+      - name: colours_without_a_grape
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The colours of those whose grape is not known."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: owned.colours_without_a_grape}, {property: default, value: []}]
+      - name: colours_of_blends
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The colours of the blends."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: owned.colours_of_blends}, {property: default, value: []}]
+      - name: is_known
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The owner has one like it."
+        customProperties: [{property: expression, value: "coalesce(list_contains(owned_grapes, grape_id), false) or coalesce(list_contains(colours_without_a_grape, colour), false) or (is_blend and coalesce(list_contains(colours_of_blends, colour), false))"}]

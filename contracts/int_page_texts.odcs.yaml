@@ -1,0 +1,50 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_texts
+name: "The words of what each page says of a taste"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words of what each page says of the taste of a wine on record."
+  usage: "int_page_terms looks for terms in them (macros/review_terms.sql)."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_texts
+    physicalName: int_page_texts
+    physicalType: view
+    logicalType: object
+    description: "One row per page."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_readings}
+      - {property: filter, value: gives_the_taste_words and wine_id is not null}
+      - {property: joins, value: {passed: {model: int_word_lists, "on": {role: {value: passed_over}}}}}
+    properties:
+      - name: reference_id
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The page, the wine and the year."
+        primaryKey: true
+        primaryKeyPosition: 1
+        unique: true
+        customProperties: [{property: sourceField, value: finding_id}]
+      - name: words_on_the_taste
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The exact words of the page on its taste. Null when it has none."
+        customProperties: [{property: sourceField, value: taste_words}]
+      - name: passed_over
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Words that only stand between a negating word and a term."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: passed.words}]
+      - name: taste_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Its words without those that are none of a taste."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "taste_words(without_other_words(words_on_the_taste), passed_over)"}]

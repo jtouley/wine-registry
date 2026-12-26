@@ -1,0 +1,77 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wines_by_name
+name: "Wines to find the like of"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines whose place is known, with the words of their maker and of their name, to find their like among the outside wines."
+  usage: "int_outside_colours counts these."
+  limitations: "A grape in the name tells its own colour, or none, so such a wine is not here: nothing is guessed against it. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wines_by_name
+    physicalName: int_wines_by_name
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_known_places}
+      - {property: keep, value: [not names_a_grape]}
+      - {property: joins, value: {place: {model: int_place_own_words, "on": {appellation_id: appellation_id}}, above: {model: int_place_own_words, "on": {appellation_id: base_id}}, grapes: {model: int_word_lists, "on": {role: {value: grape_name}}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation it is from."}
+      - name: place_colours
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The colours that its place makes."
+        items: {logicalType: string}
+        customProperties: [{property: sourceField, value: colours}, {property: default, value: []}]
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its producer.", customProperties: [{property: from, value: int_wine_facts.producer}]}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Its cuvée.", customProperties: [{property: from, value: int_wine_facts.cuvee}]}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Its appellation.", customProperties: [{property: from, value: int_wine_facts.appellation_label}]}
+      - name: place_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of its place."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: place.words}, {property: default, value: []}]
+      - name: words_above
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Those of the appellation that lies in."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: above.words}, {property: default, value: []}]
+      - {name: grape_names, logicalType: array, physicalType: "VARCHAR[]", description: "The names of all grapes.", items: {logicalType: string}, customProperties: [{property: from, value: grapes.words}]}
+      - name: label
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its name and place, normalised."
+        customProperties: [{property: expression, value: "concat(' ', normalise(concat_ws(' ', cuvee, appellation_label)), ' ')"}]
+      - name: names_a_grape
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its name has that of a grape."
+        customProperties: [{property: expression, value: "len(list_filter(grape_names, lambda g: contains(label, concat(' ', g, ' ')))) > 0"}]
+      - name: maker_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of its maker."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(maker_words(producer))"}]
+      - {name: maker, logicalType: string, physicalType: VARCHAR, required: true, description: "The same in one text.", customProperties: [{property: expression, value: "array_to_string(maker_words, ' ')"}]}
+      - name: name_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of its name, beyond the maker and the place."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_filter(maker_words(cuvee), lambda w: not list_contains(maker_words, w) and not list_contains(place_words, w) and not list_contains(words_above, w) and w not in ('1er', 'grand', 'cru'))"}]

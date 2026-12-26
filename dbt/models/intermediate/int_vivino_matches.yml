@@ -6,9 +6,10 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_vivino_matches
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar

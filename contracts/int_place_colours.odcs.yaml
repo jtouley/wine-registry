@@ -1,0 +1,27 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_place_colours
+name: "Colours of the outside wines of a place"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "How many outside wines of each appellation have each colour, for the appellations of the wines on record."
+  usage: "int_outside_colours takes them."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_place_colours
+    physicalName: int_place_colours
+    physicalType: table
+    logicalType: object
+    description: "One row per appellation and colour."
+    dataGranularityDescription: "One row per base_id, wine_colour."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_peers}
+      - {property: matching, value: [{model: int_wines_by_name, "on": {base_id: base_id}, rows: keep}]}
+      - {property: grain, value: [base_id, wine_colour]}
+    properties:
+      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: wine_colour, logicalType: string, physicalType: VARCHAR, required: true, description: "The colour.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: outside_wines, logicalType: integer, physicalType: BIGINT, required: true, description: "How many.", customProperties: [{property: measure, value: {count: rows}}]}

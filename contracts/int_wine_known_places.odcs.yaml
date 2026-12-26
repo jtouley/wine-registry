@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_known_places
 name: "What is known of the place of each wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -19,6 +19,7 @@ schema:
     customProperties:
       - {property: layer, value: intermediate}
       - {property: source, value: int_wine_appellations}
+      - {property: joins, value: {base: {model: int_appellation_bases, "on": {appellation_id: appellation_id}}}}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: appellation_id, logicalType: string, physicalType: VARCHAR, description: "The place.", relationships: [{to: ontology_appellations.appellation_id}]}
@@ -32,3 +33,4 @@ schema:
         items: {logicalType: string}
         customProperties: [{property: from, value: ontology_appellations.prescribed_grapes}]
       - {name: soils, logicalType: array, physicalType: "VARCHAR[]", description: "Its soils.", items: {logicalType: string}, customProperties: [{property: from, value: ontology_appellations.soils}]}
+      - {name: base_id, logicalType: string, physicalType: VARCHAR, description: "The appellation that it lies in, or itself.", customProperties: [{property: from, value: base.base_id}]}

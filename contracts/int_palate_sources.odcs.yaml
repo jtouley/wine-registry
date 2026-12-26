@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_sources
+name: "What a palate can rest on"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The tastings that were liked, and the wines that were in the cellar."
+  usage: "int_palate_tastes takes the one or the other."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_palate_sources
+    physicalName: int_palate_sources
+    physicalType: view
+    logicalType: object
+    description: "One row per tasting or wine."
+    dataGranularityDescription: "One row per basis and taste_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_liked_tastings, columns: {taste_id: note_id}, values: {basis: scored_tastings}}, {model: int_wines_once_here, columns: {taste_id: wine_id}, values: {basis: cold_start, weight: 1, note_text_sha: null}}]}
+    properties:
+      - name: basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the profile is worked out from."
+        primaryKey: true
+        primaryKeyPosition: 1
+        enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
+      - {name: taste_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting, or the wine.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: style_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text on the style of the wine (embeddings)."}
+      - {name: note_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text of the tasting."}

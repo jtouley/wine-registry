@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_scores
+name: "How close each outside wine is to the palate"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The score of each outside wine: the mean of the two cosines, weighted by weights.structure and weights.notes of config/recommendations.yaml."
+  usage: "recs/similar.py uses the same formula."
+  limitations: "No row while no review has a vector to compare with the palate's: structure alone is not the score that mart_recommendations promises."
+schema:
+  - name: int_outside_scores
+    physicalName: int_outside_scores
+    physicalType: table
+    logicalType: object
+    description: "One row per outside wine with a structure."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_similarities}
+      - {property: keep, value: [can_be_scored]}
+      - {property: joins, value: {usual: {model: int_usual_note_similarity, "on": {palate_id: palate_id}}}}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend."}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour, as the source states it, else as the title plainly states it, else as the review does, else from the grape."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: structure_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the structure vectors, -1 to 1."}
+      - {name: note_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the note embeddings, -1 to 1; null when either has no text."}
+      - {name: usual_note, logicalType: number, physicalType: DOUBLE, description: "What stands in for a wine without a review.", customProperties: [{property: from, value: usual.average}]}
+      - {name: can_be_scored, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Some review can be compared.", customProperties: [{property: expression, value: usual_note is not null}]}
+      - name: score
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "The score."
+        customProperties: [{property: expression, value: "($structure_weight * structure_similarity + $notes_weight * coalesce(note_similarity, usual_note)) / ($structure_weight + $notes_weight)"}]

@@ -6,6 +6,8 @@ select
     cast(j1."__j1_colours" as varchar[]) as "colours",
     cast(j1."__j1_grapes" as varchar[]) as "grapes",
     cast(j1."__j1_prescribed_grapes" as varchar[]) as "prescribed_grapes",
-    cast(j1."__j1_soils" as varchar[]) as "soils"
+    cast(j1."__j1_soils" as varchar[]) as "soils",
+    cast(j2."__j2_base_id" as varchar) as "base_id"
 from {{ ref('int_wine_appellations') }} as src
 left join (select "appellation_id" as "__key1", "name" as "__j1_name", "colours" as "__j1_colours", "grapes" as "__j1_grapes", "prescribed_grapes" as "__j1_prescribed_grapes", "soils" as "__j1_soils" from {{ ref('ontology_appellations') }}) as j1 on src."appellation_id" = j1."__key1"
+left join (select "appellation_id" as "__key1", "base_id" as "__j2_base_id" from {{ ref('int_appellation_bases') }}) as j2 on src."appellation_id" = j2."__key1"

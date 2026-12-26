@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wines_in_each_colour
+name: "Wines with each colour they may have"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines to find the like of, once for each colour."
+  usage: "int_outside_colours counts the outside wines of that colour."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wines_in_each_colour
+    physicalName: int_wines_in_each_colour
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and colour."
+    dataGranularityDescription: "One row per wine_id and colour."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_wines_by_name, values: {colour: white}}, {model: int_wines_by_name, values: {colour: red}}, {model: int_wines_by_name, values: {colour: rose}}, {model: int_wines_by_name, values: {colour: orange}}]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation it is from."}
+      - {name: place_colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The colours that its place makes.", items: {logicalType: string}}
+      - {name: maker, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of its maker."}
+      - {name: name_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words of its name, beyond the maker and the place.", items: {logicalType: string}}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, required: true, description: "The colour.", primaryKey: true, primaryKeyPosition: 2}

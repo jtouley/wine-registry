@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_bases
+name: "Which appellation a label means"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The appellation that each label of the outside wines lies in."
+  usage: "int_outside_peers takes it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_bases
+    physicalName: int_label_bases
+    physicalType: view
+    logicalType: object
+    description: "One row per label."
+    dataGranularityDescription: "One row per appellation_label."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_corpus_labels}
+      - {property: joins, value: {place: {model: int_named_places, "on": {name_norm: name_norm}}}}
+    properties:
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation as it is written.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: base_id, logicalType: string, physicalType: VARCHAR, description: "The appellation that it lies in, or itself.", customProperties: [{property: from, value: place.base_id}]}

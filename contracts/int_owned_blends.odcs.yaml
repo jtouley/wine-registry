@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_owned_blends
+name: "Which of the owner's wines are blends"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines that the owner bought or had a bottle of, and whether each is a blend. A blend is told by its grapes or by its name."
+  usage: "int_owned_makers has them by producer."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_owned_blends
+    physicalName: int_owned_blends
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_owned_wines}
+      - {property: joins, value: {grape: {model: ontology_grapes, "on": {grape_id: main_grape}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: producer_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "Its producer, normalised."}
+      - {name: known_colour, logicalType: string, physicalType: VARCHAR, description: "Its colour."}
+      - {name: known_grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Its grapes.", items: {logicalType: string}}
+      - name: is_a_kind_of_blend
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its name is that of a kind of blend."
+        customProperties: [{property: from, value: grape.is_blend}, {property: default, value: false}]
+      - {name: is_blend, logicalType: boolean, physicalType: BOOLEAN, description: "It is a blend.", customProperties: [{property: expression, value: "len(known_grapes) > 1 or is_a_kind_of_blend"}]}

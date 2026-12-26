@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_numbers
+name: "The numbers of those embeddings"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each number of the embedding of each text that the palate rests on."
+  usage: "int_palate_centre takes their mean."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_palate_numbers
+    physicalName: int_palate_numbers
+    physicalType: view
+    logicalType: object
+    description: "One row per text and number."
+    dataGranularityDescription: "One row per taste_id, part and dimension."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_palate_vectors}
+      - {property: elements, value: {of: numbers, element: value, position: dimension}}
+    properties:
+      - {name: taste_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting, or the wine.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: part, logicalType: string, physicalType: VARCHAR, required: true, description: "The note, or the text on the style.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: dimension, logicalType: integer, physicalType: BIGINT, required: true, description: "Which number it is.", primaryKey: true, primaryKeyPosition: 3}
+      - name: basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the profile is worked out from."
+        enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
+      - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts."}
+      - {name: value, logicalType: number, physicalType: FLOAT, description: "The number."}

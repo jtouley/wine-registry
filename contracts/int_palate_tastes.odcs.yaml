@@ -1,0 +1,47 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_tastes
+name: "What the palate rests on"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The tastings that were liked, each with its weight; before the first of them, every wine that ever was in the cellar."
+  usage: "mart_palate takes their mean."
+  limitations: "A faulty bottle was bought like any other, and what it tasted of counts for nothing. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_palate_tastes
+    physicalName: int_palate_tastes
+    physicalType: table
+    logicalType: object
+    description: "One row per tasting or wine."
+    dataGranularityDescription: "One row per taste_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_palate_sources}
+      - {property: keep, value: [counts]}
+    properties:
+      - {name: taste_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting, or the wine.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the profile is worked out from."
+        enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: style_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text on the style of the wine (embeddings)."}
+      - {name: note_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text of the tasting."}
+      - name: counts
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Nothing better speaks."
+        customProperties: [{property: expression, value: "basis = 'scored_tastings' or not bool_or(basis = 'scored_tastings') over ()"}]

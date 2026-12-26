@@ -1,0 +1,67 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_liked_tastings
+name: "Tastings that were liked"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The tastings at or above the liking threshold. They count by how far above it they are."
+  usage: "int_palate_sources puts them beside the wines that were only bought."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_liked_tastings
+    physicalName: int_liked_tastings
+    physicalType: view
+    logicalType: object
+    description: "One row per tasting."
+    dataGranularityDescription: "One row per note_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_tasting_notes}
+      - {property: filter, value: "personal_score_10 >= $liking_threshold and not is_faulty"}
+      - {property: keep, value: [tells_a_taste]}
+      - {property: joins, value: {wine: {model: int_wine_enriched, "on": {wine_id: wine_id}}}}
+    properties:
+      - {name: note_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts.", customProperties: [{property: expression, value: "personal_score_10 - $liking_threshold + 1"}]}
+      - name: acidity
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. What was tasted in the glass outranks what the wine's style implies."
+        customProperties: [{property: sourceField, value: acidity}, {property: default, value: {from: wine.acidity}}]
+      - name: minerality
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. What was tasted in the glass outranks what the wine's style implies."
+        customProperties: [{property: sourceField, value: minerality}, {property: default, value: {from: wine.minerality}}]
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5. What was tasted in the glass outranks what the wine's style implies.", customProperties: [{property: from, value: wine.body}]}
+      - name: tannin
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. What was tasted in the glass outranks what the wine's style implies."
+        customProperties: [{property: sourceField, value: tannin}, {property: default, value: {from: wine.tannin}}]
+      - name: oak_level
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. What was tasted in the glass outranks what the wine's style implies."
+        customProperties: [{property: sourceField, value: oak_perception}, {property: default, value: {from: wine.oak_level}}]
+      - name: fruit_ripeness
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. What was tasted in the glass outranks what the wine's style implies."
+        customProperties: [{property: from, value: wine.fruit_ripeness}]
+      - name: aromatic_spice
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. What was tasted in the glass outranks what the wine's style implies."
+        customProperties: [{property: from, value: wine.aromatic_spice}]
+      - {name: style_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text on the style of the wine (embeddings).", customProperties: [{property: from, value: wine.style_text_sha}]}
+      - {name: note_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text of the tasting.", customProperties: [{property: expression, value: "sha256(note_text)"}]}
+      - {name: colour_basis, logicalType: string, physicalType: VARCHAR, description: "What tells the colour of the wine.", customProperties: [{property: from, value: wine.colour_basis}]}
+      - name: tells_a_taste
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Its colour is known. What a likely colour gives a wine is not known of it, so it says nothing of a taste."
+        customProperties: [{property: expression, value: "not starts_with(colour_basis, 'likely')"}]

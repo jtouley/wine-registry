@@ -1,0 +1,36 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_vectors
+name: "The embeddings of what was written on them"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The embedding of each text that the palate rests on."
+  usage: "int_palate_numbers takes them apart."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_palate_vectors
+    physicalName: int_palate_vectors
+    physicalType: view
+    logicalType: object
+    description: "One row per text with an embedding."
+    dataGranularityDescription: "One row per taste_id and part."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_palate_texts}
+      - {property: keep, value: [has_one]}
+      - {property: joins, value: {vector: {model: embeddings, "on": {text_sha: text_sha}}}}
+    properties:
+      - {name: taste_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting, or the wine.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: part, logicalType: string, physicalType: VARCHAR, required: true, description: "The note, or the text on the style.", primaryKey: true, primaryKeyPosition: 2}
+      - name: basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the profile is worked out from."
+        enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
+      - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts."}
+      - {name: embedding, logicalType: array, physicalType: "FLOAT[256]", description: "The vector, normalised to length 1.", items: {logicalType: number}, customProperties: [{property: from, value: vector.embedding}]}
+      - {name: numbers, logicalType: array, physicalType: "FLOAT[]", description: "Its numbers, as a list.", items: {logicalType: number}, customProperties: [{property: expression, value: "cast(embedding as float[])"}]}
+      - {name: has_one, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Its text has an embedding.", customProperties: [{property: expression, value: embedding is not null}]}

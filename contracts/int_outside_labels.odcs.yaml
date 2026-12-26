@@ -1,0 +1,60 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_labels
+name: "What the title of an outside wine is made of"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The title of each outside wine of a known producer, taken apart: \"<producer> <year> <name> (<place>)\". Producer, year and place are taken off, and the rest is the name."
+  usage: "int_outside_titles has its words."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_outside_labels
+    physicalName: int_outside_labels
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine of a known producer."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: corpus}
+      - {property: filter, value: producer is not null}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage, when the source gives one."}
+      - {name: vintages, logicalType: array, physicalType: "INTEGER[]", description: "Every vintage the source knows of the wine.", items: {logicalType: integer}}
+      - {name: variety, logicalType: string, physicalType: VARCHAR, description: "Variety as the source writes it."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
+      - {name: has_text, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether the source has a review of it.", customProperties: [{property: expression, value: note_text is not null}]}
+      - name: place
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Appellation, else region, as the source writes it."
+        customProperties: [{property: sourceField, value: appellation_label}, {property: default, value: {column: region}}]
+      - name: unplaced
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The title without its place. What else stands in brackets at the end belongs to the name: \"Estate Malbec (Reserve Selection)\"."
+        customProperties: [{property: expression, value: "case when ends_with(title, '(' || place || ')') then left(title, -length(place) - 2) else title end"}]
+      - name: dated_name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The same without the producer."
+        customProperties: [{property: expression, value: "trim(case when starts_with(lower(unplaced), lower(producer)) then substr(unplaced, length(producer) + 1) else unplaced end)"}]
+      - name: wine_name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The same without the year: the name."
+        customProperties: [{property: expression, value: "nullif(trim(regexp_replace(dated_name, concat('^NV\\s+|\\b', coalesce(cast(vintage as varchar), 'NV'), '\\b'), '')), '')"}]
+      - {name: place_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "Its place, normalised.", customProperties: [{property: expression, value: "normalise(coalesce(place, ''))"}]}
+      - name: made_by
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of its producer."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "words_of(producer)"}]

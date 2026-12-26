@@ -1,0 +1,79 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_listed_shops
+name: "Shops that sell wine, as they are listed"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each listed shop that sells wine and is not said to be closed, with its name and address cleaned."
+  usage: "dim_wine_shops takes one of those that two sources list. What nobody states is taken for open."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_listed_shops
+    physicalName: int_listed_shops
+    physicalType: view
+    logicalType: object
+    description: "One row per listed shop."
+    dataGranularityDescription: "One row per shop_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: wine_shops}
+      - {property: filter, value: "is_a_shop and coalesce(operating_status, 'open') = 'open' and coalesce(confidence, 1) > 0"}
+      - {property: keep, value: [can_be_found]}
+    properties:
+      - {name: shop_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Overture's id of the place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: known_as, logicalType: string, physicalType: VARCHAR, description: "Name as listed.", customProperties: [{property: expression, value: "clean(name)"}]}
+      - name: listed_as
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it is listed as."
+        customProperties: [{property: expression, value: "case when category in ('beer_wine_spirits_store', 'liquor_store') then category when list_contains(other_categories, 'beer_wine_spirits_store') then 'beer_wine_spirits_store' when list_contains(other_categories, 'liquor_store') then 'liquor_store' else 'name' end"}]
+      - {name: street, logicalType: string, physicalType: VARCHAR, description: "House number and street, as listed.", customProperties: [{property: expression, value: "clean(address)"}]}
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Town of its address, as listed.", customProperties: [{property: expression, value: "clean(town)"}]}
+      - name: state
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Two letters. The schema says ISO 3166-2, which is US-VT; the examples beside it say VT."
+        customProperties: [{property: expression, value: "nullif(regexp_extract(upper(trim(region)), '^(US-)?([A-Z]{2})$', 2), '')"}]
+      - name: zip
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The first five digits of its ZIP code."
+        customProperties: [{property: expression, value: "nullif(regexp_extract(trim(postcode), '^([0-9]{5})(-?[0-9]{4})?$', 1), '')"}]
+      - {name: latitude, logicalType: number, physicalType: DOUBLE, description: "Degrees north."}
+      - {name: longitude, logicalType: number, physicalType: DOUBLE, description: "Degrees east."}
+      - {name: confidence, logicalType: number, physicalType: DOUBLE, description: "Overture's figure for how sure it is that the place exists."}
+      - {name: release, logicalType: string, physicalType: VARCHAR, description: "The release it is from."}
+      - {name: telephone, logicalType: string, physicalType: VARCHAR, description: "The first phone number listed.", customProperties: [{property: expression, value: "clean(phone)"}]}
+      - name: site
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The first address listed."
+        customProperties: [{property: expression, value: "case when starts_with(website, 'https://') or starts_with(website, 'http://') then clean(website) end"}]
+      - name: is_said_open
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Somebody states that it is open."
+        customProperties: [{property: expression, value: "operating_status = 'open'"}, {property: default, value: false}]
+      - {name: name_key, logicalType: string, physicalType: VARCHAR, required: true, description: "Its name, to compare.", customProperties: [{property: expression, value: "name_key(known_as)"}]}
+      - name: street_key
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Its street, to compare. A chain's shops in one ZIP code have different addresses."
+        customProperties: [{property: expression, value: "name_key(coalesce(street, ''))"}]
+      - name: area
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Its ZIP code, or else its town, to compare."
+        customProperties: [{property: expression, value: "coalesce(zip, name_key(place), '')"}]
+      - name: can_be_found
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It has a name and a place on the map."
+        customProperties: [{property: expression, value: known_as is not null and latitude is not null and longitude is not null}]
