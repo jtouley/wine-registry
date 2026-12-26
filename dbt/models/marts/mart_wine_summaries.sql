@@ -35,7 +35,8 @@ facts as (
         ) as place_key,
         coalesce(p.hierarchy, place_key) as at_place,
         coalesce(n.level = 'country', w.appellation_label is null and w.region is null) as at_country,
-        {{ words_of("coalesce(w.producer, '')") }} as producer_words
+        {{ words_of("coalesce(w.producer, '')") }} as producer_words,
+        {{ house("coalesce(w.producer, '')") }} as house_words
     from {{ ref('int_wine_enriched') }} as w
     left join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
     left join appellations as p on p.appellation_id = w.appellation_id
@@ -53,6 +54,8 @@ subjects as (
         )), ' ') || {{ other_letters("coalesce(f.producer, '')") }} as maker_key,
         {{ designation("f.name_words", "f.producer_words || coalesce(g.words, [])") }} as name,
         {{ designation("f.name_words || f.place_words", "f.producer_words || coalesce(g.words, [])") }} as core,
+        {{ house_name("f.house_words") }} as house_name,
+        {{ house_kind("f.house_words") }} as house_kind,
         f.place_words,
         f.place_key,
         f.at_place,
@@ -71,7 +74,9 @@ page_texts as (
     where wine_id is not null
 ),
 
-page_notes as ({{ review_words("page_texts", staged('taxonomy_negation')) }}),
+page_plain as ({{ without("page_texts", var("not_tastes")) }}),
+
+page_notes as ({{ review_words("page_plain", staged('taxonomy_negation')) }}),
 
 page_codes as (
     select reference_id, list(code order by code) as codes
@@ -84,7 +89,7 @@ page_codes as (
 pages as (
     select
         d.wine_id as subject_id,
-        case when d.vintage = s.vintage or d.vintage is null then 'year' else 'wine' end as level,
+        case when d.vintage is not distinct from s.vintage or d.vintage is null then 'year' else 'wine' end as level,
         d.finding_id as source_id,
         d.vintage,
         coalesce(c.codes, []) as codes
@@ -101,6 +106,7 @@ select
     p.level,
     p.reviews,
     p.pages,
+    p.pages_without_year,
     p.year_from,
     p.year_to,
     p.said,

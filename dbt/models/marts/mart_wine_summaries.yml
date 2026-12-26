@@ -26,6 +26,9 @@ models:
   - name: pages
     data_type: integer
     description: Pages of the web it rests on.
+  - name: pages_without_year
+    data_type: integer
+    description: Of the pages, those that name no year.
   - name: year_from
     data_type: integer
     description: First year of what it rests on.
@@ -77,6 +80,10 @@ models:
           select 'not_null_pages' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "pages" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_pages)') else not (value = 0.0) end
+          union all
+          select 'not_null_pages_without_year' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "pages_without_year" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_pages_without_year)') else not (value = 0.0) end
           union all
           select 'not_null_said' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "said" is null)) as measured(value)

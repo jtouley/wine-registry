@@ -811,11 +811,12 @@ def _negation() -> tuple[float, frozenset[str], frozenset[str]]:
 def _portrait_words() -> dict[str, str]:
     """Each word a portrait counts with its code: "taste:citrus", "sweet:off dry", "made:lees"."""
     taxonomy = settings.ontology("tasting_taxonomy")
+    only = taxonomy["portrait"].get("spelled", {})
     found = {
         spelled: f"taste:{word}"
         for family in taxonomy["aroma_families"].values()
         for word in family
-        for spelled in (word, f"{word}s")
+        for spelled in only.get(word, (word, f"{word}s"))
     }
     for kind, code in (("sweetness", "sweet"), ("made", "made")):
         found |= {word: f"{code}:{word}" for word in taxonomy["portrait"][kind]}
@@ -1285,7 +1286,9 @@ def _taxonomy_problems(file: Mapping[str, Any]) -> Iterator[str]:
         if len(step) != 2 or not _can_be_read(*step)
     )
     counted = [word for family in file["aroma_families"].values() for word in family]
-    counted += [word for words in file["portrait"].values() for word in words]
+    portrait = file["portrait"]
+    counted += [word for kind in ("sweetness", "made") for word in portrait.get(kind, [])]
+    counted += [word for words in portrait.get("spelled", {}).values() for word in words]
     yield from (
         f"tasting_taxonomy.yaml: {word!r} is not one or two plain lower-case words"
         for word in counted

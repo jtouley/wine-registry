@@ -36,6 +36,12 @@ portrait:
     dessert wine]
   made: [stainless steel, barrel fermented, barrel aged, new oak, neutral oak, unoaked, lees, malolactic,
     old vines, whole cluster, carbonic, concrete, amphora, skin contact, unfiltered, unfined, organic, biodynamic]
+  # A word of the families that means something else too is found only as written here: bare "rose" is the colour.
+  spelled:
+    rose: [roses, rose petal, rose petals, rose water]
+  # Taken out of a text before its words are counted, as written here, accents and all: the colour "rosé", which reads
+  # "rose" without its accent, and places that have a taste word in their name.
+  not_tastes: [rosé, rosés, oak knoll, chalk hill, green valley, lime kiln, clos de tart]
 
 # How a word is denied: "not too heavy", "without any oak", "isn't crisp". The words of a text are first taken without the
 # passed-over ones, so "low in acidity" reads "low acidity" and "not too heavy" reads "not heavy". A term below right

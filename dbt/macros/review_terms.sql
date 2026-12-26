@@ -17,6 +17,16 @@
     ) as p
 {%- endmacro %}
 
+{#- The texts without what only looks like a taste word once accents and places are gone (`phrases`, plain words). -#}
+{% macro without(texts, phrases) -%}
+    select
+        reference_id,
+        regexp_replace(
+            lower(nfc_normalize(note_text)), '\b({{ phrases | join("|") }})(\P{L}|$)', ' \2', 'g'
+        ) as note_text
+    from {{ texts }}
+{%- endmacro %}
+
 {#- Where each term of `terms` (term, first_word, is_pair) stands in those words: a pair uses up its words, and a term
     counts once plain and once denied, however often it is written. -#}
 {% macro found_terms(notes, terms, negation) -%}

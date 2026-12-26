@@ -27,6 +27,7 @@ schema:
         enum: [{value: year}, {value: wine}, {value: maker}, {value: kind}]
       - {name: reviews, logicalType: integer, physicalType: INTEGER, required: true, description: "Reviews of outside sources it rests on."}
       - {name: pages, logicalType: integer, physicalType: INTEGER, required: true, description: "Pages of the web it rests on."}
+      - {name: pages_without_year, logicalType: integer, physicalType: INTEGER, required: true, description: "Of the pages, those that name no year."}
       - {name: year_from, logicalType: integer, physicalType: INTEGER, description: "First year of what it rests on."}
       - {name: year_to, logicalType: integer, physicalType: INTEGER, description: "Last year of what it rests on."}
       - {name: said, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "\"code number\": what is said and by how many, the most said first; rare single mentions are left out.", items: {logicalType: string}}

@@ -1,5 +1,7 @@
 -- What each stored review says, as the codes a portrait counts (macros/review_terms.sql).
-with notes as ({{ review_words(ref('stg_reference_corpus'), staged('taxonomy_negation')) }})
+with texts as ({{ without(ref('stg_reference_corpus'), var("not_tastes")) }}),
+
+notes as ({{ review_words("texts", staged('taxonomy_negation')) }})
 
 select reference_id, list(code order by code) as codes
 from ({{ review_codes(

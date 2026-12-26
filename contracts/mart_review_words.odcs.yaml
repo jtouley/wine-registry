@@ -21,6 +21,8 @@ schema:
       - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: maker_key, logicalType: string, physicalType: VARCHAR, required: true, description: "Words of the producer that tell it from others."}
       - {name: core, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the wine's name and place, without maker and grape. May be empty.", items: {logicalType: string}}
+      - {name: house_name, logicalType: string, physicalType: VARCHAR, description: "The producer's own words as spelled, in order, without those many producers have."}
+      - {name: house_kind, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words many producers have (Domaine, Maison, Chateau), which tell two houses of one name apart.", items: {logicalType: string}}
       - {name: place_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the place the source names. May be empty.", items: {logicalType: string}}
       - {name: place_key, logicalType: string, physicalType: VARCHAR, description: "The place as in dim_appellations.hierarchy, else its normalised name."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Year of the wine, when the source gives one."}

@@ -112,7 +112,7 @@ mcp: FastMCP = FastMCP(
         "One person's wine cellar.\n"
         "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
         " Where a fact comes from: explain_bottle. How to read a photo: read_photo."
-        " A portrait in an answer counts what stored reviews say of a wine; its `of` is what it rests on."
+        " A portrait in an answer is what a wine is like; its `of` says what that rests on."
         " What they ordered, and when it comes: get_orders. Where to buy near a place, and any shop they name:"
         " find_wine_shops.\n"
         "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"

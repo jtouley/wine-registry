@@ -19,12 +19,12 @@ from .warehouse import WarehouseError
 FEW = 6  # wines shown, at most, for an answer to carry their portraits: more would be cut off by chat apps
 _FEW_WORDS = 3  # of sweetness, and of how it is made
 _TASTES = 5
-# What each level rests on.
+# What each level rests on; that of the very wine and year is put together by _of_the_year.
 OF = {
-    "year": "reviews or pages of this very wine, of this year",
+    "year": "this very wine, of this year",
     "wine": "reviews of this wine in other years, not in this one",
     "maker": "reviews of the maker's other wines there, not of this wine",
-    "kind": "this kind of wine (the grape at that place), not this wine",
+    "kind": "other makers' wines of this grape at its appellation, not this wine",
 }
 _WHATEVER_THE_YEAR = "reviews of this wine, whatever the year"
 _UNCOUNTED = "nothing that could be counted"
@@ -71,7 +71,7 @@ def of_found(
                     unnest(?::INTEGER[]) AS vintage
             )
             SELECT a.subject_id, r.maker_key, list_filter(r.core, lambda w: NOT list_contains(r.place_words, w)) AS name,
-                r.core, r.place_words, r.place_key, r.place_key AS at_place, false AS at_country, r.colour,
+                r.core, r.house_name, r.house_kind, r.place_words, r.place_key, r.place_key AS at_place, false AS at_country, r.colour,
                 CASE WHEN r.grape_id IS NULL THEN []::VARCHAR[] ELSE [r.grape_id] END AS grapes,
                 r.grape_id AS kind_grape, a.vintage
             FROM asked AS a INNER JOIN mart_review_words AS r USING (reference_id)
@@ -87,9 +87,9 @@ def of_found(
 
 
 def of_wines(
-    con: duckdb.DuckDBPyConnection, wine_ids: Sequence[str], *, rests: bool = False
+    con: duckdb.DuckDBPyConnection, wine_ids: Sequence[str], *, counts: bool = False
 ) -> dict[str, dict[str, Any]]:
-    """The portrait of each of these wines of the cellar that has one, by wine_id; with `rests`, what it was made of."""
+    """The portrait of each of these wines of the cellar that has one, by wine_id; with `counts`, how many say each."""
     try:
         rows = queries.rows(
             con,
@@ -106,9 +106,8 @@ def of_wines(
     found = {}
     for row in rows:
         said = (alone.get(row["wine_id"]) or {}) if not row["level"] else {}
-        if said := said | (worded(row, row["vintage"]) or {}):
-            made_of = {"rests_on": rests_on(row)} if rests and row["level"] else {}
-            found[row["wine_id"]] = said | made_of
+        if said := said | (worded(row, row["vintage"], counts=counts) or {}):
+            found[row["wine_id"]] = said
     return found
 
 
@@ -126,10 +125,9 @@ def add(
     answers: Sequence[dict[str, Any]],
     found: Sequence[Sequence[tuple[Sequence[str], int | None]]],
 ) -> None:
-    """Give the wines of look_up_wine's answers their portraits, when only a few are shown. `found` has for each answer
-    the reference_ids and the year asked for of its outside wines. A wine that is only alike gets none: it may be another."""
-    if sum(len(a["wines"]) + len(a["in_the_cellar"]) for a in answers) > FEW:
-        return
+    """Give the wines of look_up_wine's answers their portraits, when only a few would get one. `found` has for each
+    answer the reference_ids and the year asked for of its outside wines. A wine that is only alike gets none: it may be
+    another."""
     own = of_wines(con, [w["wine_id"] for a in answers for w in a["in_the_cellar"]])
     pairs = [
         (entry, rows)
@@ -137,30 +135,32 @@ def add(
         for entry, rows in zip(answer["wines"], of_answer, strict=True)
         if entry["how_sure"] != "only alike"
     ]
-    for (entry, _), said in zip(pairs, of_found(con, [rows for _, rows in pairs]), strict=True):
-        if said:
-            entry["portrait"] = said
-    for answer in answers:
-        for entry in answer["in_the_cellar"]:
-            if said := own.get(entry["wine_id"]):
-                entry["portrait"] = said
+    of_them = zip(pairs, of_found(con, [rows for _, rows in pairs]), strict=True)
+    given = [(entry, said) for (entry, _), said in of_them if said]
+    given += [(e, own[e["wine_id"]]) for a in answers for e in a["in_the_cellar"] if e["wine_id"] in own]
+    if len(given) > FEW:
+        return
+    for entry, said in given:
+        entry["portrait"] = said
 
 
-def worded(row: Mapping[str, Any], vintage: int | None) -> dict[str, Any] | None:
+def worded(row: Mapping[str, Any], vintage: int | None, *, counts: bool = False) -> dict[str, Any] | None:
     """A row of the macro in words; None when there is nothing to say. Its two parts never mix: what is said of the wine
-    or of its kind, and what set other years apart from that kind."""
-    portrait = _of_the_level(row, vintage) if row["level"] else {}
-    if apart := _set_apart(row):
+    or of its kind, and what set other years apart from that kind. With `counts`, each word with how many say it."""
+    portrait = _of_the_level(row, vintage, counts) if row["level"] else {}
+    if apart := _set_apart(row, vintage):
         portrait["sets_it_apart"] = apart
     return portrait or None
 
 
-def _of_the_level(row: Mapping[str, Any], vintage: int | None) -> dict[str, Any]:
+def _of_the_level(row: Mapping[str, Any], vintage: int | None, counts: bool) -> dict[str, Any]:
     level = row["level"]
-    said = _one_way([code.rsplit(" ", 1) for code in row["said"]], row["disagrees"])
-    of = _WHATEVER_THE_YEAR if level == "wine" and vintage is None else OF[level]
+    said = [code.rsplit(" ", 1) for code in row["said"]]
+    of = _of_the_year(row, vintage) if level == "year" else OF[level]
     key = "typical_of_its_kind" if level == "kind" else "they_say"
-    found = {"of": of, "reviews": row["reviews"] + row["pages"], key: _sentence(said) or _UNCOUNTED}
+    found = {"of": of} | {what: row[what] for what in ("reviews", "pages") if row.get(what)}
+    if heard := _sentence(said, counts) or ("" if row["disagrees"] else _UNCOUNTED):
+        found[key] = heard
     if years := _years(row.get("year_from"), row.get("year_to")):
         found["years"] = years
     if row["disagrees"]:
@@ -168,11 +168,25 @@ def _of_the_level(row: Mapping[str, Any], vintage: int | None) -> dict[str, Any]
     return found
 
 
-def _set_apart(row: Mapping[str, Any]) -> dict[str, Any] | None:
+def _of_the_year(row: Mapping[str, Any], vintage: int | None) -> str:
+    """What the reviews and pages of the very wine are of: a page need not name a year, and a wine need not have one."""
+    reviews, pages, unyeared = row.get("reviews"), row.get("pages"), row.get("pages_without_year") or 0
+    what = "reviews and pages" if reviews and pages else "pages" if pages else "reviews"
+    if not reviews and pages == unyeared:
+        return "pages of this wine that name no year"
+    if vintage is None:
+        return f"{what} of this wine that name no year"
+    of = f"{what} of {OF['year']}"
+    return f"{of}; pages that name no year among them: {unyeared}" if unyeared else of
+
+
+def _set_apart(row: Mapping[str, Any], vintage: int | None) -> dict[str, Any] | None:
     if not (codes := row.get("sets_apart")):
         return None
     found = {
-        "of": OF[row["apart_level"]],
+        "of": _WHATEVER_THE_YEAR
+        if row["apart_level"] == "wine" and vintage is None
+        else OF[row["apart_level"]],
         "reviews": row["apart_reviews"],
         "years": _years(row["apart_year_from"], row["apart_year_to"]),
         "words": ", ".join([code.partition(":")[2] for code in codes][:_TASTES]),
@@ -220,36 +234,13 @@ def of_axes(wine: Mapping[str, Any]) -> dict[str, str] | None:
     return said
 
 
-def rests_on(row: Mapping[str, Any]) -> dict[str, Any]:
-    """What a portrait was made from, for explain_bottle."""
-    years = row["year_from"] and f"{row['year_from']}-{row['year_to']}"
-    made_of = {
-        "level": row["level"],
-        "reviews": row["reviews"],
-        "pages": row["pages"],
-        "years_of_them": years,
-    }
-    return {key: value for key, value in made_of.items() if value}
-
-
-def _one_way(said: Sequence[Sequence[str]], disagrees: Sequence[str]) -> list[Sequence[str]]:
-    """Of an axis on which they don't disagree, only what most of them say. `said` has the most said first."""
-    taken: set[str] = set()
-    kept: list[Sequence[str]] = []
-    for code, times in said:
-        axis = code[:-1] if code.endswith(("+", "-")) else code
-        if axis not in taken or axis in disagrees:
-            kept.append((code, times))
-        taken.add(axis)
-    return kept
-
-
-def _sentence(said: Sequence[Sequence[str]]) -> str:
-    """ "high acidity (7), lemon (5)": each with the number that say it, the tastes and the making cut short."""
+def _sentence(said: Sequence[Sequence[str]], counts: bool) -> str:
+    """ "high acidity, lemon", or with `counts` "high acidity (7), lemon (5)", the tastes and the making cut short."""
     groups: dict[str, list[str]] = {"": [], "taste": [], "sweet": [], "made": []}
     for code, times in said:
         kind, _, word = code.rpartition(":")
-        groups[kind].append(f"{word if kind else _axis_word(code)} ({times})")
+        said_as = word if kind else _axis_word(code)
+        groups[kind].append(f"{said_as} ({times})" if counts else said_as)
     parts = groups[""] + groups["taste"][:_TASTES] + groups["sweet"][:_FEW_WORDS]
     if made := groups["made"][:_FEW_WORDS]:
         parts.append(f"made: {', '.join(made)}")

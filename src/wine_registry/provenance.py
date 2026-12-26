@@ -44,7 +44,7 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
         [bottle] = found
         name = bottle["display_name"]
         worked_out = _from_the_web(reading.con, bottle) | _worked_out(reading.con, bottle)
-        said = portrait.of_wines(reading.con, [bottle["wine_id"]], rests=True).get(bottle["wine_id"])
+        said = portrait.of_wines(reading.con, [bottle["wine_id"]], counts=True).get(bottle["wine_id"])
         worked_out |= {"portrait": said} if said else {}
     else:
         if bottle_id not in bottles(lines):

@@ -844,7 +844,7 @@ def broken(tmp_path: Path) -> Callable[[str, Edit], list[str]]:
             "terms": {"acidity": {"crisp": 1}, "body": {}},
             "mentions": ["crisp"],
             "aroma_families": {"citrus": ["lemon"]},
-            "portrait": {"made": ["lees"]},
+            "portrait": {"made": ["lees"], "spelled": {"lemon": ["lemons"]}},
             "negation": {"factor": -0.5, "negating": ["not"], "passed_over": ["very"], "steps": []},
         },
         "name_normalisation": names | {"steps": list(names["steps"])},

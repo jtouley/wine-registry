@@ -36,7 +36,7 @@ address, such as a cloud machine or an office, what others downloaded counts too
 | Source | What we take | Licence as verified | Use |
 |---|---|---|---|
 | [Quality wines in Italy and France](https://doi.org/10.6084/m9.figshare.25393261.v2), version 2 | 5,489 rows of PDO rules: colours, grapes, yields, density | CC BY 4.0 (see below) | Checks and fills appellations. Private snapshot |
-| [Wine Reviews](https://huggingface.co/datasets/spawn99/wine-reviews), Hugging Face copy | 169,760 reviews: text, price, points, up to vintage 2017 | CC BY-NC-SA 4.0, as stated on the copy and on [Kaggle](https://www.kaggle.com/datasets/zynicide/wine-reviews) | Similar wines, usual prices. Private only |
+| [Wine Reviews](https://huggingface.co/datasets/spawn99/wine-reviews), Hugging Face copy | 169,760 reviews: text, price, points, up to vintage 2017 | CC BY-NC-SA 4.0, as stated on the copy and on [Kaggle](https://www.kaggle.com/datasets/zynicide/wine-reviews) | Similar wines, usual prices, and summaries of a wine shown to the owner. Private only |
 | [X-Wines](https://github.com/rogerioxavier/X-Wines), full version | 89,686 still wines: grapes, region, alcohol, average of at least 5 ratings | CC0 1.0 (`LICENSE` in the repository) | Similar wines. Private snapshot |
 | [Vivino through Firecrawl](https://alexandria.firecrawl.dev/providers/vivino-com) | Ratings, community taste, US prices, drinking windows | Vivino's terms; no open licence | Fills gaps. Private only |
 | [Open Food Facts](https://world.openfoodfacts.org) | Colour, country, alcohol by barcode | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | The barcode of a label, when one was read |

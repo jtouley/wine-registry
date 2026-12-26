@@ -159,6 +159,7 @@ def rendered() -> Callable[[str], str]:
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
+        "not_tastes": settings.ontology("tasting_taxonomy")["portrait"]["not_tastes"],
         "web_facts": settings.config("web_facts"),
     }
     names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}

@@ -3,6 +3,7 @@
 #   as_of                  the day drink_status is worked out for, YYYY-MM-DD
 #   time_zone              the zone of the clock that day is read from; the lake's times are UTC
 #   name_steps             ontology/name_normalisation.yaml, for the normalise macro
+#   not_tastes             ontology/tasting_taxonomy.yaml, portrait.not_tastes: taken out of a text before a portrait counts
 #   taste_steps            ontology/tasting_taxonomy.yaml, negation.steps: other ways to deny a word of a review
 #   title_colours          titles in ontology/colour_words.yaml, for the colour_in_title macro
 #   review_colours         reviews in ontology/colour_words.yaml, for int_review_colours

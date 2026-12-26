@@ -19,6 +19,13 @@ models:
   - name: core
     data_type: varchar[]
     description: Words of the wine's name and place, without maker and grape. May be empty.
+  - name: house_name
+    data_type: varchar
+    description: The producer's own words as spelled, in order, without those many producers have.
+  - name: house_kind
+    data_type: varchar[]
+    description: The words many producers have (Domaine, Maison, Chateau), which tell two houses of one
+      name apart.
   - name: place_words
     data_type: varchar[]
     description: Words of the place the source names. May be empty.
@@ -61,6 +68,10 @@ models:
           select 'not_null_core' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "core" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_core)') else not (value = 0.0) end
+          union all
+          select 'not_null_house_kind' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "house_kind" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_house_kind)') else not (value = 0.0) end
           union all
           select 'not_null_place_words' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "place_words" is null)) as measured(value)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -11,7 +11,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from wine_registry import contracts, mcp_server, portrait, queries, search, settings, warehouse
+from wine_registry import contracts, mcp_server, ontology, portrait, queries, search, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings
 from wine_registry.lake import Lake
 
@@ -125,14 +125,17 @@ def test_another_year_gets_the_kind_and_says_so_and_never_the_other_years(
     on_record: duckdb.DuckDBPyConnection,
 ):
     row = _row(on_record, "mart_wine_summaries", "wine_id", "later")
-    assert (row["level"], row["reviews"]) == ("kind", len(REVIEWS))
-    said = portrait.of_wines(on_record, ["later"], rests=True)["later"]
+    # The maker's own two reviews are not among the kind's.
+    assert (row["level"], row["reviews"]) == ("kind", len(REVIEWS) - 2)
+    said = portrait.of_wines(on_record, ["later"])["later"]
     assert said["of"] == portrait.OF["kind"]
-    assert said["typical_of_its_kind"].startswith("high acidity (")
-    assert "lemon (" in said["typical_of_its_kind"]
+    assert said["typical_of_its_kind"].startswith("high acidity, ")
+    assert "lemon" in said["typical_of_its_kind"] and "(" not in said["typical_of_its_kind"]
     # One review alone says vanilla: a rare single mention is left out. So is the other side of an axis.
     assert "vanilla" not in said["typical_of_its_kind"] and "soft acidity" not in said["typical_of_its_kind"]
-    assert said["rests_on"] == {"level": "kind", "reviews": 7, "years_of_them": "2012-2019"}
+    assert (said["reviews"], said["years"]) == (5, "2012-2016")
+    counted = portrait.of_wines(on_record, ["later"], counts=True)["later"]
+    assert counted["typical_of_its_kind"].startswith("high acidity (")
 
 
 @pytest.mark.usefixtures("no_text_model")
@@ -147,13 +150,11 @@ def test_the_tools_carry_the_portrait(portrait_lake: Lake, monkeypatch: pytest.M
     found = mcp_server.query_cellar(words="Quillon")
     assert len(found["portraits"]) == 2
     looked = mcp_server.look_up_wine([f"{HOUSE} Chablis 2019"])["labels"][0]
-    assert {w["portrait"]["of"] for w in looked["in_the_cellar"]} == {
-        portrait.OF["year"],
-        portrait.OF["kind"],
-    }
-    assert looked["wines"][0]["portrait"]["of"] == portrait.OF["year"]
+    of_the_year = "reviews of this very wine, of this year"
+    assert {w["portrait"]["of"] for w in looked["in_the_cellar"]} == {of_the_year, portrait.OF["kind"]}
+    assert looked["wines"][0]["portrait"]["of"] == of_the_year
     explained = mcp_server.explain_bottle(_id("later"))
-    assert explained["worked_out"]["portrait"]["rests_on"]["level"] == "kind"
+    assert "high acidity (" in explained["worked_out"]["portrait"]["typical_of_its_kind"]
 
 
 @pytest.mark.usefixtures("no_text_model")
@@ -164,7 +165,7 @@ def test_many_wines_are_listed_without_portraits(on_record: duckdb.DuckDBPyConne
     for answer in answers:
         for entry in answer["wines"] + answer["in_the_cellar"]:
             entry.pop("portrait", None)
-    portrait.add(on_record, answers, [[] for _ in answers])
+    portrait.add(on_record, answers, [[([], None) for _ in a["wines"]] for a in answers])
     assert not any("portrait" in e for a in answers for e in a["in_the_cellar"])
 
 
@@ -179,6 +180,8 @@ def _review(n: int, codes: list[str], **more: Any) -> Row:
         "colour": "white",
         "grape_id": "chardonnay",
         "has_text": True,
+        "house_name": "quillon",
+        "house_kind": [],
     }
     return row | {"codes": codes} | more
 
@@ -186,6 +189,7 @@ def _review(n: int, codes: list[str], **more: Any) -> Row:
 def _subject(**more: Any) -> Row:
     subject = {"subject_id": 1, "maker_key": "quillon", "name": [], "core": ["vale"], "place_words": ["vale"]}
     subject |= {"place_key": "Vale", "at_place": "Vale", "at_country": False, "colour": "white"}
+    subject |= {"house_name": "quillon", "house_kind": []}
     return subject | {"grapes": ["chardonnay"], "kind_grape": "chardonnay", "vintage": 2020} | more
 
 
@@ -204,9 +208,12 @@ def _portraits(reviews: list[Row], subject: Row, **enough: int) -> Row:
         con.execute(
             "CREATE TABLE subjects (subject_id INTEGER, maker_key VARCHAR, name VARCHAR[], core VARCHAR[],"
             " place_words VARCHAR[], place_key VARCHAR, at_place VARCHAR, at_country BOOLEAN, colour VARCHAR,"
-            " grapes VARCHAR[], kind_grape VARCHAR, vintage INTEGER)"
+            " grapes VARCHAR[], kind_grape VARCHAR, vintage INTEGER, house_name VARCHAR, house_kind VARCHAR[])"
         )
-        con.execute(f"INSERT INTO subjects VALUES ({', '.join('?' * len(subject))})", list(subject.values()))
+        con.execute(
+            f"INSERT INTO subjects ({', '.join(subject)}) VALUES ({', '.join('?' * len(subject))})",
+            list(subject.values()),
+        )
         [row] = queries.rows(con, portrait.sql("reviews", "subjects", rules))
     return row
 
@@ -233,7 +240,7 @@ def test_the_closest_level_with_enough_is_used_alone():
     others = [_review(n, ["body-"], maker_key="brevet", vintage=2018) for n in range(2, 7)]
     assert _portraits(reviews + others, _subject())["said"] == ["body+ 1"]
     later = _portraits(reviews + others, _subject(vintage=2022))
-    assert (later["level"], later["reviews"], later["said"]) == ("kind", 6, ["body- 5"])
+    assert (later["level"], later["reviews"], later["said"]) == ("kind", 5, ["body- 5"])
     assert _portraits(reviews + others, _subject(vintage=2022), wine=2, kind=99)["level"] is None
 
 
@@ -241,9 +248,13 @@ def test_what_reviews_disagree_on_is_named():
     reviews = [_review(n, ["body+"]) for n in range(3)] + [_review(n, ["body-"]) for n in range(3, 5)]
     row = _portraits(reviews, _subject())
     assert row["disagrees"] == ["body"]
-    said = portrait.worded(row | {"pages": 0}, 2020)
-    assert said == {"of": portrait.OF["year"], "reviews": 5, "they_say": "full body (3), light body (2)",
-                    "years": "2020", "they_disagree_on": "body"}  # fmt: skip
+    assert row["said"] == []  # neither end is typical of what they disagree on
+    assert portrait.worded(row, 2020) == {
+        "of": "reviews of this very wine, of this year",
+        "reviews": 5,
+        "years": "2020",
+        "they_disagree_on": "body",
+    }
 
 
 def test_a_white_is_not_asked_for_its_tannin():
@@ -291,6 +302,178 @@ def test_the_makers_other_wines_speak_only_where_nothing_is_stored_of_the_wine()
         and said["sets_it_apart"]["of"] == "reviews of the maker's other wines there, not of this wine"
     )
     assert _portraits([*others, _review(20, [], vintage=2015)], _subject(vintage=2022))["apart_level"] is None
+
+
+def _many(*sets: tuple[int, list[str]], **more: Any) -> list[Row]:
+    """So many reviews with these codes, then so many with those, all of one wine of one year."""
+    codes = [codes for count, codes in sets for _ in range(count)]
+    return [_review(n, c, **more) for n, c in enumerate(codes)]
+
+
+def test_typical_is_often_said():
+    # An end of an axis: a third of all, and two thirds of those that speak of it.
+    third = _portraits(_many((3, ["body+"]), (6, [])), _subject())
+    assert third["said"] == ["body+ 3"]
+    assert _portraits(_many((2, ["body+"]), (7, [])), _subject())["said"] == []
+    # Speakers: 6 of 10 say one end; the other end is too rare among all reviews for them to disagree.
+    torn = _portraits(_many((6, ["body+"]), (3, ["body-"]), (31, [])), _subject())
+    assert (torn["said"], torn["disagrees"]) == ([], [])
+    # A word: a tenth of all reviews, and two.
+    words = _portraits(_many((2, ["taste:lemon"]), (18, [])), _subject())
+    assert words["said"] == ["taste:lemon 2"]
+    assert _portraits(_many((2, ["taste:lemon"]), (19, [])), _subject())["said"] == []
+    assert _portraits(_many((1, ["taste:lemon"]), (4, [])), _subject())["said"] == []
+    assert _portraits(_many((1, ["taste:lemon", "body+"])), _subject())["said"] == [
+        "body+ 1",
+        "taste:lemon 1",
+    ]
+
+
+def test_they_disagree_only_when_both_ends_are_heard():
+    split = _portraits(_many((2, ["body+"]), (2, ["body-"]), (16, [])), _subject())
+    assert (split["said"], split["disagrees"]) == ([], ["body"])
+    assert _portraits(_many((2, ["body+"]), (2, ["body-"]), (17, [])), _subject())["disagrees"] == []
+    # The smaller end is under a third of those that speak: the larger is typical, and nobody disagrees.
+    lopsided = _portraits(_many((7, ["body+"]), (3, ["body-"])), _subject())
+    assert (lopsided["said"], lopsided["disagrees"]) == (["body+ 7"], [])
+
+
+def test_the_kind_is_of_other_makers_and_only_of_its_grape_colour_and_place():
+    own = _many((5, ["body+"]), vintage=2015)
+    assert _portraits(own, _subject(vintage=2021))["level"] is None
+    others = [_review(n, ["body-"], maker_key="brevet") for n in range(10, 15)]
+    assert _portraits(own + others, _subject(vintage=2021))["said"] == ["body- 5"]
+    for wrong in ({"colour": "red"}, {"grape_id": "aligote"}, {"place_key": "Elsewhere"}):
+        assert _portraits([r | wrong for r in others], _subject(vintage=2021))["level"] is None
+
+
+def test_a_cru_is_never_the_wine_of_the_village():
+    cru = _review(1, ["acidity+"], core=["cru", "premier", "vale"])
+    village = _review(2, ["acidity-"])
+    assert _portraits([cru], _subject())["level"] is None
+    assert _portraits([village], _subject(core=["cru", "premier", "vale"]))["level"] is None
+    assert _portraits([cru], _subject(core=["cru", "premier", "vale"]))["level"] == "year"
+    # The same when the wine has a name of its own, which one side writes without the cru.
+    # The same when the wine has a name of its own and only the place says the cru.
+    placed = _subject(name=["tests"], core=["cru", "premier", "tests", "vale"])
+    assert _portraits([_review(1, ["acidity+"], core=["tests", "vale"])], placed)["level"] is None
+    assert _portraits([_review(1, ["acidity+"], core=["cru", "premier", "tests"])], placed)["level"] == "year"
+
+
+def test_a_name_and_a_grape_guard_each_match():
+    pinot = [_review(1, ["acidity+"], core=["tests", "vale"], grape_id="pinot_noir")]
+    named = _subject(name=["tests"], core=["tests", "vale"])
+    assert _portraits(pinot, named)["level"] is None
+    # The name alone finds it, though the source puts it at another depth of the place.
+    deeper = _review(1, ["acidity+"], core=["tests"])
+    assert _portraits([deeper], named)["level"] == "year"
+    assert _portraits([deeper | {"place_key": "Elsewhere"}], named)["level"] is None
+    assert _portraits([deeper | {"place_key": None}], named | {"at_place": "Vale"})["level"] == "year"
+
+
+def test_the_makers_other_wines_are_of_the_grape_and_the_apart_kind_is_without_the_maker():
+    others = _years_and_kind(["made:lees"], core=["vigne"], grape_id="aligote")
+    assert _portraits(others, _subject(vintage=2022))["apart_level"] is None
+    # With the maker's own reviews in the kind, the word would be common there.
+    own = _years_and_kind(["made:lees"]) + [_review(n, ["made:lees"], core=["vigne"]) for n in range(20, 40)]
+    assert _portraits(own, _subject(vintage=2022))["sets_apart"] == ["made:lees"]
+
+
+def test_a_word_sets_a_wine_apart_only_when_clearly_more_said_than_by_the_kind():
+    own = [_review(n, ["taste:lemon"], vintage=2014 + n) for n in range(2)]
+    others = [_review(n, ["taste:lemon"] if n < 7 else [], maker_key="brevet") for n in range(2, 12)]
+    assert _portraits(own + others, _subject(vintage=2022))["sets_apart"] == []
+
+
+def test_another_house_of_one_name_is_not_the_house():
+    maison = _review(1, ["acidity+"], house_kind=["maison"])
+    chateau = _review(2, ["acidity-"], house_kind=["chateau"])
+    domaine = _subject(house_kind=["domaine"])
+    assert _portraits([maison, chateau], domaine)["level"] is None
+    assert _portraits([maison], domaine)["level"] is None
+    assert _portraits([_review(1, ["acidity+"], house_name="michel jean")], domaine)["level"] is None
+    # A source that leaves the word out means the same house; the wine's own spelling goes first.
+    plain = _review(3, ["body+"])
+    assert _portraits([maison, plain], domaine)["said"] == ["body+ 1"]
+    own = _review(4, ["body-"], house_kind=["domaine"])
+    assert _portraits([plain, own], domaine)["said"] == ["body- 1"]
+    assert _portraits([maison, chateau, plain], _subject())["said"] == ["body+ 1"]
+    assert _portraits([maison, chateau], _subject())["level"] is None
+
+
+def test_a_wine_without_a_year_has_its_own_reviews_and_no_years():
+    own = _many((3, ["body+"]), vintage=None)
+    row = _portraits(own, _subject(vintage=None))
+    assert row["level"] == "year"
+    assert portrait.worded(row, None) == {
+        "of": "reviews of this wine that name no year",
+        "reviews": 3,
+        "they_say": "full body",
+    }
+    dated = _years_and_kind(["made:lees"])
+    said = portrait.worded(_portraits(dated, _subject(vintage=None)), None)
+    assert said is not None and said["sets_it_apart"]["of"] == "reviews of this wine, whatever the year"
+
+
+@pytest.mark.parametrize(
+    ("reviews", "pages", "unyeared", "vintage", "of"),
+    [
+        (0, 1, 1, 2020, "pages of this wine that name no year"),
+        (0, 1, 1, None, "pages of this wine that name no year"),
+        (0, 1, 0, 2020, "pages of this very wine, of this year"),
+        (2, 1, 0, 2020, "reviews and pages of this very wine, of this year"),
+        (
+            2,
+            1,
+            1,
+            2020,
+            "reviews and pages of this very wine, of this year; pages that name no year among them: 1",
+        ),
+    ],
+)
+def test_pages_are_told_apart_from_reviews(
+    reviews: int, pages: int, unyeared: int, vintage: int | None, of: str
+):
+    row = {
+        "level": "year",
+        "reviews": reviews,
+        "pages": pages,
+        "pages_without_year": unyeared,
+        "said": [],
+        "disagrees": [],
+    }
+    said = portrait.worded(row, vintage)
+    assert said is not None and said["of"] == of
+    assert (said.get("reviews"), said.get("pages")) == (reviews or None, pages)
+
+
+@pytest.mark.usefixtures("no_text_model")
+def test_wines_that_get_none_do_not_count_against_the_few(on_record: duckdb.DuckDBPyConnection):
+    answer = search.find(on_record, f"{HOUSE} Chablis 2019")
+    nothing = [{"how_sure": "only alike"} for _ in range(portrait.FEW)]
+    wines = [dict(w) for w in answer["wines"]]
+    for wine in [*wines, *answer["in_the_cellar"]]:
+        wine.pop("portrait", None)
+    asked = answer | {"wines": wines + nothing}
+    portrait.add(on_record, [asked], [[(["winemag:0"], 2019) for _ in wines] + [([], None) for _ in nothing]])
+    assert all("portrait" in w for w in [*wines, *answer["in_the_cellar"]])
+
+
+def test_a_colour_or_a_place_is_not_a_taste(rendered: Callable[[str], str], tmp_path: Path):
+    ontology.stage(Lake(tmp_path / "lake"), tmp_path)
+    texts = [
+        "This rosé is crisp.",
+        "A lovely rose wine from Oak Knoll, near Clos de Tart and Chalk Hill.",
+        "Scents of roses and rose petal.",
+    ]
+    model = (settings.DBT / "models" / "intermediate" / "int_review_codes.sql").read_text()
+    with duckdb.connect() as con:
+        for name in ("taxonomy_terms", "taxonomy_words", "taxonomy_negation"):
+            con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{tmp_path / name}.parquet')")
+        con.execute("CREATE TABLE stg_reference_corpus (reference_id INTEGER, note_text VARCHAR)")
+        con.executemany("INSERT INTO stg_reference_corpus VALUES (?, ?)", list(enumerate(texts)))
+        codes = dict(con.execute(rendered(model)).fetchall())
+    assert codes == {0: ["acidity+"], 2: ["aromatic_spice+", "taste:rose"]}
 
 
 def test_without_reviews_the_axes_are_said_as_what_they_rest_on():

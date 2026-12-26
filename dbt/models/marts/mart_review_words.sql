@@ -17,6 +17,7 @@ wines as (
     select
         w.reference_id,
         w.producer,
+        {{ house("w.producer") }} as house_words,
         w.vintage,
         w.colour,
         case when w.grape_id not in (select grape_id from blends) then w.grape_id end as grape_id,
@@ -49,6 +50,8 @@ select
     array_to_string(list_sort(k.maker), ' ') || {{ other_letters("k.producer") }} as maker_key,
     {{ designation("k.name_words || k.place_words", "k.maker || k.grape_words") }} as core,
     k.place_words,
+    {{ house_name("k.house_words") }} as house_name,
+    {{ house_kind("k.house_words") }} as house_kind,
     coalesce(p.hierarchy, k.place_name) as place_key,
     k.vintage,
     k.colour,

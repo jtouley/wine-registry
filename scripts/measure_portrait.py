@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
-"""Measure whether the portrait of a wine agrees with a review of it that was held out, and better than its kind does.
+"""Measure whether what sets a wine apart from its kind in other years comes back in a year held out.
 
-Targets are stored reviews with a year, picked by a seeded hash. The evidence of a level is found by the portrait macro
-itself: for `wine` the same wine in other years, for `maker` the maker's other wines at the place, for `kind` the grape at
-the place without the target's maker. Each is compared with its baseline on the targets where both have enough:
-kind for wine and maker, all reviews of the grape and colour for kind. A: direction of the axes the target speaks of.
-B: distance of the axes of dim_reference_wines. C: share of the five most said taste words that the target says.
-`year` can't be measured so: a source has one review of a wine and year.
-
-That compares a few reviews with the average of many, which the many win by less noise alone. So `--apart` asks another
-question, on a sample that leaves out those targets: does what sets a wine apart from its kind in other years come back in
-the year held out? Words: those of the evidence said at a clearly higher rate than by the kind (smoothed towards it), their
+Targets are stored reviews with a year, picked by a seeded hash. The evidence is found by the portrait macro itself: for
+`wine` the same wine in other years, for `maker` the maker's other wines at the place, for the kind the grape at the place
+without the maker. Words: those of the evidence said at a clearly higher rate than by the kind (smoothed towards it), their
 hit rate in the target against the kind's rate of the same words (lift). Axes: the kind's mean moved towards the wine's by
-n/(n+k), k chosen on a part of the sample that is not reported, against the kind's mean alone.
+n/(n+k), k chosen on a part of the sample that is not reported, against the kind's mean alone. A year's own reviews can't be
+measured: a source has one review of a wine and year.
 
-Usage: measure_portrait.py <lake folder> [--targets N] [--apart]
+Usage: measure_portrait.py <lake folder>
 """
 
 from __future__ import annotations
@@ -32,16 +26,14 @@ from wine_registry import portrait, queries, settings, warehouse
 from wine_registry.lake import Lake
 
 AXES = ("acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness", "aromatic_spice")
-LEVELS = ("wine", "maker", "kind")
 TOGETHER = 500
-COUNTS = (1, 2, 3, 5, 10)
 
 
 _TARGETS = "has_text AND vintage IS NOT NULL AND len(codes) > 0 AND colour IS NOT NULL"
 
 
 def targets(con: duckdb.DuckDBPyConnection, count: int, seed: str = "20261225", left_out: int = 0) -> None:
-    """The first `count` reviews by the seeded hash, without the first `left_out` of the first measurement."""
+    """The first `count` reviews by the seeded hash, without the first `left_out` of an earlier measurement's."""
     con.execute(
         f"""
         CREATE TEMP TABLE targets AS
@@ -63,7 +55,7 @@ def evidence(con: duckdb.DuckDBPyConnection, first: int) -> list[dict[str, Any]]
         """
         CREATE OR REPLACE TEMP TABLE batch AS
         SELECT subject_id, maker_key, list_filter(core, lambda w: NOT list_contains(place_words, w)) AS name, core,
-            place_words, place_key, place_key AS at_place, false AS at_country, colour,
+            house_name, house_kind, place_words, place_key, place_key AS at_place, false AS at_country, colour,
             CASE WHEN grape_id IS NULL THEN []::VARCHAR[] ELSE [grape_id] END AS grapes, grape_id AS kind_grape, vintage
         FROM targets WHERE subject_id > ? AND subject_id <= ?
         """,
@@ -103,35 +95,6 @@ class Summary:
                 self.axes[axis][0] += value * times
                 self.axes[axis][1] += times
 
-    def tastes(self) -> list[str]:
-        said = [(c, n) for c, n in self.codes.items() if c.startswith("taste:")]
-        return [c for c, _ in sorted(said, key=lambda x: (-x[1], x[0]))[:5]]
-
-
-def _direction(codes: Sequence[str], of: Summary) -> float | None:
-    """On the axes the target speaks of, the share where the evidence's majority says the same; silent is half."""
-    found = []
-    for code in (c for c in codes if c[-1] in "+-"):
-        other = code[:-1] + ("-" if code[-1] == "+" else "+")
-        same, against = of.codes[code], of.codes[other]
-        found.append(0.5 if same == against else float(same > against))
-    return _mean(found)
-
-
-def _mean(values: Sequence[float]) -> float | None:
-    return sum(values) / len(values) if values else None
-
-
-def measures(target: Mapping[str, Any], of: Summary) -> tuple[float | None, float | None, float | None]:
-    apart = [
-        abs(target[a] - of.axes[a][0] / of.axes[a][1])
-        for a in AXES
-        if target[a] is not None and of.axes[a][1]
-    ]
-    words, said = of.tastes(), {c for c in target["codes"] if c.startswith("taste:")}
-    share = len(said & set(words)) / len(words) if words else 0.0
-    return _direction(target["codes"], of), _mean(apart), share if said else None
-
 
 def interval(differences: Sequence[float]) -> tuple[float, float, float]:
     """The mean difference and its paired bootstrap interval at 95 %."""
@@ -141,39 +104,11 @@ def interval(differences: Sequence[float]) -> tuple[float, float, float]:
     return sum(differences) / n, means[24], means[974]
 
 
-def of_grape_and_colour(con: duckdb.DuckDBPyConnection) -> dict[tuple[str, str], Summary]:
-    found: dict[tuple[str, str], Summary] = defaultdict(Summary)
-    for row in queries.rows(
-        con,
-        f"""
-        SELECT r.grape_id, r.colour, r.codes, {", ".join(f"w.{a}" for a in AXES)}
-        FROM mart_review_words AS r INNER JOIN dim_reference_wines AS w USING (reference_id)
-        WHERE r.has_text AND r.grape_id IS NOT NULL AND r.colour IS NOT NULL
-        """,  # noqa: S608
-    ):
-        found[row["grape_id"], row["colour"]].add(row["codes"], {a: row[a] for a in AXES})
-    return found
-
-
 def _levels_of(con: duckdb.DuckDBPyConnection, first: int) -> dict[int, dict[str, Summary]]:
     found: dict[int, dict[str, Summary]] = defaultdict(lambda: defaultdict(Summary))
     for row in evidence(con, first):
         found[row["subject_id"]][row["level"]].add(row["codes"], {a: row[a] for a in AXES})
     return found
-
-
-def _paired(
-    target: Mapping[str, Any],
-    levels: Mapping[str, Summary],
-    broad: Mapping[tuple[str, str], Summary],
-    needs: int,
-) -> Iterator[tuple[str, int, tuple[Any, Any]]]:
-    """For each level of one target with a baseline that has enough: the level, its reviews, and both measures."""
-    for level in LEVELS:
-        mine = levels.get(level)
-        base = broad.get((target["grape_id"], target["colour"])) if level == "kind" else levels.get("kind")
-        if mine and base and base.reviews >= needs:
-            yield level, mine.reviews, (measures(target, mine), measures(target, base))
 
 
 def _wanted(con: duckdb.DuckDBPyConnection) -> dict[int, dict[str, Any]]:
@@ -188,49 +123,6 @@ def _wanted(con: duckdb.DuckDBPyConnection) -> dict[int, dict[str, Any]]:
         )
     }
 
-
-def compare(con: duckdb.DuckDBPyConnection, count: int) -> None:
-    targets(con, count)
-    wanted = _wanted(con)
-    broad = of_grape_and_colour(con)
-    pairs: dict[tuple[str, int], list[tuple[Any, Any]]] = defaultdict(list)
-    enough = settings.config("search")["portrait"]["enough"]
-    for first in range(0, len(wanted), TOGETHER):
-        for subject, levels in _levels_of(con, first).items():
-            for level, reviews, result in _paired(wanted[subject], levels, broad, enough["kind"]):
-                for at_least in {*COUNTS, enough.get(level, 1)}:
-                    if reviews >= at_least:
-                        pairs[level, at_least].append(result)
-    report(pairs, enough)
-
-
-def _cells(found: Sequence[tuple[Any, Any]]) -> tuple[list[str], list[float]]:
-    """Each measure as "level / baseline", and the paired differences of the last, the words."""
-    cells, differences = [], []
-    for measure in range(3):
-        both = [
-            (a[measure], b[measure]) for a, b in found if a[measure] is not None and b[measure] is not None
-        ]
-        cells.append(f"{sum(a for a, _ in both) / len(both):.3f} / {sum(b for _, b in both) / len(both):.3f}")
-        differences = [a - b for a, b in both]
-    return cells, differences
-
-
-def report(pairs: Mapping[tuple[str, int], Sequence[tuple[Any, Any]]], enough: Mapping[str, int]) -> None:
-    print(
-        "level | at least | targets | A level / baseline | B level / baseline | C level / baseline | C diff (95 %)"
-    )
-    for level, count in sorted(pairs, key=lambda k: (LEVELS.index(k[0]), k[1])):
-        found = pairs[level, count]
-        cells, differences = _cells(found)
-        mean, low, high = interval(differences)
-        rule = " <- rule" if count == enough.get(level) else ""
-        print(
-            f"{level} | {count} | {len(found)} | {' | '.join(cells)} | {mean:+.3f} ({low:+.3f}, {high:+.3f}){rule}"
-        )
-
-
-# --- what sets a wine apart ------------------------------------------------------------------------------------------
 
 APART = ("wine", "maker")
 REPORTED, TUNING = 6000, 4000  # targets of the report, then those that only choose k
@@ -336,14 +228,8 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("lake", type=Path)
-    parser.add_argument("--targets", type=int, default=6000)
-    parser.add_argument("--apart", action="store_true")
-    args = parser.parse_args()
-    with warehouse.connect(Lake(args.lake)) as con:
-        if args.apart:
-            apart(con)
-        else:
-            compare(con, args.targets)
+    with warehouse.connect(Lake(parser.parse_args().lake)) as con:
+        apart(con)
 
 
 if __name__ == "__main__":

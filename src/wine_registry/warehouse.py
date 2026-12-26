@@ -320,6 +320,7 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "web_facts": settings.config("web_facts"),
         "portrait": settings.config("search")["portrait"],
         "page_mentions": settings.ontology("tasting_taxonomy")["mentions"],
+        "not_tastes": settings.ontology("tasting_taxonomy")["portrait"]["not_tastes"],
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),
     }
 
