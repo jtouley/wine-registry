@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_page_readings
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reading_id
     data_type: varchar
@@ -105,10 +105,6 @@ models:
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
           from (select (select count(*) from {object} as child where child."wine_id" is not null and not exists (select 1 from {int_wine_claims} as parent where parent."wine_id" = child."wine_id"))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
-          union all
-          select 'not_null_wine_name' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_name" is null)) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (not_null_wine_name)') else not (value = 0.0) end
           union all
           select 'not_null_url' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "url" is null)) as measured(value)

@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: int_bought_wines
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   columns:
   - name: wine_id
     data_type: varchar

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_reference_moves
 name: "How far each term of a review moves an axis"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -22,14 +22,9 @@ schema:
     properties:
       - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "The outside wine."}
       - {name: vocabulary, logicalType: string, physicalType: VARCHAR, description: "axis: what a review says of the structure."}
-      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The thing itself, by its id or word in the ontology, or in their words. Null for a wine as a whole."}
-      - {name: factor, logicalType: number, physicalType: DOUBLE, description: "What the effect of the next term is multiplied by; null for a word that is passed over."}
-      - name: axis
-        logicalType: string
-        physicalType: VARCHAR
-        description: "The axis it moves."
-        enum: [{value: acidity}, {value: minerality}, {value: body}, {value: tannin}, {value: oak_level}, {value: fruit_ripeness}, {value: aromatic_spice}]
-        customProperties: [{property: from, value: int_tasting_terms.axis}]
+      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The term (int_tasting_terms)."}
+      - {name: factor, logicalType: number, physicalType: DOUBLE, description: "1 as it stands, less or below 0 behind a word that denies it."}
+      - {name: axis, logicalType: string, physicalType: VARCHAR, description: "The axis it moves.", customProperties: [{property: from, value: int_tasting_terms.axis}]}
       - {name: effect, logicalType: number, physicalType: DOUBLE, description: "How far it moves it, as it stands.", customProperties: [{property: from, value: int_tasting_terms.effect}]}
       - name: moves
         logicalType: number

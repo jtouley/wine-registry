@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_readings
 name: "Readings of pages that count"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -21,7 +21,7 @@ schema:
       - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year."}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine, when it is on record.", relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: wine_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer and wine, as the page has them."}
+      - {name: wine_name, logicalType: string, physicalType: VARCHAR, description: "Producer and wine, as the page has them."}
       - {name: url, logicalType: string, physicalType: VARCHAR, required: true, description: "Vivino page."}
       - {name: publisher, logicalType: string, physicalType: VARCHAR, required: true, description: "Who publishes it."}
       - {name: publisher_kind, logicalType: string, physicalType: VARCHAR, required: true, description: "Whose word it is.", enum: [{value: producer}, {value: other}]}

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bought_wines
 name: "Every wine that was bought"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -19,6 +19,7 @@ schema:
     customProperties:
       - {property: layer, value: intermediate}
       - {property: source, value: int_bottles}
+      - {property: filter, value: wine_id is not null}
       - {property: grain, value: [wine_id]}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: int_wine_claims.wine_id}]}

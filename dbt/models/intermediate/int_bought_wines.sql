@@ -5,5 +5,6 @@ select
     cast((bool_or(not never_here)) as boolean) as "was_here",
     cast((bool_or(not came_to_nothing)) as boolean) as "is_bought"
 from {{ ref('int_bottles') }} as src
+where wine_id is not null
 group by
     src."wine_id"
