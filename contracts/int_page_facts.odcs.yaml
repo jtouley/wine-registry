@@ -1,0 +1,38 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_facts
+name: "What each page says of a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the pages that count say about each wine, one row per fact and page."
+  usage: "int_wine_page_facts has what the wine takes of it, mart_review_queue what they contradict each other about."
+  limitations: "Only pages of the strongest kind that speaks of the fact. Where they contradict each other none of them gives it. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_page_facts
+    physicalName: int_page_facts
+    physicalType: table
+    logicalType: object
+    description: "One row per wine, fact and page."
+    dataGranularityDescription: "One row per wine_id, fact, finding_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page as it was read (raw_web_facts).", primaryKey: true, primaryKeyPosition: 3}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the reading was written, UTC."}
+      - name: fact
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it says something of."
+        primaryKey: true
+        primaryKeyPosition: 2
+        enum: [{value: producer}, {value: appellation_label}, {value: colour}, {value: abv}, {value: grapes}, {value: grape_shares}]
+      - {name: said, logicalType: string, physicalType: VARCHAR, required: true, description: "What the page says of it, in words."}
+      - {name: page, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, as it is named to the owner."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Percent of alcohol, when it says that."}
+      - {name: names, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes it names, in its order.", items: {logicalType: string}}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key."}
+      - {name: knows_all_grapes, logicalType: boolean, physicalType: BOOLEAN, description: "The ontology knows each grape it names."}
+      - {name: is_disputed, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Another page of that kind says otherwise."}

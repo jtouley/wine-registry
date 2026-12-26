@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_asked_wines
 name: "Wines the review queue asks about"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -124,3 +124,10 @@ schema:
         customProperties: [{property: from, value: int_drink_windows.missing_peak_year}]
       - {name: a_stated_peak_year, logicalType: integer, physicalType: INTEGER, description: "The peak year that the owner stated.", customProperties: [{property: from, value: int_drink_windows.a_stated_peak_year}]}
       - {name: grape_note, logicalType: string, physicalType: VARCHAR, description: "The grape whose years its window has, in a sentence.", customProperties: [{property: from, value: int_drink_windows.grape_note}]}
+      - name: lacked_facts
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "What nobody states of it, for a wine in the cellar: a page may say it."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "case when is_here then list_where(['producer', 'appellation_label', 'colour', 'abv', 'grapes', 'grape_shares'], [producer is null, appellation_label is null, lacks_a_colour, abv is null, grapes = [] and unknown_grapes = [], grapes <> [] and grape_shares is null]) else [] end"}]

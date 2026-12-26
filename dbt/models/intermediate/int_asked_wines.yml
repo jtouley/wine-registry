@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_asked_wines
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -115,6 +115,9 @@ models:
   - name: grape_note
     data_type: varchar
     description: The grape whose years its window has, in a sentence.
+  - name: lacked_facts
+    data_type: varchar[]
+    description: 'What nobody states of it, for a wine in the cellar: a page may say it.'
   data_tests:
   - odcs_checks:
       name: odcs__int_asked_wines
@@ -176,6 +179,10 @@ models:
           select 'not_null_window_source' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "window_source" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_window_source)') else not (value = 0.0) end
+          union all
+          select 'not_null_lacked_facts' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "lacked_facts" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_lacked_facts)') else not (value = 0.0) end
           union all
           select 'enum_colour' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "colour" IS NOT NULL AND "colour" NOT IN ('white', 'red', 'rose', 'orange')) from {object})) as measured(value)

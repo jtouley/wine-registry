@@ -38,6 +38,7 @@ models:
       wine_shops: {+materialized: view}
     intermediate:
       # Read once: a table would only store every review's words, or every wine's, again.
+      int_lacked_facts: {+materialized: view}
       int_outside_name_words: {+materialized: view}
       int_reference_moves: {+materialized: view}
       int_reference_terms: {+materialized: view}

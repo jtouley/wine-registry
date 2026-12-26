@@ -25,6 +25,8 @@ sql_functions: [array_extract, array_to_string, concat_ws, list, list_append, li
 # What a contract may name with a $: a variable that the build gets from config/, ontology/ or the clock.
 settings:
   as_of: {type: DATE}
+  likely_colour_share: {type: DOUBLE, var: recommendations.likely_colour.share}
+  likely_colour_wines: {type: INTEGER, var: recommendations.likely_colour.min_wines}
 workarounds:
   src/wine_registry/contracts.py:
     issue: 2

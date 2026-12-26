@@ -23,7 +23,8 @@ select
     cast(j3."__j3_window_source" as varchar) as "window_source",
     cast(j3."__j3_missing_peak_year" as varchar) as "missing_peak_year",
     cast(j3."__j3_a_stated_peak_year" as integer) as "a_stated_peak_year",
-    cast(j3."__j3_grape_note" as varchar) as "grape_note"
+    cast(j3."__j3_grape_note" as varchar) as "grape_note",
+    cast((case when is_here then list_where(['producer', 'appellation_label', 'colour', 'abv', 'grapes', 'grape_shares'], [producer is null, appellation_label is null, lacks_a_colour, abv is null, grapes = [] and unknown_grapes = [], grapes <> [] and grape_shares is null]) else [] end) as varchar[]) as "lacked_facts"
 from {{ ref('int_bought_wines') }} as src
 left join (select "wine_id" as "__key1", "display_name" as "__j1_display_name", "producer" as "__j1_producer", "vintage" as "__j1_vintage", "colour" as "__j1_colour", "colour_basis" as "__j1_colour_basis", "lacks_a_colour" as "__j1_lacks_a_colour", "is_sparkling" as "__j1_is_sparkling", "grapes" as "__j1_grapes", "grapes_basis" as "__j1_grapes_basis", "grape_shares" as "__j1_grape_shares", "unknown_grapes" as "__j1_unknown_grapes", "abv" as "__j1_abv", "appellation_id" as "__j1_appellation_id", "appellation_label" as "__j1_appellation_label", "appellation_name" as "__j1_appellation_name", "place_colours" as "__j1_place_colours" from {{ ref('int_wine_enriched') }}) as j1 on src."wine_id" = j1."__key1"
 left join (select "wine_id" as "__key1", "lacking" as "__j2_lacking", "questions" as "__j2_questions" from {{ ref('int_wine_gaps') }}) as j2 on src."wine_id" = j2."__key1"

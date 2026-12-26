@@ -1,0 +1,69 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_colour_shares
+name: "How often the outside wines have a colour"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Which share of the outside wines that are like a wine have each colour, and whether those are the same wine or others of its place."
+  usage: "int_likely_colours takes the colour that is likely enough."
+  limitations: "When every wine of the maker with that name and place has the colour they speak, else all wines of the place. Made of the outside wines, which are not the owner's. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_outside_colour_shares
+    physicalName: int_outside_colour_shares
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and colour."
+    dataGranularityDescription: "One row per wine_id, colour."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_colours}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "A colour of those outside wines."
+        primaryKey: true
+        primaryKeyPosition: 2
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: is_of_the_place, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The place makes that colour, or nobody knows which it makes."}
+      - name: same_wines
+        logicalType: integer
+        physicalType: BIGINT
+        required: true
+        description: "How many are the same maker's of that name."
+        customProperties: [{property: expression, value: "sum(of_the_wine) over (partition by wine_id)"}]
+      - name: is_the_wines
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "All of the same maker's wines of that name have this colour."
+        customProperties: [{property: expression, value: "of_the_wine > 0 and of_the_wine = same_wines"}]
+      - name: has_two_colours
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The maker sells that very name in two colours: nothing is better than a guess."
+        customProperties: [{property: expression, value: "same_wines <> max(of_the_wine) over (partition by wine_id)"}]
+      - name: basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Which outside wines speak."
+        enum: [{value: wine}, {value: place}]
+        customProperties: [{property: expression, value: "case when is_the_wines then 'wine' else 'place' end"}]
+      - name: outside_wines
+        logicalType: integer
+        physicalType: BIGINT
+        required: true
+        description: "How many outside wines speak."
+        customProperties: [{property: expression, value: "case when is_the_wines then same_wines else sum(of_the_place) over (partition by wine_id) end"}]
+      - name: share
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "The share of them that has this colour."
+        customProperties: [{property: expression, value: "case when is_the_wines then of_the_wine else of_the_place end / outside_wines"}]

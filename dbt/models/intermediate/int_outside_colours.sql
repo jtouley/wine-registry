@@ -21,8 +21,8 @@ makers as (
 
 select
     w.wine_id,
-    w.place_colours,
     c.wine_colour as colour,
+    {{ makes_colour("w.place_colours", "c.wine_colour") }} as is_of_the_place,
     count(*) as of_the_place,
     count(*) filter (
         where case
