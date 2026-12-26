@@ -1,0 +1,126 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_asked_wines
+name: "Wines the review queue asks about"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines that a bottle is known to hold now, or held to the last, with what a question about them needs."
+  usage: "Of a wine without a bottle in the cellar (is_here) nobody can look at the label any more."
+  limitations: "One on order is among them; one whose order came to nothing is not. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_asked_wines
+    physicalName: int_asked_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that was bought."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bought_wines}
+      - {property: filter, value: is_bought}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: is_here, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is in the cellar, closed or opened."}
+      - name: display_name
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it."
+        customProperties: [{property: from, value: int_wine_enriched.display_name}]
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer. Null when nobody stated one.", customProperties: [{property: from, value: int_wine_enriched.producer}]}
+      - name: vintage
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Vintage year; null for a non-vintage wine and when it is not known."
+        customProperties: [{property: from, value: int_wine_enriched.vintage}]
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+        customProperties: [{property: from, value: int_wine_enriched.colour}]
+      - name: colour_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where the colour comes from. All but stated are inferred; likely_* are only likely, and are said so."
+        enum: [{value: stated, description: "Stated as the colour, by the owner or from a photo."}, {value: label, description: "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."}, {value: appellation, description: "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."}, {value: page, description: "On a page that the owner's assistant read. It counts where neither the owner nor the label tells the colour."}, {value: grape, description: "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."}, {value: likely_wine, description: "Most likely, never stated: the colour of most outside wines of the same maker, place and name (int_likely_colours)."}, {value: likely_place, description: "Most likely, never stated: the colour of most outside wines of its appellation (int_likely_colours)."}, {value: unknown, description: "No colour."}]
+        customProperties: [{property: from, value: int_wine_enriched.colour_basis}]
+      - name: lacks_a_colour
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Nobody stated the colour, and neither the label nor the place nor a page tells it."
+        customProperties: [{property: from, value: int_wine_enriched.lacks_a_colour}]
+      - name: is_sparkling
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "True for a sparkling or lightly sparkling wine: stated, else by a word of its label, else when its appellation makes no other. False also when nothing says."
+        customProperties: [{property: from, value: int_wine_enriched.is_sparkling}]
+      - name: grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Ids of the stated grapes, main one first: by their shares as far as these tell it, else as stated. Empty when nobody stated one the ontology knows: never filled from the place."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_enriched.grapes}]
+      - name: grapes_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What is known of its grapes."
+        enum: [{value: stated, description: "By the owner, the label or a page that was read (facts_from_the_web)."}, {value: appellation, description: "Nobody stated them. The rules of the place name grapes, and usual_grapes has those usual there."}, {value: unknown, description: "Nobody stated them and the place has no such rules, or what was stated is not in the ontology."}]
+        customProperties: [{property: from, value: int_wine_enriched.grapes_basis}]
+      - name: grape_shares
+        logicalType: array
+        physicalType: "DOUBLE[]"
+        description: "Share of each of them, percent. Null when none was stated."
+        items: {logicalType: number}
+        customProperties: [{property: from, value: int_wine_enriched.grape_shares}]
+      - name: unknown_grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and this list are both empty."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_enriched.unknown_grapes}]
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Its alcohol, percent.", customProperties: [{property: from, value: int_wine_enriched.abv}]}
+      - name: appellation_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Resolved node of the ontology. Null when the label names none."
+        customProperties: [{property: from, value: int_wine_enriched.appellation_id}]
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation, as stated or as a page has it.", customProperties: [{property: from, value: int_wine_enriched.appellation_label}]}
+      - {name: lacking, logicalType: string, physicalType: VARCHAR, required: true, description: "What it goes without, in words.", customProperties: [{property: from, value: int_wine_gaps.lacking}]}
+      - name: questions
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The questions that are open about it."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_gaps.questions}]
+      - {name: place_name, logicalType: string, physicalType: VARCHAR, description: "Name of its place.", customProperties: [{property: from, value: int_wine_enriched.appellation_name}]}
+      - name: place_colours
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Colours that its place makes."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_enriched.place_colours}]
+      - name: window_source
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where the window comes from."
+        enum: [{value: owner_override, description: "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."}, {value: published, description: "Windows that critics, shops or the producer published for this wine and vintage, from pages that were read: from the earliest first year to the latest last one, with the years they all share as the peak. window_note names each. Where two share no year, or one page has two of the same voice, none is used, and window_note says so."}, {value: appellation, description: "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."}, {value: vivino, description: "Vivino's drinking window for this wine and vintage."}, {value: grape, description: "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}, {value: label, description: "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}, {value: colour, description: "Vintage plus the ageing curve of every rosé or orange wine, where no stated grape and no named blend has one."}, {value: none, description: "No vintage, no colour or no curve; the window is null."}]
+        customProperties: [{property: from, value: int_drink_windows.window_source}]
+      - name: missing_peak_year
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The one peak year still to be asked for."
+        enum: [{value: first}, {value: last}]
+        customProperties: [{property: from, value: int_drink_windows.missing_peak_year}]
+      - {name: a_stated_peak_year, logicalType: integer, physicalType: INTEGER, description: "The peak year that the owner stated.", customProperties: [{property: from, value: int_drink_windows.a_stated_peak_year}]}
+      - {name: grape_note, logicalType: string, physicalType: VARCHAR, description: "The grape whose years its window has, in a sentence.", customProperties: [{property: from, value: int_drink_windows.grape_note}]}

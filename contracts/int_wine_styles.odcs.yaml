@@ -1,0 +1,48 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_styles
+name: "What the style of each wine implies"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The style of its appellation in its colour, else that of the grape that speaks for it, field by field."
+  usage: "It fills in what nobody stated."
+  limitations: "It says nothing about a wine from a place that makes another kind of wine than its grapes suggest. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_styles
+    physicalName: int_wine_styles
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Typical of such a wine, 0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Typical of such a wine, 0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "Typical of such a wine, 0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Typical of such a wine, 0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "Typical of such a wine, 0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "Typical of such a wine, 0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "Typical of such a wine, 0 to 5."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time that is usual; 0 for none."}
+      - name: glass
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style is that of its still wine."
+        enum: [{value: burgundy_bowl, description: "Wide, round red wine glass, as for Burgundy."}, {value: ap_white, description: "All-purpose white wine glass."}, {value: bordeaux, description: "Tall red wine glass, as for Bordeaux."}, {value: universal, description: "Any wine glass."}, {value: tulip, description: "Tall, narrow glass, as for Champagne."}, {value: dessert, description: "Small glass, as for sweet wine."}]
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "The text on the style (embeddings)."}
+      - name: structure_basis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Whose axes these are. Null when no style covers the wine."
+        enum: [{value: appellation}, {value: grape}, {value: label}, {value: colour}]
+      - {name: place_has_a_curve, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Its place has an ageing curve for its colour."}
+      - {name: curve_source, logicalType: string, physicalType: VARCHAR, description: "Whose ageing curve it is. Null without one.", enum: [{value: appellation}, {value: grape}, {value: label}, {value: colour}]}
+      - {name: curve, logicalType: array, physicalType: "INTEGER[]", description: "Years after the vintage: ready, peak starts, peak ends, drink by.", items: {logicalType: integer}}
+      - {name: whose_years, logicalType: string, physicalType: VARCHAR, description: "The stated grape whose curve it is, where the grapes as they were stated don't make that plain."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Usual serving temperature, lower end, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "The same, upper end."}
+      - {name: serve_temp_basis, logicalType: string, physicalType: VARCHAR, description: "Whose temperature it is.", enum: [{value: appellation}, {value: grape}, {value: label}, {value: colour}]}
+      - {name: lacks_grape, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "A known grape would tell more about it."}

@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_names
+name: "What each wine is called"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The name of each wine: its maker, its place, its classification and its cuvée, and its grape where they don't say it."
+  usage: "display_name is the one for people."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_names
+    physicalName: int_wine_names
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: grape, logicalType: string, physicalType: VARCHAR, description: "Its grape, when it has one and a name may say it."}
+      - {name: said, logicalType: string, physicalType: VARCHAR, description: "What the label says, to look for the grape in."}
+      - {name: grape_words, logicalType: array, physicalType: "VARCHAR[]", description: "The words of the grape.", items: {logicalType: string}}
+      - {name: telling_words, logicalType: array, physicalType: "VARCHAR[]", description: "Those of them that tell the grape.", items: {logicalType: string}}
+      - {name: says_the_grape, logicalType: boolean, physicalType: BOOLEAN, description: "The name says the grape already."}
+      - {name: words_beside_the_tier, logicalType: string, physicalType: VARCHAR, description: "The name without the classification."}
+      - {name: full_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Its name without the vintage."}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it."}

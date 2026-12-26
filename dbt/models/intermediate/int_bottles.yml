@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_bottles
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -95,6 +95,10 @@ models:
           from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
+          select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} as child where child."wine_id" is not null and not exists (select 1 from {int_wine_claims} as parent where parent."wine_id" = child."wine_id"))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
+          union all
           select 'photo_sha256_in_raw_bottle_photos' as rule, cast(value as double) as value
           from (select (select count(*) from {object} as child where child."photo_sha256" is not null and not exists (select 1 from {raw_bottle_photos} as parent where parent."photo_sha256" = child."photo_sha256"))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (photo_sha256_in_raw_bottle_photos)') else not (value = 0.0) end
@@ -131,6 +135,7 @@ models:
           from (select (select count(*) FILTER (WHERE "status" IS NOT NULL AND "status" NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'on_order', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_status)') else not (value = 0.0) end
         reads:
+          '{int_wine_claims}': int_wine_claims
           '{raw_bottle_photos}': raw_bottle_photos
       config:
         severity: error

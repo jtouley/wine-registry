@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_published_windows
+name: "Published drinking windows of a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The drinking windows that others published for a wine, side by side."
+  usage: "Take the span only where why_unused is null."
+  limitations: "A voice counts once, however many pages quote it. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_published_windows
+    physicalName: int_published_windows
+    physicalType: table
+    logicalType: object
+    description: "One row per wine with a published window."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: span, logicalType: array, physicalType: "INTEGER[]", required: true, description: "Earliest and latest first year, earliest and latest last year.", items: {logicalType: integer}}
+      - {name: why_unused, logicalType: string, physicalType: VARCHAR, description: "Why none of them is used. Null when they are."}
+      - {name: published_by, logicalType: string, physicalType: VARCHAR, required: true, description: "Who published them."}
+      - {name: said, logicalType: string, physicalType: VARCHAR, required: true, description: "Each window with who said it, when and where."}

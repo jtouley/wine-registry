@@ -3,6 +3,7 @@
 select
     c.wine_id,
     r.appellation_id,
+    o.country as region_country,
     c.colour as stated_colour,
     c.colour_on_a_page,
     c.has_grapes_of_a_page,
@@ -21,3 +22,5 @@ from {{ ref('int_wine_facts') }} as c
 left join {{ ref('int_wine_appellations') }} as r on c.wine_id = r.wine_id
 left join {{ ref('ontology_appellations') }} as n on r.appellation_id = n.appellation_id
 left join {{ ref('int_wine_grapes') }} as g on c.wine_id = g.wine_id
+left join {{ ref('ontology_names') }} as m on m.name_norm = {{ normalise("c.region_label") }}
+left join {{ ref('ontology_appellations') }} as o on m.appellation_id = o.appellation_id

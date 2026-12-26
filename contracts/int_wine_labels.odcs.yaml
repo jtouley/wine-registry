@@ -1,0 +1,35 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_labels
+name: "What the label of each wine says"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words of the label, beside what its place and its grapes are known to be."
+  usage: "int_wine_colours and int_wine_traits work out from it what the wine is."
+  limitations: "A wine whose appellation does not resolve is here too. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_labels
+    physicalName: int_wine_labels
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, description: "The node of the ontology that the label names. Null when it names none.", relationships: [{to: ontology_appellations.appellation_id}]}
+      - {name: region_country, logicalType: string, physicalType: VARCHAR, description: "The country of the region on record, when the ontology knows it."}
+      - {name: stated_colour, logicalType: string, physicalType: VARCHAR, description: "Its colour, as stated."}
+      - {name: colour_on_a_page, logicalType: string, physicalType: VARCHAR, description: "Its colour, as a page has it."}
+      - {name: has_grapes_of_a_page, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Its grapes are from a page."}
+      - {name: stated_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Whether it sparkles, as stated."}
+      - {name: label, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of its appellation, with a space around them."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of its cuvée and classification, with a space around them."}
+      - {name: title, logicalType: string, physicalType: VARCHAR, required: true, description: "All words of the label, accents kept."}
+      - {name: place_colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Colours that its place makes. Empty when not known.", items: {logicalType: string}}
+      - {name: stated_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes, main one first.", items: {logicalType: string}}
+      - {name: unknown_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Stated grapes that the ontology does not know, as stated.", items: {logicalType: string}}
+      - {name: place_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The usual grapes of its place, where its rules name grapes.", items: {logicalType: string}}
+      - {name: soils, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Soil ids: stated for the wine, else those of its appellation. May be empty.", items: {logicalType: string}}

@@ -38,8 +38,8 @@ with facts as (
     union all by name
     select
         w.wine_id,
-        f.contradicted_by_page.page,
-        f.contradicted_by_page.otherwise
+        f.contradicting_page as page,
+        f.contradicted_by_page as otherwise
     from {{ ref('int_asked_wines') }} as w
     inner join {{ ref('int_wine_facts') }} as f on w.wine_id = f.wine_id
     where w.is_here

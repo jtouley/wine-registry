@@ -27,7 +27,7 @@ select
             else ''
         end
         || ' (event_id ' || e.event_id || ')',
-        '; ' order by e.place
+        '; ' order by e.place, e.event_id
     ) as said
 from {{ ref('int_bottle_events') }} as e
 left join {{ ref('int_bottles') }} as b on e.bottle_id = b.bottle_id

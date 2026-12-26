@@ -1,0 +1,71 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_claims
+name: "What is stated about each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "For each fact of a wine what the strongest statement says: the owner's, a label's, an order's, else reference data's."
+  usage: "The list of all wines: every table of wines names its rows. int_wine_facts adds what pages say."
+  limitations: "A wine that only the event log knows is here with nothing stated. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_claims
+    physicalName: int_wine_claims
+    physicalType: table
+    logicalType: object
+    description: "One row per wine on record."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer, as stated."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated."}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva."}
+      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated."}
+      - {name: country_label, logicalType: string, physicalType: VARCHAR, description: "Country as stated."}
+      - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}
+      - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits."}
+      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour as stated.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: sweetness, logicalType: string, physicalType: VARCHAR, description: "Sweetness, when stated.", enum: [{value: dry}, {value: off_dry}, {value: sweet}]}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Whether it sparkles, when stated."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
+      - name: oak_regime
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How it was raised, when stated."
+        enum: [{value: stainless_steel_only}, {value: unoaked}, {value: neutral_oak}, {value: partial_new_oak}, {value: new_oak}, {value: concrete_or_amphora}]
+      - name: soil
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Soil, when stated."
+        enum: [{value: kimmeridgian_limestone}, {value: portlandian_limestone}, {value: clay_limestone}, {value: fissured_limestone}, {value: gravel}, {value: gravel_limestone}, {value: sand}, {value: clay}, {value: granite}, {value: pink_granite}, {value: schist}, {value: slate}, {value: volcanic}, {value: chalk}, {value: calcareous_marl}, {value: sandstone}, {value: loess}, {value: alluvial}, {value: galets_roules}, {value: flint}]
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature as stated, lower end, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "The same, upper end."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time as stated; 0 for none."}
+      - {name: only_in_reference_data, logicalType: array, physicalType: "VARCHAR[]", description: "Which facts only reference data gives. A page goes before those. Null for a wine that only the event log knows.", items: {logicalType: string}}
+      - name: vintage_status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whether the vintage is known."
+        enum: [{value: stated}, {value: non_vintage}, {value: not_on_label, description: "The owner says that the label states no year. Not known, and there is nothing to look at again."}, {value: unknown, description: "None of these was stated. No window is computed until the owner says which."}]
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year; null for a non-vintage wine and when it is not known."}
+      - {name: stated_peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year as stated."}
+      - {name: stated_peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year as stated."}
+      - {name: possible_start, logicalType: integer, physicalType: INTEGER, description: "The first peak year, unless it lies before the vintage."}
+      - {name: possible_end, logicalType: integer, physicalType: INTEGER, description: "The last peak year, unless it lies before the vintage."}
+      - {name: is_impossible, logicalType: boolean, physicalType: BOOLEAN, description: "The peak would end before it starts."}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "The first peak year that counts: the stronger one where the two contradict."}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "The last peak year that counts."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "The names of its grapes, as the strongest line has them. Null when nobody stated one.", items: {logicalType: string}}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each of them, percent. Null when none was stated.", items: {logicalType: number}}

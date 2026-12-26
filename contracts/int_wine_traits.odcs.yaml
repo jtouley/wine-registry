@@ -1,0 +1,46 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_traits
+name: "Colour, bubbles, grapes and soils of each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What was stated, else what its label says, else what its appellation implies."
+  usage: "int_wine_enriched has it beside the rest."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_traits
+    physicalName: int_wine_traits
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, description: "Resolved node of the ontology. Null when the label names none.", relationships: [{to: ontology_appellations.appellation_id}]}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - name: colour_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where the colour comes from. All but stated are inferred; likely_* are only likely, and are said so."
+        enum: [{value: stated, description: "Stated as the colour, by the owner or from a photo."}, {value: label, description: "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."}, {value: appellation, description: "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."}, {value: page, description: "On a page that the owner's assistant read. It counts where neither the owner nor the label tells the colour."}, {value: grape, description: "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."}, {value: likely_wine, description: "Most likely, never stated: the colour of most outside wines of the same maker, place and name (int_likely_colours)."}, {value: likely_place, description: "Most likely, never stated: the colour of most outside wines of its appellation (int_likely_colours)."}, {value: unknown, description: "No colour."}]
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for a sparkling or lightly sparkling wine: stated, else by a word of its label, else when its appellation makes no other. False also when nothing says."}
+      - {name: told_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "The same, null when nothing tells it."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes, main one first: by their shares as far as these tell it, else as stated. Empty when nobody stated one the ontology knows: never filled from the place.", items: {logicalType: string}}
+      - {name: usual_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grapes usual in the place, main one first, when nobody stated any and its rules name grapes (dim_appellations.prescribed_grapes). Good for finding the wine under a likely grape, never for saying what it is made of. Else empty.", items: {logicalType: string}}
+      - name: grapes_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What is known of its grapes."
+        enum: [{value: stated, description: "By the owner, the label or a page that was read (facts_from_the_web)."}, {value: appellation, description: "Nobody stated them. The rules of the place name grapes, and usual_grapes has those usual there."}, {value: unknown, description: "Nobody stated them and the place has no such rules, or what was stated is not in the ontology."}]
+      - {name: unknown_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and this list are both empty.", items: {logicalType: string}}
+      - {name: label_blend, logicalType: string, physicalType: VARCHAR, description: "The kind of blend that the label names, a grape_id."}
+      - {name: soils, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Soil ids: stated for the wine, else those of its appellation. May be empty.", items: {logicalType: string}}

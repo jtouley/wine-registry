@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_grapes
+name: "Grapes stated for each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes of each wine that the ontology knows, the main one first, and the names it does not know."
+  usage: "Join on wine_id. A wine without a stated grape has no row."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_grapes
+    physicalName: int_wine_grapes
+    physicalType: table
+    logicalType: object
+    description: "One row per wine with a stated grape."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: grape_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the grapes, main one first.", items: {logicalType: string}}
+      - {name: shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each of them, percent. Null when none was stated.", items: {logicalType: number}}
+      - {name: unknown_names, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Names that the ontology does not know.", items: {logicalType: string}}
+      - {name: stated, logicalType: array, physicalType: "STRUCT(grape_id VARCHAR, \"name\" VARCHAR, \"share\" DOUBLE, place BIGINT)[]", required: true, description: "All of them, known or not, with the name, the share and the place they were stated in."}
+      - {name: only_name, logicalType: string, physicalType: VARCHAR, description: "The grape, spelled as it was stated first, when it was the only one."}

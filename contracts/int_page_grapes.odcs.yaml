@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_grapes
+name: "Grapes that a page names"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes that each reading of a page names. Two names of one grape are one."
+  usage: "int_page_blends has them side by side."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_page_grapes
+    physicalName: int_page_grapes
+    physicalType: table
+    logicalType: object
+    description: "One row per reading and grape."
+    dataGranularityDescription: "One row per reading_id, key."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1}
+      - {name: key, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape: its id, or its name in the form names are matched in (int_grape_spellings).", primaryKey: true, primaryKeyPosition: 2}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Where it stands among the grapes of the page, from 1."}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "Its name, as the page has it."}
+      - {name: is_known, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The ontology knows it."}
+      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent. Null when it is not known how much there is of it."}

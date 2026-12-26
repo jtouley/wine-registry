@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_wine_descriptions
 name: "How pages describe the taste of a wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -18,11 +18,18 @@ schema:
     dataGranularityDescription: "One row per finding_id."
     customProperties:
       - {property: layer, value: mart}
+      - {property: source, value: int_page_readings}
+      - {property: filter, value: gives_the_taste_words}
     properties:
       - {name: finding_id, logicalType: string, physicalType: VARCHAR, description: "The page, the wine and the year (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine, when it is on record."}
-      - {name: wine_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer and wine: as the page has them, or the display name of a wine on record."}
-      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "The vintage the page speaks of. Null when it names none and describes the wine whatever the year."}
+      - name: wine_name
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Producer and wine: as the page has them, or the display name of a wine on record."
+        customProperties: [{property: from, value: int_wine_enriched.display_name}, {property: default, value: {column: wine_name}}]
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "The vintage the page speaks of. Null when it names none and describes the wine whatever the year.", customProperties: [{property: sourceField, value: page_vintage}]}
       - {name: taste_words, logicalType: string, physicalType: VARCHAR, required: true, description: "The exact words of the page on its taste."}
       - {name: url, logicalType: string, physicalType: VARCHAR, required: true, description: "Address of the page."}
       - {name: publisher, logicalType: string, physicalType: VARCHAR, required: true, description: "Who publishes it."}

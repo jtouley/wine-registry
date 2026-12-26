@@ -1,0 +1,40 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_statement_blends
+name: "Blends that a line names"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes of a wine as one line names them, whatever they are written like."
+  usage: "The strongest line that names any counts."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_statement_blends
+    physicalName: int_wine_statement_blends
+    physicalType: table
+    logicalType: object
+    description: "One row per line that names a grape."
+    dataGranularityDescription: "One row per wine_id, strength."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_statement_grapes}
+      - {property: grain, value: [wine_id, strength, recorded_at]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: strength, logicalType: integer, physicalType: BIGINT, required: true, description: "The line, 1 for the strongest of its wine.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - name: named
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Its grapes, in the order of the line."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(grape order by place)"}]
+      - {name: has_shares, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It gives a share for one of them.", customProperties: [{property: expression, value: "count(share) > 0"}]}
+      - name: counts
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is the strongest line of the wine that names a grape."
+        customProperties: [{property: expression, value: "strength = min(strength) over (partition by wine_id)"}]

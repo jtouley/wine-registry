@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: dim_wines
-    contract_version: 0.7.0
+    contract_version: 0.8.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -254,6 +254,10 @@ models:
           from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
+          select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} as child where child."wine_id" is not null and not exists (select 1 from {int_wine_claims} as parent where parent."wine_id" = child."wine_id"))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
+          union all
           select 'not_null_display_name' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "display_name" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_display_name)') else not (value = 0.0) end
@@ -442,6 +446,7 @@ models:
           from (select (select count(*) FILTER (WHERE "glass" IS NOT NULL AND "glass" NOT IN ('burgundy_bowl', 'ap_white', 'bordeaux', 'universal', 'tulip', 'dessert')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_glass)') else not (value = 0.0) end
         reads:
+          '{int_wine_claims}': int_wine_claims
           '{dim_appellations}': dim_appellations
       config:
         severity: error

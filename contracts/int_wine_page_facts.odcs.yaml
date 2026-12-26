@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_page_facts
+name: "What web pages add to each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Of the facts that nobody else states, or only reference data, the ones that the pages agree on, each from the page that was read last."
+  usage: "Read int_wine_facts, which has them beside what the owner and the label say."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_page_facts
+    physicalName: int_wine_page_facts
+    physicalType: table
+    logicalType: object
+    description: "One row per wine to which a page adds something."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its producer."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Its appellation."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour."}
+      - {name: grape_shares, logicalType: string, physicalType: VARCHAR, description: "Its grapes with their shares, in words."}
+      - {name: page_of_grape_shares, logicalType: string, physicalType: VARCHAR, description: "The page that gives the shares."}
+      - {name: abv_percent, logicalType: number, physicalType: DOUBLE, description: "Its alcohol, percent."}
+      - {name: grape_names, logicalType: array, physicalType: "VARCHAR[]", description: "The names of its grapes.", items: {logicalType: string}}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, by its key (int_grape_spellings)."}
+      - {name: has_grapes, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "A page names its grapes."}
+      - {name: told, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Each fact but the shares, with what it is and the page it is from.", items: {logicalType: string}}
+      - {name: told_of_shares, logicalType: string, physicalType: VARCHAR, description: "The same of the shares."}

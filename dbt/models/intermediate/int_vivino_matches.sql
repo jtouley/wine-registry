@@ -20,8 +20,9 @@ with matched as (
 
 select
     wine_id,
-{% for field in ["acidity", "body", "tannin", "price_usd", "rating", "window_start", "window_end"] %}
-arg_min({{ field }}, (closeness, {{ field }})) as {{ field }}{{ "," if not loop.last }}
-{% endfor %}
+    {% for field in ["acidity", "body", "tannin", "price_usd", "rating", "window_start", "window_end"] %}
+    arg_min({{ field }}, (closeness, {{ field }})) as {{ field }},
+    {% endfor %}
+    count(coalesce(acidity, body, tannin)) > 0 as tells_the_taste
 from matched
 group by wine_id
