@@ -27,6 +27,21 @@ settings:
   as_of: {type: DATE}
   likely_colour_share: {type: DOUBLE, var: recommendations.likely_colour.share}
   likely_colour_wines: {type: INTEGER, var: recommendations.likely_colour.min_wines}
+# What is no table that a contract could say, but a way to work something out. The other models by hand become contracts.
+sql:
+  exceptions:
+    - {kind: by_hand, model: int_buying_families, what: recursive, reason: "a line replaces one that replaced another, any number of times"}
+    - {kind: by_hand, model: int_taste_versions, what: recursive, reason: "a remark takes the place of one that took another's, any number of times"}
+    - {kind: by_hand, model: stg_extractions, what: parsing, reason: "takes the labels out of the JSON that was read from a photo"}
+    - {kind: by_hand, model: stg_page_windows, what: parsing, reason: "takes the drinking windows out of the JSON that was read from a page"}
+    - {kind: by_hand, model: int_label_readings, what: parsing, reason: "takes a label apart into the ways it can be read"}
+    - {kind: by_hand, model: int_wine_label_words, what: parsing, reason: "looks for the words of a colour inside the words of a label"}
+    - {kind: by_hand, model: int_tasting_terms, what: parsing, reason: "takes each term of two words apart, to know which words make a pair of a single one"}
+    - {kind: by_hand, model: int_reference_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
+    - {kind: by_hand, model: int_review_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
+    - {kind: by_hand, model: int_page_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
+    - {kind: by_hand, model: int_review_colours, what: parsing, reason: "takes a review apart into clauses to know which wine a colour is said of"}
+    - {kind: by_hand, model: int_appellation_bases, what: parsing, reason: "takes the path of a place apart to find the appellation it lies in"}
 workarounds:
   src/wine_registry/contracts.py:
     issue: 2
