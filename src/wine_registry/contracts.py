@@ -117,7 +117,7 @@ class Contract:
 
     @property
     def layer(self) -> str:
-        """raw (JSONL in the lake), intermediate or mart (built by dbt) or interface (the shape of an answer). A file that
+        """raw (JSONL in the lake), staging, intermediate or mart (built by dbt) or interface (the shape of an answer). A file that
         the build writes for dbt has none: its stagedBy names the module that writes it."""
         return self.custom("layer")
 
@@ -485,6 +485,9 @@ def _named_rows(con: duckdb.DuckDBPyConnection, check: Check) -> list[str]:
 # --- the files themselves -------------------------------------------------------------------------------------------
 
 
+_LAYERS = ("raw", "staging", "intermediate", "mart", "interface")
+
+
 def file_problems() -> list[str]:
     """Problems of the contract files: what covenant finds, the ODCS schema first, and this repository's own few rules."""
     from . import codegen
@@ -498,9 +501,7 @@ def file_problems() -> list[str]:
         contract = load(name)
         if contract.doc["id"] != name or contract.object["name"] != name:
             problems.append(f"{name}: id, table and file name differ")
-        if contract.layer not in ("raw", "intermediate", "mart", "interface") and not contract.custom(
-            "stagedBy"
-        ):
+        if contract.layer not in _LAYERS and not contract.custom("stagedBy"):
             problems.append(f"{name}: customProperty layer or stagedBy is missing")
         for p in contract.properties:
             problems += _column_problems(f"{name}.{p['name']}", p)

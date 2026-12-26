@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_buying_families
+name: "Statements on buying that replace each other"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Which statements on buying are one: each and all that took its place, also when two computers replaced the same one."
+  usage: "Take the latest statement of a family."
+  limitations: "Private: how the owner buys. Not exported."
+schema:
+  - name: int_buying_families
+    physicalName: int_buying_families
+    physicalType: table
+    logicalType: object
+    description: "One row per statement that was not taken back."
+    dataGranularityDescription: "One row per statement_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The statement.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: family, logicalType: string, physicalType: VARCHAR, required: true, description: "The same for all statements that replace each other: the smallest of their ids."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the statement was written, UTC."}

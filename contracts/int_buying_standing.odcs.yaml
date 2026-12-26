@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_buying_standing
+name: "Statements on buying that hold"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The statements on buying that hold: of those that replace each other the latest, unless it was replaced itself."
+  usage: "fct_buying_habits has what each of them says."
+  limitations: "Private: how the owner buys. Not exported."
+schema:
+  - name: int_buying_standing
+    physicalName: int_buying_standing
+    physicalType: table
+    logicalType: object
+    description: "One row per statement that holds."
+    dataGranularityDescription: "One row per statement_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_buying_families}
+      - {property: matching, value: [{model: int_buying_links, "on": {statement_id: earlier}, rows: drop}]}
+      - {property: latest, value: {key: [family], order: [recorded_at desc, statement_id desc]}}
+    properties:
+      - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The statement.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: family, logicalType: string, physicalType: VARCHAR, required: true, description: "What it and those it replaced have in common.", unique: true}

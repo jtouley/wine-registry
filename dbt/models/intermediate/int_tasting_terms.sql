@@ -26,10 +26,12 @@ select
     split_part(t.term, ' ', 1) as first_word,
     contains(t.term, ' ') as is_pair,
     coalesce(
-        list(distinct split_part(p.term, ' ', 2)) filter (where starts_with(p.term, t.term || ' ')), []
+        list(distinct split_part(p.term, ' ', 2) order by split_part(p.term, ' ', 2))
+        filter (where starts_with(p.term, t.term || ' ')), []
     ) as not_before,
     coalesce(
-        list(distinct split_part(p.term, ' ', 1)) filter (where ends_with(p.term, ' ' || t.term)), []
+        list(distinct split_part(p.term, ' ', 1) order by split_part(p.term, ' ', 1))
+        filter (where ends_with(p.term, ' ' || t.term)), []
     ) as not_after
 from terms as t
 left join terms as p

@@ -1,0 +1,59 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_events
+name: "Bottle events and what contradicts them"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The event log with what contradicts it. A line cannot be taken back, and two computers can each write one that is sound by itself, so a contradiction must not stop the build."
+  usage: "Take the rows with is_possible for the history of a bottle; mart_review_queue names the others."
+  limitations: "Private: it holds shops, prices and places. ingest/change.py replays the log alike."
+schema:
+  - name: int_bottle_events
+    physicalName: int_bottle_events
+    physicalType: table
+    logicalType: object
+    description: "One row per event of a bottle that was not entered by mistake."
+    dataGranularityDescription: "One row per event_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine, as the event says it. Null when it says nothing of it."}
+      - name: event_type
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What happened."
+        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
+      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said, which only an opened bottle, one that is gone and one that was ordered can have. Of acquired it is the purchase date, or without one the time the line was written; of a bottle that was ordered, the day it arrived."}
+      - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Photo that came with the event."}
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where the event puts the bottle; null when it says nothing of it."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, as the event says it, °C."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit, as the event says it."}
+      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
+      - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
+      - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars; not part of the price."}
+      - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars; not part of the price."}
+      - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought, or ordered."}
+      - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When its order was to arrive, as it was said: a year, a month or a day."}
+      - {name: provenance_risk, logicalType: string, physicalType: VARCHAR, description: "Known risk in how it was kept before purchase. Null when nobody stated it.", enum: [{value: none}, {value: retail_warm_shelf}]}
+      - {name: place, logicalType: integer, physicalType: INTEGER, required: true, description: "1 for the first event of its bottle, in the order of int_events_in_order."}
+      - {name: ordered_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the bottle was ordered, UTC. Null when it was not, or nobody said when."}
+      - {name: acquired_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "Since when the bottle was here, UTC: the day its order arrived, else the start of the day it was bought. Null when nobody said."}
+      - {name: settled_type, logicalType: string, physicalType: VARCHAR, description: "What first became of its order, or its first arrival: an event_type."}
+      - {name: settled_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When that was, UTC."}
+      - {name: end_type, logicalType: string, physicalType: VARCHAR, description: "How it ended first: an event_type."}
+      - {name: end_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When that was, UTC."}
+      - name: contradiction
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Why the event cannot be as it is written. Null for one that can."
+        enum: [{value: never_acquired}, {value: ordered_again}, {value: acquired_again}, {value: never_ordered}, {value: settled_otherwise}, {value: before_it_arrived}, {value: after_the_end}, {value: before_it_was_ordered}, {value: before_it_was_acquired}]
+      - {name: is_possible, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It counts in the history of the bottle: nothing contradicts it, or only its date is wrong."}
