@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_taste_aspects
 name: "Each aspect of the remarks that stand"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -116,6 +116,11 @@ schema:
         description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."
         items: {logicalType: string}
         customProperties: [{property: expression, value: "case when is_of_another then [] else wines_of_the_remark end"}]
+      - name: named_wine_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The wine to call it by: the first that they named, when they meant any year."
+        customProperties: [{property: expression, value: "case when any_vintage then about[1] else wine_ids[1] end"}]
       - {name: remark_corrected_by, logicalType: string, physicalType: VARCHAR, description: "The remark that puts this one right.", customProperties: [{property: from, value: int_taste_corrections.corrected_by}]}
       - name: corrected_by
         logicalType: string

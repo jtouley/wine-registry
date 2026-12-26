@@ -1,0 +1,37 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grape_spellings
+name: "What grape each name means"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The names of grapes as labels, people and web pages write them, with the grape each one means: the one place where such a name is looked up."
+  usage: "A name that the photo cut short means a grape when it can only be one, as in ontology.grape_id. `key` tells whether two names are one grape, also when the ontology knows neither."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_grape_spellings
+    physicalName: int_grape_spellings
+    physicalType: table
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_grape_names}
+      - {property: joins, value: {whole: {model: ontology_grape_names, "on": {name_norm: name_norm}}, cut: {model: ontology_cut_grape_names, "on": {name_norm: name_norm}}}}
+    properties:
+      - {name: name, logicalType: string, physicalType: VARCHAR, required: true, description: "The name.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape: a row of ontology_grapes.", customProperties: [{property: from, value: whole.grape_id}]}
+      - {name: grape_of_the_part, logicalType: string, physicalType: VARCHAR, description: "The grape that begins so.", customProperties: [{property: from, value: cut.grape_id}]}
+      - name: cut_grape_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The grape, when a photo cut the name short."
+        customProperties: [{property: expression, value: case when grape_id is null then grape_of_the_part end}]
+      - name: key
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The grape, or its name in the form names are matched in."
+        customProperties: [{property: from, value: whole.grape_id}, {property: default, value: {column: name_norm}}]

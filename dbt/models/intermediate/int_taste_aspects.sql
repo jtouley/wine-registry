@@ -26,6 +26,7 @@ select
     cast((aspect_kind = 'whole' and term is not null) as boolean) as "is_of_another",
     cast(j1."__j1_wine_ids" as varchar[]) as "wines_of_the_remark",
     cast((case when is_of_another then [] else wines_of_the_remark end) as varchar[]) as "wine_ids",
+    cast((case when any_vintage then about[1] else wine_ids[1] end) as varchar) as "named_wine_id",
     cast(j2."__j2_corrected_by" as varchar) as "remark_corrected_by",
     cast((case when aspect_kind in ('axis', 'word', 'style', 'other') then remark_corrected_by end) as varchar) as "corrected_by"
 from {{ ref('raw_taste_readings') }} as src

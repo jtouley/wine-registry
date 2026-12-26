@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_taste_aspects
 name: What was said about taste
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,10 @@ schema:
     logicalType: object
     description: "One row per aspect in the latest reading of a remark that stands: neither taken back nor replaced."
     dataGranularityDescription: "One row per aspect_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_taste_aspects}
+      - {property: joins, value: {told: {model: int_aspect_subjects, "on": {aspect_id: aspect_id}}, other: {model: int_wine_enriched, "on": {wine_id: than}}}}
     properties:
       - {name: aspect_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The aspect (raw_taste_readings)."}
       - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark it was read from. A remark can have several aspects.", relationships: [{to: raw_taste_remarks.remark_id}]}
@@ -48,8 +51,18 @@ schema:
         physicalType: VARCHAR
         description: "What the remark is about, when that is on record."
         enum: [{value: bottle}, {value: wine}, {value: winery}]
-      - {name: subject, logicalType: string, physicalType: VARCHAR, description: "What this aspect is about, by name: the wine, when it is one, without a year when they meant any, and by its wine_id when it left the lists with a bottle entered by mistake; the winery; or what they called a wine that is not on record. Null for several wines, and when they spoke of wine in general."}
-      - {name: wineries, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wineries of those wines, or the one the remark is about, normalised. May be empty."}
+      - name: subject
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What this aspect is about, by name: the wine, when it is one, without a year when they meant any, and by its wine_id when it left the lists with a bottle entered by mistake; the winery; or what they called a wine that is not on record. Null for several wines, and when they spoke of wine in general."
+        customProperties: [{property: from, value: told.subject}]
+      - name: wineries
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        items: {logicalType: string}
+        description: "The wineries of those wines, or the one the remark is about, normalised. May be empty."
+        customProperties: [{property: from, value: told.wineries}]
       - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."}
       - name: aspect_kind
         logicalType: string
@@ -66,14 +79,18 @@ schema:
           - {value: occasion}
           - {value: dish}
           - {value: other}
-      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The thing itself, by its id or word in the ontology, or in their words. Null for a wine as a whole."}
+      - name: term
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The thing itself, by its id or word in the ontology, or in their words. Null for a wine as a whole."
+        customProperties: [{property: expression, value: case when not is_of_another then term end}]
       - name: amount
         logicalType: string
         physicalType: VARCHAR
         description: "How much of it the feeling is about; in a comparison, whether this wine has more or less than the other."
         enum: [{value: a_lot}, {value: a_little}]
-      - {name: than, logicalType: string, physicalType: VARCHAR, description: "In a comparison, the other wine, by name."}
-      - {name: than_wine_id, logicalType: string, physicalType: VARCHAR, description: "The same by its wine_id, when it is on record."}
+      - {name: than, logicalType: string, physicalType: VARCHAR, description: "In a comparison, the other wine, by name.", customProperties: [{property: from, value: other.display_name}, {property: default, value: {column: than}}]}
+      - {name: than_wine_id, logicalType: string, physicalType: VARCHAR, description: "The same by its wine_id, when it is on record.", customProperties: [{property: from, value: other.wine_id}]}
       - name: feeling
         logicalType: string
         physicalType: VARCHAR
@@ -94,7 +111,12 @@ schema:
         enum: [{value: clear}, {value: likely}]
       - {name: quote, logicalType: string, physicalType: VARCHAR, required: true, description: "The part of the words it rests on."}
       - {name: corrected_by, logicalType: string, physicalType: VARCHAR, description: "remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place, an occasion, a dish."}
-      - {name: is_faulty, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It was said of a bottle that was found faulty (fct_tasting_notes has the same rule): their words, and no liking or dislike of the wine."}
+      - name: is_faulty
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It was said of a bottle that was found faulty (fct_tasting_notes has the same rule): their words, and no liking or dislike of the wine."
+        customProperties: [{property: matching, value: {model: int_faulty_remarks, "on": {remark_id: remark_id}}}]
     quality:
       - id: wines_on_record
         dimension: consistency

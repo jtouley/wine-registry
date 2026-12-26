@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_lines
+name: "Where a wine is on record"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every line that puts a wine on record: a statement or an event of a bottle."
+  usage: "int_wines_on_record has each wine once."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wine_lines
+    physicalName: int_wine_lines
+    physicalType: view
+    logicalType: object
+    description: "One row per line."
+    dataGranularityDescription: "One row per line."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_wine_statements}, {model: int_bottle_events, filter: wine_id is not null}]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine."}

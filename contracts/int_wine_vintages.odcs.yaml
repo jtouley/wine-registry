@@ -1,0 +1,36 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_vintages
+name: "The other years of each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines that are one wine but for the year."
+  usage: "A remark on any vintage is about all of them."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_vintages
+    physicalName: int_wine_vintages
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_enriched}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: without_the_year
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the years of a wine share."
+        customProperties: [{property: expression, value: "concat_ws('|', normalise(producer), normalise(cuvee), coalesce(appellation_id, normalise(appellation_label)), colour)"}]
+      - name: vintages
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The wine in all its years."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(wine_id order by wine_id) over (partition by without_the_year order by wine_id rows between unbounded preceding and unbounded following)"}]

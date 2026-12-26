@@ -20,8 +20,8 @@ build: {served_layers: [mart]}
 layer_exceptions:
   int_outside_scores: "reads the marts dim_reference_wines and mart_palate"
   int_first_lines: "reads every line of raw_bottle_events and raw_tasting_notes with staged(): the base models keep the last one, not when it was first said"
-sql_functions: [array_extract, array_to_string, concat_ws, list, list_append, list_where, map, nfc_normalize, row,
-  strip_accents, to_json]
+sql_functions: [array_extract, array_to_string, concat_ws, flatten, list, list_append, list_concat, list_position,
+  list_where, map, nfc_normalize, row, strip_accents, to_json]
 # What a contract may name with a $: a variable that the build gets from config/, ontology/ or the clock.
 settings:
   as_of: {type: DATE}
@@ -35,6 +35,7 @@ rules:
   local: {arguments: [TIMESTAMP], returns: TIMESTAMP, macro: local, variables: [time_zone], description: "A time of the lake on the clock of the owner's computer"}
   time_in_words: {arguments: [TIMESTAMP], returns: VARCHAR, macro: minute, variables: [time_zone], description: "A time of the lake for a sentence"}
   name_key: {arguments: [VARCHAR], returns: VARCHAR, macro: name_key, description: "What two names are compared by"}
+  normalise: {arguments: [VARCHAR], returns: VARCHAR, macro: normalise, variables: [name_steps], description: "A name in the form names are matched in"}
   order_came_to: {arguments: [VARCHAR], returns: VARCHAR, macro: order_came_to, description: "What became of an order, in words"}
   said_of_the_fault: {arguments: [TIMESTAMP, TIMESTAMP, DATE, DATE], returns: BOOLEAN, macro: said_of_the_fault, variables: [time_zone], description: "Whether something was said of a faulty bottle, and not of a good one"}
   stands: {arguments: [BOOLEAN], returns: BOOLEAN, macro: stands, description: "Whether a line of the lake still counts"}

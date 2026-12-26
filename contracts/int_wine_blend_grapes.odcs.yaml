@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_blend_grapes
+name: "The grapes of a blend, one by one"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes of the line that says what a wine is made of."
+  usage: "int_wine_blends has them together. What only the other line names comes last."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wine_blend_grapes
+    physicalName: int_wine_blend_grapes
+    physicalType: view
+    logicalType: object
+    description: "One row per grape of a wine."
+    dataGranularityDescription: "One row per wine_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_statement_grapes}
+      - {property: keep, value: [is_taken]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine."}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The grape as it is written."}
+      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent."}
+      - {name: grape, logicalType: string, physicalType: VARCHAR, description: "The grape."}
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Its place in that line."}
+      - {name: strength, logicalType: string, physicalType: VARCHAR, description: "The line.", enum: [{value: slight}, {value: plain}, {value: strong}, {value: favourite}]}
+      - {name: taken_strength, logicalType: integer, physicalType: BIGINT, description: "The line that is taken.", customProperties: [{property: from, value: int_wine_blend_choices.strength}]}
+      - name: in_the_order_of
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The order of the strongest line."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_blend_choices.in_the_order_of}]
+      - name: place_in_the_strongest
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Its place in the strongest line, when another one is taken."
+        customProperties: [{property: expression, value: "list_position(in_the_order_of, grape)"}]
+      - {name: is_taken, logicalType: boolean, physicalType: BOOLEAN, description: "Its line is the one.", customProperties: [{property: expression, value: "strength = taken_strength"}]}

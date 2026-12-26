@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_taste_aspects
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: aspect_id
     data_type: varchar
@@ -97,6 +97,9 @@ models:
       a word can be about only one of them: which one isn''t kept. Empty for a winery as such, for a wine
       that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation
       is not known.'
+  - name: named_wine_id
+    data_type: varchar
+    description: 'The wine to call it by: the first that they named, when they meant any year.'
   - name: remark_corrected_by
     data_type: varchar
     description: The remark that puts this one right.

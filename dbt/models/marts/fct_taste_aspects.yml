@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: fct_taste_aspects
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   columns:
   - name: aspect_id
     data_type: varchar

@@ -45,6 +45,15 @@ models:
       int_photo_uses: {+materialized: view}
       int_storage_statements: {+materialized: view}
       int_wine_mentions: {+materialized: view}
+      int_aspect_makers: {+materialized: view}
+      int_grape_lists: {+materialized: view}
+      int_grape_names: {+materialized: view}
+      int_grapes_written: {+materialized: view}
+      int_remark_subjects: {+materialized: view}
+      int_wine_blend_grapes: {+materialized: view}
+      int_wine_blend_lines: {+materialized: view}
+      int_wine_lines: {+materialized: view}
+      int_wines_on_record: {+materialized: view}
       # Read once: a table would only store every review's words, or every wine's, again.
       int_lacked_facts: {+materialized: view}
       int_outside_name_words: {+materialized: view}

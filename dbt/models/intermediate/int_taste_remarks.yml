@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_taste_remarks
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: remark_id
     data_type: varchar

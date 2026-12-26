@@ -1,0 +1,92 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_statements
+name: "What was stated of each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner, a label, an order or reference data stated of each wine, the strongest line first: by who said it, then by when."
+  usage: "int_stated_claims takes each field from the strongest line that states it."
+  limitations: "Without the wines that never were one. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_statements
+    physicalName: int_wine_statements
+    physicalType: table
+    logicalType: object
+    description: "One row per line."
+    dataGranularityDescription: "One row per wine_id, strength."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_wine_records}
+      - {property: matching, value: [{model: int_mistaken_wines, "on": {wine_id: wine_id}, rows: drop}]}
+      - {property: joins, value: {teller: {model: statement_sources, "on": {source: source}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: record_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The line."}
+      - {name: source, logicalType: string, physicalType: VARCHAR, description: "Where it was read."}
+      - name: strength_of_its_source
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Whose word goes first, 1 for the strongest."
+        customProperties: [{property: from, value: teller.strength}]
+      - name: strength
+        logicalType: integer
+        physicalType: BIGINT
+        required: true
+        description: "Its place among the lines of the wine, 1 for the strongest."
+        primaryKey: true
+        primaryKeyPosition: 2
+        customProperties: [{property: expression, value: "row_number() over (partition by wine_id order by strength_of_its_source asc, recorded_at desc, record_id asc)"}]
+      - name: is_weaker_than_a_page
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "What a web page says goes before it."
+        customProperties: [{property: from, value: teller.is_weaker_than_a_page}]
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer.", customProperties: [{property: expression, value: "clean(producer)"}]}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat.", customProperties: [{property: expression, value: "clean(cuvee)"}]}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as stated.", customProperties: [{property: expression, value: "clean(appellation_label)"}]}
+      - name: classification
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Classification stated apart from the appellation, for example Riserva."
+        customProperties: [{property: expression, value: "clean(classification)"}]
+      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated. Null when nobody stated one.", customProperties: [{property: expression, value: "clean(region_label)"}]}
+      - {name: country_label, logicalType: string, physicalType: VARCHAR, description: "Country as stated.", customProperties: [{property: expression, value: "clean(country_label)"}]}
+      - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer.", customProperties: [{property: expression, value: "clean(importer)"}]}
+      - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits.", customProperties: [{property: expression, value: "clean(barcode)"}]}
+      - name: window_override_reason
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."
+        customProperties: [{property: expression, value: "clean(window_override_reason)"}]
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year; null for a non-vintage wine and when it is not known."}
+      - {name: is_nv, logicalType: boolean, physicalType: BOOLEAN, description: "True only when the wine is stated to be non-vintage."}
+      - {name: no_year_on_label, logicalType: boolean, physicalType: BOOLEAN, description: "True when the owner says that the label states no year. The wine may well be of one year: its vintage stays unknown, and nobody is asked for it, until a year is stated."}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year."}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Ids of the stated grapes, main one first: by their shares as far as these tell it, else as stated. Empty when nobody stated one the ontology knows: never filled from the place.", items: {logicalType: string}}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each of grapes in the wine, percent, in the same order. Null inside where it isn't known, also when only one of two names of that grape had a share, and null when none is known at all.", items: {logicalType: number}}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."}
+      - {name: sweetness, logicalType: string, physicalType: VARCHAR, description: "Sweetness, when stated."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
+      - {name: oak_regime, logicalType: string, physicalType: VARCHAR, description: "How it was raised, when stated."}
+      - {name: soil, logicalType: string, physicalType: VARCHAR, description: "Soil, when stated."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time as stated, else that of its style; 0 for none. For a red wine after its peak see mart_drink_now."}
+      - name: is_sparkling
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Whether it sparkles. A photo that shows no sign of it does not say that the wine is still."
+        customProperties: [{property: expression, value: "case when is_sparkling or source <> 'extraction' then is_sparkling end"}]

@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_wines
+name: "The wines that a remark is about"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines on record that each remark is about: that of the bottle or the wine it names, and with any_vintage those of every year."
+  usage: "int_taste_remarks has them with the remark."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_taste_wines
+    physicalName: int_taste_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per remark that names something."
+    dataGranularityDescription: "One row per remark_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_remark_subjects}
+      - {property: grain, value: [remark_id]}
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: wine_ids
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The wines, each once."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(list_distinct(flatten(list(wine_ids order by place))))"}]
