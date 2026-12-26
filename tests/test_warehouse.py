@@ -3034,6 +3034,13 @@ def test_the_kept_marts_name_every_staged_file_they_read():
         assert read == set(files)
 
 
+def made(con: duckdb.DuckDBPyConnection, rendered: Rendered, *models: str) -> list[Row]:
+    """The rows of the last of these models, each built on the ones before it."""
+    for model in models:
+        con.execute(f"CREATE TABLE {model} AS {rendered(Path(_path(model)).read_text())}")
+    return con.table(models[-1]).to_arrow_table().to_pylist()
+
+
 def _path(model: str) -> str:
     return next(p.as_posix() for p in (settings.DBT / "models").rglob(f"{model}.sql"))
 
@@ -3174,9 +3181,9 @@ def test_the_grapes_of_a_wine_are_put_together_alike_in_python_and_in_sql(
     lines = [nothing | says(wine, **made_of) for wine, (made_of, _, _) in SHARES.items()]
     lines += [nothing | says(wine, source, 5, **said) for wine, (source, said) in SAID_TOO.items()]
     con = duckdb.connect()
-    for table in ("ontology_grape_names", "statement_sources"):
+    for table in ("ontology_grape_names", "ontology_cut_grape_names", "statement_sources"):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
-    for table in ("raw_wine_records", "raw_bottle_events", "raw_tasting_notes"):
+    for table in ("raw_wine_records", "raw_bottle_events", "raw_tasting_notes", "raw_web_facts"):
         types = ", ".join(f'"{name}" {kind}' for name, kind in contracts.load(table).columns.items())
         con.execute(f"CREATE TABLE {table} ({types})")
     con.execute("CREATE TABLE int_bottle_events AS FROM raw_bottle_events")
@@ -3184,7 +3191,12 @@ def test_the_grapes_of_a_wine_are_put_together_alike_in_python_and_in_sql(
         f"INSERT INTO raw_wine_records VALUES ({', '.join('?' * len(nothing))})",
         [[*r.values()] for r in lines],
     )
-    claims = con.sql(rendered(Path(_path("int_wine_claims")).read_text())).to_arrow_table().to_pylist()
+    claims = made(
+        con,
+        rendered,
+        *("int_grape_spellings", "int_mistaken_wines", "int_wine_statements", "int_wine_statement_grapes"),
+        *("int_wine_statement_blends", "int_wine_blends", "int_wine_claims"),
+    )
     want = {wine: (told["grapes"], told.get("grape_shares")) for wine, told in wines.merged(lines).items()}
     assert {row["wine_id"]: (row["grapes"], row["grape_shares"]) for row in claims} == want
 
