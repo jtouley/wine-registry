@@ -1,0 +1,66 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_reference_words
+name: "What each review says of the structure"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "How far the words of each review move each structure axis from the baseline of the grape (ontology/tasting_taxonomy)."
+  usage: "Add it to the style of the grape. The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two."
+  limitations: "Made of the reviews of outside wines, which are not the owner's."
+schema:
+  - name: int_reference_words
+    physicalName: int_reference_words
+    physicalType: table
+    logicalType: object
+    description: "One row per review with a term."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_reference_moves}
+      - {property: grain, value: [reference_id]}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The outside wine.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: acidity
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "How far its words move this axis. 0 when none does."
+        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'acidity')"}, {property: default, value: 0}]
+      - name: minerality
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "How far its words move this axis. 0 when none does."
+        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'minerality')"}, {property: default, value: 0}]
+      - name: body
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "How far its words move this axis. 0 when none does."
+        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'body')"}, {property: default, value: 0}]
+      - name: tannin
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "How far its words move this axis. 0 when none does."
+        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'tannin')"}, {property: default, value: 0}]
+      - name: oak_level
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "How far its words move this axis. 0 when none does."
+        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'oak_level')"}, {property: default, value: 0}]
+      - name: fruit_ripeness
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "How far its words move this axis. 0 when none does."
+        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'fruit_ripeness')"}, {property: default, value: 0}]
+      - name: aromatic_spice
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "How far its words move this axis. 0 when none does."
+        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'aromatic_spice')"}, {property: default, value: 0}]

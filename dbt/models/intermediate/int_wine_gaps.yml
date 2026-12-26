@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_wine_gaps
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -53,6 +53,9 @@ models:
     data_type: varchar[]
     description: The kinds of mart_review_queue that block the enrichment. A grape is asked for instead
       of the curve or the other peak year, which it may bring.
+  - name: needs_an_answer
+    data_type: boolean
+    description: A question is open about it.
   data_tests:
   - odcs_checks:
       name: odcs__int_wine_gaps
@@ -94,6 +97,10 @@ models:
           select 'not_null_questions' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "questions" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_questions)') else not (value = 0.0) end
+          union all
+          select 'not_null_needs_an_answer' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "needs_an_answer" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_needs_an_answer)') else not (value = 0.0) end
           union all
           select 'enum_window_source' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "window_source" IS NOT NULL AND "window_source" NOT IN ('owner_override', 'published', 'appellation', 'vivino', 'grape', 'label', 'colour', 'none')) from {object})) as measured(value)

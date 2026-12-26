@@ -143,7 +143,7 @@ def names(
     con.execute(
         "CREATE TABLE int_outside_wines AS SELECT reference_id, colour AS wine_colour, grape_id FROM dim_reference_wines"
     )
-    made(con, rendered, "int_outside_names", "mart_wine_names", "mart_wine_words")
+    made(con, rendered, "int_outside_names", "mart_wine_names", "int_outside_name_words", "mart_wine_words")
     con.execute("UPDATE mart_wine_words SET producers = 10000 WHERE list_contains(?, word)", [COMMON])
     return con
 

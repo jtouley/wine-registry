@@ -24,20 +24,20 @@ with titles as (
         nullif(trim(regexp_replace(
             dated_name, '^NV\s+|\b' || coalesce(cast(c.vintage as varchar), 'NV') || '\b', ''
         )), '') as wine_name,
-        {{ words_of("c.producer") }} as producer_words,
-        {{ words_of("coalesce(wine_name, '')") }} as name_words,
+        {{ words_of("c.producer") }} as made_by,
+        {{ words_of("coalesce(wine_name, '')") }} as called,
         {{ normalise("coalesce(place, '')") }} as place_key,
         -- With what its place lies in, because a label may name the vineyard and a person "Burgundy".
         {{ words_of("concat_ws(' ', c.variety, c.appellation_label, c.region, c.country, p.hierarchy)") }}
-            as other_words,
+            as described,
         -- What the rows of one wine share. A name made of nothing but such words keeps them. Letters that are not Latin make
         -- no words to be found by, but they tell two wines apart.
         array_to_string(list_sort(coalesce(
             nullif(list_filter(
-                name_words, lambda x: not list_contains({{ var("same_wine_without") }}, x)
-            ), []), name_words
+                called, lambda x: not list_contains({{ var("same_wine_without") }}, x)
+            ), []), called
         )), ' ') || {{ other_letters("coalesce(wine_name, '')") }} as name_key,
-        array_to_string(list_sort(producer_words), ' ') || {{ other_letters("c.producer") }} as producer_key
+        array_to_string(list_sort(made_by), ' ') || {{ other_letters("c.producer") }} as producer_key
     from {{ ref('corpus') }} as c
     inner join {{ ref('int_outside_wines') }} as w on c.reference_id = w.reference_id
     left join {{ ref('ontology_names') }} as n
@@ -58,9 +58,11 @@ select
     list_sort(list_distinct(flatten(list(
         coalesce(vintages, case when vintage is null then [] else [vintage] end)
     )))) as vintages,
-    list_sort(arg_min(producer_words, (reference_id, producer_words))) as producer_words,
-    list_sort(list_distinct(flatten(list(name_words)))) as name_words,
-    list_sort(list_distinct(flatten(list(other_words)))) as other_words,
+    list_sort(arg_min(made_by, (reference_id, made_by))) as producer_words,
+    list_sort(list_distinct(flatten(list(called)))) as name_words,
+    list_sort(list_distinct(flatten(list(described)))) as other_words,
+    list_sort(list_distinct(producer_words || name_words || other_words)) as all_words,
+    array_to_string(producer_words, ' ') as maker,
     list(reference_id order by reference_id) as reference_ids
 from titles
 group by producer_key, name_key, place_key, wine_colour

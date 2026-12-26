@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_outside_names
 name: "Outside wines by name"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -32,4 +32,6 @@ schema:
       - {name: producer_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the producer, normalised as in ontology/name_normalisation.yaml.", items: {logicalType: string}}
       - {name: name_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the name. May be empty.", items: {logicalType: string}}
       - {name: other_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of grape, place, region and country, and of what the ontology says the place lies in. May be empty.", items: {logicalType: string}}
+      - {name: all_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "All of these words, each once.", items: {logicalType: string}}
+      - {name: maker, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of the producer in one text, to count producers by."}
       - {name: reference_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Its rows in dim_reference_wines.", items: {logicalType: string}}

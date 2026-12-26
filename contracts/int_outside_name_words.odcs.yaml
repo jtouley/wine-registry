@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_name_words
+name: "Each word of each outside wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words that an outside wine can be found by, one by one."
+  usage: "mart_wine_words has them the other way round."
+  limitations: "Made of the reviews of outside wines, which are not the owner's. No rule is checked here: int_outside_names is checked, and mart_wine_words."
+schema:
+  - name: int_outside_name_words
+    physicalName: int_outside_name_words
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine and word."
+    dataGranularityDescription: "One row per wine_number and word."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_names}
+      - {property: elements, value: {of: all_words, element: word}}
+    properties:
+      - {name: wine_number, logicalType: integer, physicalType: INTEGER, description: "The wine (mart_wine_names)."}
+      - {name: maker, logicalType: string, physicalType: VARCHAR, description: "Its producer, by the words of its name."}
+      - {name: word, logicalType: string, physicalType: VARCHAR, description: "The word, normalised as in ontology/name_normalisation.yaml."}

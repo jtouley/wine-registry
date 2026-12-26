@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_wine_words
 name: "Words of the outside wines' names"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,8 +16,17 @@ schema:
     logicalType: object
     description: "One row per word."
     dataGranularityDescription: "One row per word."
-    customProperties: [{property: layer, value: mart}]
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_outside_name_words}
+      - {property: grain, value: [word]}
     properties:
       - {name: word, logicalType: string, physicalType: VARCHAR, description: "The word, of two characters or more.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: producers, logicalType: integer, physicalType: INTEGER, required: true, description: "How many producers have a wine with it.", logicalTypeOptions: {minimum: 1}}
-      - {name: wine_numbers, logicalType: array, physicalType: "INTEGER[]", required: true, description: "The wines that have it, in order.", items: {logicalType: integer}}
+      - {name: producers, logicalType: integer, physicalType: INTEGER, required: true, description: "How many producers have a wine with it.", logicalTypeOptions: {minimum: 1}, customProperties: [{property: measure, value: {count_distinct: maker}}]}
+      - name: wine_numbers
+        logicalType: array
+        physicalType: "INTEGER[]"
+        required: true
+        description: "The wines that have it, in order."
+        items: {logicalType: integer}
+        customProperties: [{property: expression, value: "list(wine_number order by wine_number)"}]

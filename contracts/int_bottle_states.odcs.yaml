@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_states
 name: "The log of the bottles, replayed"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -36,6 +36,7 @@ schema:
         physicalType: VARCHAR
         description: "Where it is kept; null until it has been placed."
         enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls that unit. Null until they give it a name."}
       - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, °C. What the owner last said of the unit holds for earlier events too. Null for a bottle that never arrived."}
       - name: storage_temp_basis
         logicalType: string

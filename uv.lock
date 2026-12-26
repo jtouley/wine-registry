@@ -1373,7 +1373,7 @@ wheels = [
 [[package]]
 name = "odcs-covenant"
 version = "0.5.0"
-source = { git = "https://github.com/jtouley/covenant?rev=2019af32b1010ff892297e0d47fdc63fa4e0eaee#2019af32b1010ff892297e0d47fdc63fa4e0eaee" }
+source = { git = "https://github.com/jtouley/covenant?rev=50de5487851d8da54ccd1923341888e1e5aad8bd#50de5487851d8da54ccd1923341888e1e5aad8bd" }
 dependencies = [
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
@@ -2479,7 +2479,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3" },
     { name = "model2vec", specifier = ">=0.6" },
     { name = "numpy", specifier = ">=2" },
-    { name = "odcs-covenant", extras = ["huggingface"], git = "https://github.com/jtouley/covenant?rev=2019af32b1010ff892297e0d47fdc63fa4e0eaee" },
+    { name = "odcs-covenant", extras = ["huggingface"], git = "https://github.com/jtouley/covenant?rev=50de5487851d8da54ccd1923341888e1e5aad8bd" },
     { name = "pillow", specifier = ">=11" },
     { name = "pillow-heif", specifier = ">=0.20" },
     { name = "pydantic", specifier = ">=2.7" },
@@ -2489,7 +2489,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "odcs-covenant", extras = ["dev"], git = "https://github.com/jtouley/covenant?rev=2019af32b1010ff892297e0d47fdc63fa4e0eaee" },
+    { name = "odcs-covenant", extras = ["dev"], git = "https://github.com/jtouley/covenant?rev=50de5487851d8da54ccd1923341888e1e5aad8bd" },
     { name = "types-pyyaml" },
 ]
 

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_gaps
 name: "What is still to be asked about each wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -71,3 +71,4 @@ schema:
         description: "The kinds of mart_review_queue that block the enrichment. A grape is asked for instead of the curve or the other peak year, which it may bring."
         items: {logicalType: string}
         customProperties: [{property: expression, value: "list_where(['unmatched_appellation', 'unknown_vintage', 'unknown_colour', grape_question, 'no_ageing_curve', 'missing_peak_year'], [appellation_id is null, vintage_status = 'unknown', lacks_a_sure_colour, grape_question is not null, lacks_a_curve and grape_question is null, missing_peak_year is not null and grape_question is null])"}]
+      - {name: needs_an_answer, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "A question is open about it.", customProperties: [{property: expression, value: "questions <> []"}]}

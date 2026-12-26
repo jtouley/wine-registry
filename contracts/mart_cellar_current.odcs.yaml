@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_cellar_current
 name: "The cellar now"
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: wine
 description:
@@ -16,30 +16,70 @@ schema:
     logicalType: object
     description: "One row per bottle whose status is in_cellar or opened, wines in the review queue included. A bottle that is on order is in mart_on_order instead."
     dataGranularityDescription: "One row per bottle_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_bottles}
+      - {property: filter, value: is_here}
     properties:
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the bottle.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
-      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine's name for people, with its vintage (dim_wines.display_name)."}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
-      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée."}
-      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage."}
-      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour; null when nothing tells it. dim_wines.colour_basis says where it comes from, and whether it is only likely."}
-      - {name: colour_basis, logicalType: string, physicalType: VARCHAR, description: "Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said so."}
-      - {name: sweetness, logicalType: string, physicalType: VARCHAR, description: "Sweetness, when stated."}
-      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
-      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation."}
-      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for a sparkling or lightly sparkling wine (dim_wines.is_sparkling)."}
-      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country."}
-      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region of the resolved appellation, else as stated."}
-      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated. Null when nobody stated one."}
-      - {name: appellation, logicalType: string, physicalType: VARCHAR, description: "Resolved appellation name, else as stated."}
-      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Path from the country to the appellation."}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the stated grapes, as in dim_wines. Empty when nobody stated one.", items: {logicalType: string}}
-      - {name: usual_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grapes usual in the place, when nobody stated any (dim_wines.usual_grapes). For finding a bottle under a likely grape, never for saying what it is made of.", items: {logicalType: string}}
-      - {name: grapes_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "What is known of its grapes: stated, appellation when only the rules of the place name some (usual_grapes), or unknown (dim_wines.grapes_basis)."}
-      - {name: unknown_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and this list are both empty.", items: {logicalType: string}}
-      - {name: facts_from_the_web, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Which of these facts are from pages the owner's assistant read, each with the page (dim_wines.facts_from_the_web).", items: {logicalType: string}}
+      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine's name for people, with its vintage (dim_wines.display_name).", customProperties: [{property: from, value: int_wine_enriched.display_name}]}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer.", customProperties: [{property: from, value: int_wine_enriched.producer}]}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée.", customProperties: [{property: from, value: int_wine_enriched.cuvee}]}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage.", customProperties: [{property: from, value: int_wine_enriched.vintage}]}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour; null when nothing tells it. dim_wines.colour_basis says where it comes from, and whether it is only likely."
+        customProperties: [{property: from, value: int_wine_enriched.colour}]
+      - {name: colour_basis, logicalType: string, physicalType: VARCHAR, description: "Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said so.", customProperties: [{property: from, value: int_wine_enriched.colour_basis}]}
+      - {name: sweetness, logicalType: string, physicalType: VARCHAR, description: "Sweetness, when stated.", customProperties: [{property: from, value: int_wine_enriched.sweetness}]}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent.", customProperties: [{property: from, value: int_wine_enriched.abv}]}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation.", customProperties: [{property: from, value: int_wine_enriched.classification}]}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for a sparkling or lightly sparkling wine (dim_wines.is_sparkling).", customProperties: [{property: from, value: int_wine_enriched.is_sparkling}]}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country.", customProperties: [{property: from, value: int_wine_enriched.country}]}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region of the resolved appellation, else as stated.", customProperties: [{property: from, value: int_wine_enriched.region}]}
+      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated. Null when nobody stated one.", customProperties: [{property: from, value: int_wine_enriched.region_label}]}
+      - name: appellation
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Resolved appellation name, else as stated."
+        customProperties: [{property: from, value: int_wine_enriched.appellation_name}, {property: default, value: {from: int_wine_enriched.appellation_label}}]
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Path from the country to the appellation.", customProperties: [{property: from, value: int_wine_enriched.hierarchy}]}
+      - name: grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Ids of the stated grapes, as in dim_wines. Empty when nobody stated one."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_enriched.grapes}]
+      - name: usual_grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Grapes usual in the place, when nobody stated any (dim_wines.usual_grapes). For finding a bottle under a likely grape, never for saying what it is made of."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_enriched.usual_grapes}]
+      - name: grapes_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What is known of its grapes: stated, appellation when only the rules of the place name some (usual_grapes), or unknown (dim_wines.grapes_basis)."
+        customProperties: [{property: from, value: int_wine_enriched.grapes_basis}]
+      - name: unknown_grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and this list are both empty."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_enriched.unknown_grapes}]
+      - name: facts_from_the_web
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Which of these facts are from pages the owner's assistant read, each with the page (dim_wines.facts_from_the_web)."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_enriched.facts_from_the_web}, {property: default, value: []}]
       - name: status
         logicalType: string
         physicalType: VARCHAR
@@ -56,22 +96,34 @@ schema:
       - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars; not part of the price."}
       - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars; not part of the price."}
       - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought, or ordered."}
-      - {name: market_price_usd, logicalType: number, physicalType: DOUBLE, description: "Latest US offer price seen on Vivino."}
-      - {name: vivino_rating, logicalType: number, physicalType: DOUBLE, description: "Vivino users' average, 1 to 5."}
+      - {name: market_price_usd, logicalType: number, physicalType: DOUBLE, description: "Latest US offer price seen on Vivino.", customProperties: [{property: from, value: int_vivino_matches.price_usd}]}
+      - {name: vivino_rating, logicalType: number, physicalType: DOUBLE, description: "Vivino users' average, 1 to 5.", customProperties: [{property: from, value: int_vivino_matches.rating}]}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo."}
       - {name: provenance_risk, logicalType: string, physicalType: VARCHAR, description: "Known storage risk before purchase. Null when nobody stated it."}
-      - {name: drink_from, logicalType: integer, physicalType: INTEGER, description: "First year ready."}
-      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year."}
-      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year."}
-      - {name: drink_by, logicalType: integer, physicalType: INTEGER, description: "Last year before it is probably past its peak."}
-      - {name: window_source, logicalType: string, physicalType: VARCHAR, required: true, description: "Where the window comes from (dim_wines.window_source)."}
-      - {name: drink_from_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window."}
-      - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
-      - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end."}
-      - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by."}
-      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "The peak worked out without the owner's years or a published window: from the curve and the vintage chart, or from Vivino. The same as peak_start when there is neither."}
-      - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year."}
-      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "What the owner gave as a reason for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none."}
+      - {name: drink_from, logicalType: integer, physicalType: INTEGER, description: "First year ready.", customProperties: [{property: from, value: int_drink_windows.drink_from}]}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year.", customProperties: [{property: from, value: int_drink_windows.peak_start}]}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year.", customProperties: [{property: from, value: int_drink_windows.peak_end}]}
+      - {name: drink_by, logicalType: integer, physicalType: INTEGER, description: "Last year before it is probably past its peak.", customProperties: [{property: from, value: int_drink_windows.drink_by}]}
+      - {name: window_source, logicalType: string, physicalType: VARCHAR, required: true, description: "Where the window comes from (dim_wines.window_source).", customProperties: [{property: from, value: int_drink_windows.window_source}]}
+      - name: drink_from_is_estimate
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window."
+        customProperties: [{property: from, value: int_drink_windows.drink_from_is_estimate}]
+      - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start.", customProperties: [{property: from, value: int_drink_windows.peak_start_is_estimate}]}
+      - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end.", customProperties: [{property: from, value: int_drink_windows.peak_end_is_estimate}]}
+      - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by.", customProperties: [{property: from, value: int_drink_windows.drink_by_is_estimate}]}
+      - name: computed_peak_start
+        logicalType: integer
+        physicalType: INTEGER
+        description: "The peak worked out without the owner's years or a published window: from the curve and the vintage chart, or from Vivino. The same as peak_start when there is neither."
+        customProperties: [{property: from, value: int_drink_windows.computed_peak_start}]
+      - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year.", customProperties: [{property: from, value: int_drink_windows.computed_peak_end}]}
+      - name: window_override_reason
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the owner gave as a reason for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none."
+        customProperties: [{property: from, value: int_drink_windows.window_override_reason}]
       - name: drink_status
         logicalType: string
         physicalType: VARCHAR
@@ -82,17 +134,39 @@ schema:
           - {value: PEAK, description: "Inside its peak years."}
           - {value: DRINK_SOON, description: "After its peak and not later than drink_by, or a bottle with a storage risk that is not past it."}
           - {value: PAST_PEAK, description: "After drink_by."}
-      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: structure_basis, logicalType: string, physicalType: VARCHAR, required: true, description: "Strongest source of any of the seven axes above, not of all of them: stated when at least one was (stated_axes), vivino, appellation, grape, label for the kind of blend that its name gives, or colour; unknown when they are null (dim_wines.structure_basis)."}
-      - {name: stated_axes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The axes somebody stated for this wine, and oak_level when they stated that it saw no oak. Every other one is typical of such a wine, or Vivino's, whatever structure_basis says.", items: {logicalType: string}}
-      - {name: needs_review, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour, the vintage, the grape, a peak year or an ageing curve is missing."}
-      - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day drink_status is worked out for: today on the clock of the computer that builds the tables, in its own time zone."}
+        customProperties: [{property: expression, value: "case when year($as_of) > drink_by then 'PAST_PEAK' when provenance_risk = 'retail_warm_shelf' then 'DRINK_SOON' when year($as_of) < drink_from then 'HOLD' when year($as_of) < peak_start then 'EARLY_WINDOW' when year($as_of) <= peak_end then 'PEAK' when year($as_of) <= drink_by then 'DRINK_SOON' end"}]
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.acidity}]}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.minerality}]}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.body}]}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.tannin}]}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.oak_level}]}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.fruit_ripeness}]}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.aromatic_spice}]}
+      - name: structure_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Strongest source of any of the seven axes above, not of all of them: stated when at least one was (stated_axes), vivino, appellation, grape, label for the kind of blend that its name gives, or colour; unknown when they are null (dim_wines.structure_basis)."
+        customProperties: [{property: from, value: int_wine_enriched.structure_basis}]
+      - name: stated_axes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The axes somebody stated for this wine, and oak_level when they stated that it saw no oak. Every other one is typical of such a wine, or Vivino's, whatever structure_basis says."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_enriched.stated_axes}]
+      - name: needs_review
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "True while mart_review_queue has an item for it that blocks_enrichment: the appellation, the colour, the vintage, the grape, a peak year or an ageing curve is missing."
+        customProperties: [{property: from, value: int_wine_gaps.needs_an_answer}]
+      - name: as_of
+        logicalType: date
+        physicalType: DATE
+        required: true
+        description: "The day drink_status is worked out for: today on the clock of the computer that builds the tables, in its own time zone."
+        customProperties: [{property: expression, value: $as_of}]
     quality:
       - id: a_name_means_one_unit
         dimension: consistency

@@ -21,6 +21,7 @@ select
     b.wine_id,
     b.photo_sha256,
     case when not b.never_here then b.storage_unit end as storage_unit,
+    case when not b.never_here then u.storage_name end as storage_name,
     case
         when not b.never_here
             then

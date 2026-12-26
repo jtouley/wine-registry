@@ -8,6 +8,7 @@ select
     cast((concat_ws(' and ', case when structure_basis = 'unknown' then 'no structure' when lacks_an_axis then 'only a part of its structure' end, case when window_source = 'none' and vintage_status in ('stated', 'unknown') then 'no drinking window' end)) as varchar) as "lacking",
     cast((case when not lacks_grape or lacking = '' then null when unknown_grapes <> [] then 'unknown_grape' when appellation_id is not null and colour is not null then 'grape_not_stated' end) as varchar) as "grape_question",
     cast((colour is null or starts_with(colour_basis, 'likely')) as boolean) as "lacks_a_sure_colour",
-    cast((list_where(['unmatched_appellation', 'unknown_vintage', 'unknown_colour', grape_question, 'no_ageing_curve', 'missing_peak_year'], [appellation_id is null, vintage_status = 'unknown', lacks_a_sure_colour, grape_question is not null, lacks_a_curve and grape_question is null, missing_peak_year is not null and grape_question is null])) as varchar[]) as "questions"
+    cast((list_where(['unmatched_appellation', 'unknown_vintage', 'unknown_colour', grape_question, 'no_ageing_curve', 'missing_peak_year'], [appellation_id is null, vintage_status = 'unknown', lacks_a_sure_colour, grape_question is not null, lacks_a_curve and grape_question is null, missing_peak_year is not null and grape_question is null])) as varchar[]) as "questions",
+    cast((questions <> []) as boolean) as "needs_an_answer"
 from {{ ref('int_wine_enriched') }} as src
 left join (select "wine_id" as "__key1", "window_source" as "__j1_window_source", "missing_peak_year" as "__j1_missing_peak_year", "lacks_a_curve" as "__j1_lacks_a_curve" from {{ ref('int_drink_windows') }}) as j1 on src."wine_id" = j1."__key1"

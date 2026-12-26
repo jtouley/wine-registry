@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_outside_names
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_number
     data_type: integer
@@ -41,6 +41,12 @@ models:
     data_type: varchar[]
     description: Words of grape, place, region and country, and of what the ontology says the place lies
       in. May be empty.
+  - name: all_words
+    data_type: varchar[]
+    description: All of these words, each once.
+  - name: maker
+    data_type: varchar
+    description: The words of the producer in one text, to count producers by.
   - name: reference_ids
     data_type: varchar[]
     description: Its rows in dim_reference_wines.
@@ -81,6 +87,14 @@ models:
           select 'not_null_other_words' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "other_words" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_other_words)') else not (value = 0.0) end
+          union all
+          select 'not_null_all_words' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "all_words" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_all_words)') else not (value = 0.0) end
+          union all
+          select 'not_null_maker' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "maker" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_maker)') else not (value = 0.0) end
           union all
           select 'not_null_reference_ids' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "reference_ids" is null)) as measured(value)

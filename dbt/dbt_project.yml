@@ -37,7 +37,9 @@ models:
       vivino_wines: {+materialized: view}
       wine_shops: {+materialized: view}
     intermediate:
-      # Read once: a table would only store every review's words again.
+      # Read once: a table would only store every review's words, or every wine's, again.
+      int_outside_name_words: {+materialized: view}
+      int_reference_moves: {+materialized: view}
       int_reference_terms: {+materialized: view}
       int_review_terms: {+materialized: view}
       int_review_texts: {+materialized: view}

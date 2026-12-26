@@ -1,0 +1,44 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_remarks
+name: "Remarks on taste that stand"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The remarks that stand, with the wines on record they are about (taste.remarks.standing in Python has the same rule)."
+  usage: "int_taste_aspects has what each of them says."
+  limitations: "Not taken back, and not replaced by one that wasn't. Of all that goes back to the same first words one counts, the latest. Private."
+schema:
+  - name: int_taste_remarks
+    physicalName: int_taste_remarks
+    physicalType: table
+    logicalType: object
+    description: "One row per remark that stands."
+    dataGranularityDescription: "One row per remark_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: raw_taste_remarks.remark_id}]}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said."}
+      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the remark was first written, UTC. Of two on one day it tells which came last."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The whole remark, as it was said."}
+      - {name: said_before, logicalType: array, physicalType: "STRUCT(said_on DATE, words VARCHAR)[]", required: true, description: "What these words took the place of, when the person changed their mind or put it otherwise: each with its day, the latest first. It no longer counts, and it was said."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who said it, when it wasn't the owner."}
+      - {name: is_own, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for the owner's own words, and for somebody else's that they confirmed."}
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of remark it is (raw_taste_remarks)."
+        enum: [{value: opinion}, {value: request}, {value: choice}, {value: refusal}]
+      - {name: meant_for, logicalType: string, physicalType: VARCHAR, required: true, description: "Whose taste it speaks of (raw_taste_remarks).", enum: [{value: themselves}, {value: someone_else}, {value: dish}]}
+      - {name: occasion, logicalType: string, physicalType: VARCHAR, description: "When, where or with what they had it, in their words."}
+      - {name: about_kind, logicalType: string, physicalType: VARCHAR, description: "What the remark is about, when that is on record.", enum: [{value: bottle}, {value: wine}, {value: winery}]}
+      - {name: about, logicalType: array, physicalType: "VARCHAR[]", description: "Ids of what it is about: bottles or wines, or the name of a winery.", items: {logicalType: string}}
+      - {name: about_name, logicalType: string, physicalType: VARCHAR, description: "What it is about, by name, when that is not on record."}
+      - {name: any_vintage, logicalType: boolean, physicalType: BOOLEAN, description: "It speaks of the wine whatever the year."}
+      - {name: corrects, logicalType: array, physicalType: "VARCHAR[]", description: "The remarks whose reason it puts right.", items: {logicalType: string}}
+      - {name: first_content, logicalType: string, physicalType: VARCHAR, required: true, description: "What was said first of all that it goes back to, to tell which remarks are one."}
+      - {name: since, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When its reason was first given, UTC."}
+      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known.", items: {logicalType: string}}
+      - {name: subjects, logicalType: array, physicalType: "VARCHAR[]", description: "What it is about: those wines, or the winery.", items: {logicalType: string}}

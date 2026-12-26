@@ -1,0 +1,124 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_aspects
+name: "Each aspect of the remarks that stand"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each aspect of the remarks that stand, by their latest reading, with which remark gives the reason that counts now for the wine of an earlier one."
+  usage: "fct_taste_aspects adds the names of what it is about."
+  limitations: "What may be another word than this name says nothing until they were asked. Private."
+schema:
+  - name: int_taste_aspects
+    physicalName: int_taste_aspects
+    physicalType: table
+    logicalType: object
+    description: "One row per aspect."
+    dataGranularityDescription: "One row per aspect_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_taste_readings}
+      - {property: filter, value: "aspect_kind <> 'nothing' and name_is is distinct from 'to_confirm'"}
+      - {property: matching, value: [{model: int_taste_last_readings, "on": {remark_id: remark_id, reading_id: reading_id}, rows: keep}, {model: int_taste_remarks, "on": {remark_id: remark_id}, rows: keep}]}
+    properties:
+      - {name: aspect_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The aspect (raw_taste_readings).", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: aspect_kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of thing the feeling is about (raw_taste_readings)."
+        enum: [{value: whole, description: "The wine or the winery as a whole."}, {value: axis}, {value: word}, {value: grape, description: "`term` is a grape_id."}, {value: place, description: "`term` is an appellation_id."}, {value: style}, {value: occasion}, {value: dish}, {value: other}]
+      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The thing itself, by its id or word in the ontology, or in their words. Null for a wine as a whole."}
+      - name: amount
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How much of it the feeling is about; in a comparison, whether this wine has more or less than the other."
+        enum: [{value: a_lot}, {value: a_little}]
+      - {name: feeling, logicalType: string, physicalType: VARCHAR, required: true, description: "What they feel about it.", enum: [{value: liked}, {value: disliked}, {value: mixed}, {value: unsure}]}
+      - {name: strength, logicalType: string, physicalType: VARCHAR, description: "How strongly they put it.", enum: [{value: slight}, {value: plain}, {value: strong}, {value: favourite}]}
+      - {name: sureness, logicalType: string, physicalType: VARCHAR, required: true, description: "How sure the reading is.", enum: [{value: clear}, {value: likely}]}
+      - {name: quote, logicalType: string, physicalType: VARCHAR, required: true, description: "The part of the words it rests on."}
+      - {name: than, logicalType: string, physicalType: VARCHAR, description: "In a comparison, the other wine: its wine_id, or its name when it is not on record."}
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark it was read from.", relationships: [{to: raw_taste_remarks.remark_id}]}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said. Null when nobody knows.", customProperties: [{property: from, value: int_taste_remarks.said_on}]}
+      - name: noted_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        required: true
+        description: "When the remark was first written, UTC. Of two on one day it tells which came last."
+        customProperties: [{property: from, value: int_taste_remarks.noted_at}]
+      - {name: words, logicalType: string, physicalType: VARCHAR, required: true, description: "The whole remark, as it was said.", customProperties: [{property: from, value: int_taste_remarks.words}]}
+      - name: said_before
+        logicalType: array
+        physicalType: "STRUCT(said_on DATE, words VARCHAR)[]"
+        required: true
+        description: "What these words took the place of, when the person changed their mind or put it otherwise: each with its day, the latest first. It no longer counts, and it was said."
+        customProperties: [{property: from, value: int_taste_remarks.said_before}]
+      - name: said_by
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Who put it in these words, when it wasn't the owner (raw_taste_remarks). Null: the owner."
+        enum: [{value: another_assistant}, {value: another_person}]
+        customProperties: [{property: from, value: int_taste_remarks.said_by}]
+      - name: is_own
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "True for the owner's own words, and for somebody else's that they confirmed."
+        customProperties: [{property: from, value: int_taste_remarks.is_own}]
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What sort of remark it is (raw_taste_remarks)."
+        enum: [{value: opinion}, {value: request}, {value: choice}, {value: refusal}]
+        customProperties: [{property: from, value: int_taste_remarks.kind}]
+      - name: meant_for
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whose taste it speaks of (raw_taste_remarks)."
+        enum: [{value: themselves}, {value: someone_else}, {value: dish}]
+        customProperties: [{property: from, value: int_taste_remarks.meant_for}]
+      - {name: occasion, logicalType: string, physicalType: VARCHAR, description: "When, where or with what they had it, in their words.", customProperties: [{property: from, value: int_taste_remarks.occasion}]}
+      - name: about_kind
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the remark is about, when that is on record."
+        enum: [{value: bottle}, {value: wine}, {value: winery}]
+        customProperties: [{property: from, value: int_taste_remarks.about_kind}]
+      - name: about
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Ids of what it is about: bottles or wines, or the name of a winery."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_taste_remarks.about}]
+      - {name: about_name, logicalType: string, physicalType: VARCHAR, description: "What it is about, by name, when that is not on record.", customProperties: [{property: from, value: int_taste_remarks.about_name}]}
+      - {name: any_vintage, logicalType: boolean, physicalType: BOOLEAN, description: "It speaks of the wine whatever the year.", customProperties: [{property: from, value: int_taste_remarks.any_vintage}]}
+      - name: is_of_another
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "They said it of another wine in the same breath, so it is about none of these."
+        customProperties: [{property: expression, value: "aspect_kind = 'whole' and term is not null"}]
+      - name: wines_of_the_remark
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The wines on record that the remark is about."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_taste_remarks.wine_ids}]
+      - name: wine_ids
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "case when is_of_another then [] else wines_of_the_remark end"}]
+      - {name: remark_corrected_by, logicalType: string, physicalType: VARCHAR, description: "The remark that puts this one right.", customProperties: [{property: from, value: int_taste_corrections.corrected_by}]}
+      - name: corrected_by
+        logicalType: string
+        physicalType: VARCHAR
+        description: "remark_id of the later remark whose reason counts for this wine instead of this one. Null otherwise, and always for what is no reason: a wine as a whole, a grape, a place, an occasion, a dish."
+        customProperties: [{property: expression, value: "case when aspect_kind in ('axis', 'word', 'style', 'other') then remark_corrected_by end"}]

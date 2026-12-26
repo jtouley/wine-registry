@@ -5,6 +5,7 @@ select
     cast(src."order_id" as varchar) as "order_id",
     cast(src."photo_sha256" as varchar) as "photo_sha256",
     cast(src."storage_unit" as varchar) as "storage_unit",
+    cast(src."storage_name" as varchar) as "storage_name",
     cast(src."storage_temp_c" as double) as "storage_temp_c",
     cast(src."storage_temp_basis" as varchar) as "storage_temp_basis",
     cast(src."rack_slot" as varchar) as "rack_slot",

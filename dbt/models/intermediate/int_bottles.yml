@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_bottles
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -25,6 +25,9 @@ models:
   - name: storage_unit
     data_type: varchar
     description: Where it is kept; null until it has been placed.
+  - name: storage_name
+    data_type: varchar
+    description: What the owner calls that unit. Null until they give it a name.
   - name: storage_temp_c
     data_type: double
     description: Temperature it is kept at, °C. Null for a bottle that never arrived.
