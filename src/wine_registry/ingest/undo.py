@@ -98,6 +98,32 @@ def take_back(lake: Lake, change_id: str | None = None, *, confirmed: bool = Fal
         )
 
 
+def last_undo(lake: Lake) -> str | None:
+    """The change_id of the last change, when it put back what was there. No column says so: it is read from its lines,
+    which an edit back to what stood before looks like too."""
+    everything = _lines(lake)
+    if not everything:
+        return None
+    began = _began(everything, None)
+    last = [(table, line) for table, line in everything if _at(line) >= began]
+    if not all(_puts_back(everything, table, line) for table, line in last):
+        return None
+    return str(min(line["recorded_at"] for _, line in last))
+
+
+def _puts_back(everything: list[tuple[str, dict[str, Any]]], table: str, line: Row) -> bool:
+    if line.get("event_type") == MISTAKE or line.get("taken_back"):
+        return True
+    key = _key(table)
+    before = [r for t, r in everything if t == table and r[key] == line[key] and _at(r) < _at(line)]
+    if not before:
+        return False
+    if table == WINES:
+        return all(line[name] is None for name in wines.FIELDS if name in line)
+    same = [{k: v for k, v in r.items() if k != "recorded_at"} for r in (line, *before)]
+    return line.get("event_type") == "corrected" or same[0] in same[1:]
+
+
 def last(lake: Lake) -> str | None:
     """When the last change to the cellar was written, as `recorded_at` says it."""
     return max((line["recorded_at"] for _, line in _lines(lake)), default=None)

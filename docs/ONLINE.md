@@ -66,9 +66,8 @@ anywhere: such links open whatever they name, so it takes only the kinds that be
 ## On your server's page
 
 - **What is connected**, since when, and when it was last used.
-- **Let it only read**, or **Let it save too:** it counts from the next question on. A tool that may save still shows you what
-  it would save, but whether it waits for your yes is up to the app where that app can't show the server's own question. Before noting
-  what you think of a wine, the assistant asks you in the chat, unless you switched that question off. An app that may only
+- **Let it only read**, or **Let it save too:** it counts from the next question on. A tool that may save saves at once, and
+  says what it saved. Whether it asks you before that is a setting of the app, where the app has one. An app that may only
   read sees what you said and notes nothing.
 - **Disconnect:** it is out at once.
 
@@ -77,8 +76,7 @@ also when you know the app and have it connected. Somebody may have sent you the
 
 ## Later
 
-- **The first answer after two quiet days is slow**, since the server was asleep. A chat goes on where it was. Only a yes that
-  was given at that moment is asked for again.
+- **The first answer after two quiet days is slow**, since the server was asleep. A chat goes on where it was.
 - **"The wine server was updated":** for a minute or two after a new version it works its tables out again. What you add then
   is saved.
 - **An answer says "not saved yet":** the dataset could not be reached. The server tries again every few minutes, but it is the

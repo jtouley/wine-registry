@@ -138,6 +138,8 @@ def recommendations(lake_root: Path) -> dict[str, Any]:
         own = yaml.safe_load(private.read_text(encoding="utf-8"))
     except (yaml.YAMLError, UnicodeDecodeError) as e:
         raise ValueError(f"profile.yaml cannot be read: {' '.join(str(e).split())}") from e
+    if isinstance(own, dict) and isinstance(own.get("taste"), dict):
+        own["taste"].pop("note_without_asking", None)  # read no longer: everything is saved at once
     return _merge(base, own or {}, "profile.yaml")
 
 

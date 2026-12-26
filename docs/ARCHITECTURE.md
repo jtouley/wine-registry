@@ -332,8 +332,8 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   it is about more is said with the number on record (`besides`), so a call that is sent again counts too few and is asked about,
   not added. An order works alike. What is on record of an order that all came is meant only on the day it was written down.
 - **Told first:** each step has a `dry_run`, which returns the same answer with nothing written. `take_back` has `confirmed`.
-- **In a chat** `add_order` and `update_order` try a step that way, say in words what would be saved (`order_words.py`), and write
-  after a yes. A detail that the question would not show is refused, and the yes is for the bottles it was about and no others.
+- **In a chat** `add_order` and `update_order` try a step that way first, to find what is open, then write it and say in words
+  what was saved (`order_words.py`).
   `get_orders` tells what is on order, and what the bottles still to come cost, when asked. `update_bottle` puts a whole case away
   at once. `query_cellar` and `look_up_wine` name what is on order beside what is here, so that nobody buys it again.
 - **An order that is late** is in the review queue, one line for the order, once the day, month or year by which it was said to come
@@ -344,7 +344,7 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   says that it is on order. A cancelled bottle and one that came broken are only in the history (`fct_cellar_inventory`): nobody
   had them before.
 - **A label of a wine that is on order** asks whether it is one of those, instead of adding a bottle.
-- **What was wrong** is taken back step by step (`take_back`, after the person confirmed it), by writing the event again as one that
+- **What was wrong** is taken back step by step (`take_back`), by writing the event again as one that
   states nothing. `correct_order` puts right the shop, the day or the costs.
 - **Two computers** can disagree. An arrival counts before a cancellation, whatever the dates: somebody had the bottle in hand. The
   other event is left out, and `mart_review_queue` asks whether the bottle came. When both record a delivery without a day, five
@@ -376,8 +376,7 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
 - **Place, price, shop and date** said with a photo hold for the bottles it adds. For a label that is asked about they are kept
   with the photo (`bottle_details`) until it is answered. What they would change of a bottle that is here comes back in
   `changes_to_confirm`, and is written only by `update_bottle`.
-- **What was entered by mistake** is taken back with a line of its own, after the person confirmed it, and brought back the same
-  way: `take_back_bottle` and `bring_back_bottle`, `take_back_tasting` and `bring_back_tasting`. A bottle leaves every table with its
+- **What was entered by mistake** is taken back with a line of its own, and brought back the same way: `take_back_bottle` and `bring_back_bottle`, `take_back_tasting` and `bring_back_tasting`. A bottle leaves every table with its
   events and tastings, and its wine too if nothing else is known of it. Its photo stays stored, and adds no bottle until the person
   says that there is one after all. When another computer wrote that the bottle was drunk after it was taken back, the queue asks.
 - **A day that is remembered later** is added with `log_tasting` and the status the bottle has.
@@ -385,7 +384,7 @@ What was bought and is not here yet (`ingest/orders.py`). Each bottle has an `or
   words in the note. What it was like says nothing about the wine, so neither the palate nor a likeness takes it (`is_faulty`), and
   a remark on it is no dislike. What was said of it on an earlier day, before anybody found a fault, still counts
   (`int_faulty_bottles`): the wine was good on the first evening, and only the rest turned. "I drank it", and later "it was corked":
-  the entry of that bottle is changed after a yes (`log_tasting` with `instead`), with the day it has, and no other one is touched.
+  the entry of that bottle is changed (`log_tasting` with `instead`), with the day it has, and no other one is touched.
 - **A drink that is not wine** gets no wine record and no bottle. What its label says stays with the photo.
 - **A seed file** is checked as a whole before a line is written. An entry's ids follow from its key, so a run that was cut off is
   completed by the next.
@@ -436,10 +435,8 @@ and whose words they are. A new conversation starts from it. It weighs nothing. 
 (`is_faulty`): it is kept, and counts for nothing.
 
 Two tools of the server do this. `note_taste` is called twice: the first call has the words and brings back how to read them and
-which wines on record may be meant, the second has the reading. Whether that is written at once is the owner's to say
-(`taste.note_without_asking`). As it comes, nothing is written yet: the assistant goes on with the talk, asks at the end "Shall I
-remember that?", once for all they said, and sends each remark again after their yes. The app opens no window for it. Switched on, it
-is written at once and the assistant says in one line what it noted. `what_they_said` reads the remarks back. When they changed their mind
+which wines on record may be meant, the second has the reading and is saved at once. The `taste.note_without_asking` of an older
+`profile.yaml` is left out when the settings are read. `what_they_said` reads the remarks back. When they changed their mind
 or put something otherwise (`replaces`), only the later words count, and what they said first is still told with its day
 (`said_before`). Taking one back is `take_back` with its `remark_id`.
 
@@ -468,8 +465,7 @@ beside it.
 ## What the assistant reads on the web
 
 A server cannot search the web, only ask for it. The assistant searches with its own tools and brings back what it read
-(`save_web_pages`, `ingest/web.py`), and this code opens no page itself. The person sees each page with its words and says yes once
-for all of them.
+(`save_web_pages`, `ingest/web.py`), and this code opens no page itself. They are saved at once, and the answer names each page.
 
 - **A page is kept for one wine**: by its `wine_id` when it is on record, else by its name, so that a wine to buy can have one.
 - **Only a page that was read counts**, and only when it speaks of this wine and year, also after the year was put right. The extract
@@ -624,24 +620,27 @@ the owner clicks.
   lines are worked out after the next start. Only the connections outlast a restart, in a storage bucket, without which the server
   does not start.
 - **No sessions.** Every request stands alone, so a chat goes on after a restart. The price: an app of the protocol before 2026-07-28
-  gets no question from the server, and goes the way of two calls (Safety, below). A yes is good once, and for the run of the server
-  that asked for it: its key and the list of used ones are in memory, side by side, so neither outlives the other.
+  gets no question from the server. What limits how much is saved in a short time (Safety, below) is in memory, and so begins anew
+  with the server.
 - **Limits** (`config/online.yaml`) on the size of a request, on how long a stranger's may take, and on open connections. One photo is
   opened at a time, and its number of pixels is read before it is opened.
 
 ## Safety
 
-- A detail of one bottle or its wine, given to `update_bottle`, is saved without a yes (`ingest/quiet.py`). The server
-  cannot tell who the words came from: `came_from` is the assistant's word, and a call without it is shown first. So this
-  way takes one bottle a call, no year, only short printable texts, nothing that moves the bottle to another wine, and at
-  most two different wines in a minute and ten in an hour (`config/extraction.yaml`). `done` names the wine, and how
-  many bottles a change of the wine holds for. What was found or read only states what nobody has, is recorded as
-  `extraction`, and never goes before the owner's word. `take_back` undoes each change.
-- Every other change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
-  gets one. For any other app the first call saves nothing: it returns what it would save and a value, and a second call with that
-  value saves. The value is good for exactly what was shown, for 15 minutes and once (`confirmations.py`). The same call sent
-  again gets the same answer and saves nothing more. The key and the used values are in memory alone, so after a restart the same
-  question is asked again. The server cannot check that the assistant asked in between.
+- A tool that writes saves in one call. Lines are only added, `take_back` undoes what one call saved, or several, and is an
+  entry itself. The answer names what was saved, so that a wrong save does not stay unseen. The writing tools stay marked as not
+  read-only, so that an app can go on asking before it calls one.
+- The server cannot tell who the words came from: `came_from` is the assistant's word, and a call without it counts as the
+  person's. What was read on a label or found is recorded as `extraction`, only states what nobody has and never goes before
+  the owner's word. `update_bottle` takes no place, price, merchant or day from it (`ingest/quiet.py`); `add_bottle` and the
+  photo tool take those four as the person's own word, and their descriptions say that they come only from the person. Order
+  fields have no place for an address or payment, and photos of papers are refused. Free text is not searched for them.
+- One program saves only so much in a short time, over all writing tools together (`saving` in `config/extraction.yaml`),
+  counting what was written; taking back is counted by itself. A call that may be the same one sent again saves nothing twice:
+  by what is on record (a tasting note also after a restart), or, for web pages, a bill, `take_back` and a `one_more` of an
+  older list of tools, by the call itself while nothing else was saved in between. That and the limit are held in memory.
+- A `take_back` without an id never brings back what was taken back: that takes its `change_id`. A confirmation of somebody
+  else's remark is taken back to unconfirmed; a remark that was taken back is noted again, not brought back.
 - A tool's description and its answers carry the rules that matter, since some apps do not pass the server's instructions on.
 - SQL that someone typed never runs in the server. `query_cellar`'s condition goes the way of a typed SELECT
   (`upstream.select`, above), over a copy of the cellar table and nothing else.

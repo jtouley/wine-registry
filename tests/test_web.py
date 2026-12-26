@@ -1003,10 +1003,7 @@ def test_a_published_window_is_not_called_a_peak(of_wine: Callable[..., Row]):
 
 def test_the_person_sees_whose_window_it_is_and_the_words_it_was_worked_out_from():
     said = window("Quayside Wines", 2026, 2031, stated_on="2026-03-01", **PHRASE)
-    assert mcp_server._what_a_page_says(PAGE | {"windows": [said]}).endswith(
-        'when to drink it: 2026 to 2031, says the shop "Quayside Wines" on 2026-03-01, worked out from the words'
-        ' "good now, keeps 4-5 years"'
-    )
+    assert mcp_server._of_a_page(PAGE | {"windows": [said]})["windows"] == [said]
 
 
 # --- facts that a page gives ------------------------------------------------------------------------------------------

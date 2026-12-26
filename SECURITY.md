@@ -25,8 +25,9 @@ The code, the settings and the workflows of this repository, and above all a way
 - **A typed query only reads.** It is one SELECT over the tables it was given. It opens no other file and no connection, changes
   no setting and sees no key.
 - **Keys stay where they are.** None may be printed, logged, stored in the lake, or sent to a service it doesn't belong to.
-- **A change needs the person's yes.** Both servers show an assistant what would be saved before they save it. The agreement
-  counts once, for a few minutes and for nothing but what was shown. The one that an assistant starts on the owner's computer
+- **A change is added, never written over, and can be taken back.** A tool that writes saves in one call and names what it
+  saved. The server cannot tell a person's words from text on a label or a page that an assistant passes on; it limits how much
+  one program saves in a short time, and `take_back` undoes it. The server that an assistant starts on the owner's computer
   answers that program alone and opens no port.
 - **Online, only the owner gets in.** The online server knows one Hugging Face account, by its fixed id, which it compares at
   the sign-in and at every request. An app is let in by a click of the owner, on a page that shows the whole address its access

@@ -88,7 +88,6 @@ ALL = set(online.settings.config("online")["tools"])
 WRITING = {"add_bottle", "ingest_bottle_photo", "update_bottle", "log_tasting_event", "take_back"}
 WRITING |= {"add_order", "update_order", "note_taste", "save_web_pages"}
 BOTTLE = {"producer": "Domaine Imaginaire", "vintage": 2021}
-YES = mcp_server.WRITE_IT
 
 
 @contextmanager
@@ -328,16 +327,13 @@ def is_in(online_server, token):
     return status(online_server, token) != 401
 
 
-def ask(online_server, token, tool=None, arguments=None, answer=None, mode="auto"):
-    """The tools it lists, or what one of them answers. `answer` is what the person picks when the server asks."""
-
-    async def handler(message, response_type, params, context):
-        return response_type(value=answer)
+def ask(online_server, token, tool=None, arguments=None):
+    """The tools it lists, or what one of them answers. What is said of a bottle is the person's word."""
+    if tool in ("add_bottle", "update_bottle"):
+        arguments = {"came_from": "said by the person"} | arguments
 
     async def run():
-        async with Client(
-            f"{online_server.url}/mcp", auth=token, mode=mode, elicitation_handler=handler if answer else None
-        ) as client:
+        async with Client(f"{online_server.url}/mcp", auth=token) as client:
             if tool is None:
                 return {t.name: t for t in await client.list_tools()}
             return (await client.call_tool(tool, arguments or {})).structured_content
@@ -1114,72 +1110,38 @@ def test_every_tool_of_the_server_is_online_or_left_out_on_purpose():
     assert {name for name, reads in tools.items() if not reads} == WRITING
 
 
-def test_an_app_that_shows_the_servers_question_saves_after_a_yes(online_server, sent_to):
+def test_one_call_saves_to_the_dataset(online_server, sent_to):
     token = App(online_server).connect()["access_token"]
-    with pytest.raises(ToolError, match="did not agree"):
-        ask(online_server, token, "add_bottle", BOTTLE, answer=mcp_server.LEAVE_IT)
-    assert not lines(sent_to.files)
-    said = ask(online_server, token, "add_bottle", BOTTLE, answer=YES)
+    said = ask(online_server, token, "add_bottle", BOTTLE)
     assert "commit/1" in said["recorded"] and lines(sent_to.files)
 
 
-def test_an_order_is_noted_and_comes_through_an_app_that_shows_no_question(online_server, sent_to):
+def test_an_order_is_saved_and_its_arrival_told_again_adds_nothing(online_server, sent_to):
     token = App(online_server).connect()["access_token"]
     order = {"ordered": [BOTTLE | {"bottles": 12}], "ordered_on": "2026-12-01"}
-    for tool, said, asked in (
-        ("add_order", order, "Save this order of 12 bottles?"),
-        ("update_order", {"what": "arrived", "bottles": 10}, "Record that 10 bottles arrived?"),
-    ):
+    for tool, said in (("add_order", order), ("update_order", {"what": "arrived", "bottles": 10})):
         before = lines(sent_to.files)
-        shown = ask(online_server, token, tool, said)
-        assert asked in shown["nothing_saved_yet"] and lines(sent_to.files) == before
-        done = ask(online_server, token, tool, said | {"confirmation": shown["confirmation"]})
+        done = ask(online_server, token, tool, said)
         assert "commit/" in done["recorded"] and lines(sent_to.files) > before
     again = ask(online_server, token, "update_order", {"what": "arrived", "bottles": 10})
     assert again["on_record"] == 10 and "did more come?" in again["ask"]
 
 
-# In the older protocol a question of the server needs a session, and none is kept here: then it is asked in the chat.
-@pytest.mark.parametrize(("mode", "answer"), [("auto", None), ("legacy", None), ("legacy", YES)])
-def test_any_other_app_saves_with_what_it_was_shown_and_not_without(online_server, sent_to, mode, answer):
-    token = App(online_server).connect()["access_token"]
-    add = partial(ask, online_server, token, "add_bottle", answer=answer, mode=mode)
-    shown = add(BOTTLE)
-    assert "Domaine Imaginaire" in shown["nothing_saved_yet"] and not lines(sent_to.files)
-    assert "nothing_saved_yet" in add(BOTTLE | {"vintage": 2020, "confirmation": shown["confirmation"]})
-    assert not lines(sent_to.files)
-    assert "recorded" in add(BOTTLE | {"confirmation": shown["confirmation"]})
-
-
-@pytest.mark.parametrize("more", [{}, {"one_more": True}])
+@pytest.mark.parametrize("more", [{}, {"besides": 1}])
 def test_a_call_that_is_sent_again_saves_nothing_twice(online_server, sent_to, more):
-    """The answer was lost on the way, and the app sends the same call. A yes counts for one bottle."""
+    """The answer was lost on the way, and the app sends the same call."""
     add = partial(ask, online_server, App(online_server).connect()["access_token"], "add_bottle")
-    agreed = BOTTLE | more | {"confirmation": add(BOTTLE | more)["confirmation"]}
+    if more:
+        add(BOTTLE)
     with ThreadPoolExecutor() as pool:
-        said = [*pool.map(add, [agreed] * 4), add(agreed)]
-    assert len(cellar.bottles(mcp_server.Lake())) == 1, said
-
-
-def test_a_yes_that_was_used_or_not_counts_for_nothing_after_a_restart(online_server, sent_to, monkeypatch):
-    """What signs them and what remembers the used ones are gone together, so none can be used a second time."""
-    add = partial(ask, online_server, App(online_server).connect()["access_token"], "add_bottle")
-    used, unused = (
-        BOTTLE | more | {"confirmation": add(BOTTLE | more)["confirmation"]}
-        for more in ({}, {"vintage": 2019})
-    )
-    assert "recorded" in add(used)
-    had = dict(sent_to.files)
-    monkeypatch.setattr(mcp_server, "_confirmations", type(mcp_server._confirmations)())
-    for yes in (used, unused):
-        assert "recorded" not in add(yes)
-    assert sent_to.files == had and len(cellar.bottles(mcp_server.Lake())) == 1
+        said = [*pool.map(add, [BOTTLE | more] * 4), add(BOTTLE | more)]
+    assert len(cellar.bottles(mcp_server.Lake())) == 1 + bool(more), said
 
 
 def test_a_change_can_be_taken_back(online_server, sent_to):
     token = App(online_server).connect()["access_token"]
-    added = ask(online_server, token, "add_bottle", BOTTLE, answer=YES)
-    undone = ask(online_server, token, "take_back", {"change_id": added["change_id"]}, answer=YES)
+    added = ask(online_server, token, "add_bottle", BOTTLE)
+    undone = ask(online_server, token, "take_back", {"change_id": added["change_id"]})
     assert "recorded" in undone and "Imaginaire" in json.dumps(undone["taken_back"], ensure_ascii=False)
 
 
@@ -1221,7 +1183,7 @@ def test_a_tool_that_may_only_read_neither_sees_nor_can_call_one_that_writes(onl
     assert set(given) == WRITING
     for tool, arguments in given.items():
         with pytest.raises(ToolError, match="insufficient permissions"):
-            ask(online_server, token, tool, arguments, answer=YES)
+            ask(online_server, token, tool, arguments)
     assert not lines(sent_to.files)
 
 
@@ -1230,12 +1192,12 @@ def test_a_change_that_did_not_reach_the_dataset_is_called_not_saved(
     online_server, sent_to, monkeypatch, dataset
 ):
     token = App(online_server).connect()["access_token"]
-    ask(online_server, token, "add_bottle", BOTTLE | {"vintage": 2020}, answer=YES)
+    ask(online_server, token, "add_bottle", BOTTLE | {"vintage": 2020})
     if dataset == "fails":
         sent_to.fails = OSError("the line was cut")
     else:
         goes_silent(sent_to, monkeypatch)
-    said = ask(online_server, token, "add_bottle", BOTTLE, answer=YES)
+    said = ask(online_server, token, "add_bottle", BOTTLE)
     sent_to.answers.set()
     assert "recorded" not in said and said["not_in_the_dataset_yet"].startswith("NOT SAVED YET")
     assert "lost if the server restarts" in said["not_in_the_dataset_yet"]
@@ -1263,7 +1225,7 @@ def test_nothing_is_taken_before_the_dataset_was_reached_once(online_server, hub
             goes_silent(hub, for_now)
         else:
             for_now.setattr(hub, "repo_info", unreachable)
-        ask_it = partial(ask, online_server, App(online_server).connect()["access_token"], answer=YES)
+        ask_it = partial(ask, online_server, App(online_server).connect()["access_token"])
         with pytest.raises(ToolError, match="^NOT SAVED. .* try again in a few minutes"):
             ask_it("add_bottle", BOTTLE)
         assert not mcp_server.Lake().sources()
@@ -1299,7 +1261,7 @@ def start_with_a_cellar(online_server, folder):
 
 def test_what_is_not_saved_is_called_that_in_the_next_answers_too(online_server, hub, rebuilds, tmp_path):
     start_with_a_cellar(online_server, tmp_path / "before")
-    ask_it = partial(ask, online_server, App(online_server).connect()["access_token"], answer=YES)
+    ask_it = partial(ask, online_server, App(online_server).connect()["access_token"])
     rebuilds.wait.clear()
     ask_it("add_bottle", BOTTLE | {"vintage": 2020})
     hub.fails = OSError("the line was cut")
@@ -1329,9 +1291,7 @@ def test_what_they_said_is_noted_by_an_app_that_may_save_and_read_by_one_that_ma
         ask(online_server, reads, "note_taste", said)
     assert not [name for name in hub.files if "raw/taste" in name]
     rebuilds.wait.clear()
-    would = ask(online_server, saves, "note_taste", said)
-    assert not [name for name in hub.files if "raw/taste" in name], "they were not asked yet"
-    noted = ask(online_server, saves, "note_taste", said | {"confirmation": would["confirmation"]})
+    noted = ask(online_server, saves, "note_taste", said)
     assert "in the dataset" in noted["recorded"] and noted["noted"] == "Noted: “dull” is not for you."
     assert {name.split("/")[1] for name in hub.files if "raw/taste" in name} == {
         "taste_remarks",
@@ -1416,5 +1376,5 @@ def test_no_tool_reaches_a_file_of_the_server(online_server, tmp_path):
     for path in (__file__, str(tmp_path / "not-there")):
         for tool, more in (("read_photo", {}), ("ingest_bottle_photo", {"reading": {}})):
             with pytest.raises(ToolError) as error:
-                ask(online_server, token, tool, picture | more | {"image_path": path}, answer=YES)
+                ask(online_server, token, tool, picture | more | {"image_path": path})
             assert "no file" not in str(error.value) and path not in str(error.value)

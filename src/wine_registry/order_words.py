@@ -1,5 +1,5 @@
-"""An order in words, for the server: what the person is asked before something is saved, and what a chat gets to choose
-from. ingest/orders.py says what would be saved, in a dry run; here that becomes lines for a person."""
+"""An order in words, for the server: what was saved, and what is open when it cannot be saved. ingest/orders.py says
+what would be saved, in a dry run; here that becomes lines for a person."""
 
 from __future__ import annotations
 
@@ -56,8 +56,8 @@ def _parameter(spec: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def as_said(fields: Mapping[str, Any], *, ordered: bool, where: str) -> dict[str, Any]:
-    """What was said of one wine, when the question shows all of it: any other field is refused, since nobody would have
-    said yes to it. A number may be written as text."""
+    """What was said of one wine, when the answer names all of it: any other field is refused, since it would be saved
+    unseen. A number may be written as text."""
     kinds = {name: about["type"] for name, about in wine_schema(ordered=ordered)["properties"].items()}
     return {
         name: _number(value, kinds[name], f"{where}{name}") if isinstance(value, str) else value
@@ -78,11 +78,9 @@ def _number(said: str, kind: str, name: str) -> str | float:
 
 
 @dataclass(frozen=True)
-class Asked:
-    """What the person is asked: the question, what would be saved line by line, and what was done once they said yes. That
-    last one names the commit in their dataset, so it has no price."""
+class Told:
+    """What a save holds, line by line, and in short. The short one names the commit in their dataset, so it has no price."""
 
-    question: str
     lines: Mapping[str, Any]
     done: str
 
@@ -126,15 +124,13 @@ def _here(plan: Mapping[str, Any]) -> list[str]:
 
 def of_an_order(
     plan: Mapping[str, Any], stated: Sequence[Mapping[str, Any]], about: Mapping[str, Any]
-) -> Asked:
-    """The question before an order is saved, and its lines: each wine with all that was said of it, then the rest."""
-    count = sum(wine["bottles"] for wine in plan["wines"])
+) -> Told:
+    """An order: each wine with all that was said of it, then the rest."""
     lines = {
         f"wine {number}": _one_wine(wine, fields)
         for number, (wine, fields) in enumerate(zip(plan["wines"], stated, strict=True), 1)
     }
-    question = f"Save this order of {bottles(count)}? They count as on order, not as in your cellar."
-    return Asked(question, lines | {**about}, f"Ordered: {_all_of(plan['wines'])}")
+    return Told(lines | {**about}, f"Ordered: {_all_of(plan['wines'])}")
 
 
 def _one_wine(wine: Mapping[str, Any], fields: Mapping[str, Any]) -> str:
@@ -160,12 +156,9 @@ def _trait(field: str, value: Any) -> str:
     return words.get(field, f"{field} {wines.worded(field, value)}")
 
 
-def of_what_became(plan: Mapping[str, Any], what: str, said: Mapping[str, Any]) -> Asked:
-    """The question before an arrival or a cancellation is saved."""
-    count = len(plan["bottles"])
+def of_what_became(plan: Mapping[str, Any], what: str, said: Mapping[str, Any]) -> Told:
+    """An arrival or a cancellation."""
     broken = [*plan["bottles"].values()].count("arrived_broken")
-    was = "was" if count == 1 else "were"
-    question = f"Record that {bottles(count)} {'arrived' if what == 'arrived' else f'{was} cancelled'}?"
     named = _all_of(wine for order in plan["orders"] for wine in order["wines"])
     lines = {
         "wine": named,
@@ -175,25 +168,23 @@ def of_what_became(plan: Mapping[str, Any], what: str, said: Mapping[str, Any]) 
         "came broken": f"{broken}, not added to your cellar" if broken else None,
         "day": said.get("day") or "you did not say",
     }
-    return Asked(question, lines, f"{what.capitalize()}: {named}")
+    return Told(lines, f"{what.capitalize()}: {named}")
 
 
-def of_a_change(plan: Mapping[str, Any], before: Mapping[str, Any], said: Mapping[str, Any]) -> Asked:
-    """The question before something about a whole order is changed: each line with what was on record until now."""
+def of_a_change(before: Mapping[str, Any], said: Mapping[str, Any]) -> Told:
+    """A change of a whole order: each line with what was on record until now."""
     lines = {
         name: value if before.get(name) is None else f"{value} (until now: {before[name]})"
         for name, value in said.items()
     }
-    question = f"Change this for the whole order of {bottles(len(plan['bottles']))}?"
     named = before["called"]
-    return Asked(question, {"wine": named, "order": _which_order(before)} | lines, f"Order changed: {named}")
+    return Told({"wine": named, "order": _which_order(before)} | lines, f"Order changed: {named}")
 
 
-def of_a_place(wine_names: Sequence[str], place: str) -> Asked:
-    """The question before several bottles are put in one place."""
+def of_a_place(wine_names: Sequence[str], place: str) -> Told:
+    """Several bottles put in one place."""
     named = _all_of({"name": name, "bottles": n} for name, n in Counter(wine_names).items())
-    question = "Record that these bottles were put there?"
-    return Asked(question, {"wine": named, "storage_unit": place}, f"Put in {place}: {named}")
+    return Told({"wine": named, "storage_unit": place}, f"Put in {place}: {named}")
 
 
 def _all_of(named: Iterable[Mapping[str, Any]]) -> str:
