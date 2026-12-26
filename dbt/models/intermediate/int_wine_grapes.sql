@@ -24,20 +24,24 @@ with grapes as (
 select
     wine_id,
     coalesce(
-        list(known_as order by weight desc nulls last, place asc) filter (where known_as is not null), []
+        list(known_as order by weight desc nulls last, place asc, known_as asc) filter (where known_as is not null), []
     ) as grape_ids,
     -- Beside grape_ids; null when no share was stated of any of them.
     case
         when bool_or(share is not null and known_as is not null)
-            then list(share order by weight desc nulls last, place asc) filter (where known_as is not null)
+            then
+                list(share order by weight desc nulls last, place asc, known_as asc, unknown_name asc)
+                filter (where known_as is not null)
     end as shares,
     coalesce(
-        list(unknown_name order by weight desc nulls last, place asc) filter (where unknown_name is not null), []
+        list(unknown_name order by weight desc nulls last, place asc, unknown_name asc)
+        filter (where unknown_name is not null),
+        []
     ) as unknown_names,
     -- All of them, known or not; place is the one they were stated in.
     list(
         { 'grape_id': known_as, 'name': name, 'share': share, 'place': place }
-        order by weight desc nulls last, place asc
+        order by weight desc nulls last, place asc, known_as asc, unknown_name asc
     ) as stated,
     -- The grape, spelled as it was stated first, when it was the only one. Several describe a blend, also when they were
     -- stated in one text with a sign between them ("Shiraz, Grenache"): the name of a grape has letters only.
