@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_contradictions
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: event_id
     data_type: varchar
@@ -17,7 +17,7 @@ models:
     data_type: varchar
     description: The bottle.
   - name: place
-    data_type: varchar
+    data_type: integer
     description: Its place in the log of the bottle.
   - name: wine_id
     data_type: varchar

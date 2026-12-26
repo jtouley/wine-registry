@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_sparkling_places
+name: "Whether a place makes only sparkling wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The places whose styles the ontology knows, and whether each of those is that of a sparkling wine."
+  usage: "Such a place makes no other: int_wine_colours takes its wines for sparkling ones."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_sparkling_places
+    physicalName: int_sparkling_places
+    physicalType: view
+    logicalType: object
+    description: "One row per place."
+    dataGranularityDescription: "One row per appellation_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_styles}
+      - {property: filter, value: "scope = 'appellation'"}
+      - {property: grain, value: [scope_id]}
+    properties:
+      - {name: scope_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: is_always_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Each of its styles sparkles.", customProperties: [{property: measure, value: {every: is_sparkling}}]}

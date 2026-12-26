@@ -50,6 +50,21 @@ models:
       int_grape_names: {+materialized: view}
       int_grapes_written: {+materialized: view}
       int_remark_subjects: {+materialized: view}
+      int_grape_candidates: {+materialized: view}
+      int_grape_hints: {+materialized: view}
+      int_grape_hints_stated: {+materialized: view}
+      int_label_blend_styles: {+materialized: view}
+      int_label_names: {+materialized: view}
+      int_label_places: {+materialized: view}
+      int_label_word_lists: {+materialized: view}
+      int_region_countries: {+materialized: view}
+      int_sparkling_places: {+materialized: view}
+      int_stated_grapes: {+materialized: view}
+      int_styles: {+materialized: view}
+      int_usual_grape_colours: {+materialized: view}
+      int_wine_grape_kinds: {+materialized: view}
+      int_wine_known_places: {+materialized: view}
+      int_wine_usual_grapes: {+materialized: view}
       int_wine_blend_grapes: {+materialized: view}
       int_wine_blend_lines: {+materialized: view}
       int_wine_lines: {+materialized: view}

@@ -6,9 +6,10 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_wine_grapes
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -28,6 +29,9 @@ models:
   - name: only_name
     data_type: varchar
     description: The grape, spelled as it was stated first, when it was the only one.
+  - name: only_colour
+    data_type: varchar
+    description: The colour of a still wine of them, when they share one.
   data_tests:
   - odcs_checks:
       name: odcs__int_wine_grapes

@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_wine_facts
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -22,6 +22,9 @@ models:
   - name: region_label
     data_type: varchar
     description: Region as stated.
+  - name: region_norm
+    data_type: varchar
+    description: The same in the form names are matched in.
   - name: country_label
     data_type: varchar
     description: Country as stated.

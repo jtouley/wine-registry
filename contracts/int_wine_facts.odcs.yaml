@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_facts
 name: "What is on record about each wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -24,6 +24,7 @@ schema:
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
       - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva."}
       - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated."}
+      - {name: region_norm, logicalType: string, physicalType: VARCHAR, description: "The same in the form names are matched in.", customProperties: [{property: expression, value: "normalise(region_label)"}]}
       - {name: country_label, logicalType: string, physicalType: VARCHAR, description: "Country as stated."}
       - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}
       - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits."}

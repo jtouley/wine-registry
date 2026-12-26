@@ -1,0 +1,27 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_blend_styles
+name: "Whether a blend on a label is made in the colour of the wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The kinds of blend that a label names, and whether the ontology knows one in the colour of the wine."
+  usage: "int_wine_label_blends takes one."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_blend_styles
+    physicalName: int_label_blend_styles
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and kind of blend."
+    dataGranularityDescription: "One row per wine_id and grape_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_label_blend_names}
+      - {property: joins, value: {style: {model: ontology_styles, "on": {scope: {value: grape}, scope_id: grape_id, colour: colour}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The kind of blend: a row of ontology_grapes.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: style_id, logicalType: string, physicalType: VARCHAR, description: "The same, when it is made in the colour of the wine.", customProperties: [{property: from, value: style.scope_id}]}
+      - {name: is_made_so, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is made in the colour of the wine.", customProperties: [{property: expression, value: style_id is not null}]}

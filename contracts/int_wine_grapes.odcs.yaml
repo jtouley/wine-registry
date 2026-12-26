@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_grapes
 name: "Grapes stated for each wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,11 +16,45 @@ schema:
     logicalType: object
     description: "One row per wine with a stated grape."
     dataGranularityDescription: "One row per wine_id."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_grape_kinds}
+      - {property: grain, value: [wine_id]}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: grape_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Ids of the grapes, main one first.", items: {logicalType: string}}
-      - {name: shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each of them, percent. Null when none was stated.", items: {logicalType: number}}
-      - {name: unknown_names, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Names that the ontology does not know.", items: {logicalType: string}}
-      - {name: stated, logicalType: array, physicalType: "STRUCT(grape_id VARCHAR, \"name\" VARCHAR, \"share\" DOUBLE, place BIGINT)[]", required: true, description: "All of them, known or not, with the name, the share and the place they were stated in."}
-      - {name: only_name, logicalType: string, physicalType: VARCHAR, description: "The grape, spelled as it was stated first, when it was the only one."}
+      - name: grape_ids
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Ids of the grapes, main one first."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(known_as order by weight desc nulls last, place asc) filter (where known_as is not null)"}, {property: default, value: []}]
+      - name: shares
+        logicalType: array
+        physicalType: "DOUBLE[]"
+        description: "Share of each of them, percent. Null when none was stated."
+        items: {logicalType: number}
+        customProperties: [{property: expression, value: "case when bool_or(share is not null and known_as is not null) then list(share order by weight desc nulls last, place asc) filter (where known_as is not null) end"}]
+      - name: unknown_names
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Names that the ontology does not know."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(unknown_name order by weight desc nulls last, place asc) filter (where unknown_name is not null)"}, {property: default, value: []}]
+      - name: stated
+        logicalType: array
+        physicalType: "STRUCT(grape_id VARCHAR, \"name\" VARCHAR, \"share\" DOUBLE, place BIGINT)[]"
+        required: true
+        description: "All of them, known or not, with the name, the share and the place they were stated in."
+        customProperties: [{property: expression, value: "list({ 'grape_id': known_as, 'name': name, 'share': share, 'place': place } order by weight desc nulls last, place asc)"}]
+      - name: only_name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The grape, spelled as it was stated first, when it was the only one."
+        customProperties: [{property: expression, value: "case when count(name) = 1 and regexp_full_match(min(name), '[\\p{L}\\p{M} .·''’-]+') then min(name) end"}]
+      - name: only_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour of a still wine of them, when they share one."
+        customProperties: [{property: expression, value: "case when count(distinct colour) = 1 then min(colour) end"}]

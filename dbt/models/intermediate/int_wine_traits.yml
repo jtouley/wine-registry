@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_wine_traits
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -44,6 +44,12 @@ models:
     data_type: varchar[]
     description: 'Ids of the stated grapes, main one first: by their shares as far as these tell it, else
       as stated. Empty when nobody stated one the ontology knows: never filled from the place.'
+  - name: place_grapes
+    data_type: varchar[]
+    description: The usual grapes of its place, where its rules name grapes.
+  - name: grapes_of_the_colour
+    data_type: varchar[]
+    description: Those of them that have the colour of the wine.
   - name: usual_grapes
     data_type: varchar[]
     description: Grapes usual in the place, main one first, when nobody stated any and its rules name
@@ -98,6 +104,10 @@ models:
           select 'not_null_grapes' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "grapes" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_grapes)') else not (value = 0.0) end
+          union all
+          select 'not_null_place_grapes' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "place_grapes" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_place_grapes)') else not (value = 0.0) end
           union all
           select 'not_null_usual_grapes' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "usual_grapes" is null)) as measured(value)

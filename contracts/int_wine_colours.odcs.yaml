@@ -1,0 +1,104 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_colours
+name: "The colour of each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The colour of every wine and whether it sparkles, with what tells it."
+  usage: "colour_basis says what the colour rests on. ontology.style() in Python reads the appellation and the grapes alike."
+  limitations: "What was stated counts first, then what the label says, then what the appellation implies, then a page that was read. After that come the grapes, when they share a colour and the appellation makes such a wine: Champagne is made of black grapes too, and so is the rosé of Provence. The likely colour is said to be likely, and mart_review_queue still asks for it. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_colours
+    physicalName: int_wine_colours
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_labels}
+      - {property: joins, value: {sparkling: {model: int_sparkling_places, "on": {scope_id: appellation_id}}, rose: {model: ontology_rose_places, "on": {appellation_id: appellation_id}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: stated_colour, logicalType: string, physicalType: VARCHAR, description: "Its colour, as stated."}
+      - {name: stated_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Whether it sparkles, as stated."}
+      - {name: colour_on_a_page, logicalType: string, physicalType: VARCHAR, description: "Its colour, as a page has it."}
+      - {name: has_grapes_of_a_page, logicalType: boolean, physicalType: BOOLEAN, description: "Its grapes are from a page."}
+      - {name: title, logicalType: string, physicalType: VARCHAR, description: "All words of the label, accents kept."}
+      - {name: place_colours, logicalType: array, physicalType: "VARCHAR[]", description: "Colours that its place makes. Empty when not known.", items: {logicalType: string}}
+      - {name: stated_grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Ids of the stated grapes, main one first.", items: {logicalType: string}}
+      - {name: unknown_grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Stated grapes that the ontology does not know, as stated.", items: {logicalType: string}}
+      - name: colours_in_label
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Colours that a word of the label names."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_label_words.label_colours}]
+      - name: colours_in_cuvee
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Colours that a word of the cuvée may mean."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_label_words.cuvee_colours}, {property: default, value: []}]
+      - {name: label_says_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "A word of the label says that it sparkles.", customProperties: [{property: from, value: int_wine_label_words.is_sparkling}]}
+      - {name: colour_of_the_grapes, logicalType: string, physicalType: VARCHAR, description: "The colour of its grapes, when they share one.", customProperties: [{property: from, value: int_wine_grapes.only_colour}]}
+      - {name: place_is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Its place makes only sparkling wine.", customProperties: [{property: from, value: sparkling.is_always_sparkling}]}
+      - {name: place_of_rose, logicalType: string, physicalType: VARCHAR, description: "Its place, when that makes rosé of black grapes.", customProperties: [{property: from, value: rose.appellation_id}]}
+      - {name: colour_of_others, logicalType: string, physicalType: VARCHAR, description: "The colour that outside wines make likely.", customProperties: [{property: from, value: int_likely_colours.colour}]}
+      - {name: basis_of_others, logicalType: string, physicalType: VARCHAR, description: "Which outside wines.", customProperties: [{property: from, value: int_likely_colours.basis}]}
+      - name: told_sparkling
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Whether it sparkles. Null when nothing tells it."
+        customProperties: [{property: expression, value: case when stated_sparkling is not null then stated_sparkling when label_says_sparkling or place_is_sparkling then true end}]
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It sparkles.", customProperties: [{property: expression, value: told_sparkling is true}]}
+      - {name: colour_in_words, logicalType: string, physicalType: VARCHAR, description: "The colour that the label plainly states.", customProperties: [{property: expression, value: "colour_in_title(title, '')"}]}
+      - name: one_colour_in_label
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The one colour that its words name."
+        customProperties: [{property: expression, value: "case when len(colours_in_label) = 1 then colours_in_label[1] end"}]
+      - name: one_colour_in_cuvee
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The one colour in its cuvée. Without its accent, rosé can be a flower."
+        customProperties: [{property: expression, value: "case when len(colours_in_cuvee) = 1 then nullif(colours_in_cuvee[1], 'rose') end"}]
+      - name: label_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour that the label tells."
+        customProperties: [{property: expression, value: "coalesce(colour_in_words, one_colour_in_label, one_colour_in_cuvee)"}]
+      - name: only_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The one colour that its place makes. Not of grapes of the other colour: then the place or the grapes are not right, and neither tells."
+        customProperties: [{property: expression, value: "case when len(place_colours) = 1 and (colour_of_the_grapes is null or colour_of_the_grapes = place_colours[1] or place_colours[1] = 'rose') then place_colours[1] end"}]
+      - name: page_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour that a page says, not against the grapes that somebody stated. Red ones make a rosé too, and a white wine that sparkles; white ones an orange wine."
+        customProperties: [{property: expression, value: "case when has_grapes_of_a_page or colour_of_the_grapes is null or colour_on_a_page = colour_of_the_grapes or (colour_of_the_grapes = 'red' and (colour_on_a_page = 'rose' or (colour_on_a_page = 'white' and told_sparkling))) or (colour_of_the_grapes = 'white' and colour_on_a_page = 'orange') then colour_on_a_page end"}]
+      - name: grape_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour of its grapes, not against a word in the cuvée that may mean another."
+        customProperties: [{property: expression, value: "case when colours_in_cuvee = [] and makes_colour(place_colours, colour_of_the_grapes) and not (colour_of_the_grapes = 'red' and place_of_rose is not null) then colour_of_the_grapes end"}]
+      - name: likely_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The likely colour. Not of a wine with grapes on record, a colour word in its cuvée, or bubbles: then more is known than a share can weigh."
+        customProperties: [{property: expression, value: "case when stated_grapes = [] and unknown_grapes = [] and colours_in_cuvee = [] and not is_sparkling then colour_of_others end"}]
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its colour. Null when nothing tells it."
+        customProperties: [{property: expression, value: "coalesce(stated_colour, label_colour, only_colour, page_colour, grape_colour, likely_colour)"}]
+      - name: colour_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What tells it."
+        customProperties: [{property: expression, value: "case when stated_colour is not null then 'stated' when label_colour is not null then 'label' when only_colour is not null then 'appellation' when page_colour is not null then 'page' when grape_colour is not null then 'grape' when likely_colour is not null then concat('likely_', basis_of_others) else 'unknown' end"}]

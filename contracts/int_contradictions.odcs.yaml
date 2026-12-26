@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_contradictions
 name: "Events that contradict others"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -24,7 +24,7 @@ schema:
     properties:
       - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle."}
-      - {name: place, logicalType: string, physicalType: VARCHAR, required: true, description: "Its place in the log of the bottle."}
+      - {name: place, logicalType: integer, physicalType: INTEGER, required: true, description: "Its place in the log of the bottle."}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine that it names."}
       - {name: wine_of_the_bottle, logicalType: string, physicalType: VARCHAR, description: "The wine that the bottle is known to hold.", customProperties: [{property: from, value: bottle.wine_id}]}
       - name: wine_named_first

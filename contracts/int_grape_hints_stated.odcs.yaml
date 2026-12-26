@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grape_hints_stated
+name: "The stated grapes of each wine, one by one"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes that somebody stated of each wine."
+  usage: "int_grape_candidates puts the other hints below them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_grape_hints_stated
+    physicalName: int_grape_hints_stated
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and grape."
+    dataGranularityDescription: "One row per wine_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_grape_hints}
+      - {property: filter, value: "grapes_basis = 'stated'"}
+      - {property: elements, value: {of: grapes, element: grape_id, position: place}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: told_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "The same, null when nothing tells it."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them.", primaryKey: true, primaryKeyPosition: 2}

@@ -1,0 +1,24 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_label_words
+name: "What the words of a label tell"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The colours that the words of each label name, and whether one says that the wine sparkles."
+  usage: "int_wine_colours weighs them."
+  limitations: "Behind the name of the place a colour word is the colour. In a cuvée it can be part of a name, so there it counts alone, or when the place makes that colour. Written by hand: it looks for words inside words. Private."
+schema:
+  - name: int_wine_label_words
+    physicalName: int_wine_label_words
+    physicalType: table
+    logicalType: object
+    description: "One row per wine whose label has such a word."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: label_colours, logicalType: array, physicalType: "VARCHAR[]", description: "Colours that the place, or the whole cuvée, names.", items: {logicalType: string}}
+      - {name: cuvee_colours, logicalType: array, physicalType: "VARCHAR[]", description: "Colours in the cuvée that the place makes.", items: {logicalType: string}}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "A word says that it sparkles."}

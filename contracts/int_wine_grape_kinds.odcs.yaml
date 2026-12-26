@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_grape_kinds
+name: "Each grape of a wine with its colour"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes of each wine, with the colour of a still wine of each."
+  usage: "int_wine_grapes has them together."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wine_grape_kinds
+    physicalName: int_wine_grape_kinds
+    physicalType: view
+    logicalType: object
+    description: "One row per grape of a wine."
+    dataGranularityDescription: "One row per wine_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_grape_shares}
+      - {property: joins, value: {kind: {model: ontology_grapes, "on": {grape_id: known_as}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: known_as, logicalType: string, physicalType: VARCHAR, description: "The grape, when the ontology knows it."}
+      - {name: unknown_name, logicalType: string, physicalType: VARCHAR, description: "The name of one that it does not know."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Where it was stated first.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The name that was stated first."}
+      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent."}
+      - {name: weight, logicalType: number, physicalType: DOUBLE, description: "What it is placed by."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "The colour of a still wine of it.", customProperties: [{property: from, value: kind.colour}]}

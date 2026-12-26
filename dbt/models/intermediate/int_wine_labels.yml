@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_wine_labels
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -49,9 +49,21 @@ models:
   - name: unknown_grapes
     data_type: varchar[]
     description: Stated grapes that the ontology does not know, as stated.
+  - name: usual_grapes
+    data_type: varchar[]
+    description: The usual grapes of its place.
+  - name: prescribed_grapes
+    data_type: varchar[]
+    description: Those that the rules of the place name.
   - name: place_grapes
     data_type: varchar[]
     description: The usual grapes of its place, where its rules name grapes.
+  - name: soil
+    data_type: varchar
+    description: Its soil, when stated.
+  - name: place_soils
+    data_type: varchar[]
+    description: The soils of its place.
   - name: soils
     data_type: varchar[]
     description: 'Soil ids: stated for the wine, else those of its appellation. May be empty.'
@@ -108,6 +120,10 @@ models:
           select 'not_null_place_grapes' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "place_grapes" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place_grapes)') else not (value = 0.0) end
+          union all
+          select 'not_null_place_soils' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "place_soils" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_place_soils)') else not (value = 0.0) end
           union all
           select 'not_null_soils' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "soils" is null)) as measured(value)

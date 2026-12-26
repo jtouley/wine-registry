@@ -3160,7 +3160,12 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
         "INSERT INTO int_wine_facts SELECT unnest(range(len($1))), unnest($1), unnest($2)",
         [[label for label, _ in pairs], [cuvee for _, cuvee in pairs]],
     )
-    found = made(con, rendered, "int_label_readings", "int_wine_appellations")
+    found = made(
+        con,
+        rendered,
+        *("int_label_word_lists", "int_label_readings", "int_label_names", "int_label_places"),
+        "int_wine_appellations",
+    )
     got = {row["wine_id"]: row["appellation_id"] for row in found}
     assert [got.get(i) for i in range(len(LABELS))] == [node for *_, node in LABELS]
     for i, pair in enumerate(pairs):
@@ -3219,7 +3224,18 @@ def styled(rendered: Rendered, lake: Lake, folder: Path, styles: list[Row], *win
         )
     for table in ("ontology_styles", "ontology_implied_grapes", "ontology_made_as", "ontology_serving"):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{folder}/{table}.parquet')")
-    found = made(con, rendered, "int_wine_grape_styles", "int_speaking_grapes", "int_wine_styles")
+    found = made(
+        con,
+        rendered,
+        *(
+            "int_styles",
+            "int_wine_place_styles",
+            "int_grape_hints",
+            "int_grape_hints_stated",
+            "int_grape_candidates",
+        ),
+        *("int_wine_grape_styles", "int_speaking_grapes", "int_wine_styles"),
+    )
     return {row["wine_id"]: row for row in found}
 
 

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_blend_lines
 name: "Which line gives the shares of a wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_wine_statement_blends}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine."}
-      - {name: strength, logicalType: string, physicalType: VARCHAR, description: "The line, 1 for the strongest of its wine.", enum: [{value: slight}, {value: plain}, {value: strong}, {value: favourite}]}
+      - {name: strength, logicalType: integer, physicalType: BIGINT, description: "The line, 1 for the strongest of its wine."}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was written, UTC."}
       - {name: named, logicalType: array, physicalType: "VARCHAR[]", description: "Its grapes.", items: {logicalType: string}}
       - {name: has_shares, logicalType: boolean, physicalType: BOOLEAN, description: "It states a share."}

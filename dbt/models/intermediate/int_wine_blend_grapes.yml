@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_wine_blend_grapes
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -23,10 +23,10 @@ models:
     data_type: varchar
     description: The grape.
   - name: place
-    data_type: varchar
+    data_type: bigint
     description: Its place in that line.
   - name: strength
-    data_type: varchar
+    data_type: bigint
     description: The line.
   - name: taken_strength
     data_type: bigint
@@ -40,16 +40,3 @@ models:
   - name: is_taken
     data_type: boolean
     description: Its line is the one.
-  data_tests:
-  - odcs_checks:
-      name: odcs__int_wine_blend_grapes
-      description: 'int_wine_blend_grapes keeps its contract: every rule below.'
-      arguments:
-        sql: |
-          select 'enum_strength' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "strength" IS NOT NULL AND "strength" NOT IN ('slight', 'plain', 'strong', 'favourite')) from {object})) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (enum_strength)') else not (value = 0.0) end
-      config:
-        severity: error
-        meta:
-          contract: int_wine_blend_grapes

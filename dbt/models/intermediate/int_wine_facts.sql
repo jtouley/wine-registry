@@ -4,6 +4,7 @@ select
     cast(src."cuvee" as varchar) as "cuvee",
     cast(src."classification" as varchar) as "classification",
     cast(src."region_label" as varchar) as "region_label",
+    cast(({{ normalise("region_label") }}) as varchar) as "region_norm",
     cast(src."country_label" as varchar) as "country_label",
     cast(src."importer" as varchar) as "importer",
     cast(src."barcode" as varchar) as "barcode",

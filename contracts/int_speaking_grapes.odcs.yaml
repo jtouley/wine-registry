@@ -1,0 +1,81 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_speaking_grapes
+name: "The stated grape that speaks for a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Whose years a wine has, where the grapes as they were stated don't make that plain."
+  usage: "whose_years is to be read after \"The years are those of\"."
+  limitations: "Not needed where the grape that was stated first is the main part of the wine and has the years, or where no share says otherwise. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_speaking_grapes
+    physicalName: int_speaking_grapes
+    physicalType: table
+    logicalType: object
+    description: "One row per wine where it has to be said."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_grape_styles}
+      - {property: filter, value: "told_by = 'grape'"}
+      - {property: keep, value: [is_to_be_said]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: told_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "The same, null when nothing tells it."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape that speaks."}
+      - name: stated
+        logicalType: array
+        physicalType: "STRUCT(grape_id VARCHAR, \"name\" VARCHAR, \"share\" DOUBLE, place BIGINT)[]"
+        description: "All of them, known or not, with the name, the share and the place they were stated in."
+        customProperties: [{property: from, value: int_wine_grapes.stated}]
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whether it sparkles, in words."
+        enum: [{value: opinion}, {value: request}, {value: choice}, {value: refusal}]
+        customProperties: [{property: expression, value: "case when told_sparkling then 'sparkling ' when not told_sparkling then 'still ' else '' end"}]
+      - {name: main_name, logicalType: string, physicalType: VARCHAR, description: "The name of the main grape.", customProperties: [{property: expression, value: "stated[1].name"}]}
+      - {name: main_grape, logicalType: string, physicalType: VARCHAR, description: "The main grape, when the ontology knows it.", customProperties: [{property: expression, value: "stated[1].grape_id"}]}
+      - name: it
+        logicalType: object
+        physicalType: "STRUCT(grape_id VARCHAR, \"name\" VARCHAR, \"share\" DOUBLE, place BIGINT)"
+        description: "What was stated of the grape that speaks."
+        customProperties: [{property: expression, value: "list_filter(stated, lambda s: s.grape_id = grape_id)[1]"}]
+      - {name: it_name, logicalType: string, physicalType: VARCHAR, description: "Its name.", customProperties: [{property: expression, value: "it['name']"}]}
+      - {name: it_share, logicalType: number, physicalType: DOUBLE, description: "Its share.", customProperties: [{property: expression, value: "it['share']"}]}
+      - name: as_much
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The grapes of which there is as much."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_transform(list_filter(stated, lambda s: s.share = it_share and s.name not in (it_name, main_name)), lambda s: s.name)"}]
+      - name: why
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Why it speaks and not the main grape."
+        customProperties: [{property: expression, value: "case when it_name = main_name then '' when main_grape is null then concat(', because its main grape, \"', main_name, '\", is not known') else concat(', because none are on file for a ', kind, colour, ' wine of its main grape, ', main_name) end"}]
+      - {name: of_the_wine, logicalType: string, physicalType: VARCHAR, description: "Its share in words.", customProperties: [{property: expression, value: "', ' || format('{:g}', it_share) || ' % of the wine'"}]}
+      - name: others
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The others in words."
+        customProperties: [{property: expression, value: "' There is as much of ' || nullif(array_to_string(as_much, ' and of '), '') || '.'"}]
+      - name: whose_years
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whose years they are."
+        customProperties: [{property: expression, value: "concat(it_name, of_the_wine, why, '.', others)"}]
+      - name: is_to_be_said
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The grapes as they were stated don't make it plain."
+        customProperties: [{property: expression, value: "it_name <> main_name or it_share < $main_grape_from or as_much <> [] or it['place'] > list_min(list_transform(stated, lambda s: s.place))"}]

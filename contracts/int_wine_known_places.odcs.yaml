@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_known_places
+name: "What is known of the place of each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the ontology holds of the place that a label names."
+  usage: "int_wine_labels and int_wine_names read it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wine_known_places
+    physicalName: int_wine_known_places
+    physicalType: view
+    logicalType: object
+    description: "One row per wine whose label names a place."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_appellations}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, description: "The place.", relationships: [{to: ontology_appellations.appellation_id}]}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "Its name.", customProperties: [{property: from, value: ontology_appellations.name}]}
+      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}, customProperties: [{property: from, value: ontology_appellations.colours}]}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Its usual grapes.", items: {logicalType: string}, customProperties: [{property: from, value: ontology_appellations.grapes}]}
+      - name: prescribed_grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Those that its rules name."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: ontology_appellations.prescribed_grapes}]
+      - {name: soils, logicalType: array, physicalType: "VARCHAR[]", description: "Its soils.", items: {logicalType: string}, customProperties: [{property: from, value: ontology_appellations.soils}]}

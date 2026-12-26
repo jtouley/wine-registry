@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_blend_grapes
 name: "The grapes of a blend, one by one"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -25,8 +25,8 @@ schema:
       - {name: name, logicalType: string, physicalType: VARCHAR, description: "The grape as it is written."}
       - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent."}
       - {name: grape, logicalType: string, physicalType: VARCHAR, description: "The grape."}
-      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Its place in that line."}
-      - {name: strength, logicalType: string, physicalType: VARCHAR, description: "The line.", enum: [{value: slight}, {value: plain}, {value: strong}, {value: favourite}]}
+      - {name: place, logicalType: integer, physicalType: BIGINT, description: "Its place in that line."}
+      - {name: strength, logicalType: integer, physicalType: BIGINT, description: "The line."}
       - {name: taken_strength, logicalType: integer, physicalType: BIGINT, description: "The line that is taken.", customProperties: [{property: from, value: int_wine_blend_choices.strength}]}
       - name: in_the_order_of
         logicalType: array

@@ -8,11 +8,29 @@ models:
       enforced: true
   meta:
     contract: int_wine_styles
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
     description: 'The wine: a row of int_wine_claims.'
+  - name: is_sparkling
+    data_type: boolean
+    description: It sparkles.
+  - name: grapes_basis
+    data_type: varchar
+    description: What tells its grapes.
+  - name: is_unlike_grape
+    data_type: boolean
+    description: Its place makes another kind of wine than its grapes suggest.
+  - name: told_by
+    data_type: varchar
+    description: What names the grape whose style it has.
+  - name: place_has_axes
+    data_type: boolean
+    description: Its place says something of the taste.
+  - name: grape_has_axes
+    data_type: boolean
+    description: Its grape does.
   - name: acidity
     data_type: double
     description: Typical of such a wine, 0 to 5.
@@ -50,19 +68,52 @@ models:
   - name: structure_basis
     data_type: varchar
     description: Whose axes these are. Null when no style covers the wine.
+  - name: place_curve
+    data_type: integer[]
+    description: The ageing curve of its place.
   - name: place_has_a_curve
     data_type: boolean
     description: Its place has an ageing curve for its colour.
-  - name: curve_source
-    data_type: varchar
-    description: Whose ageing curve it is. Null without one.
   - name: curve
     data_type: integer[]
     description: 'Years after the vintage: ready, peak starts, peak ends, drink by.'
+  - name: years_of
+    data_type: varchar
+    description: The stated grape that speaks for it.
+  - name: curve_source
+    data_type: varchar
+    description: Whose ageing curve it is. Null without one.
   - name: whose_years
     data_type: varchar
     description: The stated grape whose curve it is, where the grapes as they were stated don't make that
       plain.
+  - name: is_usual
+    data_type: boolean
+    description: 'Its colour tells how it is served: a still wine of a usual kind.'
+  - name: place_min_c
+    data_type: double
+    description: What its place says.
+  - name: grape_min_c
+    data_type: double
+    description: What its grape says.
+  - name: colour_min_c
+    data_type: double
+    description: What its colour says.
+  - name: place_max_c
+    data_type: double
+    description: What its place says.
+  - name: grape_max_c
+    data_type: double
+    description: What its grape says.
+  - name: colour_max_c
+    data_type: double
+    description: What its colour says.
+  - name: usual_min_c
+    data_type: double
+    description: The usual range of the colour, for a still wine of which no more is known.
+  - name: usual_max_c
+    data_type: double
+    description: The same, upper end.
   - name: serve_temp_min_c
     data_type: double
     description: Usual serving temperature, lower end, °C.
@@ -93,9 +144,25 @@ models:
           from (select (select count(*) from {object} as child where child."wine_id" is not null and not exists (select 1 from {int_wine_claims} as parent where parent."wine_id" = child."wine_id"))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
           union all
+          select 'not_null_is_sparkling' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_sparkling" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_sparkling)') else not (value = 0.0) end
+          union all
+          select 'not_null_grapes_basis' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "grapes_basis" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_grapes_basis)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_unlike_grape' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_unlike_grape" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_unlike_grape)') else not (value = 0.0) end
+          union all
           select 'not_null_place_has_a_curve' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "place_has_a_curve" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place_has_a_curve)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_usual' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_usual" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_usual)') else not (value = 0.0) end
           union all
           select 'not_null_lacks_grape' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "lacks_grape" is null)) as measured(value)

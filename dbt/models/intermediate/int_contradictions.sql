@@ -2,7 +2,7 @@
 select
     cast(src."event_id" as varchar) as "event_id",
     cast(src."bottle_id" as varchar) as "bottle_id",
-    cast(src."place" as varchar) as "place",
+    cast(src."place" as integer) as "place",
     cast(src."wine_id" as varchar) as "wine_id",
     cast(j1."__j1_wine_id" as varchar) as "wine_of_the_bottle",
     cast((first_value(wine_id ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and unbounded following)) as varchar) as "wine_named_first",

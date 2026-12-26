@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grape_candidates
+name: "Which grape may speak for a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes that may tell the style of each wine, each with what names it."
+  usage: "int_wine_grape_styles takes the first that has a style in the colour of the wine."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_grape_candidates
+    physicalName: int_grape_candidates
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and hint."
+    dataGranularityDescription: "One row per wine_id, place and told_by."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_grape_hints_stated, columns: {}, values: {told_by: grape}}, {model: int_grape_hints, filter: label_blend is not null, columns: {grape_id: label_blend}, values: {told_by: label, place: 1}}, {model: int_grape_hints, filter: is_told_by_place, columns: {grape_id: grape_of_the_place}, values: {told_by: appellation, place: 1}}, {model: int_grape_hints, filter: style_of_the_colour is not null, columns: {grape_id: style_of_the_colour}, values: {told_by: colour, place: 1000}}]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: told_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "The same, null when nothing tells it."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Which goes first: the stated ones in their order, and the one style of a colour after all others.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: told_by, logicalType: string, physicalType: VARCHAR, required: true, description: "What names it.", primaryKey: true, primaryKeyPosition: 3}
