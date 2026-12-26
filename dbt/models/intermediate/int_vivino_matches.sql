@@ -3,21 +3,25 @@
 with matched as (
     select
         w.wine_id,
-        v.* exclude (wine_id, vintage),
-        v.vintage is not distinct from w.vintage as same_vintage,
-        row_number() over (partition by w.wine_id order by same_vintage desc, v.fetched_at desc, v.vivino_key) as closeness
+        v.vintage is not distinct from w.vintage as is_this_vintage,
+        {% for field in ["acidity", "body", "tannin", "price_usd", "rating"] %}
+        v.{{ field }},
+        {% endfor %}
+        case when is_this_vintage and v.window_start <= v.window_end then v.window_start end as window_start,
+        case when is_this_vintage and v.window_start <= v.window_end then v.window_end end as window_end,
+        row_number() over (
+            partition by w.wine_id
+            order by v.vintage is not distinct from w.vintage desc, v.fetched_at desc, v.vivino_key asc
+        ) as closeness
     from {{ ref('int_wine_claims') }} as w
-    inner join {{ ref('vivino_wines') }} as v on v.wine_id = w.wine_id
+    inner join {{ ref('vivino_wines') }} as v on w.wine_id = v.wine_id
     where v.vintage is null or v.vintage = w.vintage
 )
 
 select
     wine_id,
-    {% for field in ["acidity", "body", "tannin", "price_usd", "rating"] %}
-    arg_min({{ field }}, closeness) as {{ field }},
-    {% endfor %}
-    {% for field in ["window_start", "window_end"] %}
-    arg_min({{ field }}, closeness) filter (where same_vintage and window_start <= window_end) as {{ field }}{{ "," if not loop.last }}
-    {% endfor %}
+{% for field in ["acidity", "body", "tannin", "price_usd", "rating", "window_start", "window_end"] %}
+arg_min({{ field }}, (closeness, {{ field }})) as {{ field }}{{ "," if not loop.last }}
+{% endfor %}
 from matched
 group by wine_id

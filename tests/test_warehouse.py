@@ -3160,7 +3160,8 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
         "INSERT INTO int_wine_facts SELECT unnest(range(len($1))), unnest($1), unnest($2)",
         [[label for label, _ in pairs], [cuvee for _, cuvee in pairs]],
     )
-    got = dict(con.execute(rendered(Path(_path("int_wine_appellations")).read_text())).fetchall())
+    found = made(con, rendered, "int_label_readings", "int_wine_appellations")
+    got = {row["wine_id"]: row["appellation_id"] for row in found}
     assert [got.get(i) for i in range(len(LABELS))] == [node for *_, node in LABELS]
     for i, pair in enumerate(pairs):
         assert got.get(i) == ontology.resolve(*pair), pair
@@ -3215,8 +3216,8 @@ def styled(rendered: Rendered, lake: Lake, folder: Path, styles: list[Row], *win
         )
     for table in ("ontology_styles", "ontology_implied_grapes", "ontology_made_as", "ontology_serving"):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{folder}/{table}.parquet')")
-    sql = rendered(Path(_path("int_wine_styles")).read_text())
-    return {row["wine_id"]: row for row in con.sql(sql).to_arrow_table().to_pylist()}
+    found = made(con, rendered, "int_wine_grape_styles", "int_speaking_grapes", "int_wine_styles")
+    return {row["wine_id"]: row for row in found}
 
 
 def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(
