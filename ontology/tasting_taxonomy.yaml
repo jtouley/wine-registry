@@ -11,7 +11,7 @@ axes:
   fruit_ripeness: {low: "Tart, green or only just ripe fruit.", middle: "Ripe fresh fruit.", high: "Jammy, dried or sweet fruit."}
   aromatic_spice: {low: "Neutral.", middle: "Some flowers, herbs or spice.", high: "Pepper, spice or perfume lead."}
 
-# Aroma families, for people and prompts. Nothing is computed from them.
+# Aroma families, for people and prompts. A portrait (below) counts which of them stored reviews name.
 aroma_families:
   citrus: [lemon, lime, grapefruit, orange peel]
   orchard_fruit: [green apple, yellow apple, pear, quince]
@@ -27,6 +27,21 @@ aroma_families:
   oak: [vanilla, toast, cedar, coconut, clove]
   yeast_and_butter: [brioche, bread dough, butter, cream]
   earth_and_age: [forest floor, mushroom, leather, tobacco, tar, honey, walnut]
+
+# What a portrait of a wine says beside the axes: which of the words above and these a text has. A word behind a negating
+# one does not count. Plurals of the families are found by an added "s". A term is one or two plain lower-case words.
+# Words chosen by this project (estimates); those that mean something else as well are left out: "dry" alone, "sweet".
+portrait:
+  sweetness: [bone dry, dry finish, finishes dry, off dry, semisweet, semi sweet, medium sweet, residual sugar, honeyed,
+    dessert wine]
+  made: [stainless steel, barrel fermented, barrel aged, new oak, neutral oak, unoaked, lees, malolactic,
+    old vines, whole cluster, carbonic, concrete, amphora, skin contact, unfiltered, unfined, organic, biodynamic]
+  # A word of the families that means something else too is found only as written here: bare "rose" is the colour.
+  spelled:
+    rose: [roses, rose petal, rose petals, rose water]
+  # Taken out of a text before its words are counted, as written here, accents and all: the colour "rosé", which reads
+  # "rose" without its accent, and places that have a taste word in their name.
+  not_tastes: [rosé, rosés, oak knoll, chalk hill, green valley, lime kiln, clos de tart]
 
 # How a word is denied: "not too heavy", "without any oak", "isn't crisp". The words of a text are first taken without the
 # passed-over ones, so "low in acidity" reads "low acidity" and "not too heavy" reads "not heavy". A term below right

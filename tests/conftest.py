@@ -159,12 +159,15 @@ def rendered() -> Callable[[str], str]:
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
+        "not_tastes": settings.ontology("tasting_taxonomy")["portrait"]["not_tastes"],
         "web_facts": settings.config("web_facts"),
     }
     names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
 
     def render(sql: str) -> str:
-        macros = (settings.DBT / "macros" / "text.sql").read_text()
+        macros = "".join(
+            (settings.DBT / "macros" / f"{name}.sql").read_text() for name in ("text", "review_terms")
+        )
         # An HTML file would be escaped. This is SQL from a string, in which a < has to stay one.
         of_sql = jinja2.Environment(
             autoescape=jinja2.select_autoescape(default_for_string=False, default=False)

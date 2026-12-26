@@ -169,6 +169,27 @@ When nothing is found, the answer says what was searched and how many bottles th
 the closest names, and how many bottles have, say, no country on record. So "you have none" is not said of a bottle that is only
 spelled otherwise. A long list ends after 200 lines and says how much it left out.
 
+## What a wine is like
+
+`mart_wine_summaries` has one portrait for each wine on record, and `look_up_wine` makes the same for an outside wine it
+found, both with `dbt/macros/portrait.sql`. No review is quoted and no model asked: `mart_review_words` holds for each
+stored review which axes it moves and which words of `ontology/tasting_taxonomy.yaml` it has, and the portrait counts them.
+Scores and prices are left out.
+
+- **Two parts that never mix.** What the wine is like rests on one level, said with it: this very wine in this year, else
+  other makers' wines of its grape at its appellation (`typical_of_its_kind`). `sets_it_apart` is a report about other years: the words that reviews of
+  the wine say clearly more often than the kind does; where nothing is stored of the wine, the maker's other wines there.
+- **Why so.** On held-out reviews, other years or the maker's other wines alone agreed less than the kind did. But words
+  that set them apart came back in the year held out more often than the kind says them
+  (`scripts/measure_portrait.py`, with and without `--apart`). The kind agrees only a little better than all reviews of
+  the grape and colour.
+- A wine with no reviews at all has its clearly high or low axes, said as typical of its grape or place.
+- **Typical means often said.** An end of an axis needs a third of all reviews and two thirds of those that speak of it,
+  another word a tenth and two reviews (`said`, `disagree` in `config/search.yaml`; estimates).
+- **A match describes only when it is safe:** of the maker's own colour and spelled as the same house, a premier or grand cru never for the village wine, and a name of maker and place alone only with the
+  one stated grape, or when all the maker's wines there agree.
+- An answer carries portraits only when a few wines are shown.
+
 ## Where the bottles are
 
 The storage units are a list in the contracts, with ids that never change. What the owner calls them is in the lake only, as lines

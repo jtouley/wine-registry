@@ -808,6 +808,21 @@ def _negation() -> tuple[float, frozenset[str], frozenset[str]]:
     return rule["factor"], frozenset(rule["negating"]), frozenset(rule["passed_over"])
 
 
+def _portrait_words() -> dict[str, str]:
+    """Each word a portrait counts with its code: "taste:citrus", "sweet:off dry", "made:lees"."""
+    taxonomy = settings.ontology("tasting_taxonomy")
+    only = taxonomy["portrait"].get("spelled", {})
+    found = {
+        spelled: f"taste:{word}"
+        for family in taxonomy["aroma_families"].values()
+        for word in family
+        for spelled in only.get(word, (word, f"{word}s"))
+    }
+    for kind, code in (("sweetness", "sweet"), ("made", "made")):
+        found |= {word: f"{code}:{word}" for word in taxonomy["portrait"][kind]}
+    return found
+
+
 def text_axes(text: str, *, mentions: bool = True) -> dict[str, float]:
     """The axes a description speaks about, 0 to 5: the middle of the scale moved by its words.
 
@@ -874,6 +889,8 @@ def _staged_columns() -> dict[str, dict[str, str]]:
         "taxonomy_terms": columns("VARCHAR", "term", "axis") | columns("DOUBLE", "effect"),
         # A negating word with its factor; a word that is passed over has none.
         "taxonomy_negation": columns("VARCHAR", "word") | columns("DOUBLE", "factor"),
+        # The words a portrait counts, each with the code it is counted under.
+        "taxonomy_words": columns("VARCHAR", "term", "code"),
     }
 
 
@@ -936,6 +953,7 @@ def stage(lake: Lake, staged: Path) -> None:
         "taxonomy_negation": [
             {"word": w, "factor": factor if w in negating else None} for w in sorted(negating | passed_over)
         ],
+        "taxonomy_words": [{"term": t, "code": c} for t, c in _portrait_words().items()],
     }
     for table, columns in _staged_columns().items():
         schema = pa.schema([(column, _ARROW[kind]) for column, kind in columns.items()])
@@ -1267,8 +1285,17 @@ def _taxonomy_problems(file: Mapping[str, Any]) -> Iterator[str]:
         for step in negation["steps"]
         if len(step) != 2 or not _can_be_read(*step)
     )
+    counted = [word for family in file["aroma_families"].values() for word in family]
+    portrait = file["portrait"]
+    counted += [word for kind in ("sweetness", "made") for word in portrait.get(kind, [])]
+    counted += [word for words in portrait.get("spelled", {}).values() for word in words]
+    yield from (
+        f"tasting_taxonomy.yaml: {word!r} is not one or two plain lower-case words"
+        for word in counted
+        if not re.fullmatch("[a-z0-9]+( [a-z0-9]+)?", str(word))
+    )
     yield from (
         f"tasting_taxonomy.yaml: {term!r} is never found, because one of its words is passed over"
-        for term in terms
+        for term in [*terms, *counted]
         if set(term.split()) & set(negation["passed_over"])
     )
