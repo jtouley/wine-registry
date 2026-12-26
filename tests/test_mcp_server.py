@@ -472,6 +472,38 @@ def test_the_same_call_sent_again_and_at_once_saves_once(lake, theirs, waiting, 
         assert len(once) == len(held) + 2
 
 
+def sent_as_an_app_with_the_old_list_does(tool, arguments):
+    """As it is: nothing is filled in."""
+
+    async def run():
+        async with Client(mcp_server.mcp) as client:
+            return (await client.call_tool(tool, arguments)).structured_content
+
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize("tool", sorted(WRITE_TOOLS | NOTES - {"what_they_said"}))
+def test_what_the_old_list_of_tools_sends_saves_once_and_is_no_error(
+    lake, theirs, waiting, photo, rebuilds, tool
+):
+    call("update_bottle", {"bottle_id": theirs, "price": 3})
+    change = dull("Cava is dull") if tool == "note_taste" else a_change(tool, theirs, photo)
+    old = change | {"confirmation": "1-2-3"}
+    old |= {"add_bottle": {"one_more": True}, "update_bottle": {"year_is_certain": True}}.get(tool, {})
+    before = lines(lake)
+    assert sent_as_an_app_with_the_old_list_does(tool, old)["recorded"]
+    written, here = lines(lake), len(cellar.bottles(lake))
+    assert written > before
+    for again in (old, change | {"confirmation": "another"}):
+        with contextlib.suppress(ToolError):  # "it arrived" of nothing on order is refused
+            sent_as_an_app_with_the_old_list_does(tool, again)
+    assert len(cellar.bottles(lake)) == here
+    if tool == "note_taste":  # the same words again are one remark still, with one more line in the lake
+        assert len(remarks.standing(lake)) == 1
+    else:
+        assert lines(lake) == written
+
+
 def test_what_was_saved_is_named_in_their_words_and_without_an_id(lake, theirs):
     naming.describe_unit(lake, "basement_fridge_1", name="The big one", temperature=10)
     place = {"bottle_id": theirs, "storage_unit": "basement_fridge_1", "price": 12.5}

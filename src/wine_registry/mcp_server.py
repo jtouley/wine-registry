@@ -241,6 +241,19 @@ def _guarded[T](work: Callable[[], T]) -> T:
         raise ToolError(_for_the_chat(str(e))) from e
 
 
+# Parameters of the writing tools of before. An app that still holds that list of tools may send them.
+RETIRED = ("confirmation", "one_more", "year_is_certain")
+
+
+def _as_asked_now(tool: str, sent: Mapping[str, Any]) -> dict[str, Any]:
+    """The arguments of a call without what is read no longer. Some apps fill in what they don't know with an empty text.
+    A `confirmation` is of the list of tools before, in which a call without came_from was of what the person said."""
+    given = {k: v for k, v in sent.items() if v != ""}
+    if "confirmation" in given and tool in ("add_bottle", "update_bottle"):
+        given.setdefault("came_from", quiet.SAID)
+    return {k: v for k, v in given.items() if k not in RETIRED}
+
+
 class _EveryCall(Middleware):
     """What holds for every call: the same one sent again while the first is at work waits for it, so that it finds what
     the first saved; and a wrong value is explained."""
@@ -254,8 +267,7 @@ class _EveryCall(Middleware):
         call_next: CallNext[CallToolRequestParams, ToolResult],
     ) -> ToolResult:
         asked = context.message
-        # Some apps fill in what they don't know with an empty text.
-        given = {k: v for k, v in (asked.arguments or {}).items() if v != ""}
+        given = _as_asked_now(asked.name, asked.arguments or {})
         context = context.copy(message=asked.model_copy(update={"arguments": given}))
         call = json.dumps([asked.name, given], sort_keys=True, default=str)
         lock = self._locks.setdefault(call, anyio.Lock())
