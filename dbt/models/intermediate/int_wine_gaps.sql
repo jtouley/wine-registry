@@ -39,7 +39,8 @@ select
         [
             case when appellation_id is null then 'unmatched_appellation' end,
             case when vintage_status = 'unknown' then 'unknown_vintage' end,
-            case when colour is null then 'unknown_colour' end,
+            -- A colour that is only likely is still worth a look.
+            case when colour is null or starts_with(colour_basis, 'likely') then 'unknown_colour' end,
             grape_question,
             case when lacks_a_curve and grape_question is null then 'no_ageing_curve' end,
             case when missing_peak_year is not null and grape_question is null then 'missing_peak_year' end

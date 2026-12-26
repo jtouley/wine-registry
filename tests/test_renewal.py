@@ -122,8 +122,10 @@ def test_a_program_that_is_asked_to_end_finishes_the_tables_first(lake, rebuilds
     rebuilds.wait.clear()
     cellar.add_bottle(lake, producer="Domaine Deux")
     renewing = Renewal(lake)
+    # Only the thread that this test starts: a neighbour may still have its own.
+    before = set(threading.enumerate())
     renewing.changed()
-    [working] = [thread for thread in threading.enumerate() if thread.name == "tables"]
+    [working] = [t for t in threading.enumerate() if t.name == "tables" and t not in before]
     assert not working.daemon
     rebuilds.wait.set()
     assert renewing.wait(20) and len(rebuilds) == 1

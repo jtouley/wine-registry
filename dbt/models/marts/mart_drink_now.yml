@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_drink_now
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -26,6 +26,10 @@ models:
   - name: colour
     data_type: varchar
     description: Colour.
+  - name: colour_basis
+    data_type: varchar
+    description: 'Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said
+      so.'
   - name: drink_status
     data_type: varchar
     description: As in mart_cellar_current.

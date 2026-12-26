@@ -33,6 +33,7 @@ layer_exceptions:
   mart_recommendations: "reads ontology reference files with staged(); they have no staging model yet"
   mart_review_queue: "reads ontology reference files with staged(); they have no staging model yet"
   int_wine_enriched: "reads the mart dim_appellations, and ontology reference files with staged()"
+  int_likely_colours: "reads the marts dim_appellations and dim_reference_wines, and ontology reference files with staged()"
   int_wine_traits: "reads the mart dim_appellations, and ontology reference files with staged()"
   int_wine_gaps: "reads the mart dim_appellations"
   int_page_facts: "reads ontology reference files with staged(); they have no staging model yet"

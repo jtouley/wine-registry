@@ -8,6 +8,7 @@ select
     w.cuvee,
     w.vintage,
     w.colour,
+    w.colour_basis,
     w.country,
     w.region,
     coalesce(w.appellation_name, w.appellation_label) as appellation,

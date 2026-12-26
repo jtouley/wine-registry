@@ -434,9 +434,14 @@ def find(
 
 
 def find_each(
-    con: duckdb.DuckDBPyConnection, labels: Sequence[Mapping[str, Any]], *, limit: int = 5
+    con: duckdb.DuckDBPyConnection,
+    labels: Sequence[Mapping[str, Any]],
+    *,
+    limit: int = 5,
+    recorded: Sequence[Mapping[str, Any]] = (),
 ) -> list[dict[str, Any]]:
     """`find` for several labels at once, as on a photo of a shelf: each with `text`, and `vintage` and `colour` if known.
+    `recorded` are wines the person has that are in no table yet: producer, vintage and name.
     The tables are read once for all of them. Raises ValueError for more than anyone reads off a photo."""
     _refuse_too_much(labels)
     own = _own_wines(con)
@@ -446,7 +451,7 @@ def find_each(
     found = [hits(fits) for fits in others]
     about = _references(con, [f for fits in found for f in fits[:limit]])
     answers = [
-        _answer(question, own, fits, there, known, about, limit)
+        _answer(question, own, fits, there, known, about, limit, recorded)
         for question, fits, there in zip(asked, others, found, strict=True)
     ]
     of_these = [
@@ -476,6 +481,7 @@ def _answer(
     known: Mapping[str, int],
     about: Mapping[str, Mapping[str, Any]],
     limit: int,
+    recorded: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     mine = sorted((fit(asked, w, known) for w in own), key=partial(_place_of_own, asked))
     found_mine = [f for f in mine if is_it(f)]
@@ -489,11 +495,50 @@ def _answer(
         "said": _said(found, found_mine, near, general=not found and any(map(is_it, others)))
         if asked.words and not asked.in_another_script
         else _names_nothing(asked),
+        **({"theirs": _theirs(asked, own, found_mine, recorded)} if asked.words else {}),
         "in_the_cellar": [_described_own(f, found_mine, asked) for f in found_mine[:limit]],
         "wines": [_described(f, found, asked, about) for f in found[:limit]],
         "more_wines_fit": max(len(found) - limit, 0),
         "other_wines_like_it": [_told_apart(f) for f in near[:limit]],
     }
+
+
+def _theirs(
+    asked: Question, own: Sequence[Wine], found: Sequence[Fit], recorded: Sequence[Mapping[str, Any]]
+) -> str:
+    """Whether the wine asked for is the person's. "not on record" only when nothing of its maker is here either."""
+
+    def of_the_year(wine: Mapping[str, Any]) -> bool:
+        return asked.vintage is None or asked.vintage in wine["vintages"] or wine.get("vintage") == "undated"
+
+    same = [f.wine for f in found if not doubts(f, found) and of_the_year(f.wine)]
+    for column, status in _HELD:
+        if any(wine[column] for wine in same):
+            return status
+    words = {w.text for w in asked.words}
+    if just := [w for w in recorded if _maker_named(w["producer"], words) and of_the_year(w)]:
+        return f"recorded a moment ago: {just[0]['called']}"
+    if any(wine["bottles_ever"] for wine in same):
+        return "had before"
+    here = [f.wine for f in found] + [w for w in own if _maker_named(w["producer"], words)]
+    called = dict.fromkeys(
+        " ".join(str(w[c]) for c in ("producer", "name", "vintage") if w[c])
+        for w in here
+        if any(w[column] for column, _ in _HELD)
+    )
+    called |= dict.fromkeys(w["called"] for w in recorded if _maker_named(w["producer"], words))
+    if called:
+        return f"may be one of theirs, another wine or year of this maker is here: {'; '.join([*called][:3])}"
+    return "not on record"
+
+
+_HELD = (("bottles_here", "in the cellar"), ("bottles_open", "open"), ("bottles_on_order", "on order"))
+
+
+def _maker_named(producer: str | None, words: set[str]) -> bool:
+    """Whether these words name the maker: all of its own words are among them."""
+    maker = set(words_of(producer or "")) - {w for w in _house_words() if len(w) > 1}
+    return bool(maker) and maker <= words
 
 
 def _place_of_own(asked: Question, fit: Fit) -> tuple[Any, ...]:
@@ -723,26 +768,30 @@ def _told_apart(fit: Fit) -> dict[str, Any]:
 _ON_RECORD = """
 WITH wines AS (
     SELECT wine_id, nullif(producer, 'Unknown producer') AS producer, concat_ws(' ', cuvee, classification) AS name,
-        appellation_label AS place, vintage, is_nv, colour, w.grapes, w.usual_grapes, w.country, w.region,
-        a.hierarchy
+        appellation_label AS place, vintage, is_nv,
+        CASE WHEN NOT starts_with(colour_basis, 'likely') THEN colour END AS colour,
+        CASE WHEN starts_with(colour_basis, 'likely') THEN 'most likely ' || colour END AS likely_colour,
+        w.grapes, w.usual_grapes, w.country, w.region, a.hierarchy
     FROM dim_wines AS w LEFT JOIN dim_appellations AS a USING (appellation_id)
     UNION ALL
-    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, usual_grapes, country, region,
+    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, NULL, grapes, usual_grapes, country, region,
         hierarchy
     FROM mart_cellar_current WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines)
     UNION
-    SELECT wine_id, producer, cuvee, appellation, vintage, NULL, colour, grapes, [], country, region, NULL
+    SELECT wine_id, producer, cuvee, appellation, vintage, NULL, colour, NULL, grapes, [], country, region, NULL
     FROM mart_on_order
     WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines UNION ALL SELECT wine_id FROM mart_cellar_current)
 ),
 bottles AS (
     SELECT wine_id, count(*) FILTER (status = 'in_cellar') AS bottles_here,
+        count(*) FILTER (status = 'opened') AS bottles_open,
         count(*) FILTER (status NOT IN ('on_order', 'cancelled', 'arrived_broken')) AS bottles_ever,
         count(*) FILTER (status = 'on_order') AS bottles_on_order
     FROM fct_cellar_inventory WHERE is_current GROUP BY wine_id
 )
 SELECT wines.* REPLACE (nullif(name, '') AS name),
     coalesce(bottles_here, 0) AS bottles_here, coalesce(bottles_ever, 0) AS bottles_ever,
+    coalesce(bottles_open, 0) AS bottles_open,
     coalesce(bottles_on_order, 0) AS bottles_on_order
 FROM wines LEFT JOIN bottles USING (wine_id) ORDER BY wine_id
 """
@@ -776,4 +825,6 @@ def _every(wine: Wine) -> Iterable[str]:
 def _described_own(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str, Any]:
     shown = ("wine_id", "producer", "name", "place", "vintage", "colour", "bottles_here", "bottles_ever")
     maybe = {k: fit.wine[k] for k in ("bottles_on_order", "look_up") if fit.wine[k]}
+    if fit.wine["likely_colour"]:
+        maybe["colour"] = fit.wine["likely_colour"]
     return {k: fit.wine[k] for k in shown} | maybe | _how_well(fit, found, asked)

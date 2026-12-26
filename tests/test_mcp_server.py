@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from types import SimpleNamespace
 
+import duckdb
 import pytest
 from conftest import export, wine_shop
 from fastmcp import Client
@@ -164,6 +165,186 @@ def test_the_parameters_are_plain_enough_for_every_app(tools):
         for parameter, about in tool.input_schema["properties"].items():
             assert isinstance(about["type"], str) and about["description"], (name, parameter)
             assert about.get("default", "") is not None, (name, parameter)
+
+
+# --- answers first: what is noticed, filled in and only likely ----------------------------------------------------------
+
+
+def outside_wines(lake, places):
+    """Invented X-Wines: for each appellation, so many of each colour, each of another maker unless one is named."""
+    from wine_registry.enrichment import outside
+
+    kinds = {"white": "White", "red": "Red"}
+    rows = [
+        (i, f"Parcel {i}", kinds[colour], place, maker or f"Invented Cellar {i}")
+        for i, (place, colour, maker) in enumerate(
+            (place, colour, maker) for place, colour, count, maker in places for _ in range(count)
+        )
+    ]
+    path = outside.snapshot_path(lake, "xwines")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with duckdb.connect() as con:
+        con.execute(
+            "CREATE TABLE t (WineID BIGINT, WineName VARCHAR, Type VARCHAR, RegionName VARCHAR, WineryName VARCHAR)"
+        )
+        con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?)", rows)
+        con.execute(
+            "COPY (SELECT *, 'Varietal/100%' AS Elaborate, '[]' AS Grapes, '' AS Vintages, '' AS Body, '' AS Acidity,"
+            f" 'France' AS Country, 12.5 AS ABV, 3.5 AS rating, 9::BIGINT AS ratings FROM t) TO '{path}' (FORMAT parquet)"
+        )
+
+
+def colours(lake):
+    with finished.tables(lake, build=False) as reading:
+        found = queries.rows(reading.con, "SELECT producer, colour, colour_basis, drink_by FROM dim_wines")
+    return {row["producer"]: (row["colour"], row["colour_basis"], bool(row["drink_by"])) for row in found}
+
+
+def test_a_colour_that_nothing_tells_is_the_likely_one_and_is_said_so(lake, no_text_model):
+    from wine_registry.enrichment import vivino
+
+    both = "Rully"
+    outside_wines(
+        lake,
+        [
+            (both, "white", 24, None),
+            (both, "red", 2, None),
+            (both, "red", 3, "Domaine Rouge"),
+            (both, "red", 3, "Domaine Lieu"),
+            (both, "white", 1, "Domaine Partage"),
+            (both, "red", 1, "Domaine Partage"),
+            ("Santenay", "white", 14, None),
+            ("Santenay", "red", 10, None),
+        ],
+    )
+    wine = {"appellation_label": both, "vintage": 2022}
+    cellar.add_bottle(lake, producer="Domaine Inconnu", **wine)
+    cellar.add_bottle(lake, producer="Domaine Rouge", cuvee="Parcel", **wine)
+    cellar.add_bottle(lake, producer="Domaine Partage", cuvee="Parcel", **wine)
+    cellar.add_bottle(lake, producer="Domaine Lieu", cuvee="Rully Premier Cru", **wine)
+    cellar.add_bottle(lake, producer="Domaine Dit", colour="red", **wine)
+    cellar.add_bottle(lake, producer="Domaine Cepage", grapes=["Chardonnay", "Pinot Noir"], **wine)
+    cellar.add_bottle(lake, producer="Domaine Moitie", appellation_label="Santenay", vintage=2022)
+    cellar.add_bottle(lake, producer="Domaine Nom", cuvee="Pinot Noir", **wine)
+    warehouse.ensure_fresh(lake)
+
+    found = colours(lake)
+    assert found["Domaine Inconnu"] == ("white", "likely_place", True), "25 of 34, and it gets a window"
+    assert found["Domaine Rouge"][:2] == ("red", "likely_wine"), "their own wine of that name is red"
+    assert found["Domaine Partage"][:2] == (None, "unknown"), "the maker sells that name in both colours"
+    assert found["Domaine Nom"][:2] == (None, "unknown"), "a grape in the name is none to guess against"
+    assert found["Domaine Lieu"][:2] == ("white", "likely_place"), (
+        "a name that is only the place is no same wine"
+    )
+    assert found["Domaine Dit"][:2] == ("red", "stated")
+    assert found["Domaine Cepage"][:2] == (None, "unknown"), "grapes on record weigh more than a share"
+    assert found["Domaine Moitie"][:2] == (None, "unknown"), "a place that is half and half names none"
+    assert not any(line["colour"] for line in lake.rows("raw_wine_records") if line["source"] != "owner")
+
+    with finished.tables(lake, build=False) as reading:
+        asked = queries.to_look_up(reading.con)
+        [palate] = queries.rows(reading.con, "SELECT wines_used FROM mart_palate")
+    assert palate["wines_used"] == 5, "of the eight bought, not the three whose colour is only likely"
+    assert (
+        "colour"
+        in asked[wines.identify({"producer": "Domaine Inconnu"} | wine, wines.on_record(lake)).wine_id][
+            "wanted"
+        ]
+    )
+    assert {w["producer"]: w["colour"] for w in vivino._cellar(lake)}["Domaine Inconnu"] is None, (
+        "nor does it rule out"
+    )
+
+    [bottle] = call("query_cellar", {"words": "Inconnu"})[0]["bottles"]
+    assert bottle["colour"] == "most likely white" and "colour_basis" not in bottle
+    assert bottle["serve_temp_max_c"], "what opening it needs"
+    queue = call("get_drink_now_queue", {"style_filter": "white", "limit": 20})[0]["queue"]
+    assert "most likely white" in {one["colour"] for one in queue}
+    [label] = call("look_up_wine", {"labels": ["Domaine Inconnu Rully red 2022"]})[0]["labels"]
+    assert [w["colour"] for w in label["in_the_cellar"]] == ["most likely white"], (
+        "a likely colour rules none out"
+    )
+
+
+def test_what_the_assistant_filled_in_is_never_the_persons_word(lake, rebuilds):
+    given = WINE | {
+        "vintage": 2021,
+        "colour": "white",
+        "grapes": ["Chardonnay"],
+        "filled_in": {"colour": "found elsewhere"},
+    }
+    shown = call("add_bottle", given, answer=None)[0]
+    assert "white (found elsewhere, not said by you)" in shown["nothing_saved_yet"]
+    call("add_bottle", given)
+    said = {line["source"]: (line["colour"], line["grapes"]) for line in lake.rows("raw_wine_records")}
+    assert said == {"owner": (None, ["Chardonnay"]), "extraction": ("white", None)}
+    [bottle] = cellar.bottles(lake)
+    call("update_bottle", {"bottle_id": bottle, "colour": "red"})
+    assert wines.on_record(lake)[cellar.bottles(lake)[bottle]["wine_id"]]["colour"] == "red"
+
+
+def test_each_label_says_whether_the_wine_is_theirs(lake, no_text_model):
+    wine = {"producer": "Domaine Imaginaire", "appellation_label": "Chablis", "cuvee": "Les Tests"}
+    cellar.add_bottle(lake, **wine, vintage=2021)
+    opened = cellar.add_bottle(lake, producer="Mas Essai", appellation_label="Bandol", vintage=2019)[
+        "bottle_id"
+    ]
+    call("log_tasting_event", {"bottle_id": opened, "status": "opened"})
+    assert mcp_server._renewal(lake).wait(300)  # no build of this test goes on beside its own, or after it
+    warehouse.ensure_fresh(lake)
+    cellar.add_bottle(lake, producer="Clos Inventé", appellation_label="Sancerre", vintage=2022)
+    labels = {
+        "Domaine Imaginaire Les Tests Chablis 2021": "in the cellar",
+        "Mas Essai Bandol 2019": "open",
+        "Clos Inventé Sancerre 2022": "recorded a moment ago",
+        "Domaine Imaginaire Les Tests Chablis 2018": "may be one of theirs",
+        "Domaine Imaginaire Les Tests Chablis Grand Cru Valmur Chardonnay 2021": "may be one of theirs",
+        "Cave Nulle Part Bandol 2020": "not on record",
+    }
+    found = call("look_up_wine", {"labels": [*labels]})[0]["labels"]
+    for (label, status), entry in zip(labels.items(), found, strict=True):
+        assert entry["theirs"].startswith(status), (label, entry["theirs"])
+    assert "offer" not in json.dumps(found)
+    filtered = call("query_cellar", {"words": "Imaginaire", "drink_status": "PAST_PEAK"})[0]
+    assert filtered["theirs"] == "in the cellar, and the other filters leave it out"
+    assert call("query_cellar", {"words": "Clos Inventé"})[0]["theirs"].startswith("recorded a moment ago")
+    assert call("query_cellar", {"words": "Nulle Part"})[0]["theirs"] == "not on record"
+
+
+def test_what_was_stated_of_a_bottle_reaches_the_answer_and_no_score_does(lake, no_text_model):
+    wine = {"producer": "Domaine Imaginaire", "appellation_label": "Chablis", "sweetness": "dry", "abv": 12.5}
+    cellar.add_bottle(lake, **wine, vintage=2021, note="from the tasting room")
+    warehouse.ensure_fresh(lake)
+    [shown] = call("query_cellar")[0]["bottles"]
+    assert (shown["sweetness"], shown["abv"], shown["note"]) == ("dry", 12.5, "from the tasting room")
+    assert shown["portrait"]["of"].startswith("typical of its")
+    assert "high acidity" in shown["portrait"]["typical_of_its_kind"]
+    assert not {"acidity", "stated_axes", "colour_basis"} & shown.keys()
+
+
+def test_where_a_fact_comes_from_is_said_in_plain_words(lake, no_text_model):
+    bottle = cellar.add_bottle(lake, **WINE, vintage=2021)["bottle_id"]
+    warehouse.ensure_fresh(lake)
+    stated = call("explain_bottle", {"bottle_id": bottle})[0]["stated"]
+    assert stated["producer"]["by"] == "you told me"
+
+
+def test_a_filled_in_detail_that_will_not_hold_is_not_shown_as_if_it_did(lake, rebuilds):
+    cellar.add_bottle(lake, **WINE, vintage=2021, colour="red")
+    given = WINE | {"vintage": 2021, "colour": "white", "filled_in": {"colour": "found elsewhere"}}
+    shown = call("add_bottle", given, answer=None)[0]["nothing_saved_yet"]
+    assert "found elsewhere" not in shown and "Not filled in: colour white, on record is red." in shown
+    given |= {"colour": "red", "one_more": True}
+    shown = call("add_bottle", given, answer=None)[0]["nothing_saved_yet"]
+    assert "found elsewhere" not in shown, "their own word is never called found"
+    rose = {
+        "producer": "Mas Essai",
+        "cuvee": "Rosé",
+        "colour": "white",
+        "filled_in": {"colour": "found elsewhere"},
+    }
+    call("add_bottle", rose)
+    assert "white" not in {line["colour"] for line in lake.rows("raw_wine_records")}
 
 
 def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
@@ -1954,7 +2135,7 @@ def test_the_strongest_word_holds_and_the_others_are_shown_beside_it(lake, rebui
     lake.append("raw_wine_records", [later | {"recorded_at": now}])
     abv = call("explain_bottle", {"bottle_id": bottle})[0]["stated"]["abv"]
     rebuilds.wait.set()
-    assert abv["value"] == 13.0 and "owner" in abv["by"].lower()
+    assert abv["value"] == 13.0 and abv["by"] == "you told me"
     assert [other["value"] for other in abv["goes_before"]] == [14.0, 12.5]
 
 

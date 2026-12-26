@@ -63,6 +63,7 @@ select
     wine_id,
     display_name,
     colour,
+    colour_basis,
     drink_status,
     case
         when is_open or at_risk or is_past then 'DRINK_IMMEDIATELY'

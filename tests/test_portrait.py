@@ -148,7 +148,10 @@ def test_a_wine_with_nothing_has_no_portrait(on_record: duckdb.DuckDBPyConnectio
 def test_the_tools_carry_the_portrait(portrait_lake: Lake, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("WINE_REGISTRY_LAKE", str(portrait_lake.root))
     found = mcp_server.query_cellar(words="Quillon")
-    assert len(found["portraits"]) == 2
+    assert {b["portrait"]["of"] for b in found["bottles"]} == {
+        "reviews of this very wine, of this year",
+        portrait.OF["kind"],
+    }
     looked = mcp_server.look_up_wine([f"{HOUSE} Chablis 2019"])["labels"][0]
     of_the_year = "reviews of this very wine, of this year"
     assert {w["portrait"]["of"] for w in looked["in_the_cellar"]} == {of_the_year, portrait.OF["kind"]}
@@ -160,7 +163,7 @@ def test_the_tools_carry_the_portrait(portrait_lake: Lake, monkeypatch: pytest.M
 @pytest.mark.usefixtures("no_text_model")
 def test_many_wines_are_listed_without_portraits(on_record: duckdb.DuckDBPyConnection):
     bottles = [{"wine_id": str(n), "display_name": str(n)} for n in range(portrait.FEW + 1)]
-    assert portrait.of_bottles(on_record, bottles) == {}
+    assert portrait.on_bottles(on_record, bottles) == bottles
     answers = [search.find(on_record, f"{HOUSE} Chablis")] * (portrait.FEW + 1)
     for answer in answers:
         for entry in answer["wines"] + answer["in_the_cellar"]:
@@ -357,7 +360,10 @@ def test_a_cru_is_never_the_wine_of_the_village():
     # The same when the wine has a name of its own and only the place says the cru.
     placed = _subject(name=["tests"], core=["cru", "premier", "tests", "vale"])
     assert _portraits([_review(1, ["acidity+"], core=["tests", "vale"])], placed)["level"] is None
-    assert _portraits([_review(1, ["acidity+"], core=["cru", "premier", "tests"])], placed)["level"] == "year"
+    assert (
+        _portraits([_review(1, ["acidity+"], core=["cru", "premier", "tests", "vale"])], placed)["level"]
+        == "year"
+    )
 
 
 def test_a_name_and_a_grape_guard_each_match():

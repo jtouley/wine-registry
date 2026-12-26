@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_cellar_current
 name: "The cellar now"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -24,7 +24,11 @@ schema:
       - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage."}
-      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour; null when nothing tells it. dim_wines.colour_basis says where it comes from."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour; null when nothing tells it. dim_wines.colour_basis says where it comes from, and whether it is only likely."}
+      - {name: colour_basis, logicalType: string, physicalType: VARCHAR, description: "Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said so."}
+      - {name: sweetness, logicalType: string, physicalType: VARCHAR, description: "Sweetness, when stated."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation."}
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for a sparkling or lightly sparkling wine (dim_wines.is_sparkling)."}
       - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region of the resolved appellation, else as stated."}

@@ -197,6 +197,7 @@ class Change:
             t: [] for t in (PHOTOS, WINES, EVENTS, NOTES, PURPOSES, units.UNITS, WEB)
         }
         self.messages: list[str] = []
+        self.filled: list[str] = []  # the filled-in details of a new bottle that will hold (cellar.py)
 
     def bottle(self, bottle_id: str) -> dict[str, Any]:
         return bottle_among(self.bottles, bottle_id)

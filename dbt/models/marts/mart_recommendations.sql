@@ -5,7 +5,8 @@
 with owned as (
     select distinct
         {{ normalise("w.producer") }} as producer_norm,
-        w.colour,
+        -- A colour that is only likely is none to leave anything out by.
+        case when not starts_with(w.colour_basis, 'likely') then w.colour end as colour,
         -- To leave out what is known already, the usual grapes of its place are good enough.
         case when w.grapes_basis = 'stated' then w.grapes else w.usual_grapes end as grapes,
         len(grapes) > 1 or grapes[1] in (select grape_id from {{ staged('ontology_grapes') }} where is_blend) as is_blend

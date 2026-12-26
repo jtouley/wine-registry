@@ -98,26 +98,27 @@ def of_wines(
         )
     except WarehouseError:  # tables of an older version have no such mart
         return {}
-    silent = [row["wine_id"] for row in rows if not row["level"]]
-    axes = queries.rows(
-        con, "SELECT * FROM dim_wines WHERE wine_id IN (SELECT unnest(?::VARCHAR[]))", [silent]
+    held = queries.rows(
+        con, "SELECT * FROM dim_wines WHERE wine_id IN (SELECT unnest(?::VARCHAR[]))", [list(wine_ids)]
     )
-    alone = {wine["wine_id"]: of_axes(wine) for wine in axes}
+    axes = {wine["wine_id"]: of_axes(wine) or {} for wine in held}
     found = {}
     for row in rows:
-        said = (alone.get(row["wine_id"]) or {}) if not row["level"] else {}
-        if said := said | (worded(row, row["vintage"], counts=counts) or {}):
+        alone = axes.get(row["wine_id"], {})
+        # Where reviews speak, of the axes alone only what is on record for this wine is left to say.
+        if row["level"]:
+            alone = {key: value for key, value in alone.items() if key == "on_record"}
+        if said := alone | (worded(row, row["vintage"], counts=counts) or {}):
             found[row["wine_id"]] = said
     return found
 
 
-def of_bottles(con: duckdb.DuckDBPyConnection, bottles: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """`portraits` of the wines of these bottles by name, when they are only a few."""
-    names = {b["wine_id"]: b["display_name"] for b in bottles}
-    if not names or len(names) > FEW:
-        return {}
-    said = {names[wine_id]: found for wine_id, found in of_wines(con, [*names]).items()}
-    return {"portraits": said} if said else {}
+def on_bottles(con: duckdb.DuckDBPyConnection, bottles: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """These bottles, each with what reviews and pages say of its wine as its `portrait`, when the wines are only a few.
+    A bottle without it gets the one of its axes (queries.for_people)."""
+    wines = {b["wine_id"] for b in bottles}
+    said = of_wines(con, [*wines]) if 0 < len(wines) <= FEW else {}
+    return [{**b, "portrait": said[b["wine_id"]]} if b["wine_id"] in said else dict(b) for b in bottles]
 
 
 def add(

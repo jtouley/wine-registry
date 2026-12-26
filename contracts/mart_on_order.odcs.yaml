@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_on_order
 name: "Bottles on order"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -26,6 +26,7 @@ schema:
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage. Null when the order names none, or the wine has none."}
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour; null when nothing tells it."}
+      - {name: colour_basis, logicalType: string, physicalType: VARCHAR, description: "Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said so."}
       - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region."}
       - {name: appellation, logicalType: string, physicalType: VARCHAR, description: "Resolved appellation name, else as stated."}
