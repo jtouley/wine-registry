@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from datetime import datetime, timedelta
 from typing import Any
 
 import duckdb
@@ -107,22 +108,43 @@ def _stated(lines: Lake, wine_id: str) -> dict[str, Any]:
     of_this.sort(key=lambda line: strongest_first.index(line["source"]))
     holds = wines.merged(of_this).get(wine_id, {})
     said = {name: [line for line in of_this if line.get(name) not in (None, [])] for name in holds}
+    notes = [e for e in wines.latest(lines, _EVENTS).values() if e.get("note")]
     # Nobody states that a wine with a vintage is not a non-vintage one: that follows.
-    return {name: _voices(name, holds[name], lines) for name, lines in said.items() if lines}
+    return {name: _voices(name, holds[name], lines, notes) for name, lines in said.items() if lines}
 
 
-def _voices(name: str, value: Any, lines: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def notes_of(lake: Lake) -> dict[str, str]:
+    """The last note of each bottle, in the words it was recorded with."""
+    events = sorted(wines.latest(lake, _EVENTS).values(), key=lambda e: e["recorded_at"])
+    return {e["bottle_id"]: e["note"] for e in events if e.get("note")}
+
+
+def _voices(
+    name: str, value: Any, lines: Sequence[Mapping[str, Any]], notes: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
     by, *others = lines
-    fact = {"value": value, **_voice(by)}
-    if differing := [{"value": o[name], **_voice(o)} for o in others if o[name] != value]:
+    fact = {"value": value, **_voice(by, notes)}
+    if differing := [{"value": o[name], **_voice(o, notes)} for o in others if o[name] != value]:
         fact["goes_before"] = differing
     return fact
 
 
-def _voice(line: Mapping[str, Any]) -> dict[str, Any]:
+def _voice(line: Mapping[str, Any], notes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     photo = {"photo_sha256": line["photo_sha256"]} if line.get("photo_sha256") else {}
     recorded = _day(line["recorded_at"])
-    return {"by": _SAID_BY[line["source"]], "recorded_on": recorded, **photo}
+    by = _SAID_BY[line["source"]]
+    # What was found has its source in a note of the same change (quiet.py): it is not to be taken for a label.
+    if line["source"] == "extraction" and not photo and (note := _noted_with(line, notes)):
+        by = f"Not said by the owner. Noted with it: “{note}”"
+    return {"by": by, "recorded_on": recorded, **photo}
+
+
+def _noted_with(line: Mapping[str, Any], notes: Sequence[Mapping[str, Any]]) -> str | None:
+    """The note that was written in the same change: its lines are a microsecond apart."""
+    at = datetime.fromisoformat(line["recorded_at"])
+    apart = timedelta(milliseconds=1)
+    near = (e for e in notes if abs(datetime.fromisoformat(e["recorded_at"]) - at) < apart)
+    return next((e["note"] for e in near), None)
 
 
 def _from_the_web(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> dict[str, Any]:

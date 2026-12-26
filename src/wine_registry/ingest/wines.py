@@ -21,6 +21,7 @@ from ..lake import Lake, LakeError
 
 Facts = dict[str, Any]
 RECORDS = "raw_wine_records"
+THE_OWNER = ("owner", "seed")  # sources that are the owner's own word
 _ABOUT_THE_LINE = ("record_id", "wine_id", "source", "photo_sha256", "photo_label", "recorded_at")
 FIELDS = tuple(c for c in contracts.load(RECORDS).columns if c not in _ABOUT_THE_LINE)
 NAMES = ("producer", "cuvee", "appellation_label", "classification")

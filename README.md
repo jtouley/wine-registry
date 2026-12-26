@@ -102,8 +102,9 @@ twelve of these", "They came, one was broken".
 | What you think, and the web | `note_taste`, `what_they_said`, `save_web_pages` |
 
 A tool that changes your cellar first shows what it would save and waits for your yes. Where your app can't show the
-server's own question, that wait is up to the assistant. What was saved can be taken back in one sentence; something you
-said, taken back by its id, goes at once.
+server's own question, that wait is up to the assistant. A detail that you state or correct, such as a colour or a
+price, is saved at once instead. What was saved can be taken back in one sentence; something you said, taken back by its
+id, goes at once.
 
 Before noting what you think of a wine, the assistant asks. To skip that question, put
 `taste: {note_without_asking: true}` in `profile.yaml`: in `lake/` on a computer; for the online server, at the top of your

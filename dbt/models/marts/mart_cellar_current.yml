@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: mart_cellar_current
-    contract_version: 0.3.1
+    contract_version: 0.4.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -33,6 +33,19 @@ models:
     data_type: varchar
     description: Colour; null when nothing tells it. dim_wines.colour_basis says where it comes from,
       and whether it is only likely.
+  - name: colour_basis
+    data_type: varchar
+    description: 'Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said
+      so.'
+  - name: sweetness
+    data_type: varchar
+    description: Sweetness, when stated.
+  - name: abv
+    data_type: double
+    description: Alcohol by volume, percent.
+  - name: classification
+    data_type: varchar
+    description: Classification stated apart from the appellation.
   - name: is_sparkling
     data_type: boolean
     description: True for a sparkling or lightly sparkling wine (dim_wines.is_sparkling).

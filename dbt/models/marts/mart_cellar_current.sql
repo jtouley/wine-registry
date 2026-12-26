@@ -53,6 +53,10 @@ select
         when {{ year }} <= d.peak_end then 'PEAK'
         when {{ year }} <= d.drink_by then 'DRINK_SOON'
     end as drink_status,
+    w.colour_basis,
+    w.sweetness,
+    w.abv,
+    w.classification,
     {% for axis in axes() %}
     w.{{ axis }},
     {% endfor %}

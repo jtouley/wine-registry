@@ -39,6 +39,12 @@ wines as (
     inner join base as b on b.appellation_id = r.appellation_id
     inner join {{ ref('dim_appellations') }} as n on n.appellation_id = r.appellation_id
     left join placed as p on p.appellation_id = r.appellation_id
+    -- A grape in the name tells its own colour, or none: nothing is guessed against it.
+    where
+        not exists (
+            select 1 from {{ staged('ontology_grape_names') }} as g
+            where contains(' ' || {{ normalise("concat_ws(' ', c.cuvee, c.appellation_label)") }} || ' ', ' ' || g.name_norm || ' ')
+        )
 ),
 
 labels as (
@@ -103,5 +109,7 @@ where
             and s.of_all >= {{ var("recommendations")["likely_colour"]["min_wines"] }}
     end
     and (w.covers = [] or list_contains(w.covers, s.colour))
+    -- Where the maker sells that very name in two colours, nothing is better than a guess.
+    and s.wine_id not in (select wine_id from shares where basis = 'wine' and share < 1)
 -- Of a share above a half there is one colour.
 qualify row_number() over (partition by s.wine_id order by s.preference) = 1

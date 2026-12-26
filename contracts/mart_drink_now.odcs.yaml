@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_drink_now
 name: "What to drink now, and how to serve it"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -23,6 +23,7 @@ schema:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
       - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine's name for people, with its vintage (dim_wines.display_name)."}
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour."}
+      - {name: colour_basis, logicalType: string, physicalType: VARCHAR, description: "Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said so."}
       - {name: drink_status, logicalType: string, physicalType: VARCHAR, description: "As in mart_cellar_current."}
       - name: urgency_tier
         logicalType: string

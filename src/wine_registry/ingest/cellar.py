@@ -18,7 +18,7 @@ from typing import Any
 from .. import contracts, ontology, settings
 from ..enrichment import openfoodfacts
 from ..lake import Lake
-from . import blend, drinking, occasions, photos, seeds, wines
+from . import blend, drinking, occasions, photos, quiet, seeds, wines
 from .assistant import handed_in
 from .change import (
     EVENTS,
@@ -92,7 +92,6 @@ _DRUNK = ("drinking", "elsewhere", "past")  # purposes of a wine that adds no bo
 # Purposes for which a photo adds nothing, and what its label is said to have come to.
 _NOT_FROM_A_PHOTO = {"looking": "looked_at", "ordered": "ordered"}
 _READ_AGAIN = ("failed", "skipped")
-_THE_OWNER = ("owner", "seed")  # sources that are the owner's own word
 _OWNERS_ONLY = wines.OF_THE_YEAR  # what makes a bottle another wine is not corrected from a photo
 _PER_BOTTLE = ("purchase_price_usd", "rack_slot")  # what cannot hold for several bottles at once
 _TELLS_APART = (*wines.NAMES, "vintage", "is_nv", "colour", "grapes")  # of a bottle in a question
@@ -141,23 +140,26 @@ def _state(
 ) -> Identity:
     """What is described of a wine, which is a wine on record or becomes one. `of` names photo and label. A `producer` that
     the owner stated for a label without one is a statement of its own: the rest stays the word of the photo."""
-    identity = wines.identify(
-        facts | ({"producer": producer} if producer else {}), change.wines, change.names_before
-    )
+    described = facts | ({"producer": producer} if producer else {})
+    identity = wines.identify(described, change.wines, change.names_before)
+    if source == "owner" and filled_in:
+        identity = _as_stated(change, described, filled_in) or identity
     before = change.wines.get(identity.wine_id, {})
     read = {}
     if source == "owner":  # what nobody said is not the owner's word
-        read = _new_in(change, {k: v for k, v in facts.items() if k in filled_in}, identity.wine_id)
+        read = _to_fill_in(change, facts, filled_in, identity.wine_id)
         facts = {k: v for k, v in facts.items() if k not in filled_in}
     if source == "extraction":
         facts = _new_in(change, facts, identity.wine_id)
+        read = {k: v for k, v in facts.items() if k in filled_in}
     elif source == "owner":  # one more bottle by hand: the names on record stay as they are spelled there
         facts = {k: v for k, v in facts.items() if k not in wines.NAMES or before.get(k) is None}
     if producer and not _producer_is_stated(change, identity.wine_id, producer):
         change.state(identity.wine_id, "owner", producer=producer)
     if facts:
         change.state(identity.wine_id, source, record_id=record_id, **of, **facts)
-    if read:
+    change.filled += list(read)
+    if read and source == "owner":
         change.state(identity.wine_id, "extraction", **read)
     after = change.wines[identity.wine_id]
     if changed := [f for f in wines.FIELDS if wines.unlike(f, before, after)]:
@@ -166,6 +168,35 @@ def _state(
             f"The wine {identity.wine_id} is on record already, and this changes it for all its bottles: {said}."
         )
     return identity
+
+
+def _as_stated(change: Change, described: Facts, filled_in: Collection[str]) -> Identity | None:
+    """The wine on record that is meant by what was stated alone, when a filled-in detail speaks against it: it is no
+    other wine for what an assistant thought."""
+    plain = wines.identify(
+        {k: v for k, v in described.items() if k not in filled_in}, change.wines, change.names_before
+    )
+    wine = change.wines.get(plain.wine_id, {})
+    against = plain.known and any(wines.unlike(f, described, wine) for f in filled_in if f in described)
+    return plain if against else None
+
+
+def _to_fill_in(change: Change, facts: Facts, filled_in: Collection[str], wine_id: str) -> Facts:
+    """What of the filled-in details will hold: a detail that nobody stated, and that the name doesn't speak against."""
+    wine = change.wines.get(wine_id, {})
+    named = {k: v for k, v in (wine | facts).items() if k in wines.NAMES}
+    new = {k: v for k, v in facts.items() if k in filled_in and wine.get(k) in (None, [])}
+    kept = {k: v for k, v in new.items() if not wines.unlike(k, new, named)}
+    for name in filled_in:
+        stands = wine.get(name) if wine.get(name) not in (None, []) else None
+        if name in facts and name not in kept and (stands is None or wines.unlike(name, facts, wine)):
+            why = (
+                f"on record is {wines.worded(name, stands)}"
+                if stands is not None
+                else "the name says otherwise"
+            )
+            change.say(f"Not filled in: {name.replace('_', ' ')} {wines.worded(name, facts[name])}, {why}.")
+    return kept
 
 
 def _is_on_record_as(change: Change, wine_id: str, row: Mapping[str, Any], number: int) -> bool:
@@ -182,7 +213,7 @@ def _keep_which_wine(change: Change, wine_id: str, row: Mapping[str, Any], numbe
 
 def _producer_is_stated(change: Change, wine_id: str, producer: str) -> bool:
     """Did the owner say before who made this wine? If it was somebody else, neither is taken over the other."""
-    stated = change.said_by(wine_id, "producer") in _THE_OWNER
+    stated = change.said_by(wine_id, "producer") in wines.THE_OWNER
     wine = change.wines.get(wine_id, {})
     if stated and wines.unlike("producer", wine, {"producer": producer}):
         change.say(
@@ -2215,7 +2246,7 @@ def _offer_what_it_reads(
         for f in label
         if f not in _OWNERS_ONLY
         and wines.unlike(f, label, wine)
-        and change.said_by(wine_id, f) not in _THE_OWNER
+        and change.said_by(wine_id, f) not in wines.THE_OWNER
         and label[f] not in [names.get(f) for names in before]
     }
     year = {}
@@ -2436,6 +2467,7 @@ def add_bottle(
         "bottle_ids": [bottle_id, *more],
         "wines": [_shown(identity)],
         "fills_in": _stated(change).get(identity.wine_id, {}),
+        "filled": change.filled,
         "messages": change.messages,
     }
 
@@ -2454,12 +2486,23 @@ def _added_since(change: Change, facts: Facts, details: Mapping[str, Any], since
     return None
 
 
-def update_bottle(lake: Lake, bottle_id: str, *, check: bool = False, **fields: Any) -> dict[str, Any]:
+def update_bottle(
+    lake: Lake,
+    bottle_id: str,
+    *,
+    check: bool = False,
+    came_from: str = quiet.SAID,
+    at_once: quiet.Recent | None = None,
+    **fields: Any,
+) -> dict[str, Any]:
     """Record where a bottle is, what it cost, or a detail that was wrong or missing. Only what is given changes.
 
     Another vintage is another wine: the bottle moves to it, and the wine it was taken for stays as it was. A name is
     corrected on the wine itself, for all its bottles, unless the corrected names are those of a wine on record. For a
     bottle that is another wine than the rest, use move_to_wine. `check` only says what it would touch.
+
+    `came_from` is one of quiet.SOURCES: what the person did not say never goes before what they did. With `at_once`
+    nothing was shown to them: only what is new is written, and what has to be asked first comes back as `ask_first`.
     """
     facts, details = split(fields)
     if not facts and not details:
@@ -2467,21 +2510,40 @@ def update_bottle(lake: Lake, bottle_id: str, *, check: bool = False, **fields: 
     with changing(lake) as change:
         bottle = change.bottle(bottle_id)
         _refuse_to_place_a_gone_bottle(bottle, details)
-        wine_id = _correct_wine(change, bottle, facts) if facts else bottle["wine_id"]
+        quiet.refuse_what_cannot_be_said(change, bottle["wine_id"], facts, details.get("note"), came_from)
+        if at_once:
+            facts, details, held = quiet.sorted_out(change, bottle, facts, details, came_from, at_once)
+            if held:
+                return held
+        changed = [*facts, *details]
+        source = quiet.SOURCES[came_from]
+        wine_id = _correct_wine(change, bottle, facts, source) if facts else bottle["wine_id"]
+        if at_once and wine_id != bottle["wine_id"]:
+            return {"recorded": False, "ask_first": "it would make the bottle another wine"}
         vintage = change.wines.get(wine_id, {}).get("vintage")
         refuse_bought_before_the_vintage(vintage, details.get("purchase_date") or _bought(bottle))
 
-        note = {"note": details.pop("note")} if "note" in details else {}
-        place = {k: v for k, v in details.items() if k in PLACE}
-        corrected = {k: v for k, v in details.items() if k not in PLACE}
-        if wine_id != bottle["wine_id"]:
-            corrected["wine_id"] = wine_id
-        if place:
-            change.event(bottle_id, "moved", **place, **({} if corrected else note))
-        if corrected or (note and not place):
-            change.event(bottle_id, "corrected", **corrected, **note)
+        _lines_of_a_bottle(change, bottle, wine_id, details)
         change.check() if check else change.write()
-    return _updated(change, bottle, wine_id)
+        if at_once:
+            at_once.add(lake.root, wine_id)  # before the next writer looks
+    return _updated(change, bottle, wine_id) | ({"changed": changed} if at_once else {})
+
+
+def _lines_of_a_bottle(
+    change: Change, bottle: Mapping[str, Any], wine_id: str, details: dict[str, Any]
+) -> None:
+    """The events of a change of one bottle: where it is now, and what else is put right about it."""
+    bottle_id = bottle["bottle_id"]
+    note = {"note": details.pop("note")} if "note" in details else {}
+    place = {k: v for k, v in details.items() if k in PLACE}
+    corrected = {k: v for k, v in details.items() if k not in PLACE}
+    if wine_id != bottle["wine_id"]:
+        corrected["wine_id"] = wine_id
+    if place:
+        change.event(bottle_id, "moved", **place, **({} if corrected else note))
+    if corrected or (note and not place):
+        change.event(bottle_id, "corrected", **corrected, **note)
 
 
 def state_no_year(lake: Lake, bottle_ids: Iterable[str]) -> dict[str, Any]:
@@ -2540,7 +2602,7 @@ def correct_from_photo(
                 f"The photo cannot correct {', '.join(str(f)[:40] for f in unread) if fields else 'nothing'}. It reads"
                 f" {', '.join(f for f in label if f not in _OWNERS_ONLY) or 'no name'}."
             )
-        if owners := [f for f in fields if change.said_by(bottle["wine_id"], f) in _THE_OWNER]:
+        if owners := [f for f in fields if change.said_by(bottle["wine_id"], f) in wines.THE_OWNER]:
             raise ValueError(
                 f"{', '.join(owners)}: the owner stated this, which counts more than a photo. If the photo is right,"
                 " they correct it with update_bottle."

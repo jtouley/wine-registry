@@ -29,6 +29,7 @@ class Confirmations:
         self._key = secrets.token_bytes(32)
         self._used: dict[str, tuple[str, dict[str, Any]]] = {}  # the call it was used for, and the answer
         self._locks: dict[str, anyio.Lock] = {}
+        self._from: dict[str, str] = {}  # by value: who said what was shown, where that was not the person
 
     def give(self, shown: str, good_for: int | None = None) -> str:
         """A value that stands for a yes to what is shown, should the person give one. No two are alike."""
@@ -42,6 +43,13 @@ class Confirmations:
         if value in self._used or _until(start) < time.time():
             return False
         return hmac.compare_digest(signature.encode(), self._signed(start, shown).encode())
+
+    def note_source(self, value: str, came_from: str) -> None:
+        self._from[value] = came_from
+
+    def source_of(self, value: str) -> str | None:
+        """Where what was shown for this yes came from, for a second call that leaves it out."""
+        return self._from.get(value)
 
     def use(self, value: str, call: str, answer: Mapping[str, Any]) -> None:
         """Something was saved with it: `answer` is what the same call gets from now on."""
@@ -69,6 +77,8 @@ class Confirmations:
     def _forget_the_old(self) -> None:
         for value in [value for value in self._used if _until(value) < time.time()]:
             del self._used[value]
+        for value in [value for value in self._from if _until(value) < time.time()]:
+            del self._from[value]
 
 
 def _until(value: str) -> int:

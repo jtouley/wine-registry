@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: mart_recommendations
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   columns:
   - name: reference_id
     data_type: varchar
