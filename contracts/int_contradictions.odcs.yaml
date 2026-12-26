@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_contradictions
 name: "Events that contradict others"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -50,7 +50,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "What stands against it, in words."
-        customProperties: [{property: sourceField, value: contradiction}, {property: mapped, value: {map: {never_acquired: "", ordered_again: ", though it was ordered before", acquired_again: ", though it was acquired before", never_ordered: ", though it was never on order", settled_otherwise: ", though it ", before_it_arrived: ", though it has not arrived", after_the_end: ", after it was ", before_it_was_ordered: ", before it was ordered on ", before_it_was_acquired: ", before it was acquired on "}, otherwise: ""}}]
+        customProperties: [{property: sourceField, value: contradiction}, {property: mapped, value: {map: {never_acquired: "", ordered_again: ", though it was ordered before", acquired_again: ", though it was acquired before", never_ordered: ", though it was never on order", settled_otherwise: ", though it ", before_it_arrived: ", though it has not arrived", after_the_end: ", after it was ", before_it_was_ordered: ", before it was ordered on ", before_it_was_acquired: ", before it was acquired on "}}}]
       - name: other_event
         logicalType: string
         physicalType: VARCHAR

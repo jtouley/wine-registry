@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_speaking_grapes
 name: "The stated grape that speaks for a wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -40,7 +40,7 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "Whether it sparkles, in words."
-        enum: [{value: opinion}, {value: request}, {value: choice}, {value: refusal}]
+        enum: [{value: "sparkling "}, {value: "still "}, {value: ""}]
         customProperties: [{property: expression, value: "case when told_sparkling then 'sparkling ' when not told_sparkling then 'still ' else '' end"}]
       - {name: main_name, logicalType: string, physicalType: VARCHAR, description: "The name of the main grape.", customProperties: [{property: expression, value: "stated[1].name"}]}
       - {name: main_grape, logicalType: string, physicalType: VARCHAR, description: "The main grape, when the ontology knows it.", customProperties: [{property: expression, value: "stated[1].grape_id"}]}

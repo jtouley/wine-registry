@@ -2,8 +2,8 @@
 select
     cast(src."note_id" as varchar) as "note_id",
     cast(src."bottle_id" as varchar) as "bottle_id",
-    cast(j1."__j1_wine_id" as varchar) as "wine_of_the_bottle",
-    coalesce(cast(j1."__j1_wine_id" as varchar), cast(src."wine_id" as varchar)) as "wine_id",
+    cast(j1."__j1_there" is not null as boolean) as "knows_the_bottle",
+    coalesce(cast(j2."__j2_wine_id" as varchar), cast(src."wine_id" as varchar)) as "wine_id",
     cast(src."opened_at" as timestamp) as "opened_at",
     cast(src."photo_sha256" as varchar) as "photo_sha256",
     cast(src."acidity" as double) as "acidity",
@@ -19,14 +19,15 @@ select
     cast(src."venue" as varchar) as "venue",
     cast(src."menu_price_usd" as double) as "menu_price_usd",
     cast(src."menu_price_for" as varchar) as "menu_price_for",
-    cast((bottle_id is null or wine_of_the_bottle is not null) as boolean) as "is_on_record",
-    cast(j2."__j2_noted_at" as timestamp) as "noted_at",
-    cast(j3."__j3_noted_at" as timestamp) as "fault_noted_at",
-    cast(j3."__j3_opened_on" as date) as "fault_opened_on",
-    cast(j3."__j3_found_on" as date) as "fault_found_on",
+    cast((bottle_id is null or knows_the_bottle) as boolean) as "is_on_record",
+    cast(j3."__j3_noted_at" as timestamp) as "noted_at",
+    cast(j4."__j4_noted_at" as timestamp) as "fault_noted_at",
+    cast(j4."__j4_opened_on" as date) as "fault_opened_on",
+    cast(j4."__j4_found_on" as date) as "fault_found_on",
     coalesce(cast(({{ said_of_the_fault("noted_at", "fault_noted_at", "fault_opened_on", "fault_found_on") }}) as boolean), false) as "is_faulty"
 from {{ ref('raw_tasting_notes') }} as src
-left join (select "bottle_id" as "__key1", "wine_id" as "__j1_wine_id" from {{ ref('int_bottles') }}) as j1 on src."bottle_id" = j1."__key1"
-left join (select "kind" as "__key1", "id" as "__key2", "noted_at" as "__j2_noted_at" from {{ ref('int_first_lines') }}) as j2 on j2."__key1" = 'tasting' and src."note_id" = j2."__key2"
-left join (select "bottle_id" as "__key1", "noted_at" as "__j3_noted_at", "opened_on" as "__j3_opened_on", "found_on" as "__j3_found_on" from {{ ref('int_faulty_bottles') }}) as j3 on src."bottle_id" = j3."__key1"
+left join (select "bottle_id" as "__key1", "wine_id" as "__j2_wine_id" from {{ ref('int_bottles') }}) as j2 on src."bottle_id" = j2."__key1"
+left join (select "kind" as "__key1", "id" as "__key2", "noted_at" as "__j3_noted_at" from {{ ref('int_first_lines') }}) as j3 on j3."__key1" = 'tasting' and src."note_id" = j3."__key2"
+left join (select "bottle_id" as "__key1", "noted_at" as "__j4_noted_at", "opened_on" as "__j4_opened_on", "found_on" as "__j4_found_on" from {{ ref('int_faulty_bottles') }}) as j4 on src."bottle_id" = j4."__key1"
+left join (select "bottle_id" as "__key1", true as "__j1_there" from {{ ref('int_bottles') }}) as j1 on src."bottle_id" = j1."__key1"
 where ({{ stands("taken_back") }}) and "is_on_record"

@@ -20,10 +20,14 @@ select
     cast((last_value(provenance_risk ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)) as varchar) as "provenance_risk",
     cast((min(occurred_at) filter (where event_type = 'opened') over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)) as timestamp) as "first_opened_at",
     cast((max(occurred_at) filter (where event_type = 'opened') over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)) as timestamp) as "last_opened_at",
-    cast(case when src."event_type" is null then null when src."event_type" = 'ordered' then 'on_order' when src."event_type" = 'acquired' then 'in_cellar' when src."event_type" = 'opened' then 'opened' when src."event_type" = 'consumed' then 'consumed' when src."event_type" = 'gifted' then 'gifted' when src."event_type" = 'corked' then 'corked' when src."event_type" = 'flawed_premox' then 'flawed_premox' when src."event_type" = 'flawed_other' then 'flawed_other' when src."event_type" = 'cancelled' then 'cancelled' when src."event_type" = 'arrived_broken' then 'arrived_broken' end as varchar) as "event_status",
+    cast(made."__made_event_status" as varchar) as "event_status",
     cast((last_value(event_status ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)) as varchar) as "status",
     cast((last_value(event_status ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)) as varchar) as "prior_status",
     cast((storage_unit is not null and storage_unit is distinct from last_value(storage_unit ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)) as boolean) as "changes_place",
     cast((lead(event_id) over (partition by bottle_id order by place, event_id) is null) as boolean) as "is_current"
 from {{ ref('int_bottle_events') }} as src
+cross join (
+    select
+        case when src."event_type" is null then null when src."event_type" = 'ordered' then 'on_order' when src."event_type" = 'acquired' then 'in_cellar' when src."event_type" = 'opened' then 'opened' when src."event_type" = 'consumed' then 'consumed' when src."event_type" = 'gifted' then 'gifted' when src."event_type" = 'corked' then 'corked' when src."event_type" = 'flawed_premox' then 'flawed_premox' when src."event_type" = 'flawed_other' then 'flawed_other' when src."event_type" = 'cancelled' then 'cancelled' when src."event_type" = 'arrived_broken' then 'arrived_broken' when src."event_type" = 'moved' then null when src."event_type" = 'corrected' then null when src."event_type" = 'entered_by_mistake' then null else error('event_status: a value of event_type is not in mapped') end as "__made_event_status"
+) as made
 where is_possible

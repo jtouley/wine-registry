@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: int_tasting_notes
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: note_id
     data_type: varchar
@@ -17,9 +17,9 @@ models:
   - name: bottle_id
     data_type: varchar
     description: The bottle tasted. Null for a wine that was never in the cellar.
-  - name: wine_of_the_bottle
-    data_type: varchar
-    description: The wine that its bottle is known to hold. Null when that is not on record.
+  - name: knows_the_bottle
+    data_type: boolean
+    description: Its bottle is on record.
   - name: wine_id
     data_type: varchar
     description: The wine tasted. A row of dim_wines only when its appellation resolved.
@@ -105,6 +105,10 @@ models:
           select 'not_null_note_id' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "note_id" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_note_id)') else not (value = 0.0) end
+          union all
+          select 'not_null_knows_the_bottle' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "knows_the_bottle" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_knows_the_bottle)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)

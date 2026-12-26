@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_tasting_notes
 name: Tasting notes by wine
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -25,11 +25,12 @@ schema:
     properties:
       - {name: note_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the note.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle tasted. Null for a wine that was never in the cellar."}
-      - name: wine_of_the_bottle
-        logicalType: string
-        physicalType: VARCHAR
-        description: "The wine that its bottle is known to hold. Null when that is not on record."
-        customProperties: [{property: from, value: bottle.wine_id}]
+      - name: knows_the_bottle
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its bottle is on record."
+        customProperties: [{property: matching, value: {model: int_bottles, "on": {bottle_id: bottle_id}}}]
       - name: wine_id
         logicalType: string
         physicalType: VARCHAR
@@ -62,7 +63,7 @@ schema:
         physicalType: BOOLEAN
         required: true
         description: "It is of a wine that was never in the cellar, or of a bottle on record."
-        customProperties: [{property: expression, value: bottle_id is null or wine_of_the_bottle is not null}]
+        customProperties: [{property: expression, value: bottle_id is null or knows_the_bottle}]
       - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first written, UTC.", customProperties: [{property: from, value: first_line.noted_at}]}
       - {name: fault_noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When a fault of the bottle was first written, UTC.", customProperties: [{property: from, value: fault.noted_at}]}
       - {name: fault_opened_on, logicalType: date, physicalType: DATE, description: "The day a faulty bottle was first opened.", customProperties: [{property: from, value: fault.opened_on}]}

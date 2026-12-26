@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_speaking_grapes
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -97,7 +97,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (enum_colour)') else not (value = 0.0) end
           union all
           select 'enum_kind' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "kind" IS NOT NULL AND "kind" NOT IN ('opinion', 'request', 'choice', 'refusal')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "kind" IS NOT NULL AND "kind" NOT IN ('sparkling ', 'still ', '')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_kind)') else not (value = 0.0) end
         reads:
           '{int_wine_claims}': int_wine_claims

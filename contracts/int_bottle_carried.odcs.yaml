@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_carried
 name: "Bottles after each of their events"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -109,7 +109,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "What the event alone makes of the bottle. Null for one that changes nothing of that."
-        customProperties: [{property: sourceField, value: event_type}, {property: mapped, value: {map: {ordered: on_order, acquired: in_cellar, opened: opened, consumed: consumed, gifted: gifted, corked: corked, flawed_premox: flawed_premox, flawed_other: flawed_other, cancelled: cancelled, arrived_broken: arrived_broken}, otherwise: null}}]
+        customProperties: [{property: sourceField, value: event_type}, {property: mapped, value: {map: {ordered: on_order, acquired: in_cellar, opened: opened, consumed: consumed, gifted: gifted, corked: corked, flawed_premox: flawed_premox, flawed_other: flawed_other, cancelled: cancelled, arrived_broken: arrived_broken, moved: null, corrected: null, entered_by_mistake: null}}}]
       - name: status
         logicalType: string
         physicalType: VARCHAR
