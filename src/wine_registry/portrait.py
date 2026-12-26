@@ -6,27 +6,36 @@ when it is asked. No review is quoted and no model is asked: words are counted.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from typing import Any
 
 import duckdb
 import jinja2
 
-from . import queries, settings
+from . import ontology, queries, settings
 from .warehouse import WarehouseError
 
 FEW = 6  # wines shown, at most, for an answer to carry their portraits: more would be cut off by chat apps
 _FEW_WORDS = 3  # of sweetness, and of how it is made
 _TASTES = 5
-# What each level rests on, so that the kind's traits are never called the wine's.
+# What each level rests on.
 OF = {
     "year": "reviews or pages of this very wine, of this year",
     "wine": "reviews of this wine in other years, not in this one",
-    "maker": "the maker's other wines of this kind at that place, not this wine",
+    "maker": "reviews of the maker's other wines there, not of this wine",
     "kind": "this kind of wine (the grape at that place), not this wine",
 }
 _WHATEVER_THE_YEAR = "reviews of this wine, whatever the year"
+_UNCOUNTED = "nothing that could be counted"
+_TYPICAL = {
+    "grape": "typical of its grape, nobody's words on this wine",
+    "appellation": "typical of its appellation, nobody's words on this wine",
+    "colour": "typical of its colour, nobody's words on this wine",
+    "label": "typical of the kind of blend its name gives, nobody's words on this wine",
+    "vivino": "how people on Vivino find it",
+    "stated": "what is on record for this wine",
+}
 
 
 @cache
@@ -86,10 +95,17 @@ def of_wines(
         )
     except WarehouseError:  # tables of an older version have no such mart
         return {}
+    silent = [row["wine_id"] for row in rows if not row["level"]]
+    axes = queries.rows(
+        con, "SELECT * FROM dim_wines WHERE wine_id IN (SELECT unnest(?::VARCHAR[]))", [silent]
+    )
+    alone = {wine["wine_id"]: of_axes(wine) for wine in axes}
     found = {}
     for row in rows:
-        if said := worded(row, row["vintage"]):
-            found[row["wine_id"]] = said | ({"rests_on": rests_on(row)} if rests else {})
+        said = (alone.get(row["wine_id"]) or {}) if not row["level"] else {}
+        if said := said | (worded(row, row["vintage"]) or {}):
+            made_of = {"rests_on": rests_on(row)} if rests and row["level"] else {}
+            found[row["wine_id"]] = said | made_of
     return found
 
 
@@ -128,22 +144,77 @@ def add(
 
 
 def worded(row: Mapping[str, Any], vintage: int | None) -> dict[str, Any] | None:
-    """A row of the macro in words; None when there is nothing to say."""
+    """A row of the macro in words; None when there is nothing to say. Its two parts never mix: what is said of the wine
+    or of its kind, and what set other years apart from that kind."""
+    portrait = _of_the_level(row, vintage) if row["level"] else {}
+    if apart := _set_apart(row):
+        portrait["sets_it_apart"] = apart
+    return portrait or None
+
+
+def _of_the_level(row: Mapping[str, Any], vintage: int | None) -> dict[str, Any]:
+    level = row["level"]
     said = _one_way([code.rsplit(" ", 1) for code in row["said"]], row["disagrees"])
-    if level := row["level"]:
-        of = _WHATEVER_THE_YEAR if level == "wine" and vintage is None else OF[level]
-        count = row["reviews"] + row["pages"]
-        portrait = {
-            "of": of,
-            "reviews": count,
-            "they_say": _sentence(said) or "nothing that could be counted",
-        }
-        if row["disagrees"]:
-            portrait["they_disagree_on"] = ", ".join(_axis_name(axis) for axis in row["disagrees"])
-        return portrait
-    if usual := ", ".join(_axis_word(code) for code in row.get("usual") or []):
-        return {"of": "nobody's words on this wine", "typical_of_its_kind": usual}
-    return None
+    of = _WHATEVER_THE_YEAR if level == "wine" and vintage is None else OF[level]
+    key = "typical_of_its_kind" if level == "kind" else "they_say"
+    found = {"of": of, "reviews": row["reviews"] + row["pages"], key: _sentence(said) or _UNCOUNTED}
+    if years := _years(row.get("year_from"), row.get("year_to")):
+        found["years"] = years
+    if row["disagrees"]:
+        found["they_disagree_on"] = ", ".join(_axis_name(axis) for axis in row["disagrees"])
+    return found
+
+
+def _set_apart(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    if not (codes := row.get("sets_apart")):
+        return None
+    found = {
+        "of": OF[row["apart_level"]],
+        "reviews": row["apart_reviews"],
+        "years": _years(row["apart_year_from"], row["apart_year_to"]),
+        "words": ", ".join([code.partition(":")[2] for code in codes][:_TASTES]),
+    }
+    return {key: value for key, value in found.items() if value}
+
+
+def _years(first: int | None, last: int | None) -> str | None:
+    if not first:
+        return None
+    return str(first) if first == last else f"{first}-{last}"
+
+
+def axis_words(codes: Iterable[str]) -> str:
+    """ "acidity+", "oak_level-" in words: "high acidity, little or no oak"."""
+    return ", ".join(_axis_word(code) for code in codes)
+
+
+def axis_codes(wine: Mapping[str, Any]) -> list[str]:
+    """The axes of a wine that are clearly high (+) or low (-). Nobody asks a white for its tannin."""
+    rule = settings.config("search")["portrait"]
+    found = []
+    for axis in ontology.axes():
+        value = wine.get(axis)
+        if value is None or (axis == "tannin" and wine.get("colour") in ("white", "rose")):
+            continue
+        if value >= rule["high_from"] or value <= rule["low_to"]:
+            found.append(axis + ("+" if value >= rule["high_from"] else "-"))
+    return found
+
+
+def of_axes(wine: Mapping[str, Any]) -> dict[str, str] | None:
+    """The `portrait` of a row with the axes, structure_basis, stated_axes and colour; None with nothing to say."""
+    codes = axis_codes(wine)
+    basis = wine.get("structure_basis")
+    if not codes or basis not in _TYPICAL:
+        return None
+    stated = [c for c in codes if c[:-1] in (wine.get("stated_axes") or [])]
+    other = [c for c in codes if c not in stated]
+    said = {"of": _TYPICAL[basis] if other else _TYPICAL["stated"]}
+    if stated:
+        said["on_record"] = axis_words(stated)
+    if other:
+        said["typical_of_its_kind"] = axis_words(other)
+    return said
 
 
 def rests_on(row: Mapping[str, Any]) -> dict[str, Any]:

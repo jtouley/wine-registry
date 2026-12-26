@@ -128,10 +128,10 @@ def test_another_year_gets_the_kind_and_says_so_and_never_the_other_years(
     assert (row["level"], row["reviews"]) == ("kind", len(REVIEWS))
     said = portrait.of_wines(on_record, ["later"], rests=True)["later"]
     assert said["of"] == portrait.OF["kind"]
-    assert said["they_say"].startswith("high acidity (")
-    assert "lemon (" in said["they_say"]
+    assert said["typical_of_its_kind"].startswith("high acidity (")
+    assert "lemon (" in said["typical_of_its_kind"]
     # One review alone says vanilla: a rare single mention is left out. So is the other side of an axis.
-    assert "vanilla" not in said["they_say"] and "soft acidity" not in said["they_say"]
+    assert "vanilla" not in said["typical_of_its_kind"] and "soft acidity" not in said["typical_of_its_kind"]
     assert said["rests_on"] == {"level": "kind", "reviews": 7, "years_of_them": "2012-2019"}
 
 
@@ -243,7 +243,7 @@ def test_what_reviews_disagree_on_is_named():
     assert row["disagrees"] == ["body"]
     said = portrait.worded(row | {"pages": 0}, 2020)
     assert said == {"of": portrait.OF["year"], "reviews": 5, "they_say": "full body (3), light body (2)",
-                    "they_disagree_on": "body"}  # fmt: skip
+                    "years": "2020", "they_disagree_on": "body"}  # fmt: skip
 
 
 def test_a_white_is_not_asked_for_its_tannin():
@@ -254,19 +254,61 @@ def test_a_white_is_not_asked_for_its_tannin():
     ]
 
 
-def test_where_nobody_said_anything_the_usual_of_the_kind_is_given_as_that():
-    row = {
-        "level": None,
-        "reviews": 0,
-        "pages": 0,
-        "said": [],
-        "disagrees": [],
-        "usual": ["acidity+", "oak_level-"],
+def _years_and_kind(taste_of_the_wine: list[str], **more: Any) -> list[Row]:
+    """Two reviews of the wine in other years, and eight of others of its kind, one of which says peach."""
+    own = [_review(n, taste_of_the_wine, vintage=2014 + n, **more) for n in range(2)]
+    others = [_review(n, ["acidity+"], maker_key="brevet") for n in range(2, 10)]
+    others[0]["codes"] = ["taste:peach"]
+    return own + others
+
+
+def test_what_other_years_said_more_than_their_kind_sets_the_wine_apart():
+    row = _portraits(_years_and_kind(["taste:peach", "made:lees"]), _subject(vintage=2022))
+    assert (row["level"], row["apart_level"], row["apart_reviews"]) == ("kind", "wine", 2)
+    assert (row["apart_year_from"], row["apart_year_to"]) == (2014, 2015)
+    assert row["sets_apart"] == ["made:lees", "taste:peach"]
+    said = portrait.worded(row, 2022)
+    assert said is not None
+    assert said["sets_it_apart"] == {
+        "of": portrait.OF["wine"],
+        "reviews": 2,
+        "years": "2014-2015",
+        "words": "lees, peach",
     }
-    assert portrait.worded(row, None) == {
-        "of": "nobody's words on this wine",
+    # What the kind says as often is no mark of the wine, and one review is too few.
+    alike = [r | {"codes": ["acidity+"]} for r in _years_and_kind([])]
+    assert _portraits(alike, _subject(vintage=2022))["sets_apart"] == []
+    assert _portraits(_years_and_kind(["made:lees"])[1:], _subject(vintage=2022))["apart_level"] is None
+
+
+def test_the_makers_other_wines_speak_only_where_nothing_is_stored_of_the_wine():
+    others = _years_and_kind(["made:lees"], core=["vigne"])
+    row = _portraits(others, _subject(vintage=2022))
+    assert (row["apart_level"], row["sets_apart"]) == ("maker", ["made:lees"])
+    said = portrait.worded(row, 2022)
+    assert (
+        said is not None
+        and said["sets_it_apart"]["of"] == "reviews of the maker's other wines there, not of this wine"
+    )
+    assert _portraits([*others, _review(20, [], vintage=2015)], _subject(vintage=2022))["apart_level"] is None
+
+
+def test_without_reviews_the_axes_are_said_as_what_they_rest_on():
+    wine = {
+        "structure_basis": "grape",
+        "colour": "white",
+        "stated_axes": [],
+        "acidity": 4.5,
+        "oak_level": 0.0,
+    }
+    wine |= {"tannin": 0.0, "body": 2.5}
+    assert portrait.of_axes(wine) == {
+        "of": "typical of its grape, nobody's words on this wine",
         "typical_of_its_kind": "high acidity, little or no oak",
     }
+    assert portrait.of_axes(wine | {"stated_axes": ["acidity"]})["on_record"] == "high acidity"
+    assert portrait.of_axes(wine | {"structure_basis": "unknown"}) is None
+    assert portrait.of_axes({"structure_basis": "grape", "body": 2.5}) is None
 
 
 def test_tables_of_an_older_version_give_no_portrait_and_no_error():

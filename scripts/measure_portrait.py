@@ -8,7 +8,13 @@ kind for wine and maker, all reviews of the grape and colour for kind. A: direct
 B: distance of the axes of dim_reference_wines. C: share of the five most said taste words that the target says.
 `year` can't be measured so: a source has one review of a wine and year.
 
-Usage: measure_portrait.py <lake folder> [--targets N]
+That compares a few reviews with the average of many, which the many win by less noise alone. So `--apart` asks another
+question, on a sample that leaves out those targets: does what sets a wine apart from its kind in other years come back in
+the year held out? Words: those of the evidence said at a clearly higher rate than by the kind (smoothed towards it), their
+hit rate in the target against the kind's rate of the same words (lift). Axes: the kind's mean moved towards the wine's by
+n/(n+k), k chosen on a part of the sample that is not reported, against the kind's mean alone.
+
+Usage: measure_portrait.py <lake folder> [--targets N] [--apart]
 """
 
 from __future__ import annotations
@@ -31,13 +37,21 @@ TOGETHER = 500
 COUNTS = (1, 2, 3, 5, 10)
 
 
-def targets(con: duckdb.DuckDBPyConnection, count: int) -> None:
+_TARGETS = "has_text AND vintage IS NOT NULL AND len(codes) > 0 AND colour IS NOT NULL"
+
+
+def targets(con: duckdb.DuckDBPyConnection, count: int, seed: str = "20261225", left_out: int = 0) -> None:
+    """The first `count` reviews by the seeded hash, without the first `left_out` of the first measurement."""
     con.execute(
         f"""
         CREATE TEMP TABLE targets AS
-        SELECT row_number() OVER (ORDER BY md5('20261225' || reference_id))::INTEGER AS subject_id, *
-        FROM mart_review_words
-        WHERE has_text AND vintage IS NOT NULL AND len(codes) > 0 AND colour IS NOT NULL
+        WITH used AS (
+            SELECT reference_id FROM mart_review_words WHERE {_TARGETS}
+            ORDER BY md5('20261225' || reference_id) LIMIT {left_out}
+        )
+        SELECT row_number() OVER (ORDER BY md5('{seed}' || reference_id))::INTEGER AS subject_id, *
+        FROM mart_review_words ANTI JOIN used USING (reference_id)
+        WHERE {_TARGETS}
         QUALIFY subject_id <= {count}
         """  # noqa: S608
     )
@@ -162,9 +176,8 @@ def _paired(
             yield level, mine.reviews, (measures(target, mine), measures(target, base))
 
 
-def compare(con: duckdb.DuckDBPyConnection, count: int) -> None:
-    targets(con, count)
-    wanted = {
+def _wanted(con: duckdb.DuckDBPyConnection) -> dict[int, dict[str, Any]]:
+    return {
         row["subject_id"]: row
         for row in queries.rows(
             con,
@@ -174,6 +187,11 @@ def compare(con: duckdb.DuckDBPyConnection, count: int) -> None:
             """,  # noqa: S608
         )
     }
+
+
+def compare(con: duckdb.DuckDBPyConnection, count: int) -> None:
+    targets(con, count)
+    wanted = _wanted(con)
     broad = of_grape_and_colour(con)
     pairs: dict[tuple[str, int], list[tuple[Any, Any]]] = defaultdict(list)
     enough = settings.config("search")["portrait"]["enough"]
@@ -212,15 +230,120 @@ def report(pairs: Mapping[tuple[str, int], Sequence[tuple[Any, Any]]], enough: M
         )
 
 
+# --- what sets a wine apart ------------------------------------------------------------------------------------------
+
+APART = ("wine", "maker")
+REPORTED, TUNING = 6000, 4000  # targets of the report, then those that only choose k
+KS = (1, 2, 4, 8, 16, 32)
+AT_LEAST, PRIOR, TIMES, ABOVE = (
+    2,
+    5,
+    1.5,
+    0.05,
+)  # rule2: reviews, pseudocount, rate over the kind's, and by so much
+
+
+def _sets_apart(evidence: Summary, kind: Summary) -> dict[str, float]:
+    """The words the evidence says clearly more than the kind, each with the kind's share of it."""
+    found = {}
+    for code, said in evidence.codes.items():
+        rate = kind.codes[code] / kind.reviews
+        smoothed = (said + PRIOR * rate) / (evidence.reviews + PRIOR)
+        counted = code.startswith(("taste:", "sweet:", "made:")) and said >= AT_LEAST
+        if counted and smoothed >= max(TIMES * rate, rate + ABOVE):
+            found[code] = rate
+    return found
+
+
+def _axis_errors(
+    target: Mapping[str, Any], evidence: Summary, kind: Summary
+) -> dict[int, tuple[float, float]] | None:
+    """For each k the mean error over the axes of the kind moved towards the evidence, and of the kind alone."""
+    found: dict[int, list[tuple[float, float]]] = defaultdict(list)
+    for axis in AXES:
+        if target[axis] is None or not evidence.axes[axis][1] or not kind.axes[axis][1]:
+            continue
+        of_kind = kind.axes[axis][0] / kind.axes[axis][1]
+        total, n = evidence.axes[axis]
+        for k in KS:
+            moved = of_kind + n / (n + k) * (total / n - of_kind)
+            found[k].append((abs(target[axis] - moved), abs(target[axis] - of_kind)))
+    if not found:
+        return None
+    return {k: (sum(a for a, _ in v) / len(v), sum(b for _, b in v) / len(v)) for k, v in found.items()}
+
+
+def _apart_of(
+    con: duckdb.DuckDBPyConnection, wanted: Mapping[int, Mapping[str, Any]], needs: int
+) -> Iterator[tuple[int, str, Any, Any]]:
+    """For each target and level with enough evidence and kind: the words' hits and expected, and the axis errors."""
+    for first in range(0, len(wanted), TOGETHER):
+        for subject, levels in _levels_of(con, first).items():
+            kind = levels.get("kind")
+            if kind and kind.reviews >= needs:
+                yield from _of_target(subject, wanted[subject], levels, kind)
+
+
+def _of_target(
+    subject: int, target: Mapping[str, Any], levels: Mapping[str, Summary], kind: Summary
+) -> Iterator[tuple[int, str, Any, Any]]:
+    for level in APART:
+        evidence = levels.get(level)
+        if evidence and evidence.reviews >= AT_LEAST:
+            words = _sets_apart(evidence, kind)
+            hits = (sum(w in target["codes"] for w in words), sum(words.values())) if words else None
+            yield subject, level, hits, _axis_errors(target, evidence, kind)
+
+
+def _lift(found: Sequence[tuple[float, float]]) -> tuple[float, float, float]:
+    """Hits over what the kind would give, and its paired bootstrap interval at 95 %."""
+    rng = random.Random(1)  # noqa: S311
+    ratios = []
+    for _ in range(1000):
+        drawn = rng.choices(found, k=len(found))
+        ratios.append(sum(h for h, _ in drawn) / sum(e for _, e in drawn))
+    ratios.sort()
+    return sum(h for h, _ in found) / sum(e for _, e in found), ratios[24], ratios[974]
+
+
+def apart(con: duckdb.DuckDBPyConnection) -> None:
+    targets(con, REPORTED + TUNING, seed="20261226", left_out=REPORTED)
+    wanted = _wanted(con)
+    enough = settings.config("search")["portrait"]["enough"]
+    found = list(_apart_of(con, wanted, enough["kind"]))
+    for level in APART:
+        errors = [(subject, e) for subject, of, _, e in found if of == level and e]
+        tuning = [e for subject, e in errors if subject > REPORTED]
+        k = min(KS, key=lambda k: sum(e[k][0] for e in tuning) / len(tuning))
+        report_axes = [e[k] for subject, e in errors if subject <= REPORTED]
+        differences = [moved - alone for moved, alone in report_axes]
+        mean, low, high = interval(differences)
+        print(
+            f"{level} axes: k {k} ({len(tuning)} tuning), {len(report_axes)} targets, error"
+            f" {sum(m for m, _ in report_axes) / len(report_axes):.4f} against"
+            f" {sum(a for _, a in report_axes) / len(report_axes):.4f}, difference {mean:+.4f} ({low:+.4f}, {high:+.4f})"
+        )
+        words = [h for subject, of, h, _ in found if of == level and h and subject <= REPORTED]
+        lift, low, high = _lift(words)
+        print(
+            f"{level} words: {len(words)} targets with one, hit rate {sum(h for h, _ in words):.0f} hits against"
+            f" {sum(e for _, e in words):.1f} expected, lift {lift:.3f} ({low:.3f}, {high:.3f})"
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("lake", type=Path)
     parser.add_argument("--targets", type=int, default=6000)
+    parser.add_argument("--apart", action="store_true")
     args = parser.parse_args()
     with warehouse.connect(Lake(args.lake)) as con:
-        compare(con, args.targets)
+        if args.apart:
+            apart(con)
+        else:
+            compare(con, args.targets)
 
 
 if __name__ == "__main__":

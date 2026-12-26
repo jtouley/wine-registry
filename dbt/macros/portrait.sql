@@ -84,6 +84,8 @@
     select * from evidence
     {%- else %}
 
+    {{ apart(reviews, subjects, rules) }},
+
     counted as (
         select subject_id, level,
             count(distinct source_id) filter (where not is_page)::integer as reviews,
@@ -141,12 +143,72 @@
     )
 
     select s.subject_id, c.level, coalesce(c.reviews, 0) as reviews, coalesce(c.pages, 0) as pages, c.year_from,
-        c.year_to, coalesce(h.said, []) as said, coalesce(d.disagrees, []) as disagrees
+        c.year_to, coalesce(h.said, []) as said, coalesce(d.disagrees, []) as disagrees, a.level as apart_level,
+        a.reviews as apart_reviews, a.year_from as apart_year_from, a.year_to as apart_year_to,
+        coalesce(a.sets_apart, []) as sets_apart
     from {{ subjects }} as s
     left join chosen as c using (subject_id)
     left join heard as h using (subject_id)
     left join disagreeing as d using (subject_id)
+    left join set_apart as a using (subject_id)
     {%- endif %}
+{%- endmacro %}
+
+{#- The CTE `set_apart` of the macro above: what sets a wine apart from its kind, by the closest of `wine` and `maker`
+    that has enough, with how many reviews and of which years. Measured by scripts/measure_portrait.py --apart. -#}
+{% macro apart(reviews, subjects, rules) -%}
+    {%- set rule = rules.apart %}
+    other_years as (
+        select subject_id, level, count(distinct source_id)::integer as reviews, min(vintage)::integer as year_from,
+            max(vintage)::integer as year_to
+        from evidence
+        where level in ('wine', 'maker') and not is_page
+        group by subject_id, level
+        having count(distinct source_id) >= {{ rule.at_least }}
+    ),
+
+    -- The maker's other wines speak only where nothing is stored of the wine itself.
+    nearest as (
+        select * from other_years
+        where level = 'wine'
+            or subject_id not in (select subject_id from evidence where level in ('year', 'wine'))
+    ),
+
+    -- The kind is without the maker, as it was measured.
+    sides as (
+        select e.subject_id, e.level = 'kind' as is_kind, r.codes
+        from evidence as e
+        inner join {{ reviews }} as r on r.reference_id = e.source_id
+        inner join {{ subjects }} as s on s.subject_id = e.subject_id
+        left join nearest as n on n.subject_id = e.subject_id and n.level = e.level
+        where n.level is not null or (e.level = 'kind' and r.maker_key <> s.maker_key)
+    ),
+
+    sizes as (
+        select subject_id, count(*) filter (where is_kind) as of_kind, count(*) filter (where not is_kind) as of_wine
+        from sides
+        group by subject_id
+        having of_kind >= {{ rules.enough["kind"] }} and of_wine > 0
+    ),
+
+    words as (
+        select subject_id, code, count(*) filter (where is_kind) as of_kind, count(*) filter (where not is_kind) as of_wine
+        from (select subject_id, is_kind, unnest(codes) as code from sides)
+        where contains(code, ':')
+        group by subject_id, code
+    ),
+
+    set_apart as (
+        select n.subject_id, n.level, n.reviews, n.year_from, n.year_to,
+            list(w.code order by w.of_wine desc, w.code) as sets_apart
+        from nearest as n
+        inner join sizes as z using (subject_id)
+        inner join words as w using (subject_id)
+        where w.of_wine >= {{ rule.at_least }}
+            and (w.of_wine + {{ rule.prior }} * w.of_kind / z.of_kind) / (z.of_wine + {{ rule.prior }})
+                >= greatest({{ rule.times }} * w.of_kind / z.of_kind, w.of_kind / z.of_kind + {{ rule.above }})
+        group by n.subject_id, n.level, n.reviews, n.year_from, n.year_to
+    )
 {%- endmacro %}
 
 {#- What a wine is called, with its place: without the maker's words, the grape's and those that tell no two wines apart.

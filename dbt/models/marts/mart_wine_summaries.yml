@@ -39,13 +39,23 @@ models:
   - name: disagrees
     data_type: varchar[]
     description: Axes of which they say both more and less.
-  - name: usual_basis
+  - name: apart_level
     data_type: varchar
-    description: structure_basis of the wine.
-  - name: usual
+    description: 'What sets_apart rests on: the same wine in other years, or the maker''s other wines
+      at the place.'
+  - name: apart_reviews
+    data_type: integer
+    description: Reviews it rests on.
+  - name: apart_year_from
+    data_type: integer
+    description: First year of them.
+  - name: apart_year_to
+    data_type: integer
+    description: Last year of them.
+  - name: sets_apart
     data_type: varchar[]
-    description: What is clearly high or low in what is usual for its kind, as an axis with + or -. Empty
-      when its structure is stated or unknown.
+    description: 'taste:, sweet: and made: words that those reviews say clearly more often than reviews
+      of the kind. A report about those years.'
   data_tests:
   - odcs_checks:
       name: odcs__mart_wine_summaries
@@ -76,13 +86,17 @@ models:
           from (select (select count(*) from {object} where "disagrees" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_disagrees)') else not (value = 0.0) end
           union all
-          select 'not_null_usual' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "usual" is null)) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (not_null_usual)') else not (value = 0.0) end
+          select 'not_null_sets_apart' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "sets_apart" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_sets_apart)') else not (value = 0.0) end
           union all
           select 'enum_level' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "level" IS NOT NULL AND "level" NOT IN ('year', 'wine', 'maker', 'kind')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_level)') else not (value = 0.0) end
+          union all
+          select 'enum_apart_level' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "apart_level" IS NOT NULL AND "apart_level" NOT IN ('wine', 'maker')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_apart_level)') else not (value = 0.0) end
       config:
         severity: error
         meta:

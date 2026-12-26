@@ -176,10 +176,14 @@ found, both with `dbt/macros/portrait.sql`. No review is quoted and no model ask
 stored review which axes it moves and which words of `ontology/tasting_taxonomy.yaml` it has, and the portrait counts them.
 Scores and prices are left out.
 
-- **It rests on one level,** the closest that has enough (`portrait` in `config/search.yaml`): this very wine in this year,
-  else this grape at this place. Which one is said with it.
-- **Other years of the wine and the maker's other wines are not used.** On held-out reviews they agreed less than the kind
-  did (`scripts/measure_portrait.py`). The kind agrees only a little better than all reviews of the grape and colour.
+- **Two parts that never mix.** What the wine is like rests on one level, said with it: this very wine in this year, else
+  this grape at this place (`typical_of_its_kind`). `sets_it_apart` is a report about other years: the words that reviews of
+  the wine say clearly more often than the kind does; where nothing is stored of the wine, the maker's other wines there.
+- **Why so.** On held-out reviews, other years or the maker's other wines alone agreed less than the kind did. But words
+  that set them apart came back in the year held out more often than the kind says them
+  (`scripts/measure_portrait.py`, with and without `--apart`). The kind agrees only a little better than all reviews of
+  the grape and colour.
+- A wine with no reviews at all has its clearly high or low axes, said as typical of its grape or place.
 - **A match describes only when it is safe:** of the maker's own colour, and a name of maker and place alone only with the
   one stated grape, or when all the maker's wines there agree.
 - An answer carries portraits only when a few wines are shown.
@@ -625,7 +629,13 @@ the owner clicks.
 
 ## Safety
 
-- A change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
+- A detail of one bottle or its wine, given to `update_bottle`, is saved without a yes (`ingest/quiet.py`). The server
+  cannot tell who the words came from: `came_from` is the assistant's word, and a call without it is shown first. So this
+  way takes one bottle a call, no year, only short printable texts, nothing that moves the bottle to another wine, and at
+  most two different wines in a minute and ten in an hour (`config/extraction.yaml`). `done` names the wine, and how
+  many bottles a change of the wine holds for. What was found or read only states what nobody has, is recorded as
+  `extraction`, and never goes before the owner's word. `take_back` undoes each change.
+- Every other change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
   gets one. For any other app the first call saves nothing: it returns what it would save and a value, and a second call with that
   value saves. The value is good for exactly what was shown, for 15 minutes and once (`confirmations.py`). The same call sent
   again gets the same answer and saves nothing more. The key and the used values are in memory alone, so after a restart the same

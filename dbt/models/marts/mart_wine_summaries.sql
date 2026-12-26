@@ -105,11 +105,10 @@ select
     p.year_to,
     p.said,
     p.disagrees,
-    w.structure_basis as usual_basis,
-    case when w.structure_basis in ('grape', 'appellation', 'colour', 'label') then list_filter([
-        {% for axis in axes() %}
-        case when w.{{ axis }} >= 3.5 then '{{ axis }}+' when w.{{ axis }} <= 1.5 then '{{ axis }}-' end{{ "," if not loop.last }}
-        {% endfor %}
-    ], lambda code: code is not null) else [] end as usual
+    p.apart_level,
+    p.apart_reviews,
+    p.apart_year_from,
+    p.apart_year_to,
+    p.sets_apart
 from portraits as p
 inner join {{ ref('int_wine_enriched') }} as w on w.wine_id = p.subject_id

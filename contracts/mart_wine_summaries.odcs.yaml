@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "What stored reviews and pages say of each wine on record, counted and put together, so that an answer can say what a wine is like without quoting anyone."
-  usage: "level says what it rests on: year (this very wine in this year) or kind (this grape at this place); wine (other years) and maker are measured and not used. Say which, and never call the traits of a kind the wine's. said holds codes with the number of reviews that say each; usual is what is typical of its grape or place, not what anyone said of it."
+  usage: "level says what it rests on: year (this very wine in this year) or kind (this grape at this place); wine (other years) and maker are measured and not used. said holds codes with the number of reviews that say each."
   limitations: "Counts of words, no text of anyone's. Reviewers' scores and prices are left out on purpose, and what reviewers say is not what the owner likes. A wine with level null has no review that could be used."
 schema:
   - name: mart_wine_summaries
@@ -31,5 +31,12 @@ schema:
       - {name: year_to, logicalType: integer, physicalType: INTEGER, description: "Last year of what it rests on."}
       - {name: said, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "\"code number\": what is said and by how many, the most said first; rare single mentions are left out.", items: {logicalType: string}}
       - {name: disagrees, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Axes of which they say both more and less.", items: {logicalType: string}}
-      - {name: usual_basis, logicalType: string, physicalType: VARCHAR, description: "structure_basis of the wine."}
-      - {name: usual, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "What is clearly high or low in what is usual for its kind, as an axis with + or -. Empty when its structure is stated or unknown.", items: {logicalType: string}}
+      - name: apart_level
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What sets_apart rests on: the same wine in other years, or the maker's other wines at the place."
+        enum: [{value: wine}, {value: maker}]
+      - {name: apart_reviews, logicalType: integer, physicalType: INTEGER, description: "Reviews it rests on."}
+      - {name: apart_year_from, logicalType: integer, physicalType: INTEGER, description: "First year of them."}
+      - {name: apart_year_to, logicalType: integer, physicalType: INTEGER, description: "Last year of them."}
+      - {name: sets_apart, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "taste:, sweet: and made: words that those reviews say clearly more often than reviews of the kind. A report about those years.", items: {logicalType: string}}
