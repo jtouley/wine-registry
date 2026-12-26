@@ -8,8 +8,8 @@ known as (
     select *
     from {{ ref('int_wine_gaps') }}
     where wine_id in (
-        select wine_id from {{ ref('int_bottle_states') }} where is_current and status not in ('cancelled', 'arrived_broken')
-    )
+            select wine_id from {{ ref('int_bottles') }} where not came_to_nothing
+        )
 ),
 
 -- Those with a bottle left in the cellar. Nobody can look at the label of the others any more.
@@ -42,21 +42,23 @@ page_contradictions as (
         w.wine_id,
         f.page,
         case f.fact
-            when 'colour' then case
-                when w.colour_basis in ('stated', 'label', 'appellation') and f.said <> w.colour
-                    then 'the colour ' || f.said || ', on record ' || w.colour
+            when 'colour'
+                then case
+                        when w.colour_basis in ('stated', 'label', 'appellation') and f.said <> w.colour
+                            then 'the colour ' || f.said || ', on record ' || w.colour
                 -- Then the grapes on record are those of another colour, or it would count (int_wine_traits).
-                when w.colour_basis in ('grape', 'unknown', 'likely_wine', 'likely_place') and not f.is_disputed
-                    then 'the colour ' || f.said || ', on record ' || array_to_string(w.grapes, ', ')
-            end
-            when 'abv' then case
-                when abs(try_cast(f.said as double) - w.abv) > {{ var("web_facts")["abv_may_differ"] }}
-                    then f.said || ' % alcohol, on record ' || w.abv || ' %'
-            end
+                        when w.colour_basis in ('grape', 'unknown', 'likely_wine', 'likely_place') and not f.is_disputed
+                            then 'the colour ' || f.said || ', on record ' || array_to_string(w.grapes, ', ')
+                    end
+            when 'abv'
+                then case
+                        when abs(try_cast(f.said as double) - w.abv) > {{ var("web_facts")["abv_may_differ"] }}
+                            then f.said || ' % alcohol, on record ' || w.abv || ' %'
+                    end
             when 'grapes' then case
-                when f.knows_all_grapes and w.grapes <> [] and not list_has_all(map_keys(f.shares), w.grapes)
-                    then 'the grapes ' || f.said || ', on record ' || array_to_string(w.grapes, ', ')
-            end
+                    when f.knows_all_grapes and w.grapes <> [] and not list_has_all(map_keys(f.shares), w.grapes)
+                        then 'the grapes ' || f.said || ', on record ' || array_to_string(w.grapes, ', ')
+                end
         end as otherwise
     from wines as w
     inner join {{ ref('int_page_facts') }} as f on f.wine_id = w.wine_id
@@ -94,8 +96,7 @@ page_disputes as (
 -- The bottle a photo belongs to, when it is only one.
 photo_bottles as (
     select photo_sha256, any_value(bottle_id) as bottle_id, any_value(wine_id) as wine_id
-    from {{ ref('int_bottle_states') }}
-    where is_current
+    from {{ ref('int_bottles') }}
     group by photo_sha256
     having count(*) = 1
 ),
@@ -103,7 +104,7 @@ photo_bottles as (
 -- Nothing is asked about a bottle that was entered by mistake, nor about a photo that is of no bottle: it led only to
 -- such a one, or to a wine that never was in the cellar.
 mistakes as (
-    select bottle_id from {{ ref('raw_bottle_events') }} where event_type = 'entered_by_mistake'
+    select bottle_id from {{ ref('int_mistaken_bottles') }}
 ),
 
 -- One computer took the bottle back, and what another one wrote after that says that it was drunk, or that it arrived.
@@ -165,7 +166,7 @@ photos_of_no_bottle as (
 photos_of_the_gone as (
     select linked.photo_sha256
     from (select distinct photo_sha256, bottle_id from {{ ref('int_bottle_states') }}) as linked
-    inner join {{ ref('int_bottle_states') }} as b on b.bottle_id = linked.bottle_id and b.is_current
+    inner join {{ ref('int_bottles') }} as b on b.bottle_id = linked.bottle_id
     left join (select distinct wine_id from bottles) as here on here.wine_id = b.wine_id
     where linked.photo_sha256 is not null
     group by linked.photo_sha256
@@ -176,7 +177,7 @@ photo_labels as (
     select
         photo_sha256,
         string_agg(concat_ws(' ', vintage, producer, appellation_label, cuvee), '; ' order by label_number)
-            filter (where not_wine is null) as labels,
+        filter (where not_wine is null) as labels,
         bool_and(not_wine is not null) as shows_no_wine
     from {{ ref('stg_extractions') }}
     group by photo_sha256
@@ -231,7 +232,8 @@ nameless as (
 contradictions as (
     select
         e.bottle_id,
-        any_value(coalesce(b.wine_id, e.wine_id)) as wine_id,
+        -- Of a bottle whose log holds no event that can have happened, the wine that was named first.
+        coalesce(min(b.wine_id), arg_min(e.wine_id, (e.place, e.wine_id))) as wine_id,
         bool_or(e.contradiction = 'never_acquired') as was_never_acquired,
         any_value(e.settled_type) filter (where e.contradiction = 'settled_otherwise' and e.event_type <> e.settled_type) as disputed,
         bool_or(e.contradiction = 'before_it_arrived') as has_not_arrived,
@@ -239,14 +241,16 @@ contradictions as (
         string_agg(
             replace(e.event_type, '_', ' ') || ' on ' || coalesce({{ minute('e.occurred_at') }}, 'a day nobody named')
             || case e.contradiction
-                when 'after_the_end' then ', after it was ' || replace(e.end_type, '_', ' ') || ' on '
-                    || coalesce({{ minute('e.end_at') }}, 'a day nobody named')
+                when 'after_the_end'
+                    then ', after it was ' || replace(e.end_type, '_', ' ') || ' on '
+                        || coalesce({{ minute('e.end_at') }}, 'a day nobody named')
                 when 'acquired_again' then ', though it was acquired before'
                 when 'ordered_again' then ', though it was ordered before'
                 when 'never_ordered' then ', though it was never on order'
                 when 'before_it_arrived' then ', though it has not arrived'
-                when 'settled_otherwise' then ', though it ' || {{ order_came_to('e.settled_type') }} || ' on '
-                    || coalesce({{ minute('e.settled_at') }}, 'a day nobody named')
+                when 'settled_otherwise'
+                    then ', though it ' || {{ order_came_to('e.settled_type') }} || ' on '
+                        || coalesce({{ minute('e.settled_at') }}, 'a day nobody named')
                 when 'before_it_was_ordered' then ', before it was ordered on ' || {{ minute('e.ordered_at') }}
                 when 'before_it_was_acquired' then ', before it was acquired on ' || {{ minute('e.acquired_at') }}
                 else ''
@@ -255,7 +259,7 @@ contradictions as (
             '; ' order by e.place
         ) as said
     from {{ ref('int_bottle_events') }} as e
-    left join {{ ref('int_bottle_states') }} as b on b.bottle_id = e.bottle_id and b.is_current
+    left join {{ ref('int_bottles') }} as b on b.bottle_id = e.bottle_id
     where e.contradiction is not null
     group by e.bottle_id
 ),
@@ -270,9 +274,9 @@ awaited as (
             when 7 then last_day(try_cast(b.expected_arrival || '-01' as date))
             else try_cast(b.expected_arrival as date)
         end as expected_by
-    from {{ ref('int_bottle_states') }} as b
+    from {{ ref('int_bottles') }} as b
     left join {{ ref('int_wine_enriched') }} as w on w.wine_id = b.wine_id
-    where b.is_current and b.status = 'on_order'
+    where b.status = 'on_order'
 ),
 
 items as (
@@ -482,7 +486,7 @@ items as (
     from {{ ref('raw_tasting_notes') }}
     where
         taken_back is not true and bottle_id is not null  -- a note about a wine drunk elsewhere: null is not in an empty list either
-        and bottle_id not in (select bottle_id from {{ ref('int_bottle_states') }})
+        and bottle_id not in (select bottle_id from {{ ref('int_bottles') }})
         and bottle_id not in (select bottle_id from mistakes)
     group by bottle_id
     union all by name
@@ -565,7 +569,7 @@ items as (
         bottle_id,
         photo_sha256,
         case extraction_status
-            when 'read' then coalesce(unread_bottles::varchar, 'Some') || ' of the bottles in this group photo had no label that could be read.'
+            when 'read' then coalesce(cast(unread_bottles as varchar), 'Some') || ' of the bottles in this group photo had no label that could be read.'
             when 'illegible' then 'Nothing could be read in this ' || photo_role || ' photo.'
             when 'refused' then 'The model declined to read this ' || photo_role || ' photo.'
             when 'failed' then 'Reading this ' || photo_role || ' photo failed; it can be read again.'

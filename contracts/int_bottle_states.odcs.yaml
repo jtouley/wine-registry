@@ -1,0 +1,75 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_states
+name: "The log of the bottles, replayed"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The state of each bottle after each of its events, with what is worked out of it for other models."
+  usage: "fct_cellar_inventory is this for readers; int_bottles is the last row of each bottle."
+  limitations: "Private: it holds shops, prices and places. Not exported."
+schema:
+  - name: int_bottle_states
+    physicalName: int_bottle_states
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle event that can have happened, in order."
+    dataGranularityDescription: "One row per event_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
+      - {name: event_seq, logicalType: integer, physicalType: INTEGER, required: true, description: "1 for the bottle's first event, which is ordered or acquired even when another one has an earlier date. Of a bottle that was ordered, what became of the order comes second.", logicalTypeOptions: {minimum: 1}}
+      - name: event_type
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What happened."
+        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
+      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived; of acquired without a purchase date or an order it is the time that was recorded."}
+      - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved. An earlier row may name an unresolved wine the bottle was corrected away from, which is no longer asked about."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo linked to the bottle.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where it is kept; null until it has been placed."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, °C. What the owner last said of the unit holds for earlier events too. Null for a bottle that never arrived."}
+      - name: storage_temp_basis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Who says so. Null for a bottle that never arrived."
+        enum:
+          - {value: bottle, description: "The owner, of this bottle, while it stood where it is."}
+          - {value: storage_unit, description: "The owner, of the unit it is kept in."}
+          - {value: assumed, description: "Nobody: it is the default of raw_bottle_events."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after the bottle was put into a unit, until it is stated."}
+      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
+      - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
+      - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars; not part of the price."}
+      - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars; not part of the price."}
+      - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought, or ordered."}
+      - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When its order was to arrive, as it was said: a year, a month or a day."}
+      - name: provenance_risk
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Known risk in how it was kept before purchase. Null when nobody stated it."
+        enum: [{value: none}, {value: retail_warm_shelf}]
+      - name: prior_status
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Status before the event; null for the first."
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+      - name: status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Status after the event."
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+      - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for the bottle's latest event."}
+      - {name: came_to_nothing, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether it was ordered and never came: the order was cancelled, or it arrived broken."}
+      - {name: never_here, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether it is on order or came to nothing. Such a bottle has no place and was never in the cellar."}
+      - {name: first_opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first opened, up to this event, UTC."}
+      - {name: last_opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was last opened, up to this event, UTC."}

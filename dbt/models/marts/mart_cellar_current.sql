@@ -64,9 +64,9 @@ select
     w.stated_axes,
     w.questions <> [] as needs_review,
     date '{{ var("as_of") }}' as as_of
-from {{ ref('int_bottle_states') }} as b
-left join {{ ref('int_wine_gaps') }} as w on w.wine_id = b.wine_id
-left join {{ ref('int_drink_windows') }} as d on d.wine_id = b.wine_id
-left join {{ ref('int_vivino_matches') }} as v on v.wine_id = b.wine_id
-left join {{ ref('int_storage_units') }} as u on u.storage_unit = b.storage_unit
-where b.is_current and b.status in ('in_cellar', 'opened')
+from {{ ref('int_bottles') }} as b
+left join {{ ref('int_wine_gaps') }} as w on b.wine_id = w.wine_id
+left join {{ ref('int_drink_windows') }} as d on b.wine_id = d.wine_id
+left join {{ ref('int_vivino_matches') }} as v on b.wine_id = v.wine_id
+left join {{ ref('int_storage_units') }} as u on b.storage_unit = u.storage_unit
+where b.status in ('in_cellar', 'opened')

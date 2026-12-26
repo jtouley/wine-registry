@@ -20,6 +20,6 @@ select
     b.shipping_usd,
     b.duties_usd,
     date '{{ var("as_of") }}' as as_of
-from {{ ref('int_bottle_states') }} as b
-left join {{ ref('int_wine_enriched') }} as w on w.wine_id = b.wine_id
-where b.is_current and b.status = 'on_order'
+from {{ ref('int_bottles') }} as b
+left join {{ ref('int_wine_enriched') }} as w on b.wine_id = w.wine_id
+where b.status = 'on_order'

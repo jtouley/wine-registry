@@ -52,7 +52,12 @@
     ({{ moment }} at time zone 'UTC' at time zone {{ quoted(var("time_zone")) }})
 {%- endmacro %}
 
-{#- The same, for a sentence. -#}
+{#- The time in UTC at which a day begins on that clock. -#}
+{% macro day_begins(day) -%}
+    (cast({{ day }} as timestamp) at time zone {{ quoted(var("time_zone")) }} at time zone 'UTC')
+{%- endmacro %}
+
+{#- A time of the lake for a sentence. -#}
 {% macro minute(moment) -%}
     strftime({{ local(moment) }}, '%Y-%m-%d %H:%M')
 {%- endmacro %}

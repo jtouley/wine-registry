@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cellar_inventory
 name: Cellar inventory, event by event
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,7 @@ schema:
     logicalType: object
     description: "One row per bottle event that can have happened, in order; mart_review_queue names the others (contradictory_event). Each row carries each field forward until a later event changes it. The slot and the temperature are those of the storage unit and do not follow the bottle to another. A bottle that is on order, was cancelled or came broken is here too, by its status; it has no place."
     dataGranularityDescription: "One row per event_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties: [{property: layer, value: mart}, {property: source, value: int_bottle_states}]
     properties:
       - {name: event_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}

@@ -14,7 +14,7 @@ select
     coalesce(w.display_name, b.wine_id, n.wine_id) as display_name,
     coalesce({{ said_of_the_fault("s.noted_at", "f") }}, false) as is_faulty
 from {{ ref('raw_tasting_notes') }} as n
-left join {{ ref('int_bottle_states') }} as b on b.bottle_id = n.bottle_id and b.is_current
+left join {{ ref('int_bottles') }} as b on b.bottle_id = n.bottle_id
 left join first_lines as s on s.note_id = n.note_id
 left join {{ ref('int_faulty_bottles') }} as f on f.bottle_id = n.bottle_id
 left join {{ ref('int_wine_enriched') }} as w on w.wine_id = coalesce(b.wine_id, n.wine_id)
