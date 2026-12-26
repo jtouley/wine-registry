@@ -243,6 +243,8 @@ def _guarded[T](work: Callable[[], T]) -> T:
 
 # Parameters of the writing tools of before. An app that still holds that list of tools may send them.
 RETIRED = ("confirmation", "one_more", "year_is_certain")
+# And of a reading tool.
+_NO_LONGER_TAKEN = {"query_cellar": ("in_full",)}
 
 
 def _as_asked_now(tool: str, sent: Mapping[str, Any]) -> dict[str, Any]:
@@ -251,7 +253,9 @@ def _as_asked_now(tool: str, sent: Mapping[str, Any]) -> dict[str, Any]:
     given = {k: v for k, v in sent.items() if v != ""}
     if "confirmation" in given and tool in ("add_bottle", "update_bottle"):
         given.setdefault("came_from", quiet.SAID)
-    return {k: v for k, v in given.items() if k not in RETIRED}
+    # A phone app keeps an old list of tools for a while: what a tool no longer takes is left out, not refused.
+    gone = (*RETIRED, *_NO_LONGER_TAKEN.get(tool, ()))
+    return {k: v for k, v in given.items() if k not in gone}
 
 
 class _EveryCall(Middleware):
@@ -1865,42 +1869,41 @@ def _whether_theirs(reading: finished.Reading, words: str) -> str:
     return entry.get("theirs", "not on record")
 
 
+def _beside(
+    reading: finished.Reading, shown: Sequence[dict[str, Any]], of: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """Put what they said of each wine beside it in `shown`, and return what they said of wine in general. `of` are the
+    wines, in the same order, each with wine_id and colour."""
+    colours = {str(w["colour"]).removeprefix("most likely ") for w in of if w.get("colour")}
+    of_wine, general = telling.beside(reading.con, [w["wine_id"] for w in of], colours)
+    for entry, wine in zip(shown, of, strict=False):
+        if said := of_wine.get(wine["wine_id"]):
+            entry["they_said"] = said
+    return {"they_said_in_general": general} if general else {}
+
+
 @mcp.tool(title="Search the cellar", annotations=READ)
 def query_cellar(
-    words: Annotated[
-        str | None, Field(description="Words of a wine's name, producer, place or grape.")
-    ] = None,
-    region: Annotated[
-        str | None, Field(description="Country, region or appellation, or part of one.")
-    ] = None,
-    grape: Annotated[str | None, Field(description="Grape name or synonym.")] = None,
+    words: Annotated[str | None, Field(description="Of a wine's name, producer, place or grape.")] = None,
+    region: Annotated[str | None, Field(description="Country, region or appellation.")] = None,
+    grape: Annotated[str | None, Field(description="Name or synonym.")] = None,
     storage_unit: StorageUnit = None,
     drink_status: DrinkStatus = None,
-    in_full: Annotated[
+    when_and_how: Annotated[
         bool,
         Field(
-            description="Everything on record for each bottle: structure, grapes, ratings, serving. For"
-            f" {queries.ONE_BY_ONE} bottles at most. Of the structure (acidity to aromatic_spice) somebody stated only the"
-            " stated_axes. Call every other value typical of such a wine, never one that is on record for it."
-            " structure_basis says typical of what: its grape, its appellation, its colour, or for label the kind of blend"
-            " that its name gives; vivino is how people there find it. grapes_basis: appellation means that nobody stated a"
-            " grape. unknown_grapes were stated, but are not on the list here: name them as they are. region_label is the"
-            " region as stated, region that of its appellation."
+            description="Years and serving, only when they ask how long it keeps, when to open it or how warm."
         ),
     ] = False,
 ) -> dict[str, Any]:
-    """The wines the person has, open bottles included. With no filter, all of them. Also for "shall I open this one?":
-    what it is like (portrait, and in full with in_full), where it is and how to serve it. what_they_said has their
-    taste.
+    """The wines the person has, open bottles included; with no filter, all of them. For "what have I", "what is it like"
+    and "shall I open it": what each is like, where it is, what was stated, and what they said of it or of such wines.
+    explain_bottle has every figure.
 
-    Many come as a short list by place, one line for each wine. A few come bottle by bottle, with the bottle_id that
-    other tools ask for: narrow it down with `words` to get there. A whole case of one wine has them by place, under
-    bottle_ids: any of them will do. on_order is what fits, was bought and is not here yet (get_orders): say so, before
-    they buy it again. When there is none, the answer says what was searched
-    and what comes closest: name that before you say that they have none. What is left out is unknown: say so. Call the years
-    under estimated_years estimates. usual_grapes are only what is usual there, since nobody stated any: never say that
-    the wine is made of them. facts_from_the_web are from the pages it names, not from the label: say whose word it is. When you
-    show a bottle with no_year_on_record, ask for a photo of its label.
+    A few wines come bottle by bottle, with the bottle_id other tools ask for; many as one line each. on_order is bought
+    and not here yet. When there is none, the answer says what comes closest: name that before you say that they have none.
+    usual_grapes are only usual there, stated by nobody, and estimated_years are estimates. facts_from_the_web are from the
+    pages they name, not from the label.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
@@ -1924,31 +1927,26 @@ def query_cellar(
                 notes = {}
             found = [b | {"note": notes.get(b["bottle_id"])} for b in found]
         found = portrait.on_bottles(reading.con, found)
-        return queries.listed(found, in_full=in_full) | none | queries.also_on_order(reading.con, **asked)
+        answer: dict[str, Any] = (
+            queries.listed(found, timing=when_and_how) | none | queries.also_on_order(reading.con, **asked)
+        )
+        return answer | _beside(reading, answer.get("bottles", []), found)
 
     return _read(find)
 
 
 @mcp.tool(title="What to drink now", annotations=READ)
 def get_drink_now_queue(
-    limit: Annotated[int, Field(ge=1, le=200, description="How many bottles.")] = 10,
+    limit: Annotated[int, Field(ge=1, le=200, description="At most.")] = 10,
     style_filter: Annotated[
         str | None,
-        Field(
-            description="A colour (white, red, rose, orange), sparkling, a grape, a place or words of a wine."
-        ),
+        Field(description="A colour, sparkling, a grape, a place or words of a wine."),
     ] = None,
-    by_date_only: Annotated[
-        bool, Field(description="Go by the last year to drink it alone, not by open bottles or bad storage.")
-    ] = False,
+    by_date_only: Annotated[bool, Field(description="Order by the last year to drink alone.")] = False,
 ) -> dict[str, Any]:
-    """What to open first: open bottles, storage risks, then the nearest end of a window, each with the reason.
-
-    A bottle without a window says why in `reason`, and that is not a reason to wait: nobody knows its years, so name
-    none. For white and red,
-    call it once for each. There are no pairing rules here yet: for a meal choose from this queue, by date and place, and
-    say that the match with the dish is your own judgement. facts_from_the_web are from the pages it names, not from the label:
-    say whose word it is.
+    """What to open first, such as reds to use up: open bottles, storage risks, then the nearest end of a window, each with
+    its last year to drink, or the reason when it is open or has none. A bottle without a window is no reason to wait. White and red are one call each. For a meal choose from it,
+    and the match with the dish is your own judgement. facts_from_the_web are from the pages they name.
     """
 
     def queue(reading: finished.Reading) -> dict[str, Any]:
@@ -1962,26 +1960,25 @@ def get_drink_now_queue(
 
 @mcp.tool(title="What is on order", annotations=READ)
 def get_orders(
-    with_costs: Annotated[
-        bool,
-        Field(
-            description="Prices, shipping and duties too: only when they ask what it cost. They are of the bottles that are"
-            " still to come. When some of an order came already, say that the whole of it cost more."
-        ),
-    ] = False,
+    with_costs: Annotated[bool, Field(description="Only when they ask what it cost.")] = False,
 ) -> dict[str, Any]:
-    """Wine that they bought and that is not here yet: the orders, their wines and how many bottles, since when, and when
-    each is to come.
-
-    None of it is in the cellar, and no other tool counts it. An order without expected_arrival: nobody said when it
-    comes, so say that. is_late: the time by which it was to come has passed, so ask whether it came.
-    """
+    """Wine that they bought and that is not here yet, which no other tool counts. is_late: it was to have come by now."""
 
     def on_order(reading: finished.Reading) -> dict[str, Any]:
         found = queries.orders(reading.con, with_costs=with_costs)
         return {"bottles_on_order": sum(w["bottles"] for o in found for w in o["wines"]), "orders": found}
 
     return _read(on_order)
+
+
+def _leave_out_prices(found: Sequence[Mapping[str, Any]]) -> None:
+    """Take the prices of outside data out of what was found: they are old, and an assistant passes them on unasked."""
+    wines_found = (
+        wine for entry in found for kind in entry.values() if isinstance(kind, list) for wine in kind
+    )
+    for source in (source for wine in wines_found for source in wine.get("sources", ())):
+        source.pop("price_usd_then", None)
+        source.pop("price_usd_then_of_this_vintage", None)
 
 
 @mcp.tool(title="Look a wine up", annotations=READ)
@@ -1991,37 +1988,38 @@ def look_up_wine(
         Field(
             min_length=1,
             max_length=settings.config("search")["labels_at_once"],
-            description="One entry for each wine: the words of its label with the producer and the wine's name, and its year"
-            " and colour when they are known. All labels of a photo go in one call, or in several for a whole shelf.",
+            description="The words of each label: producer, name, and year and colour if known.",
         ),
     ],
-    limit: Annotated[int, Field(ge=1, le=20, description="How many wines at most for each entry.")] = 3,
+    limit: Annotated[int, Field(ge=1, le=20, description="Wines per label.")] = 3,
+    with_prices: Annotated[
+        bool, Field(description="Old prices of outside data, only when they ask what it costs.")
+    ] = False,
 ) -> dict[str, Any]:
-    """Which wine a label means, and what the stored data knows of it: the person's own wines, also past ones and those on
-    order, and outside wines. Give every label you read on a photo: each entry's `theirs` says whether it is in their
-    cellar.
+    """Which wine a label means: the person's own wines, past and on order too, and outside wines. Give every label read
+    on a photo; `theirs` says whether each is in their cellar.
 
-    Look here before you search the web, and ask the person last. Each entry has `said`, what to make of it, and each wine
-    `how_sure`. "same wine and year" or "same wine, other years": its facts hold, but a price or an alcohol is of the years and
-    the source named, not today's. "only alike": it may be another wine, so settle what `check` names first. Never use the
-    facts of other_wines_like_it. bottles_on_order were bought and are not here yet: say so, before they buy it again.
+    Look here before you search the web. "only alike" may be another wine: settle what `check` names first, and never use
+    the facts of other_wines_like_it. An alcohol or price is of the years and source named. The year of their bottle comes from
+    its label or from them, never from an outside wine of that name, and neither does a drinking window.
 
-    The year of the person's bottle comes from its label or from them, never from an outside wine of that name, and neither does
-    a drinking window: say so when either is not known. When nothing fits, or only wines that are alike, search the web yourself,
-    with the wine's name and year alone, keep what the pages say with save_web_pages, and say which facts come from there. A wine
-    of theirs that lacks a fact has it in `look_up`, with the words to search for and what never goes into a search. When a
-    label tells too little and they name the shop it is from, find_wine_shops comes first: search that shop's own site for the
-    words on the label. When they want something like a bottle of theirs from a shop, its name stays out of every search: go by
-    what is on record, and ask them for the rest. For bottles of a place or a grape use query_cellar.
+    When nothing fits, or only wines that are alike, search the web yourself, with the wine's name and year alone, keep what the pages say with
+    save_web_pages, and say which facts come from there. A wine of theirs that lacks a fact has in `look_up` the words to
+    search for and what never goes into a search. When a label tells too little and they name the shop it is from,
+    find_wine_shops comes first: search that shop's own site for the words on the label. When they want something like a
+    bottle of theirs from a shop, its name stays out of every search.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
         entries = [{"text": label} for label in labels]
         found = search.find_each(reading.con, entries, limit=limit, recorded=_not_built(reading))
+        if not with_prices:
+            _leave_out_prices(found)
+        mine = [wine for entry in found for wine in entry["in_the_cellar"]]
         return {
             "labels": found,
             "outside_data": provenance.outside(reading.manifest),
-        }
+        } | _beside(reading, mine, mine)
 
     return _read(find)
 
@@ -2032,46 +2030,33 @@ def find_wine_shops(
         str,
         Field(
             max_length=100,
-            description="Town and state, such as 'Springfield, IL', or a ZIP code, in the person's own words. Only the United States"
-            " is listed. When they say only 'near me', ask them for it: never take it from their account, their time zone or an earlier"
-            " purchase.",
+            description="Town and state, or ZIP, in their words; the United States only. For 'near me' ask them: never take it"
+            " from their account, time zone or an earlier purchase.",
         ),
     ],
     looking_for: Annotated[
-        str | None,
-        Field(
-            max_length=300, description="The kind of wine: colour, place, grape, sweetness, sparkling or not."
-        ),
+        str | None, Field(max_length=300, description="Colour, place, grape, sweetness, sparkling.")
     ] = None,
     shop: Annotated[
         str | None,
         Field(
             max_length=100,
-            description="The name of the shop they speak of, or the one on record for that bottle when they say 'the shop where"
-            " I bought it'. Only the name.",
+            description="Only the name of the shop they speak of, or the one on record for the bottle.",
         ),
     ] = None,
-    radius_miles: Annotated[
-        float, Field(gt=0, le=100, description="How far a shop may be, in a straight line.")
-    ] = 10,
-    limit: Annotated[int, Field(ge=1, le=50, description="How many shops.")] = 10,
+    radius_miles: Annotated[float, Field(gt=0, le=100, description="In a straight line.")] = 10,
+    limit: Annotated[int, Field(ge=1, le=50, description="At most.")] = 10,
 ) -> dict[str, Any]:
-    """The shop that they name, as in "I bought it at Dram Liquors in Quillhaven", or shops near a place where they could buy wine.
+    """A shop they name, or shops near a place. To buy in a named shop, or for the one a bottle is from whose label tells too
+    little to know which wine it is, call this with it as `shop` before you search the web, and search the shop's own page
+    for the words on the label. Not when the wine is known and they ask for a fact of it, such as its grape: then the shop
+    stays out of every search, and look_up_wine has the words. For wine like one of theirs, look that one up first.
 
-    When they name a shop to buy in, or the one a bottle is from whose label tells too little to know which wine it is, call this
-    with it as `shop` before you search the web, and go by `about_the_shop`. To find out which wine it is, search the shop's own
-    page for the words on the label. Not when the wine is known and they ask for a fact of it, such as its grape: then the shop
-    stays out of every search, and look_up_wine has the words. For wine like one of theirs, look that one up first, and pass on
-    its place, grape and colour. An answer with `question` has no shops: put that to the person and wait. Don't settle it
-    yourself.
-
-    The shops come from a stored listing that knows nothing of their stock. So search the web: a shop's own page with its
-    `search_its_page` first, then the `search_words`, and look at what is under `check`. In searches of your own too, name only
-    the kind of wine: no maker, year, price or note of a bottle of theirs, unless they want that very wine or ask which one it
-    is. Say "online, store not confirmed" unless the page names the shop, and to call before going where `call_first` is true.
-    Ask about `to_confirm` only when they say that they bought there.
-
-    End with the `credit`, word for word, whenever you name a shop from here.
+    The stored listing knows nothing of their stock, so search the web: the shop's `search_its_page` first, then
+    `search_words`, and what is under `check`. In searches of your own too, name only the kind of wine: no maker, year,
+    price or note of a bottle of theirs, unless they want that very wine. Say "online, store not confirmed" unless the page
+    names the shop, and to call first where `call_first` is true. Ask about `to_confirm` only when they say that they bought
+    there. End with the `credit`, word for word, whenever you name a shop from here.
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
@@ -2085,13 +2070,9 @@ def find_wine_shops(
 
 @mcp.tool(title="Where a fact comes from", annotations=READ)
 def explain_bottle(bottle_id: BottleId) -> dict[str, Any]:
-    """Where the facts of one bottle come from, for "where does that come from?" or "why?". For what a bottle is, or
-    whether to open it, there is query_cellar.
-
-    stated: who said or read what. worked_out: what follows from it, and by what rule. recorded: what happened to the
-    bottle, with the notes made then, which often name the source of a correction. `on` is a day that somebody named;
-    recorded_on is only when it was written down, so don't call it the day it was bought or drunk. look_up: what nobody has said
-    yet and a web page may say. Search as it says there, open the page, and keep it with save_web_pages.
+    """Every figure and source of one bottle: who said or read what, what follows from it (years, serving, structure,
+    ratings) and what happened to it. For "where does that come from?", how long it keeps or how warm. recorded_on is the
+    day it was written down, not of buying or drinking. look_up: what a web page may still say.
     """
     return _read(lambda reading: provenance.of_bottle(reading, bottle_id, Lake()))
 
@@ -2100,19 +2081,14 @@ def explain_bottle(bottle_id: BottleId) -> dict[str, Any]:
 def what_they_said(
     words: Annotated[
         str | None,
-        Field(description="Words of a wine, a place, a grape or a remark. Leave it out for all they said."),
+        Field(description="Of a wine, place, grape or remark."),
     ] = None,
-    limit: Annotated[int, Field(ge=1, le=200, description="How many remarks, the latest first.")] = 50,
+    limit: Annotated[int, Field(ge=1, le=200, description="At most.")] = 50,
 ) -> dict[str, Any]:
-    """What the person has said about wines and about their taste, the latest first. `words` is what they said, letter for
-    letter; `read_as` is how an assistant understood it, and is never quoted as theirs. said_before is what they had said
-    until they changed their mind: tell it with its day when they ask what they said of a wine.
-
-    Look here when they ask what they like or what they thought of a wine, and before you suggest one: give their own words
-    as the reason. It is what they said and no verdict. That one wine let them down says nothing against its place or its
-    grape, and what they own is not in it. What is not_theirs_yet was written by somebody else and counts for nothing until
-    they agree. of_a_faulty_bottle was said of a bottle with a fault, and is no opinion of the wine. noted_at_a_tasting was
-    written down when a bottle was opened. Never make a score of it.
+    """What the person has said about wines and their taste, the latest first. `words` is theirs, letter for letter;
+    `read_as` is how an assistant understood it, and is never quoted as theirs. It is no verdict, and what they own is not
+    in it. not_theirs_yet was written by somebody else and counts for nothing until they agree. of_a_faulty_bottle is no
+    opinion of the wine. Never make a score of it.
     """
     return _read(lambda reading: telling.what_they_said(reading.con, words, limit))
 
@@ -2125,16 +2101,12 @@ def read_photo(
     part: Annotated[
         dict[str, float] | None,
         Field(
-            description="To look closer at a part of a picture that you pass on: left, top, right and bottom as fractions"
-            " of it. Not for a photo that is only in the chat."
+            description="Left, top, right, bottom as fractions, to look closer. Not for a photo only in the chat."
         ),
     ] = None,
 ) -> ToolResult:
-    """How to read a photo of wine, and the schema for what you read. Stores nothing. look_up_wine then says which
-    of the labels are in the cellar.
-
-    You read the photo in the chat yourself: call this without a picture, for the instructions alone. This server gets no
-    picture from the chat, so when something on it is too small to read, ask for a closer photo.
+    """How to read a photo of wine, and the schema for what you read. Stores nothing. No picture from the chat reaches this
+    server: call without one, read it yourself, and ask for a closer photo when something is too small.
     """
     source = _photo(image_path, image_base64)
     given = _guarded(lambda: assistant.to_read(Lake(), photo_role, source, part))

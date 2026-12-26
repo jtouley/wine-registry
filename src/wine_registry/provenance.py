@@ -53,6 +53,7 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
         [bottle] = found
         name = bottle["display_name"]
         worked_out = _from_the_web(reading.con, bottle) | _worked_out(reading.con, bottle)
+        worked_out |= _serving(reading.con, bottle)
         said = portrait.of_wines(reading.con, [bottle["wine_id"]], counts=True).get(bottle["wine_id"])
         worked_out |= {"portrait": said} if said else {}
     else:
@@ -147,6 +148,19 @@ def _noted_with(line: Mapping[str, Any], notes: Sequence[Mapping[str, Any]]) -> 
     apart = timedelta(milliseconds=1)
     near = (e for e in notes if abs(datetime.fromisoformat(e["recorded_at"]) - at) < apart)
     return next((e["note"] for e in near), None)
+
+
+def _serving(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> dict[str, Any]:
+    """How to serve it, and how others rate it."""
+    of_it = rows(con, "SELECT * FROM mart_drink_now WHERE bottle_id = ?", [bottle["bottle_id"]])
+    names = ("serve_temp_min_c", "serve_temp_max_c", "decant_minutes", "serving_warning")
+    serving = {name: of_it[0][name] for name in names if of_it and of_it[0].get(name) is not None}
+    if serving and of_it[0].get("serve_temp_basis"):
+        serving["from"] = contracts.meaning("dim_wines", "serve_temp_basis", of_it[0]["serve_temp_basis"])
+    rating = bottle.get("vivino_rating")
+    said = {"serving": serving} if serving else {}
+    out_of = settings.config("corpora")["corpora"]["vivino"]["rating_out_of"]
+    return said | ({"vivino_rating": f"{rating:g} out of {out_of}"} if rating else {})
 
 
 def _from_the_web(con: duckdb.DuckDBPyConnection, bottle: Mapping[str, Any]) -> dict[str, Any]:

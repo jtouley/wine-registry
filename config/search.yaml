@@ -72,3 +72,6 @@ portrait:
     prior: 5  # so many reviews of the kind's rate are added to a word's, so that a rare one doesn't win by chance
     times: 1.5  # the kind's rate, at least
     above: 0.05  # and by so much
+
+# What they said that comes along with a wine (taste/telling.py): how many remarks, and how much of a long one.
+beside: {remarks: 3, letters: 200}
