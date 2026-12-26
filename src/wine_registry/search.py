@@ -23,7 +23,7 @@ import numpy as np
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
 
-from . import ontology, queries, settings
+from . import ontology, portrait, queries, settings
 from .ingest import wines
 
 Wine = Mapping[str, Any]  # a row of mart_wine_names, or a wine of the cellar in its shape
@@ -450,10 +450,16 @@ def find_each(
     others = outside(con, asked, known)
     found = [hits(fits) for fits in others]
     about = _references(con, [f for fits in found for f in fits[:limit]])
-    return [
+    answers = [
         _answer(question, own, fits, there, known, about, limit, recorded)
         for question, fits, there in zip(asked, others, found, strict=True)
     ]
+    of_these = [
+        [(f.wine["reference_ids"], q.vintage) for f in fits[:limit]]
+        for q, fits in zip(asked, found, strict=True)
+    ]
+    portrait.add(con, answers, of_these)
+    return answers
 
 
 def _refuse_too_much(labels: Sequence[Mapping[str, Any]]) -> None:

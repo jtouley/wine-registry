@@ -194,7 +194,7 @@ def for_people(bottle: Mapping[str, Any], *, full: bool = False) -> dict[str, An
         **bottle,
         "no_year_on_record": bottle.get("no_year_on_record") or None,
         "colour": told_colour(bottle),
-        "portrait": portrait.of_axes(bottle),
+        "portrait": bottle.get("portrait") or portrait.of_axes(bottle),
     }
     # That a wine is still says nothing that needs saying in short.
     if not full:

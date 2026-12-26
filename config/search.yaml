@@ -43,5 +43,32 @@ telling: 3.0 # a word worth less is no part of what tells a wine or a producer: 
 stated_weighs: 0.1 # among wines that fit alike, the one whose own name the question states most fully comes first
 too_many_producers: 5 # so many that all fit alike: the words are too general to name a wine
 
-# What a wine is like in words (portrait.py): from this an axis is said as high, to this as low. Estimates.
-portrait: {high_from: 3.5, low_to: 1.5}
+# The portrait of a wine (dbt/macros/portrait.sql): what is said of it rests on the closest level that has so many reviews.
+# year: this very wine, this year (and pages of it that name no other year); wine: this wine, other years; maker: the maker's
+# other wines at that place; kind: this grape at that place, without the maker. wine and maker don't describe a wine alone:
+# on a held-out review they agreed less than the kind did (words -0.026 and -0.023, 95 % intervals below zero, winemag
+# reviews of 2017). year can't be measured that way.
+portrait:
+  enough: {year: 1, kind: 5}
+  high_from: 3.5  # an axis of 0 to 5 that is said to be high, without reviews (estimate)
+  low_to: 1.5  # and low
+  # What of the reviews is said to be typical. Estimates: a choice about what "typical" means, not a measured optimum. Of
+  # one review, all of it.
+  said:
+    axis_of_all: 0.333  # an end of an axis: so much of all reviews
+    axis_of_speakers: 0.666  # and of those that speak of the axis
+    other_share: 0.1  # a taste, sweetness or making word: so much of all
+    other_at_least: 2  # and so many, when there are two reviews or more
+  disagree:  # they disagree on an axis, and neither end is said, when
+    side_of_all: 0.1  # each end has so much of all reviews
+    smaller_of_speakers: 0.333  # and the smaller so much of those that speak of it
+  # Words of a name or a place that do not tell two wines apart, beside the colours of same_wine_without.
+  same_house: [appellation, origine, controlee, protegee, denominazione, di, controllata, aoc, aop, doc, de, d]
+  # What sets a wine apart from its kind, by its other years; by the maker's other wines only where nothing is stored of
+  # the wine. Words passed on a fresh sample (measure_portrait.py --apart): those that set a wine apart came back in the
+  # year held out at 1.41 and 1.50 times the kind's rate. The axes passed too but erred only 1 % less, so they are not used.
+  apart:
+    at_least: 2  # reviews of the level, and of them that say a word
+    prior: 5  # so many reviews of the kind's rate are added to a word's, so that a rare one doesn't win by chance
+    times: 1.5  # the kind's rate, at least
+    above: 0.05  # and by so much
