@@ -20,6 +20,7 @@ build: {served_layers: [mart]}
 layer_exceptions:
   int_drink_windows: "reads ontology reference files with staged(); they have no staging model yet"
   int_reference_words: "reads ontology reference files with staged(); they have no staging model yet"
+  int_review_codes: "reads ontology reference files with staged(); they have no staging model yet"
   int_wine_claims: "reads ontology reference files with staged(); they have no staging model yet"
   int_wine_appellations: "reads ontology reference files with staged(); they have no staging model yet"
   int_wine_grapes: "reads ontology reference files with staged(); they have no staging model yet"
@@ -27,6 +28,8 @@ layer_exceptions:
   dim_reference_wines: "reads ontology reference files with staged(); they have no staging model yet"
   dim_wine_shops: "reads the file of shops with staged(); it has no staging model yet"
   mart_wine_names: "reads ontology reference files with staged(); they have no staging model yet"
+  mart_review_words: "reads ontology reference files with staged(); they have no staging model yet"
+  mart_wine_summaries: "reads ontology reference files with staged(); they have no staging model yet"
   mart_recommendations: "reads ontology reference files with staged(); they have no staging model yet"
   mart_review_queue: "reads ontology reference files with staged(); they have no staging model yet"
   int_wine_enriched: "reads the mart dim_appellations, and ontology reference files with staged()"

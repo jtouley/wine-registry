@@ -11,6 +11,8 @@
 #   main_grape_from        the share from which a grape speaks for a wine (ontology/grapes.yaml)
 #   recommendations        config/recommendations.yaml with the owner's profile laid over it
 #   sources                sources of a wine record, strongest first (contracts/raw_wine_records)
+#   portrait               `portrait` of config/search.yaml, for the portrait macro
+#   page_mentions          words that say nothing of an axis on a page (mentions in ontology/tasting_taxonomy.yaml)
 #   web_facts              config/web_facts.yaml: when pages contradict each other or the label
 #   default_storage_temp_c assumed until the owner states another, of a bottle or its unit (contracts/raw_bottle_events)
 name: wine_registry

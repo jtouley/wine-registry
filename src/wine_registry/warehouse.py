@@ -40,10 +40,12 @@ EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is expor
 _OUTSIDE_WINES = (
     (
         "int_reference_words",
+        "int_review_codes",
         "int_review_colours",
         "dim_reference_wines",
         "mart_wine_names",
         "mart_wine_words",
+        "mart_review_words",
     ),
     (
         "corpus",
@@ -54,12 +56,14 @@ _OUTSIDE_WINES = (
         "ontology_styles",
         "taxonomy_negation",
         "taxonomy_terms",
+        "taxonomy_words",
     ),
 )
 KEPT = {
     "dim_reference_wines": _OUTSIDE_WINES,
     "mart_wine_names": _OUTSIDE_WINES,
     "mart_wine_words": _OUTSIDE_WINES,
+    "mart_review_words": _OUTSIDE_WINES,
     EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
 }
 # What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
@@ -314,6 +318,8 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "recommendations": settings.recommendations(lake.root),
         "sources": list(contracts.enum("raw_wine_records", "source")),
         "web_facts": settings.config("web_facts"),
+        "portrait": settings.config("search")["portrait"],
+        "page_mentions": settings.ontology("tasting_taxonomy")["mentions"],
         "default_storage_temp_c": contracts.load("raw_bottle_events").custom("default", "storage_temp_c"),
     }
 

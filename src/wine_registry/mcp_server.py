@@ -53,7 +53,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import Field, WithJsonSchema
 from pydantic import ValidationError as WrongValues
 
-from . import confirmations, contracts, finished, order_words, provenance, queries, search, settings
+from . import confirmations, contracts, finished, order_words, portrait, provenance, queries, search, settings
 from .ingest import assistant, cellar, drinking, orders, photos, undo, units, web, wines
 from .ingest.change import FAULTY, HERE
 from .ingest.fields import ALSO_CALLED, OF_A_BOTTLE, split
@@ -2202,7 +2202,10 @@ def query_cellar(
         asked = {"words": words, "region": region, "grape": grape, "storage_unit": storage_unit}
         asked["drink_status"] = drink_status
         none = {} if found else queries.nothing_found(reading.con, **asked)
-        return queries.listed(found, in_full=in_full) | none | queries.also_on_order(reading.con, **asked)
+        said = portrait.of_bottles(reading.con, found)
+        return (
+            queries.listed(found, in_full=in_full) | said | none | queries.also_on_order(reading.con, **asked)
+        )
 
     return _read(find)
 

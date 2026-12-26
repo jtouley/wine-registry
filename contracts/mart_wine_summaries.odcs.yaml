@@ -1,0 +1,35 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_wine_summaries
+name: "A portrait of each wine on record"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What stored reviews and pages say of each wine on record, counted and put together, so that an answer can say what a wine is like without quoting anyone."
+  usage: "level says what it rests on: year (this very wine in this year) or kind (this grape at this place); wine (other years) and maker are measured and not used. Say which, and never call the traits of a kind the wine's. said holds codes with the number of reviews that say each; usual is what is typical of its grape or place, not what anyone said of it."
+  limitations: "Counts of words, no text of anyone's. Reviewers' scores and prices are left out on purpose, and what reviewers say is not what the owner likes. A wine with level null has no review that could be used."
+schema:
+  - name: mart_wine_summaries
+    physicalName: mart_wine_summaries
+    physicalType: table
+    logicalType: object
+    description: "One row per wine of int_wine_enriched."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Year of the wine, when it has one."}
+      - name: level
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The closest level in use that had enough; null when none had. wine and maker are not in use (config/search.yaml)."
+        enum: [{value: year}, {value: wine}, {value: maker}, {value: kind}]
+      - {name: reviews, logicalType: integer, physicalType: INTEGER, required: true, description: "Reviews of outside sources it rests on."}
+      - {name: pages, logicalType: integer, physicalType: INTEGER, required: true, description: "Pages of the web it rests on."}
+      - {name: year_from, logicalType: integer, physicalType: INTEGER, description: "First year of what it rests on."}
+      - {name: year_to, logicalType: integer, physicalType: INTEGER, description: "Last year of what it rests on."}
+      - {name: said, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "\"code number\": what is said and by how many, the most said first; rare single mentions are left out.", items: {logicalType: string}}
+      - {name: disagrees, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Axes of which they say both more and less.", items: {logicalType: string}}
+      - {name: usual_basis, logicalType: string, physicalType: VARCHAR, description: "structure_basis of the wine."}
+      - {name: usual, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "What is clearly high or low in what is usual for its kind, as an axis with + or -. Empty when its structure is stated or unknown.", items: {logicalType: string}}

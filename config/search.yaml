@@ -42,3 +42,17 @@ least_explained_to_name: {of_the_house: 0.4, of_another: 0.65} # to be named at 
 telling: 3.0 # a word worth less is no part of what tells a wine or a producer: about one producer in 20 uses it
 stated_weighs: 0.1 # among wines that fit alike, the one whose own name the question states most fully comes first
 too_many_producers: 5 # so many that all fit alike: the words are too general to name a wine
+
+# The portrait of a wine (dbt/macros/portrait.sql): the closest level that has so many reviews is used alone. year: this very
+# wine, this year (and pages of it that name no other year); wine: this wine, other years; maker: the maker's other wines at
+# that place; kind: this grape at that place. A level that is not listed is not used. The counts were fixed before they were
+# measured. wine and maker are left out because of the measurement (scripts/measure_portrait.py, winemag reviews of 2017):
+# a held-out review agrees less with them than with the kind's (words -0.026 and -0.023, 95 % intervals below zero). kind is
+# only slightly better than all reviews of the grape and colour (+0.006). year can't be measured that way.
+portrait:
+  enough: {year: 1, kind: 5}
+  said_by: 2  # reviews that have to say a word, when there are two or more
+  said_share: 0.05  # and this share of them: of hundreds, two are no voice (estimate, set after the measurement, which it is no part of)
+  disagree: 0.34  # the smaller side of an axis, of the reviews that speak of it, from which they disagree
+  # Words of a name or a place that do not tell two wines apart, beside the colours of same_wine_without.
+  same_house: [premier, 1er, cru, appellation, origine, controlee, protegee, denominazione, di, controllata, aoc, aop, doc, de, d]

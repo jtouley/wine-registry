@@ -169,6 +169,21 @@ When nothing is found, the answer says what was searched and how many bottles th
 the closest names, and how many bottles have, say, no country on record. So "you have none" is not said of a bottle that is only
 spelled otherwise. A long list ends after 200 lines and says how much it left out.
 
+## What a wine is like
+
+`mart_wine_summaries` has one portrait for each wine on record, and `look_up_wine` makes the same for an outside wine it
+found, both with `dbt/macros/portrait.sql`. No review is quoted and no model asked: `mart_review_words` holds for each
+stored review which axes it moves and which words of `ontology/tasting_taxonomy.yaml` it has, and the portrait counts them.
+Scores and prices are left out.
+
+- **It rests on one level,** the closest that has enough (`portrait` in `config/search.yaml`): this very wine in this year,
+  else this grape at this place. Which one is said with it.
+- **Other years of the wine and the maker's other wines are not used.** On held-out reviews they agreed less than the kind
+  did (`scripts/measure_portrait.py`). The kind agrees only a little better than all reviews of the grape and colour.
+- **A match describes only when it is safe:** of the maker's own colour, and a name of maker and place alone only with the
+  one stated grape, or when all the maker's wines there agree.
+- An answer carries portraits only when a few wines are shown.
+
 ## Where the bottles are
 
 The storage units are a list in the contracts, with ids that never change. What the owner calls them is in the lake only, as lines
