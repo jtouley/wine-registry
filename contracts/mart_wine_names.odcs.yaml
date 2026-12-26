@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_wine_names
 name: "Outside wines by name"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,7 @@ schema:
     logicalType: object
     description: "One row per outside wine, whatever the year."
     dataGranularityDescription: "One row per wine_number."
-    customProperties: [{property: layer, value: mart}]
+    customProperties: [{property: layer, value: mart}, {property: source, value: int_outside_names}]
     properties:
       - {name: wine_number, logicalType: integer, physicalType: INTEGER, description: "Number of the wine in this build. Another build may give it another.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer, as the source writes it."}

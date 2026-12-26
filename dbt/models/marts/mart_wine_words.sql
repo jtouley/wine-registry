@@ -9,7 +9,7 @@ with words as (
 
 select
     word,
-    count(distinct producer)::integer as producers,
+    cast(count(distinct producer) as integer) as producers,
     list(wine_number order by wine_number) as wine_numbers
 from words
 group by word

@@ -6,7 +6,7 @@
 {%- set rules = var("review_colours") %}
 {%- set colours = rules.states.values() | sum(start=[]) %}
 
-with reviews as (
+with marked as (
     select
         reference_id,
         nfc_normalize(lower(note_text)) as review,
@@ -15,50 +15,33 @@ with reviews as (
         case
             when not regexp_matches(white_grape, '^ (?:{{ rules.states.rose | join("|") }}) $')
                 then replace(white_grape, ' ', '  ')
-        end as white_wine
-    from {{ ref('corpus') }}
-    where note_text is not null and variety is not null
-),
-
-clauses as (
-    select
-        reference_id,
+        end as white_wine,
         regexp_replace(review, '[.;!?]+', ' | , ', 'g') as ended,
         regexp_replace(ended, '[,:()–—]+|\s-+\s', ' , ', 'g') as cut,
         concat('  ,  ', regexp_replace(cut, '[^\p{L}\p{N},|]+', '  ', 'g'), '  ,  ') as spaced,
-        coalesce(replace(spaced, white_wine, '  white  wine  '), spaced) as clause
-    from reviews
-    where
-        regexp_matches(review, '{{ colours | join("|") }}') or contains(review, trim(white_grape))
-),
-
-marked as (
-    select
-        reference_id,
-        clause,
+        coalesce(replace(spaced, white_wine, '  white  wine  '), spaced) as clause,
         regexp_replace(clause, ' {{ any_of(rules.not_this_wine) }} ', ' | ', 'g') as passed,
         regexp_replace(passed, ' {{ any_of(rules.this_wine) }} ', ' ^ ', 'g') as opened,
         regexp_replace(opened, ' {{ any_of(rules.leads_away) }} ', ' | ', 'g') as closed,
         regexp_replace(closed, ' {{ any_of(colours) }}  {{ any_of(rules.not_before) }} ', ' | ', 'g') as said
-    from clauses
-),
-
-stated as (
-    select
-        reference_id,
-        case
-            {%- for colour, phrases in rules.states.items() %}
-            when
-                regexp_matches(said, ' \^  (?:[\p{L}\p{N},]+  ){0,6}?{{ any_of(phrases) }} ')
-                {%- if colour in rules.outright %}
-                or regexp_matches(clause, ' {{ any_of(rules.outright[colour]) }} ')
-                {%- endif %}
-                then '{{ colour }}'
-            {%- endfor %}
-        end as colour
-    from marked
+    from {{ ref('corpus') }}
+    where
+        note_text is not null
+        and variety is not null
+        and (regexp_matches(review, '{{ colours | join("|") }}') or contains(review, trim(white_grape)))
 )
 
-select reference_id, colour
-from stated
+select
+    reference_id,
+    case
+        {%- for colour, phrases in rules.states.items() %}
+        when
+            regexp_matches(said, ' \^  (?:[\p{L}\p{N},]+  ){0,6}?{{ any_of(phrases) }} ')
+            {%- if colour in rules.outright %}
+            or regexp_matches(clause, ' {{ any_of(rules.outright[colour]) }} ')
+            {%- endif %}
+            then '{{ colour }}'
+        {%- endfor %}
+    end as colour
+from marked
 where colour is not null

@@ -47,9 +47,13 @@ _OUTSIDE_WINES = (
         "int_review_terms",
         "int_review_codes",
         "int_review_colours",
+        "int_variety_grapes",
+        "int_outside_wines",
         "dim_reference_wines",
+        "int_outside_names",
         "mart_wine_names",
         "mart_wine_words",
+        "int_review_words",
         "mart_review_words",
     ),
     (
