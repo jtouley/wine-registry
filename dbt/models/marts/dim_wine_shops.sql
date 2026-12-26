@@ -17,7 +17,9 @@ with listed as (
         latitude,
         longitude,
         {{ clean("phone") }} as phone,
-        case when starts_with(website, 'https://') or starts_with(website, 'http://') then {{ clean("website") }} end as website,
+        case
+            when starts_with(website, 'https://') or starts_with(website, 'http://') then {{ clean("website") }}
+        end as website,
         coalesce(operating_status = 'open', false) as is_open_stated,
         confidence,
         release
@@ -26,11 +28,26 @@ with listed as (
     where is_a_shop and coalesce(operating_status, 'open') = 'open' and coalesce(confidence, 1) > 0
 )
 
-select * replace (bool_or(is_open_stated) over same_shop as is_open_stated)
+select
+    shop_id,
+    name,
+    listed_as,
+    address,
+    town,
+    state,
+    zip,
+    latitude,
+    longitude,
+    phone,
+    website,
+    bool_or(is_open_stated) over same_shop as is_open_stated,
+    confidence,
+    release
 from listed
 where name is not null and latitude is not null and longitude is not null
 -- Two sources may each have the shop. A chain's shops in one ZIP code have different addresses.
-window same_shop as (
-    partition by {{ name_key("name") }}, {{ name_key("address") }}, coalesce(zip, {{ name_key("town") }})
-)
-qualify row_number() over (same_shop order by confidence desc nulls last, shop_id) = 1
+window
+    same_shop as (
+        partition by {{ name_key("name") }}, {{ name_key("address") }}, coalesce(zip, {{ name_key("town") }})
+    )
+qualify row_number() over (same_shop order by confidence desc nulls last, shop_id asc) = 1

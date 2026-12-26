@@ -3100,7 +3100,7 @@ def _colours_of_reviews(rendered: Rendered, reviews: list[str], variety: str) ->
         " FROM (SELECT unnest($reviews::VARCHAR[]) AS t)",
         {"reviews": reviews, "variety": variety},
     )
-    return dict(con.sql(rendered(Path(_path("int_review_colours")).read_text())).fetchall())
+    return {row["reference_id"]: row["colour"] for row in made(con, rendered, "int_review_colours")}
 
 
 def test_a_review_only_states_the_colour_of_its_own_wine(rendered: Rendered):

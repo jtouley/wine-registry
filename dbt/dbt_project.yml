@@ -11,7 +11,7 @@
 #   after_peak             how a wine after its peak is served (ontology/serving.yaml)
 #   main_grape_from        the share from which a grape speaks for a wine (ontology/grapes.yaml)
 #   recommendations        config/recommendations.yaml with the owner's profile laid over it
-#   portrait               `portrait` of config/search.yaml, for the portrait macro
+#   portrait               `portrait` of config/search.yaml, for the portrait macros
 #   page_mentions          words that say nothing of an axis on a page (mentions in ontology/tasting_taxonomy.yaml)
 #   web_facts              config/web_facts.yaml: when pages contradict each other or the label
 #   default_storage_temp_c assumed until the owner states another, of a bottle or its unit (contracts/raw_bottle_events)
@@ -43,5 +43,8 @@ models:
       int_review_texts: {+materialized: view}
     marts:
       mart_wine_embeddings: {+materialized: view}
+      # The same rows as int_review_words and int_outside_names.
+      mart_review_words: {+materialized: view}
+      mart_wine_names: {+materialized: view}
     staging:
       +materialized: view

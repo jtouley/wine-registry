@@ -14,8 +14,10 @@ select
   CAST(src."duties_usd" AS DOUBLE) AS "duties_usd",
   CAST(src."purchase_date" AS DATE) AS "purchase_date",
   CAST(src."expected_arrival" AS VARCHAR) AS "expected_arrival",
+  CAST((case length(expected_arrival) when 4 then make_date(cast(expected_arrival as integer), 12, 31) when 7 then last_day(make_date(cast(left(expected_arrival, 4) as integer), cast(right(expected_arrival, 2) as integer), 1)) else make_date(cast(left(expected_arrival, 4) as integer), cast(substr(expected_arrival, 6, 2) as integer), 1) + cast(right(expected_arrival, 2) as integer) - 1 end) AS DATE) AS "expected_by",
   CAST(src."provenance_risk" AS VARCHAR) AS "provenance_risk",
   CAST(src."status" AS VARCHAR) AS "status",
+  CAST((status in ('in_cellar', 'opened')) AS BOOLEAN) AS "is_here",
   CAST(src."came_to_nothing" AS BOOLEAN) AS "came_to_nothing",
   CAST(src."never_here" AS BOOLEAN) AS "never_here",
   CAST(src."last_opened_at" AS TIMESTAMP) AS "last_opened_at"

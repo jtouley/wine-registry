@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bought_wines
+name: "Every wine that was bought"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Whether a bottle of a wine is here, ever was, or is still to come: one place for every model that asks."
+  usage: "Join on wine_id and ask for is_here, was_here or is_bought."
+  limitations: "A wine that no bottle on record holds has no row."
+schema:
+  - name: int_bought_wines
+    physicalName: int_bought_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that a bottle on record holds."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottles}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - name: is_here
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "A bottle of it is in the cellar."
+        customProperties: [{property: expression, value: "bool_or(is_here)"}]
+      - name: was_here
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "A bottle of it is in the cellar, or was."
+        customProperties: [{property: expression, value: "bool_or(not never_here)"}]
+      - name: is_bought
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "A bottle of it is in the cellar, was, or is still to come."
+        customProperties: [{property: expression, value: "bool_or(not came_to_nothing)"}]

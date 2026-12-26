@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_review_words
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reference_id
     data_type: varchar

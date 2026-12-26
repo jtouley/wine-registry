@@ -1,0 +1,69 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_lines
+name: "Every remark as it was noted"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The remarks on taste with what each says as one text, whether it was taken back and whether it is the owner's own."
+  usage: "Read int_taste_remarks for the remarks that stand."
+  limitations: "Private: the owner's words. Not exported."
+schema:
+  - name: int_taste_lines
+    physicalName: int_taste_lines
+    physicalType: table
+    logicalType: object
+    description: "One row per remark, also of one that no longer counts."
+    dataGranularityDescription: "One row per remark_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_taste_remarks}
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the remark.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said, by the owner's calendar. Null when nobody knows."}
+      - {name: kind, logicalType: string, physicalType: VARCHAR, required: true, description: "What sort of remark it is. An opinion says the most about their taste."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "Their words as they said them, slips and all. Null only in an older line that takes the remark back."}
+      - {name: about_kind, logicalType: string, physicalType: VARCHAR, description: "What the entries of `about` are. Null when the talk was of no wine in particular, or of one that is not on record."}
+      - {name: about, logicalType: array, physicalType: "VARCHAR[]", description: "The bottles, wines or wineries the words are about.", items: {logicalType: string}}
+      - {name: about_name, logicalType: string, physicalType: VARCHAR, description: "What they called a wine that is not on record. Its place and grape count for nothing until a later line names the wine in `about`."}
+      - {name: any_vintage, logicalType: boolean, physicalType: BOOLEAN, description: "True when they meant a wine without saying which year they had: `about` then stands for its name, not for its vintage."}
+      - {name: occasion, logicalType: string, physicalType: VARCHAR, description: "When, where or with what they had it, in their words."}
+      - {name: meant_for, logicalType: string, physicalType: VARCHAR, required: true, description: "Whose taste it speaks of. Only `themselves` counts for the profile."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who put it in these words, when they pass on what somebody else wrote or said of their taste, as in \"you avoid oaky wine\". It counts for less than their own words, and never against them. Null: the owner. Never a name."}
+      - {name: confirmed_on, logicalType: date, physicalType: DATE, description: "Day they said that it is so. From then on it counts as their own."}
+      - {name: corrects, logicalType: array, physicalType: "VARCHAR[]", description: "remark_ids of earlier remarks on the same wine that gave another reason. They stand, but for this wine the reason given here counts. That holds as well for a remark that takes the place of one of them.", items: {logicalType: string}}
+      - {name: replaces, logicalType: string, physicalType: VARCHAR, description: "remark_id of an earlier remark that this one takes the place of."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - name: given_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        required: true
+        description: "When it was first written, UTC."
+        customProperties:
+          - property: expression
+            value: "coalesce(noted_at, recorded_at)"
+      - name: content
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "All that it says, as one text: two computers can have noted the same words."
+        customProperties:
+          - property: expression
+            value: "cast(to_json([words, cast(said_on as varchar), kind, about_kind, cast(about as varchar), about_name, cast(any_vintage as varchar), occasion, meant_for, said_by, cast(corrects as varchar)]) as varchar)"
+      - name: is_gone
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It was taken back, or another computer had noted it in the same words before that."
+        customProperties:
+          - property: expression
+            value: "coalesce(recorded_at <= max(recorded_at) filter (where taken_back) over (partition by content), false)"
+      - name: is_own
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The owner said it, or said that it is so."
+        customProperties:
+          - property: expression
+            value: "said_by is null or confirmed_on is not null"

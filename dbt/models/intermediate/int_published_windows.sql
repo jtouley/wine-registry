@@ -35,7 +35,7 @@ select
             'worked out from "' || worked_out_from || '"',
             url
         ) || ')',
-        '; ' order by first_year, last_year, stated_by, url
+        '; ' order by first_year, last_year, stated_by, url, who
     ) as said
 from each_once
 group by wine_id

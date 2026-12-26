@@ -3,7 +3,8 @@
 -- alone: they belong to the names beside them.
 -- They come in the order of the line that counts, and what only the other one names comes last: a label that adds the
 -- shares doesn't say which grape is the main one. wines.merged in Python has the same rule.
-{% set place = "case when c.with_shares is not null then list_position(c.named, n.grape) end asc nulls last, n.place asc" %}
+{% set place = "case when c.with_shares is not null then list_position(c.named, n.grape) end asc nulls last,"
+    ~ " n.place asc" %}
 with counted as (
     select
         b.wine_id,

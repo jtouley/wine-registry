@@ -1,6 +1,6 @@
 """What a wine is like, put together from what stored reviews say (dbt/macros/portrait.sql), and said in words.
 
-The cellar's own wines have their row in mart_wine_summaries. For a wine that look_up_wine found, the same macro is run
+The cellar's own wines have their row in mart_wine_summaries. For a wine that look_up_wine found, the same steps are run
 when it is asked. No review is quoted and no model is asked: words are counted.
 """
 
@@ -39,19 +39,34 @@ _TYPICAL = {
 
 
 @cache
-def macro() -> Any:
-    """The portrait macro of the dbt project, so that the tables and an answer put reviews together in one way."""
+def _steps() -> Any:
+    """The portrait macros of the dbt project, so that the tables and an answer put reviews together in one way."""
     folder = jinja2.FileSystemLoader(settings.DBT / "macros")
     # An HTML file would be escaped. This is SQL, in which a < has to stay one.
     escaped = jinja2.select_autoescape(
         enabled_extensions=("html", "xml"), default=False, default_for_string=False
     )
-    env = jinja2.Environment(loader=folder, autoescape=escaped)
-    return getattr(env.get_template("portrait.sql").module, "portrait")  # noqa: B009
+    return jinja2.Environment(loader=folder, autoescape=escaped).get_template("portrait.sql").module
 
 
-def sql(reviews: str, subjects: str, rules: Mapping[str, Any] | None = None, **more: Any) -> str:
-    return str(macro()(reviews, subjects, rules or settings.config("search")["portrait"], **more))
+def sql(
+    reviews: str, subjects: str, rules: Mapping[str, Any] | None = None, *, only_evidence: bool = False
+) -> str:
+    """The steps of the int_portrait_* models in one query; only_evidence stops at what each review can say."""
+    rules, step = rules or settings.config("search")["portrait"], _steps()
+    house = step.portrait_house(reviews, subjects)
+    evidence = step.portrait_evidence("house", reviews, subjects)
+    if only_evidence:
+        return f"WITH house AS ({house}), evidence AS ({evidence}) SELECT * FROM evidence"  # noqa: S608
+    return f"""
+        WITH house AS ({house}),
+        evidence AS ({evidence}),
+        chosen AS ({step.portrait_level("evidence", rules)}),
+        said AS ({step.portrait_said("evidence", "chosen", subjects, rules)}),
+        sides AS ({step.portrait_sides("evidence", rules)}),
+        apart AS ({step.portrait_apart("sides", rules)})
+        {step.portrait_whole(subjects, "chosen", "said", "apart")}
+        """  # noqa: S608
 
 
 def of_found(

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_review_words
 name: "What outside reviews say, in words that can be counted"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,7 @@ schema:
     logicalType: object
     description: "One row per outside wine and year of a source whose producer is known."
     dataGranularityDescription: "One row per reference_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties: [{property: layer, value: mart}, {property: source, value: int_review_words}]
     properties:
       - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: maker_key, logicalType: string, physicalType: VARCHAR, required: true, description: "Words of the producer that tell it from others."}

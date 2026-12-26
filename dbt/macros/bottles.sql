@@ -8,3 +8,8 @@
 {% macro said_of_the_fault(noted_at, faulty) -%}
     ({{ noted_at }} >= {{ faulty }}.noted_at or coalesce({{ faulty }}.opened_on, cast({{ local(noted_at) }} as date)) >= {{ faulty }}.found_on)
 {%- endmacro %}
+
+{#- Whether a line of the lake still counts. One that says nothing of it was never taken back. -#}
+{% macro stands(line) -%}
+    {{ line }}.taken_back is not true
+{%- endmacro %}

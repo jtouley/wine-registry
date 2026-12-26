@@ -5,7 +5,7 @@ with labels as (
     select
         appellation_label,
         {{ normalise("appellation_label") }} as name_norm
-    from {{ ref('dim_reference_wines') }}
+    from {{ ref('corpus') }}
     where appellation_label is not null
     group by appellation_label
 ),
@@ -14,7 +14,7 @@ makers as (
     select
         producer,
         list_sort({{ maker_words("producer") }}) as maker_words
-    from {{ ref('dim_reference_wines') }}
+    from {{ ref('corpus') }}
     where producer is not null
     group by producer
 )
@@ -22,7 +22,7 @@ makers as (
 select
     w.wine_id,
     w.place_colours,
-    r.colour,
+    c.wine_colour as colour,
     count(*) as of_the_place,
     count(*) filter (
         where case
@@ -35,7 +35,8 @@ from {{ ref('int_wines_by_name') }} as w
 inner join {{ ref('int_appellation_bases') }} as b on w.base_id = b.base_id
 inner join {{ ref('ontology_names') }} as n on b.appellation_id = n.appellation_id
 inner join labels as l on n.name_norm = l.name_norm
-inner join {{ ref('dim_reference_wines') }} as r on l.appellation_label = r.appellation_label
+inner join {{ ref('corpus') }} as r on l.appellation_label = r.appellation_label
+inner join {{ ref('int_outside_wines') }} as c on r.reference_id = c.reference_id
 left join makers as m on r.producer = m.producer
-where r.colour is not null
-group by w.wine_id, w.place_colours, r.colour
+where c.wine_colour is not null
+group by w.wine_id, w.place_colours, c.wine_colour

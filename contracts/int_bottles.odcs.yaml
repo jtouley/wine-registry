@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottles
 name: "Every bottle as it is now"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -46,6 +46,13 @@ schema:
       - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars; not part of the price."}
       - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought, or ordered."}
       - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When its order was to arrive, as it was said: a year, a month or a day."}
+      - name: expected_by
+        logicalType: date
+        physicalType: DATE
+        description: "The last day on which its order may still come, as exactly as somebody said it: of a year or a month its end."
+        customProperties:
+          - property: expression
+            value: "case length(expected_arrival) when 4 then make_date(cast(expected_arrival as integer), 12, 31) when 7 then last_day(make_date(cast(left(expected_arrival, 4) as integer), cast(right(expected_arrival, 2) as integer), 1)) else make_date(cast(left(expected_arrival, 4) as integer), cast(substr(expected_arrival, 6, 2) as integer), 1) + cast(right(expected_arrival, 2) as integer) - 1 end"
       - name: provenance_risk
         logicalType: string
         physicalType: VARCHAR
@@ -57,6 +64,12 @@ schema:
         required: true
         description: "What became of it so far."
         enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+      - name: is_here
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is in the cellar, closed or opened."
+        customProperties: [{property: expression, value: "status in ('in_cellar', 'opened')"}]
       - {name: came_to_nothing, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether it was ordered and never came: the order was cancelled, or it arrived broken."}
       - {name: never_here, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether it is on order or came to nothing. Such a bottle has no place and was never in the cellar."}
       - {name: last_opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was last opened, UTC."}
