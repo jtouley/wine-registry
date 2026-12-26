@@ -2855,3 +2855,25 @@ def test_what_they_said_comes_with_the_wine_and_where_it_stands_only_when_that_s
     assert [r["words"] for r in of_white] == ["I love a crisp white"]
     label = call("look_up_wine", {"labels": ["Mas Essai Rioja 2001"]})[0]["labels"][0]
     assert label["in_the_cellar"][0]["they_said"][0]["words"] == "The Rioja was lovely"
+
+
+def test_an_old_price_of_outside_data_comes_only_when_they_ask_what_it_costs(theirs, monkeypatch):
+    def found(*_, **__):
+        source = {
+            "source": "invented",
+            "abv": "13",
+            "price_usd_then": "20",
+            "price_usd_then_of_this_vintage": "20",
+        }
+        wine = {"wine_id": "w", "sources": [dict(source)]}
+        return [{"said": "", "in_the_cellar": [], "wines": [wine], "other_wines_like_it": []}]
+
+    monkeypatch.setattr(mcp_server.search, "find_each", found)
+    asked = {"labels": ["Domaine Imaginaire"]}
+    assert "price_usd_then" not in json.dumps(call("look_up_wine", asked)[0])
+    [label] = call("look_up_wine", asked | {"with_prices": True})[0]["labels"]
+    assert label["wines"][0]["sources"][0]["price_usd_then"] == "20"
+
+
+def test_an_app_with_the_old_list_of_tools_still_gets_an_answer(theirs):
+    assert call("query_cellar", {"in_full": True})[0]["count"] == 1

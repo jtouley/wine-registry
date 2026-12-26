@@ -252,6 +252,9 @@ def _guarded[T](work: Callable[[], T]) -> T:
         raise ToolError(_for_the_chat(str(e))) from e
 
 
+_NO_LONGER_TAKEN = {"query_cellar": ("in_full",)}
+
+
 class _OneAnswer(Middleware):
     """What holds for every call: the same one with the same yes is carried out once, and a wrong value is explained."""
 
@@ -263,6 +266,8 @@ class _OneAnswer(Middleware):
         asked = context.message
         # Some apps fill in what they don't know with an empty text.
         given = {k: v for k, v in (asked.arguments or {}).items() if v != ""}
+        # A phone app keeps an old list of tools for a while: what a tool no longer takes is left out, not refused.
+        given = {k: v for k, v in given.items() if k not in _NO_LONGER_TAKEN.get(asked.name, ())}
         context = context.copy(message=asked.model_copy(update={"arguments": given}))
         try:
             yes = given.get("confirmation") or asked.request_state
@@ -2425,6 +2430,16 @@ def get_orders(
     return _read(on_order)
 
 
+def _leave_out_prices(found: Sequence[Mapping[str, Any]]) -> None:
+    """Take the prices of outside data out of what was found: they are old, and an assistant passes them on unasked."""
+    wines_found = (
+        wine for entry in found for kind in entry.values() if isinstance(kind, list) for wine in kind
+    )
+    for source in (source for wine in wines_found for source in wine.get("sources", ())):
+        source.pop("price_usd_then", None)
+        source.pop("price_usd_then_of_this_vintage", None)
+
+
 @mcp.tool(title="Look a wine up", annotations=READ)
 def look_up_wine(
     labels: Annotated[
@@ -2436,12 +2451,15 @@ def look_up_wine(
         ),
     ],
     limit: Annotated[int, Field(ge=1, le=20, description="Wines per label.")] = 3,
+    with_prices: Annotated[
+        bool, Field(description="Old prices of outside data, only when they ask what it costs.")
+    ] = False,
 ) -> dict[str, Any]:
     """Which wine a label means: the person's own wines, past and on order too, and outside wines. Give every label read
     on a photo; `theirs` says whether each is in their cellar.
 
     Look here before you search the web. "only alike" may be another wine: settle what `check` names first, and never use
-    the facts of other_wines_like_it. A price or alcohol is of the years and source named. The year of their bottle comes from
+    the facts of other_wines_like_it. An alcohol or price is of the years and source named. The year of their bottle comes from
     its label or from them, never from an outside wine of that name, and neither does a drinking window.
 
     When nothing fits, or only wines that are alike, search the web yourself, with the wine's name and year alone, keep what the pages say with
@@ -2454,6 +2472,8 @@ def look_up_wine(
     def find(reading: finished.Reading) -> dict[str, Any]:
         entries = [{"text": label} for label in labels]
         found = search.find_each(reading.con, entries, limit=limit, recorded=_not_built(reading))
+        if not with_prices:
+            _leave_out_prices(found)
         mine = [wine for entry in found for wine in entry["in_the_cellar"]]
         return {
             "labels": found,
