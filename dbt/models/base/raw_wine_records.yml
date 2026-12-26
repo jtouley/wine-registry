@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: raw_wine_records
-    contract_version: 0.3.0
+    contract_version: 0.3.1
   columns:
   - name: record_id
     data_type: varchar
@@ -22,9 +22,9 @@ models:
     data_type: varchar
     description: 'Who made the statement, listed from the strongest to the weakest. Values: owner = The
       cellar''s owner.; seed = The owner''s seed file.; extraction = Read from a photo, by the assistant
-      the owner was talking to or by a vision model.; order = What an order called the wine, as the owner
-      or their assistant handed it over. A label counts more: shops shorten names.; openfoodfacts = Looked
-      up by barcode in Open Food Facts (ODbL)..'
+      the owner was talking to or by a vision model; or found elsewhere by that assistant.; order = What
+      an order called the wine, as the owner or their assistant handed it over. A label counts more: shops
+      shorten names.; openfoodfacts = Looked up by barcode in Open Food Facts (ODbL)..'
   - name: photo_sha256
     data_type: varchar
     description: The photo it was read from, for source extraction. Null when only the reading was handed

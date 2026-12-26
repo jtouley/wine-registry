@@ -610,7 +610,13 @@ the owner clicks.
 
 ## Safety
 
-- A change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
+- A detail of one bottle or its wine, given to `update_bottle`, is saved without a yes (`ingest/quiet.py`). The server
+  cannot tell who the words came from: `came_from` is the assistant's word, and a call without it is shown first. So this
+  way takes one bottle a call, no year, only short printable texts, nothing that moves the bottle to another wine, and at
+  most two different wines in a minute and ten in an hour (`config/extraction.yaml`). `done` names the wine, and how
+  many bottles a change of the wine holds for. What was found or read only states what nobody has, is recorded as
+  `extraction`, and never goes before the owner's word. `take_back` undoes each change.
+- Every other change is shown to the person first, with every field, and waits for a yes. An app that can show a question of the server
   gets one. For any other app the first call saves nothing: it returns what it would save and a value, and a second call with that
   value saves. The value is good for exactly what was shown, for 15 minutes and once (`confirmations.py`). The same call sent
   again gets the same answer and saves nothing more. The key and the used values are in memory alone, so after a restart the same

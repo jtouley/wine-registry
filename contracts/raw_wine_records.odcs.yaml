@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_wine_records
 name: Statements about wines
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: wine
 description:
@@ -31,7 +31,7 @@ schema:
         enum:
           - {value: owner, description: "The cellar's owner."}
           - {value: seed, description: "The owner's seed file."}
-          - {value: extraction, description: "Read from a photo, by the assistant the owner was talking to or by a vision model."}
+          - {value: extraction, description: "Read from a photo, by the assistant the owner was talking to or by a vision model; or found elsewhere by that assistant."}
           - {value: order, description: "What an order called the wine, as the owner or their assistant handed it over. A label counts more: shops shorten names."}
           - {value: openfoodfacts, description: "Looked up by barcode in Open Food Facts (ODbL)."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo it was read from, for source extraction. Null when only the reading was handed in and the photo is not stored.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
