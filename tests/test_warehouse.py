@@ -3314,6 +3314,7 @@ def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: 
         "int_passed_words",
         "int_review_texts",
         "int_reference_terms",
+        "int_reference_moves",
         "int_reference_words",
     )
     moved = {row["reference_id"]: row for row in made(con, rendered, *models)}
