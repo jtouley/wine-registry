@@ -290,6 +290,7 @@ def test_each_label_says_whether_the_wine_is_theirs(lake, no_text_model):
         "bottle_id"
     ]
     call("log_tasting_event", {"bottle_id": opened, "status": "opened"})
+    assert mcp_server._renewal(lake).wait(300)  # no build of this test goes on beside its own, or after it
     warehouse.ensure_fresh(lake)
     cellar.add_bottle(lake, producer="Clos Inventé", appellation_label="Sancerre", vintage=2022)
     labels = {
