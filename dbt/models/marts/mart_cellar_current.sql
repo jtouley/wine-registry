@@ -70,4 +70,4 @@ left join {{ ref('int_wine_gaps') }} as q on b.wine_id = q.wine_id
 left join {{ ref('int_drink_windows') }} as d on b.wine_id = d.wine_id
 left join {{ ref('int_vivino_matches') }} as v on b.wine_id = v.wine_id
 left join {{ ref('int_storage_units') }} as u on b.storage_unit = u.storage_unit
-where b.status in ('in_cellar', 'opened')
+where b.is_here

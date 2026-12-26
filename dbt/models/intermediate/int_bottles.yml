@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_bottles
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -54,12 +54,19 @@ models:
   - name: expected_arrival
     data_type: varchar
     description: 'When its order was to arrive, as it was said: a year, a month or a day.'
+  - name: expected_by
+    data_type: date
+    description: 'The last day on which its order may still come, as exactly as somebody said it: of a
+      year or a month its end.'
   - name: provenance_risk
     data_type: varchar
     description: Known risk in how it was kept before purchase. Null when nobody stated it.
   - name: status
     data_type: varchar
     description: What became of it so far.
+  - name: is_here
+    data_type: boolean
+    description: It is in the cellar, closed or opened.
   - name: came_to_nothing
     data_type: boolean
     description: 'Whether it was ordered and never came: the order was cancelled, or it arrived broken.'
@@ -95,6 +102,10 @@ models:
           select 'not_null_status' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "status" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_status)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_here' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_here" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_here)') else not (value = 0.0) end
           union all
           select 'not_null_came_to_nothing' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "came_to_nothing" is null)) as measured(value)
