@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_buying_statements
 name: "What the owner said on buying"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -28,7 +28,7 @@ schema:
         physicalType: TIMESTAMP
         required: true
         description: "When it was written, UTC."
-        customProperties: [{property: expression, value: "max(recorded_at)"}]
+        customProperties: [{property: measure, value: {max: recorded_at}}]
       - name: counts
         logicalType: boolean
         physicalType: BOOLEAN
@@ -40,4 +40,4 @@ schema:
         physicalType: "VARCHAR[]"
         description: "The statements it takes the place of."
         items: {logicalType: string}
-        customProperties: [{property: expression, value: "min(replaces)"}]
+        customProperties: [{property: measure, value: {min: replaces}}]

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_taste_lines
 name: "Every remark as it was noted"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -41,8 +41,8 @@ schema:
         required: true
         description: "When it was first written, UTC."
         customProperties:
-          - property: expression
-            value: "coalesce(noted_at, recorded_at)"
+          - {property: sourceField, value: noted_at}
+          - {property: default, value: {column: recorded_at}}
       - name: content
         logicalType: string
         physicalType: VARCHAR
@@ -57,8 +57,8 @@ schema:
         required: true
         description: "It was taken back, or another computer had noted it in the same words before that."
         customProperties:
-          - property: expression
-            value: "coalesce(recorded_at <= max(recorded_at) filter (where taken_back) over (partition by content), false)"
+          - {property: expression, value: recorded_at <= max(recorded_at) filter (where taken_back) over (partition by content)}
+          - {property: default, value: false}
       - name: is_own
         logicalType: boolean
         physicalType: BOOLEAN

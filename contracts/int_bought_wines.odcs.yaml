@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bought_wines
 name: "Every wine that was bought"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -27,7 +27,7 @@ schema:
         physicalType: BOOLEAN
         required: true
         description: "A bottle of it is in the cellar."
-        customProperties: [{property: expression, value: "bool_or(is_here)"}]
+        customProperties: [{property: measure, value: {any: is_here}}]
       - name: was_here
         logicalType: boolean
         physicalType: BOOLEAN
