@@ -165,7 +165,8 @@ def rendered() -> Callable[[str], str]:
 
     def render(sql: str) -> str:
         macros = "".join(
-            (settings.DBT / "macros" / f"{name}.sql").read_text() for name in ("text", "review_terms")
+            (settings.DBT / "macros" / f"{name}.sql").read_text()
+            for name in ("text", "review_terms", "grapes")
         )
         # An HTML file would be escaped. This is SQL from a string, in which a < has to stay one.
         of_sql = jinja2.Environment(
