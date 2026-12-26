@@ -2488,7 +2488,7 @@ def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar
     reference = {"int_reference_words", "dim_reference_wines", "odcs__dim_reference_wines"}
     reference |= {"int_review_colours", "mart_wine_names", "mart_wine_words", "odcs__mart_wine_names"}
     assert reference <= built_cellar.first.ran
-    assert not reference & built_cellar.second.ran
+    assert not reference & built_cellar.second.ran and "raw_vivino_lookups" not in built_cellar.second.ran
     assert "odcs__mart_recommendations" in built_cellar.second.ran
     assert "odcs__mart_wine_embeddings" in built_cellar.second.ran  # a note was added
     assert reference <= built_cellar.repaired.ran
@@ -2509,7 +2509,7 @@ def test_a_build_rests_on_every_file_that_shapes_the_tables(
 
 
 class DbtWouldRun(Exception):
-    """Raised in place of running dbt, with the models it would leave out."""
+    """Raised in place of running dbt, with what it would be told to leave out."""
 
 
 @pytest.mark.parametrize(
@@ -2534,8 +2534,8 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
     if change_one == "the list of what is kept":  # cut off by a full disk or a loss of power
         (lake.root / ".build/kept.json").write_text('{"dim_reference_wines": {"key"')
 
-    def run(folder: Path, database: Path, variables: Row, skip: list[str], lock: int) -> None:
-        raise DbtWouldRun(skip)
+    def run(folder: Path, database: Path, variables: Row, flags: list[str], lock: int) -> None:
+        raise DbtWouldRun(flags)
 
     def stage(*args: Any) -> None:
         read.append(args)
@@ -2545,9 +2545,12 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
     monkeypatch.setattr(corpora, "stage", stage)
     with pytest.raises(DbtWouldRun) as would:
         warehouse.build(lake, LATER)
-    assert would.value.args[0] == (
-        list(dict.fromkeys(m for models, _ in warehouse.KEPT.values() for m in models)) if kept else []
-    )
+    [flags] = would.value.args
+    left_out = {name.rpartition(".")[2] for name in flags}
+    assert (
+        {"dim_reference_wines", "mart_wine_embeddings", "mart_drink_now", "raw_bottle_events"} <= left_out
+    ) == kept
+    assert bool(flags) == kept
     assert len(read) == staged
 
 
@@ -3017,25 +3020,6 @@ def test_a_damaged_outside_file_is_reported_as_a_build_that_failed(lake: Lake):
     kept.write_bytes(b"damaged")
     with pytest.raises(warehouse.WarehouseError, match="could not be prepared: damaged: raw/outside/"):
         warehouse.build(lake, AS_OF)
-
-
-def test_the_kept_marts_name_every_staged_file_they_read():
-    """A file missing from KEPT would leave a mart stale when it changes."""
-    for models, files in warehouse.KEPT.values():
-        found = {p.stem: p.read_text() for p in (settings.DBT / "models").rglob("*.sql")}
-        read, todo = set(), list(models)
-        while todo:
-            sql = found[todo.pop()]
-            read |= set(re.findall(r"staged\('(\w+)'\)", sql))
-            upstream = set(re.findall(r"ref\('(\w+)'\)", sql))
-            todo += upstream
-            # Any other model they read is one staged file as it is, whose content decides whether they are kept.
-            assert all(u in models or f"/base/{u}.sql" in _path(u) for u in upstream)
-        assert read == set(files)
-
-
-def _path(model: str) -> str:
-    return next(p.as_posix() for p in (settings.DBT / "models").rglob(f"{model}.sql"))
 
 
 def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: Lake, rendered: Rendered):

@@ -5,8 +5,8 @@
     <lake>/warehouse/*.parquet          the marts readers open, replaced only when every contract holds
     <lake>/manifest.json                what they were built from, their row counts and hashes
 
-The outside wines and their vectors are most of the work and seldom change. They are kept from the last good build
-while the files they are made from are the same, byte for byte; everything else is rebuilt and tested every time.
+A model whose files, settings and models are what they were in the last good build is left out with its tests
+(covenant.build.unchanged). A new bottle changes about half of them and a new day a few, and somebody waits for either.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import subprocess
 import sys
 import time
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+from covenant.build.unchanged import Unchanged
 
 from . import contracts, ontology, settings
 from .enrichment import SnapshotWarning, corpora, embeddings, outside, shops, vivino
@@ -36,47 +37,6 @@ from .lake import Lake, LakeError, fingerprint_of
 LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
-# The marts that are kept, with the models that make them and the staged files those read.
-_OUTSIDE_WINES = (
-    (
-        "int_tasting_terms",
-        "int_passed_words",
-        "int_review_texts",
-        "int_reference_terms",
-        "int_reference_moves",
-        "int_reference_words",
-        "int_review_terms",
-        "int_review_codes",
-        "int_review_colours",
-        "int_variety_grapes",
-        "int_outside_wines",
-        "dim_reference_wines",
-        "int_outside_names",
-        "mart_wine_names",
-        "int_outside_name_words",
-        "mart_wine_words",
-        "int_review_words",
-        "mart_review_words",
-    ),
-    (
-        "corpus",
-        "ontology_appellations",
-        "ontology_grape_names",
-        "ontology_grapes",
-        "ontology_names",
-        "ontology_styles",
-        "taxonomy_negation",
-        "taxonomy_terms",
-        "taxonomy_words",
-    ),
-)
-KEPT = {
-    "dim_reference_wines": _OUTSIDE_WINES,
-    "mart_wine_names": _OUTSIDE_WINES,
-    "mart_wine_words": _OUTSIDE_WINES,
-    "mart_review_words": _OUTSIDE_WINES,
-    EMBEDDINGS: ((EMBEDDINGS,), ("embeddings",)),
-}
 # What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
 SETTINGS = ("corpora", "recommendations", "search", "shops", "vivino", "web_facts")
 MODULES = (
@@ -227,19 +187,17 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
     except (ValueError, OSError, LakeError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
-    keys = {
-        mart: _key(inputs["definitions_sha256"], [staged / f"{name}.parquet" for name in files])
-        for mart, (_, files) in KEPT.items()
-    }
-    kept = _still_good(lake, memory, keys) if database.exists() else {}
-    # Until this build has passed, the database is not one to keep anything from.
-    memory.unlink(missing_ok=True)
-    if not kept:
+    files = {f"{staged.name}/{path.name}": path for path in staged.glob("*.parquet")}
+    given = {"environment": _environment(database), "also": inputs["definitions_sha256"]}
+    run = Unchanged(memory, database, settings.DBT, files, variables, **given)
+    if not run.left_out:
         for leftover in (database, database.with_suffix(".duckdb.wal")):
             leftover.unlink(missing_ok=True)
-    skip = dict.fromkeys(model for mart in kept for model in KEPT[mart][0])
-    _run_dbt(folder, database, variables, list(skip), lock)
+    _run_dbt(folder, database, variables, run.flags(), lock)
+    kept = _still_there(lake, {uid.rpartition(".")[2] for uid in run.left_out})
     tables = _export(lake, database, staged, folder / "export", kept)
+    # After the export, so that no mart left out later is taken from a file that was not replaced.
+    run.remember(folder / "target")
     built_at = settings.utcnow()
     combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
     manifest = {
@@ -258,8 +216,6 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "tables": tables,
     }
     _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
-    remembered = {mart: {"key": key, "table": tables[mart]} for mart, key in keys.items()}
-    _write_json(folder / "kept.new", remembered).replace(memory)
     rows = {name: t["rows"] for name, t in tables.items()}
     return BuildResult(as_of, built_at, rows, sources, left_out, combined, time.monotonic() - started)
 
@@ -299,16 +255,16 @@ def _left_out(lake: Lake) -> list[str]:
     return [str(w.message) for w in caught]
 
 
-def _still_good(lake: Lake, memory: Path, keys: Mapping[str, str]) -> dict[str, dict[str, Any]]:
-    """The marts of the last good build whose files have not changed since, with their rows and hash."""
+def _still_there(lake: Lake, models: Collection[str]) -> dict[str, dict[str, Any]]:
+    """The exported marts of the last good build that are what these models would give again, with their rows and hash."""
     try:
-        last = json.loads(memory.read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):  # none yet, or one that was cut off
+        last = json.loads(_manifest(lake).read_text(encoding="utf-8"))["tables"]
+    except (FileNotFoundError, ValueError):
         return {}
     return {
-        mart: last[mart]["table"]
-        for mart, key in keys.items()
-        if mart in last and last[mart]["key"] == key and _exported(lake, mart).exists()
+        mart: table
+        for mart, table in last.items()
+        if mart in models and (at := _exported(lake, mart)).exists() and file_sha256(at) == table["sha256"]
     }
 
 
@@ -344,8 +300,13 @@ def _time_zone() -> str:
     return name
 
 
+def _environment(database: Path) -> dict[str, str]:
+    """What dbt is started with."""
+    return settings.without_keys() | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"}
+
+
 def _run_dbt(
-    folder: Path, database: Path, variables: Mapping[str, Any], skip: Sequence[str], lock: int
+    folder: Path, database: Path, variables: Mapping[str, Any], flags: Sequence[str], lock: int
 ) -> None:
     """`dbt build` in a process of its own: an MCP server talks over stdout, where dbt would print.
 
@@ -366,14 +327,12 @@ def _run_dbt(
     command += ["--project-dir", str(settings.DBT), "--profiles-dir", str(settings.DBT)]
     command += ["--target-path", str(results.parent), "--log-path", str(folder / "logs")]
     command += ["--vars", json.dumps(variables)]
-    if skip:
-        # Cautious: a test is only left out when everything it reads is.
-        command += ["--exclude", *skip, "--indirect-selection", "cautious"]
+    command += flags
     try:
         done = subprocess.run(
             command,
             cwd=folder,
-            env=settings.without_keys() | {"WINE_REGISTRY_DB": str(database), "DO_NOT_TRACK": "1"},
+            env=_environment(database),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
