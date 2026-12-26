@@ -23,7 +23,7 @@ from typing import Any
 import duckdb
 import numpy as np
 import pytest
-from conftest import store_shops
+from conftest import made, store_shops
 from PIL import Image
 
 from wine_registry import contracts, ontology, settings, warehouse
@@ -3034,13 +3034,6 @@ def test_the_kept_marts_name_every_staged_file_they_read():
         assert read == set(files)
 
 
-def made(con: duckdb.DuckDBPyConnection, rendered: Rendered, *models: str) -> list[Row]:
-    """The rows of the last of these models, each built on the ones before it."""
-    for model in models:
-        con.execute(f"CREATE TABLE {model} AS {rendered(Path(_path(model)).read_text())}")
-    return con.table(models[-1]).to_arrow_table().to_pylist()
-
-
 def _path(model: str) -> str:
     return next(p.as_posix() for p in (settings.DBT / "models").rglob(f"{model}.sql"))
 
@@ -3287,6 +3280,8 @@ DENIED = [
     "The acidity fades",
     "lacking fruit and freshness, it misses real acidity",
     "The acidity isn't all that high, the tannins are quite soft",
+    "There is no. Oak comes later.",  # where a sentence ends makes no difference
+    "no oak, no oak driven finish; oak",
 ]
 
 
@@ -3294,7 +3289,7 @@ def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: 
     """Every term of the taxonomy alone, next to every kind of neighbour, denied, and written in awkward ways."""
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()
-    for table in ("taxonomy_terms", "taxonomy_negation"):
+    for table in ("taxonomy_terms", "taxonomy_words", "taxonomy_negation"):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
     terms = [term for (term,) in con.execute("SELECT term FROM taxonomy_terms ORDER BY term").fetchall()]
     texts = [*terms, *(f"{a} {b}" for a, b in zip(terms, terms[1:] + terms[:1], strict=True))]
@@ -3312,8 +3307,14 @@ def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: 
     texts += DENIED
     con.execute("CREATE TABLE notes_in AS SELECT unnest(?::VARCHAR[]) AS note_text", [texts])
     con.execute("CREATE TABLE corpus AS SELECT note_text AS reference_id, note_text FROM notes_in")
-    sql = rendered(Path(_path("int_reference_words")).read_text())
-    moved = {row["reference_id"]: row for row in con.sql(sql).to_arrow_table().to_pylist()}
+    models = (
+        "int_tasting_terms",
+        "int_passed_words",
+        "int_review_texts",
+        "int_reference_terms",
+        "int_reference_words",
+    )
+    moved = {row["reference_id"]: row for row in made(con, rendered, *models)}
     for text in texts:
         got = {a: min(5, max(0, 2.5 + (moved[text][a] if text in moved else 0))) for a in ontology.axes()}
         assert got == pytest.approx({a: ontology.text_axes(text).get(a, 2.5) for a in ontology.axes()}), text

@@ -177,6 +177,16 @@ def rendered() -> Callable[[str], str]:
     return render
 
 
+def made(
+    con: duckdb.DuckDBPyConnection, rendered: Callable[[str], str], *models: str
+) -> list[dict[str, Any]]:
+    """The rows of the last of these models, each built on the ones before it."""
+    for model in models:
+        [path] = (settings.DBT / "models").rglob(f"{model}.sql")
+        con.execute(f"CREATE OR REPLACE TABLE {model} AS {rendered(path.read_text())}")
+    return con.table(models[-1]).to_arrow_table().to_pylist()
+
+
 @pytest.fixture
 def tables() -> Tables:
     """Build an in-memory database holding every mart, empty but for the rows given.

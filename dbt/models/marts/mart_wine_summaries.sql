@@ -68,21 +68,9 @@ subjects as (
     left join grape_words as g on g.grape_id = f.main_grape
 ),
 
-page_texts as (
-    select finding_id as reference_id, taste_words as note_text
-    from {{ ref('mart_wine_descriptions') }}
-    where wine_id is not null
-),
-
-page_plain as ({{ without("page_texts", var("not_tastes")) }}),
-
-page_notes as ({{ review_words("page_plain", ref('taxonomy_negation')) }}),
-
 page_codes as (
     select reference_id, list(code order by code) as codes
-    from ({{ review_codes(
-        "page_notes", ref('taxonomy_terms'), ref('taxonomy_words'), ref('taxonomy_negation'), var("page_mentions")
-    ) }})
+    from ({{ review_codes(ref('int_page_terms'), var("page_mentions")) }})
     group by reference_id
 ),
 
