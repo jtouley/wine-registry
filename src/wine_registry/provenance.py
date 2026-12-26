@@ -8,7 +8,7 @@ from typing import Any
 
 import duckdb
 
-from . import contracts, settings
+from . import contracts, portrait, settings
 from .enrichment import outside as catalog
 from .finished import Reading
 from .ingest import wines
@@ -54,6 +54,8 @@ def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
         name = bottle["display_name"]
         worked_out = _from_the_web(reading.con, bottle) | _worked_out(reading.con, bottle)
         worked_out |= _serving(reading.con, bottle)
+        said = portrait.of_wines(reading.con, [bottle["wine_id"]], counts=True).get(bottle["wine_id"])
+        worked_out |= {"portrait": said} if said else {}
     else:
         if bottle_id not in bottles(lines):
             lines = here

@@ -1,0 +1,44 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mart_review_words
+name: "What outside reviews say, in words that can be counted"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each outside wine of a known producer with what its review says, as codes, and the keys by which the portrait of a wine finds it."
+  usage: "Put together with macros/portrait.sql, which mart_wine_summaries and wine_registry.portrait both run. Not meant to be read row by row."
+  limitations: "Codes come from a word list (ontology/tasting_taxonomy.yaml): what is said otherwise is missed. A wine of a source without review texts has a row without codes. Third-party data under each corpus's own licence (docs/DATA_SOURCES.md): private use."
+schema:
+  - name: mart_review_words
+    physicalName: mart_review_words
+    physicalType: table
+    logicalType: object
+    description: "One row per outside wine and year of a source whose producer is known."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties: [{property: layer, value: mart}]
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: maker_key, logicalType: string, physicalType: VARCHAR, required: true, description: "Words of the producer that tell it from others."}
+      - {name: core, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the wine's name and place, without maker and grape. May be empty.", items: {logicalType: string}}
+      - {name: house_name, logicalType: string, physicalType: VARCHAR, description: "The producer's own words as spelled, in order, without those many producers have."}
+      - {name: house_kind, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words many producers have (Domaine, Maison, Chateau), which tell two houses of one name apart.", items: {logicalType: string}}
+      - {name: place_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the place the source names. May be empty.", items: {logicalType: string}}
+      - {name: place_key, logicalType: string, physicalType: VARCHAR, description: "The place as in dim_appellations.hierarchy, else its normalised name."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Year of the wine, when the source gives one."}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour, as in dim_reference_wines."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its one main grape; null for a blend or an unknown one."}
+      - {name: has_text, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether the source has a review of it."}
+      - {name: codes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "What the review says: an axis with + or -, taste:, sweet: and made: words. May be empty.", items: {logicalType: string}}
+    quality:
+      - id: every_reference_wine_with_a_producer_once
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Every outside wine whose producer is known has a row."
+        query: "SELECT abs((SELECT COUNT(*) FROM dim_reference_wines WHERE producer IS NOT NULL) - (SELECT COUNT(*) FROM {object}))"
+        mustBe: 0

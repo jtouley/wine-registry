@@ -9,67 +9,9 @@ with terms as (
     from {{ staged('taxonomy_terms') }}
 ),
 
-passed_over as (
-    select coalesce(list(word), []) as passed from {{ staged('taxonomy_negation') }} where factor is null
-),
+notes as ({{ review_words(ref('stg_reference_corpus'), staged('taxonomy_negation')) }}),
 
-plain as (
-    select reference_id, array_to_string(regexp_extract_all(lower(strip_accents(note_text)), '[a-z0-9]+'), ' ') as text
-    from {{ ref('stg_reference_corpus') }}
-    where note_text is not null
-),
-
-notes as (
-    select
-        t.reference_id,
-        list_filter(
-            string_split({{ in_steps("t.text", var("taste_steps")) }}, ' '), lambda w: not list_contains(p.passed, w)
-        ) as words
-    from plain as t
-    cross join passed_over as p
-),
-
-words as (
-    select
-        reference_id,
-        generate_subscripts(words, 1) as place,
-        unnest(words) as word,
-        unnest(words[2:]) as next_word,
-        unnest(list_prepend(null, words[:-2])) as word_before
-    from notes
-),
-
--- Only a word some term starts with can match.
-starts as (
-    select * from words where word in (select first_word from terms)
-),
-
-pairs as (
-    select reference_id, place, word_before, word || ' ' || next_word as term
-    from starts
-    where term in (select term from terms where is_pair)
-),
-
-singles as (
-    select s.reference_id, s.word_before, s.word as term
-    from starts as s
-    where
-        s.word in (select term from terms where not is_pair)
-        and not exists (
-            select 1 from pairs as p
-            where p.reference_id = s.reference_id and s.place in (p.place, p.place + 1)
-        )
-),
-
-found as (
-    select distinct f.reference_id, f.term, coalesce(n.factor, 1) as factor
-    from (
-        select reference_id, word_before, term from pairs
-        union all
-        select reference_id, word_before, term from singles
-    ) as f
-    left join {{ staged('taxonomy_negation') }} as n on n.word = f.word_before
-)
+found as ({{ found_terms("notes", "terms", staged('taxonomy_negation')) }})
 
 select f.reference_id, {% for axis in axes() %}
     coalesce(sum(t.effect * f.factor) filter (where t.axis = '{{ axis }}'), 0) as {{ axis }}{{ "," if not loop.last }}{% endfor %}

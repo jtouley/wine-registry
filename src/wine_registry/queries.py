@@ -226,7 +226,7 @@ def for_people(bottle: Mapping[str, Any], *, timing: bool = False) -> dict[str, 
         "no_year_on_record": bottle.get("no_year_on_record") or None,
         "colour": told_colour(bottle),
         "colour_rests_on": RESTS_ON.get(str(bottle.get("colour_basis"))),
-        "portrait": portrait.of_axes(bottle),
+        "portrait": bottle.get("portrait") or portrait.of_axes(bottle),
         "stands": stands(bottle),
         # That a wine is still says nothing that needs saying.
         "is_sparkling": bottle.get("is_sparkling") or None,
