@@ -31,7 +31,7 @@ class Recent:
         self._at: dict[Hashable, list[tuple[float, int]]] = {}
         self._lock = threading.Lock()
 
-    def count(self, key: Hashable, saves: int = 1) -> None:
+    def count(self, key: Hashable, saves: int = 1) -> tuple[float, int]:
         """Count what is about to be saved. Raises ValueError, saying when it goes on, when a limit was reached before:
         what begins under a limit is saved as a whole."""
         now = time.monotonic()
@@ -46,6 +46,12 @@ class Recent:
                     f" {math.ceil(wait / 60)} minutes."
                 )
             done.append((now, saves))
+            return done[-1]
+
+    def forget(self, key: Hashable, counted: tuple[float, int]) -> None:
+        """What was counted and then not written."""
+        with self._lock:
+            self._at[key].remove(counted)
 
 
 def _wait(done: list[tuple[float, int]], now: float, limit: Mapping[str, int]) -> float:

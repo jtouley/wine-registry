@@ -334,9 +334,12 @@ def test_what_somebody_else_wrote_is_theirs_only_after_a_yes(lake: Lake):
     assert "another assistant" not in remarks.read_again(lake, said["remark_id"], [oaky])["noted"]
     with pytest.raises(ValueError, match="theirs, and only they replace it"):
         remarks.remember(lake, "You love oaky wine", [oaky], replaces=said["remark_id"], **passed_on)
+    assert "your yes" in remarks.take_back(lake, said["remark_id"])["noted"]
+    assert remarks.standing(lake)[said["remark_id"]]["confirmed_on"] is None
     remarks.take_back(lake, said["remark_id"])
+    assert said["remark_id"] not in remarks.standing(lake)
     first, *_, last = (line for line in lake.rows(remarks.REMARKS) if line["remark_id"] == said["remark_id"])
-    assert (last["noted_at"], last["confirmed_on"]) == (first["noted_at"], now["confirmed_on"])
+    assert (last["noted_at"], last["confirmed_on"]) == (first["noted_at"], None)
 
 
 def test_a_later_reason_for_one_wine_leaves_the_earlier_words_standing(lake: Lake, bottle_id: str):

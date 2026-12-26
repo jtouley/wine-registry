@@ -33,7 +33,7 @@ from wine_registry import (
     settings,
     warehouse,
 )
-from wine_registry.ingest import cellar, naming, orders, quiet, web, wines
+from wine_registry.ingest import cellar, naming, orders, quiet, undo, web, wines
 from wine_registry.lake import Lake, LakeError
 from wine_registry.taste import remarks
 
@@ -501,7 +501,7 @@ def test_what_the_old_list_of_tools_sends_saves_once_and_is_no_error(
     call("update_bottle", {"bottle_id": theirs, "price": 3})
     change = dull("Cava is dull") if tool == "note_taste" else a_change(tool, theirs, photo)
     old = change | {"confirmation": "1-2-3"}
-    old |= {"add_bottle": {"one_more": True}, "update_bottle": {"year_is_certain": True}}.get(tool, {})
+    old |= {"update_bottle": {"year_is_certain": True}}.get(tool, {})
     before = lines(lake)
     assert sent_as_an_app_with_the_old_list_does(tool, old)["recorded"]
     written, here = lines(lake), len(cellar.bottles(lake))
@@ -514,6 +514,183 @@ def test_what_the_old_list_of_tools_sends_saves_once_and_is_no_error(
         assert len(remarks.standing(lake)) == 1
     else:
         assert lines(lake) == written
+
+
+# The writing tools of the server that is online (16e4651), as their schemas have them: what has to be given, and the rest.
+ONLINE = {
+    "add_bottle": (
+        "producer",
+        "cuvee vintage is_nv appellation_label classification colour sweetness is_sparkling grapes abv storage_unit"
+        " rack_slot price merchant purchase_date quantity came_from note one_more confirmation",
+    ),
+    "ingest_bottle_photo": (
+        "photo_role",
+        "purpose reading prompt_version image_path image_base64 photo_sha256 storage_unit rack_slot price merchant"
+        " purchase_date bottle_id answers confirmation",
+    ),
+    "update_bottle": (
+        "bottle_id",
+        "storage_unit rack_slot price merchant purchase_date producer cuvee vintage is_nv appellation_label"
+        " classification colour sweetness is_sparkling grapes abv peak_start peak_end window_override_reason note"
+        " year_is_certain more_bottle_ids confirmation",
+    ),
+    "log_tasting_event": ("bottle_id status", "day notes paired_dish confirmation"),
+    "take_back": ("", "change_id confirmation"),
+    "save_web_pages": ("pages", "confirmation"),
+    "add_order": ("ordered", "merchant ordered_on expected_arrival shipping duties besides confirmation"),
+    "update_order": (
+        "what",
+        "order_id wine_id bottles broken day came_instead storage_unit expected_arrival duties shipping ordered_on"
+        " merchant besides confirmation",
+    ),
+}
+# Filled in for a call that leaves it out.
+FILLED_IN = {"add_bottle": {"came_from"}, "update_bottle": {"came_from"}}
+
+
+@pytest.mark.parametrize("tool", sorted(ONLINE))
+def test_nothing_of_the_online_list_of_tools_became_required_or_is_refused(tools, tool):
+    required, rest = (set(names.split()) for names in ONLINE[tool])
+    now = tools[tool].input_schema
+    assert set(now.get("required", [])) - required == FILLED_IN.get(tool, set())
+    assert required | rest - set(mcp_server.RETIRED) <= set(now["properties"])
+
+
+@pytest.mark.parametrize("tool", sorted(ONLINE))
+def test_a_call_as_the_online_list_has_it_saves(lake, theirs, waiting, photo, rebuilds, tool):
+    call("update_bottle", {"bottle_id": theirs, "price": 3})
+    defaults = {"add_bottle": {"quantity": 1, "one_more": False}, "update_bottle": {"year_is_certain": False}}
+    before = lines(lake)
+    answer = sent_as_an_app_with_the_old_list_does(
+        tool, a_change(tool, theirs, photo) | defaults.get(tool, {})
+    )
+    assert answer["recorded"] and lines(lake) > before
+
+
+def test_one_more_of_the_online_list_adds_one_to_what_is_here_and_once(lake, theirs, rebuilds):
+    more = {"producer": "Domaine Imaginaire", "cuvee": "Les Tests", "one_more": True}
+    assert sent_as_an_app_with_the_old_list_does("add_bottle", more)["recorded"]
+    again = sent_as_an_app_with_the_old_list_does("add_bottle", more)
+    assert again["already_recorded"] and "recorded" not in again and "saved" not in again
+    assert len(cellar.bottles(lake)) == 2
+
+
+def test_a_label_gives_the_wine_and_the_person_the_day_and_the_place(lake, rebuilds):
+    naming.describe_unit(lake, "basement_fridge_1", name="The big one", temperature=10)
+    theirs = {"storage_unit": "basement_fridge_1", "purchase_date": settings.today().isoformat()}
+    theirs |= {"price": 20, "merchant": "Example Wine Shop"}
+    answer = call("add_bottle", WINE | theirs | {"came_from": "read on a label"})
+    assert answer["saved"]["price"] == 20 and answer["saved"]["merchant"] == "Example Wine Shop"
+    assert answer["saved"]["storage_unit"] == "The big one" and answer["saved"]["purchase_date"]
+    assert "as they said" in answer["saved"]["read_from"]
+    assert said_of(lake, "producer") == [("extraction", WINE["producer"])]
+    [bottle] = cellar.bottles(lake).values()
+    assert (bottle["storage_unit"], bottle["purchase_price_usd"]) == ("basement_fridge_1", 20.0)
+
+
+def test_place_price_merchant_and_day_are_asked_of_the_person_alone(tools):
+    for name in ("add_bottle", "ingest_bottle_photo"):
+        properties = tools[name].input_schema["properties"]
+        for parameter in ("price", "merchant", "purchase_date"):
+            said = properties[parameter]["description"].lower()
+            assert "only from them, never from a label" in said
+        assert "only as they say" in json.dumps(properties["storage_unit"])
+
+
+def test_several_that_were_taken_back_are_brought_back_together(lake, theirs, rebuilds):
+    ids = [call("add_bottle", {"producer": f"Domaine {n}"})["change_id"] for n in ("Deux", "Trois")]
+    undone = call("take_back", {"change_ids": ids})
+    assert (
+        "change_id" not in undone and len(undone["change_ids"]) == 2 and "these change_ids" in undone["next"]
+    )
+    call("take_back", {"change_ids": undone["change_ids"]})
+    assert len(cellar.bottles(lake)) == 3
+
+
+def test_a_yes_to_somebody_elses_remark_is_taken_back_to_as_it_was(lake, theirs):
+    other = noted(dull("Cava is dull") | {"said_by": "another_assistant"})["remark_id"]
+    agreed = call("note_taste", {"words": "Yes, that is so", "agrees_with": [other]})
+    assert agreed["remark_ids"] == [other]
+    undone = call("take_back")
+    assert "your yes to" in undone["taken_back"][0] and set(remarks.standing(lake)) == {other}
+    assert remarks.standing(lake)[other]["confirmed_on"] is None
+    mcp_server._saved_last.clear()  # as after a restart
+    with pytest.raises(ToolError, match="note it again"):
+        call("take_back")
+
+
+@pytest.mark.parametrize("tool", sorted(WRITE_TOOLS - {"take_back"}))
+def test_a_take_back_without_an_id_never_undoes_one(
+    lake, theirs, waiting, photo, rebuilds, monkeypatch, tool
+):
+    """Also after a restart, when nothing remembers the call that came before."""
+    call("update_bottle", {"bottle_id": theirs, "price": 3})
+    call(tool, a_change(tool, theirs, photo))
+    assert not undo.last_undo(lake) or tool == "update_order"
+    undone = call("take_back")
+    monkeypatch.setattr(mcp_server, "_saved_last", {})
+    before = lines(lake)
+    with pytest.raises(ToolError, match="only by its change_id"):
+        call("take_back")
+    assert lines(lake) == before
+    assert call("take_back", {"change_id": undone["change_id"]})["recorded"]
+
+
+def test_the_same_tasting_note_is_not_written_twice_also_after_a_restart(lake, theirs, monkeypatch):
+    opened = {"bottle_id": theirs, "status": "opened", "notes": "Decanted an hour."}
+    call("log_tasting_event", opened)
+    monkeypatch.setattr(mcp_server, "_saved_last", {})
+    before = lines(lake)
+    again = call("log_tasting_event", opened)
+    assert again["already_recorded"] and "recorded" not in again and lines(lake) == before
+    assert call("log_tasting_event", opened | {"notes": "Better now."})["recorded"]
+
+
+def test_a_photo_of_more_than_sixty_bottles_is_split(lake, rebuilds):
+    labels = [LABEL | {"producer": f"Domaine {n}"} for n in range(61)]
+    sent = {"photo_role": "haul_group", "purpose": "cellar", "reading": reading(*labels)}
+    with pytest.raises(ToolError, match="Split it"):
+        call("ingest_bottle_photo", sent)
+    assert cellar.bottles(lake) == {}
+
+
+def test_what_was_replaced_is_named(lake, theirs):
+    call("update_bottle", {"bottle_id": theirs, "price": 40})
+    saved = call("update_bottle", {"bottle_id": theirs, "price": 4, "producer": "Domaine Autre"})["saved"]
+    assert "paid 4 dollars (until now: paid 40 dollars)" in saved
+    assert "made by Domaine Autre (until now: made by Domaine Imaginaire)" in saved
+
+
+def test_what_was_not_written_does_not_count_against_the_limit(lake, theirs, monkeypatch):
+    call("add_bottle", {"producer": "Domaine Imaginaire", "cuvee": "Les Tests", "quantity": 36})
+    assert sum(len(done) for done in mcp_server._recent._at.values()) == 0
+
+
+def test_what_a_save_counts_in_the_limit(lake, on_order, photo, rebuilds, monkeypatch):
+    counted, count = [], mcp_server._recent.count
+
+    def spy(key, saves=1):
+        counted.append((key[1], saves))
+        return count(key, saves)
+
+    monkeypatch.setattr(mcp_server._recent, "count", spy)
+    labels = [LABEL | {"producer": f"Domaine {n}"} for n in range(3)]
+    call(
+        "ingest_bottle_photo", {"photo_role": "haul_group", "purpose": "cellar", "reading": reading(*labels)}
+    )
+    call("add_order", {"ordered": [{"producer": "Château Autre", "bottles": 5}]})
+    call("take_back")
+    assert counted == [(False, 3), (False, 5), (True, 1)]
+
+
+def test_of_several_bottles_only_a_place_as_they_say_it(lake, theirs):
+    other = cellar.add_bottle(lake, producer="Domaine Autre")["bottle_id"]
+    both = {"bottle_id": theirs, "more_bottle_ids": [other], "storage_unit": "basement_fridge_1"}
+    before = lines(lake)
+    for wrong in ({"price": 3}, {"came_from": "read on a label"}):
+        with pytest.raises(ToolError, match="only the storage_unit"):
+            call("update_bottle", both | wrong)
+    assert lines(lake) == before
 
 
 def test_what_was_saved_is_named_in_their_words_and_without_an_id(lake, theirs):
@@ -589,7 +766,11 @@ def test_a_wrong_value_is_explained_and_nothing_saved(lake, theirs, change, said
 def test_a_bottle_is_added_without_a_photo_and_says_who_read_it(lake, rebuilds):
     said = WINE | {"merchant": "The Example Shop", "purchase_date": settings.today().isoformat()}
     answer = call("add_bottle", said | {"came_from": "read on a label"})
-    assert answer["saved"] == {"bottles": 1, **said, "read_from": "a label, not said by them"}
+    assert answer["saved"] == {
+        "bottles": 1,
+        **said,
+        "read_from": "a label; place, price, merchant and day are as they said",
+    }
     assert answer["not_on_record"] == ["year", "place", "price paid"]
     [event], [wine] = lake.rows("raw_bottle_events"), lake.rows("raw_wine_records")
     assert (event["note"], event["purchase_price_usd"], wine["source"]) == (None, None, "extraction")
@@ -1455,7 +1636,9 @@ def test_what_is_on_order_is_named_to_whoever_asks_whether_they_have_it(monkeypa
     assert (mine["bottles_on_order"], mine["bottles_here"], mine["bottles_ever"]) == (12, 0, 0)
 
 
-def test_what_was_recorded_meanwhile_is_not_taken_for_this(lake, on_order, monkeypatch):
+@pytest.mark.parametrize("said", [{"bottles": 5}, {}], ids=["five of them came", "all came"])
+def test_what_was_recorded_meanwhile_is_not_taken_for_this(lake, on_order, monkeypatch, said):
+    """Five are recorded before the write. What was looked at is not what is left, also when all of it was said to come."""
     write = mcp_server._write
 
     async def after_another(*args, **kwargs):
@@ -1464,7 +1647,7 @@ def test_what_was_recorded_meanwhile_is_not_taken_for_this(lake, on_order, monke
 
     monkeypatch.setattr(mcp_server, "_write", after_another)
     with pytest.raises(ToolError, match="recorded meanwhile"):
-        call("update_order", {"what": "arrived", "bottles": 5})
+        call("update_order", {"what": "arrived"} | said)
     assert statuses(lake) == {"on_order": 7, "in_cellar": 5}
 
 
@@ -1548,7 +1731,8 @@ def test_a_second_undo_of_the_last_one_does_not_bring_it_back(lake, theirs, monk
     call("update_bottle", {"bottle_id": theirs, "price": 9})
     assert "already_recorded" not in call("take_back"), "something was saved since, so this is of that"
     monkeypatch.setattr(mcp_server, "REPEAT_WITHIN", mcp_server.REPEAT_WITHIN * 0)
-    assert "already_recorded" not in call("take_back"), "later it is meant"
+    with pytest.raises(ToolError, match="only by its change_id"):
+        call("take_back")
 
 
 @pytest.mark.parametrize(
@@ -1565,7 +1749,7 @@ def test_what_only_the_call_tells_from_a_new_one_is_saved_once(lake, theirs, wai
     call(tool, change)
     written = len(list(lake.rows(table)))
     again = call(tool, change)
-    assert again["already_recorded"] == mcp_server.CAME_TWICE and len(list(lake.rows(table))) == written
+    assert again["already_recorded"] and "recorded" not in again and len(list(lake.rows(table))) == written
 
 
 @pytest.mark.parametrize("app_keeps_the_photo", [True, False])
@@ -1597,12 +1781,11 @@ def test_a_tasting_that_is_taken_back_is_named_and_the_words_before_it_stay(lake
     past = WINE | {"vintage": 2021}
     [first] = cellar.add_past_wines(lake, [past | {"notes": "Stony.", "score": 8}])["wines"]
     cellar.add_to_tasting(lake, first["note_id"], notes="That one was corked.", score=3)
-    assert call("take_back")["taken_back"] == [
-        "tasting: no longer “That one was corked.”, score 8 (now: score 3)"
-    ]
+    undone = call("take_back")
+    assert undone["taken_back"] == ["tasting: no longer “That one was corked.”, score 8 (now: score 3)"]
     [note] = wines.latest(lake, "raw_tasting_notes").values()
     assert (note["note_text"], note["personal_score_10"]) == ("Stony.", 8)
-    again = call("take_back")["taken_back"][0]
+    again = call("take_back", {"change_id": undone["change_id"]})["taken_back"][0]
     assert again == "tasting: again “That one was corked.”, score 3 (now: score 8)"
     [other] = cellar.add_past_wines(lake, [WINE | {"vintage": 1998, "notes": "Tired."}])["wines"]
     [gone] = call("take_back")["taken_back"]
@@ -2374,7 +2557,7 @@ def now_on_record(lake, bottle_id):
 @pytest.mark.parametrize(("detail", "said"), DETAILS)
 def test_what_they_say_of_a_bottle_is_saved_in_one_call(lake, theirs, detail, said):
     answer = call("update_bottle", {"bottle_id": theirs} | detail)
-    assert answer["recorded"] and answer["saved"] == f"{LINE_OF}: {said}" and answer["change_id"]
+    assert answer["recorded"] and answer["saved"].startswith(f"{LINE_OF}: {said}") and answer["change_id"]
     assert "take_back" in answer["next"]
 
 
@@ -2415,7 +2598,9 @@ def test_what_was_found_fills_a_gap_and_never_counts_over_their_word(lake, their
     assert answer["saved"] == f"{LINE_OF}: {said}" and said_of(lake, "colour") == [("extraction", "white")]
     written = lines(lake)
     assert "already_so" in call("update_bottle", found) and lines(lake) == written
-    assert call("update_bottle", {"bottle_id": theirs, "colour": "rose"})["saved"] == f"{LINE_OF}: rose"
+    assert call("update_bottle", {"bottle_id": theirs, "colour": "rose"})["saved"].startswith(
+        f"{LINE_OF}: rose"
+    )
     written = lines(lake)
     with pytest.raises(ToolError, match="they said this of the wine themselves"):
         call("update_bottle", found)
@@ -2484,22 +2669,17 @@ def test_what_a_label_or_a_page_cannot_say_is_refused(lake, theirs, change):
     assert lines(lake) == before
 
 
-def test_who_a_detail_is_from_has_to_be_said(lake, theirs):
-    before = lines(lake)
-
-    async def without():
-        async with Client(mcp_server.mcp) as client:
-            await client.call_tool("update_bottle", {"bottle_id": theirs, "colour": "white"})
-
-    with pytest.raises(ToolError, match="came_from"):
-        asyncio.run(without())
-    assert lines(lake) == before
+def test_a_call_that_does_not_say_who_it_is_from_is_of_the_person(lake, theirs):
+    sent_as_an_app_with_the_old_list_does("update_bottle", {"bottle_id": theirs, "colour": "white"})
+    assert said_of(lake, "colour") == [("owner", "white")]
 
 
 def test_a_new_place_is_said_to_be_one(lake, theirs):
     call("update_bottle", {"bottle_id": theirs, "storage_unit": "basement_fridge_1"})
     moved = call("update_bottle", {"bottle_id": theirs, "storage_unit": "walk_in_cellar"})
-    assert moved["saved"] == f"{LINE_OF}: in walk in cellar (a new place: nothing is there yet)"
+    assert moved["saved"] == (
+        f"{LINE_OF}: in walk in cellar (a new place: nothing is there yet) (until now: in basement fridge 1)"
+    )
 
 
 def test_a_detail_that_did_not_reach_the_dataset_is_not_called_recorded(lake, shared, rebuilds):
@@ -2516,7 +2696,8 @@ def test_saved_says_for_how_many_bottles_a_change_of_the_wine_holds(lake, rebuil
     answer = call("update_bottle", {"bottle_id": first, "colour": "white", "price": 20})
     assert answer["saved"] == f"{LINE_OF}, all 3 bottles: white, paid 20 dollars"
     priced = call("update_bottle", {"bottle_id": first, "price": 21})
-    assert priced["saved"] == f"{LINE_OF}: paid 21 dollars", "a price is of this bottle alone"
+    said = f"{LINE_OF}: paid 21 dollars (until now: paid 20 dollars)"
+    assert priced["saved"] == said, "a price is of this bottle alone"
 
 
 def test_a_long_name_is_cut_in_the_line(lake, rebuilds):

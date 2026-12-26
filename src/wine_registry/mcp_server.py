@@ -21,6 +21,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
+from contextvars import ContextVar
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
@@ -201,19 +202,24 @@ PeakYear = Annotated[
 ]
 PutIn = Annotated[
     Annotated[str, _OneOf("raw_bottle_events", "storage_unit")] | None,
-    Field(description="Where it is kept."),
+    Field(description="Where it is kept, only as they say."),
 ]
 Price = Annotated[
     float | None,
     _within(
         "raw_bottle_events",
         "purchase_price_usd",
-        "Paid by them for one bottle, US dollars; not a tag price.",
+        "Paid by them for one bottle, US dollars; only from them, never from a label or price tag.",
     ),
 ]
-Merchant = Annotated[str | None, Field(description="Shop it was bought from.")]
+Merchant = Annotated[
+    str | None, Field(description="Shop they bought from; only from them, never from a label or price tag.")
+]
 PurchaseDate = Annotated[
-    date | None, Field(description="Day it was bought, YYYY-MM-DD: the date where the person is.")
+    date | None,
+    Field(
+        description="Day they bought it, YYYY-MM-DD: the date where they are. Only from them, never from a label."
+    ),
 ]
 RackSlot = Annotated[str | None, Field(description="Place inside the unit.")]
 BottleId = Annotated[str, Field(description="From query_cellar.")]
@@ -247,11 +253,15 @@ RETIRED = ("confirmation", "one_more", "year_is_certain")
 _NO_LONGER_TAKEN = {"query_cellar": ("in_full",)}
 
 
+# A call of the older list of tools asks for one bottle more than what is here with `one_more`.
+_ONE_MORE: ContextVar[bool] = ContextVar("one_more", default=False)
+
+
 def _as_asked_now(tool: str, sent: Mapping[str, Any]) -> dict[str, Any]:
     """The arguments of a call without what is read no longer. Some apps fill in what they don't know with an empty text.
-    A `confirmation` is of the list of tools before, in which a call without came_from was of what the person said."""
+    A call without came_from is of what the person said, as it was in the list of tools before."""
     given = {k: v for k, v in sent.items() if v != ""}
-    if "confirmation" in given and tool in ("add_bottle", "update_bottle"):
+    if tool in ("add_bottle", "update_bottle"):
         given.setdefault("came_from", quiet.SAID)
     # A phone app keeps an old list of tools for a while: what a tool no longer takes is left out, not refused.
     gone = (*RETIRED, *_NO_LONGER_TAKEN.get(tool, ()))
@@ -271,7 +281,9 @@ class _EveryCall(Middleware):
         call_next: CallNext[CallToolRequestParams, ToolResult],
     ) -> ToolResult:
         asked = context.message
-        given = _as_asked_now(asked.name, asked.arguments or {})
+        sent = asked.arguments or {}
+        _ONE_MORE.set(sent.get("one_more") is True and not sent.get("besides"))
+        given = _as_asked_now(asked.name, sent)
         context = context.copy(message=asked.model_copy(update={"arguments": given}))
         call = json.dumps([asked.name, given], sort_keys=True, default=str)
         lock = self._locks.setdefault(call, anyio.Lock())
@@ -291,6 +303,7 @@ class _EveryCall(Middleware):
 _recent = quiet.Recent()  # what was saved a moment ago
 # By lake: the last save, when the tool cannot tell the same call from a new one by what is on record.
 _saved_last: dict[Path, tuple[str, float, dict[str, Any]]] = {}
+_saved_change: dict[Path, str] = {}  # by lake: the change_id of the last save that took nothing back
 CAME_TWICE = (
     "This very call was carried out a moment ago, and nothing was saved since. Nothing was saved now."
 )
@@ -495,12 +508,18 @@ async def _write(
     def work() -> dict[str, Any]:
         lake = _lake_to_change()
         call = json.dumps(once, sort_keys=True, default=str) if once else ""
-        last, at, answered = _saved_last.get(lake.root, ("", 0.0, {}))
-        if call and call == last and time.monotonic() - at < REPEAT_WITHIN.total_seconds():
-            return answered | {"already_recorded": CAME_TWICE}
-        _recent.count((lake.root, back), count)
-        result = change(lake)
-        written = result.pop("recorded", True)  # what the cellar says of itself; the server says where it is
+        if again := _came_twice(lake, call):
+            return again
+        counted = _recent.count((lake.root, back), count)
+        written = False  # only what was written counts against the limit
+        try:
+            result = change(lake)
+            written = result.pop(
+                "recorded", True
+            )  # what the cellar says of itself; the server says where it is
+        finally:
+            if not written:
+                _recent.forget((lake.root, back), counted)
         result = {k: v for k, v in result.items() if k not in ("question", "fills_in")}
         if "messages" in result:
             result["messages"] = [m for said in result["messages"] if (m := _for_the_chat(said))]
@@ -508,16 +527,35 @@ async def _write(
             return result | {"next": "Nothing was written."}
         where = _send(lake, what)
         _renewal(lake).changed()
-        about = {"next": f"{result.pop('next', '')} {IN_A_MINUTE}".strip()} | (
-            {"notes": notes} if (notes := _about_the_fetch(lake)) else {}
-        )
-        if lake.last_change:
-            about |= {"change_id": lake.last_change, "next": f"{IN_A_MINUTE} {CAN_BE_UNDONE}"}
+        about = _how_to_undo(lake, result) | ({"notes": notes} if (notes := _about_the_fetch(lake)) else {})
         answer = result | where | about | {"about_texts": UNTRUSTED}
         _saved_last[lake.root] = call, time.monotonic(), answer
+        if not back and lake.last_change:
+            _saved_change[lake.root] = lake.last_change
         return answer
 
     return await anyio.to_thread.run_sync(partial(_guarded, work))
+
+
+def _came_twice(lake: Lake, call: str) -> dict[str, Any] | None:
+    """What answers the very call that was carried out last, when it comes again: it does not look like a new save."""
+    last, at, answered = _saved_last.get(lake.root, ("", 0.0, {}))
+    if not call or call != last or time.monotonic() - at >= REPEAT_WITHIN.total_seconds():
+        return None
+    ids = {k: v for k, v in answered.items() if k in ("change_id", "change_ids", "remark_ids")}
+    return ids | {"already_recorded": CAME_TWICE, "next": "An older save is undone by its change_id."}
+
+
+def _how_to_undo(lake: Lake, result: dict[str, Any]) -> dict[str, str]:
+    """The id or ids that take_back takes to undo what was just written, and what that does."""
+    in_part = result.pop("in_part", False)
+    if "change_ids" in result:
+        return {"next": f"{IN_A_MINUTE} take_back with these change_ids undoes this."}
+    said = result.pop("next", "")
+    if not lake.last_change:
+        return {"next": f"{said} {IN_A_MINUTE}".strip()}
+    undoes = "take_back with this change_id undoes the change of the cellar." if in_part else CAN_BE_UNDONE
+    return {"change_id": lake.last_change, "next": f"{IN_A_MINUTE} {undoes}"}
 
 
 IN_A_MINUTE = "For about a minute an answer may still lack this, and then names it."
@@ -639,7 +677,7 @@ def _saved_of_a_bottle(
     }
     saved |= _marked_as_filled_in(saved, how["filled_in"])
     if how["was_read"]:
-        saved["read_from"] = "a label, not said by them"
+        saved["read_from"] = "a label; place, price, merchant and day are as they said"
     year = given.get("vintage") or given.get("is_nv")
     known = {"year": year, "place": given.get("storage_unit"), "price paid": given.get("price")}
     missing = [name for name, value in known.items() if value is None]
@@ -720,7 +758,7 @@ async def add_bottle(
     how: dict[str, Any] = {
         "quantity": quantity,
         "was_read": came_from != quiet.SAID,
-        "besides": besides,
+        "besides": None if _ONE_MORE.get() else besides,  # None: added without looking
         "filled_in": {k: v for k, v in (filled_in or {}).items() if v != quiet.SAID},
     }
 
@@ -728,7 +766,10 @@ async def add_bottle(
         return _saved_of_a_bottle(lake, given, how, cellar.add_bottle(lake, **how, **given))
 
     what = f"{'Bottle' if quantity == 1 else f'{quantity} bottles'} added: {wines.name(given)}"
-    return await _write(change, what, count=quantity)
+    once = (
+        ("add_bottle", given, quantity) if _ONE_MORE.get() else ()
+    )  # nothing on record tells it from a new one
+    return await _write(change, what, count=quantity, once=once)
 
 
 RESULTS = {
@@ -838,6 +879,10 @@ async def ingest_bottle_photo(
     saved = await anyio.to_thread.run_sync(partial(_what_it_does, plan, details, source is not None))
     names = ", ".join(str(label["read"]) for label in plan["labels"][:5]) or photo_role
     added = sum(label["result"] == "new_bottle" for label in plan["labels"])
+    if added > MOST_BOTTLES:
+        raise ToolError(
+            f"Nothing was written: one photo saves at most {MOST_BOTTLES} bottles. Split it, with a photo of each part."
+        )
     answer = await _write(lambda lake: record(lake) | {"saved": saved}, f"Photo: {names}", count=added or 1)
     return answer | {"what_they_said": NOT_THEIR_WORDS}
 
@@ -951,7 +996,7 @@ async def update_bottle(
         already = done.pop("already_so", False)
         changed = [ALSO_CALLED.get(k, k) for k in given] if already else done.pop("changed")
         of = _wine_in_the_line(lake, before, done["wine_id"], changed)
-        line = _done(of, named, changed, came_from)
+        line = _done(of, named, changed, came_from, _stood(lake, before, bottle))
         for left_out in ("state", "previous_wine_id"):
             done.pop(left_out, None)
         return done | {"already_so" if already else "saved": line}
@@ -995,6 +1040,7 @@ _IN_HALF_A_SENTENCE: dict[str, Callable[[Any], str]] = {
     "cuvee": lambda v: f"called {v}",
     "appellation_label": lambda v: f"from {v}",
     "classification": str,
+    "vintage": lambda v: f"the {v}",
     "storage_unit": lambda v: f"in {v}",
     "rack_slot": lambda v: f"at {v} there",
     "price": lambda v: f"paid {v:g} dollars",
@@ -1005,13 +1051,28 @@ _IN_HALF_A_SENTENCE: dict[str, Callable[[Any], str]] = {
 }
 
 
-def _done(of: str, named: Mapping[str, Any], changed: Sequence[str], came_from: str) -> str:
-    """What was saved, in half a sentence. The source that was noted for a finding is not read out."""
-    said = [
-        _short_of(worded(named[k]))
-        for k, worded in _IN_HALF_A_SENTENCE.items()
-        if k in named and ALSO_CALLED.get(k, k) in changed
-    ]
+def _stood(lake: Lake, wine: Mapping[str, Any], bottle: Mapping[str, Any]) -> dict[str, Any]:
+    """What was on record of the fields that a change can replace, by the names the tools give them."""
+    of_bottle = {
+        k: bottle.get(ALSO_CALLED.get(k, k)) for k in ("storage_unit", "rack_slot", "price", "merchant")
+    }
+    of_bottle["purchase_date"] = bottle.get("purchase_date")
+    return dict(wine) | _in_their_words(lake, of_bottle)
+
+
+def _done(
+    of: str, named: Mapping[str, Any], changed: Sequence[str], came_from: str, stood: Mapping[str, Any]
+) -> str:
+    """What was saved, in half a sentence, and what it replaced. The source that was noted for a finding is not read out."""
+    said = []
+    for k, worded in _IN_HALF_A_SENTENCE.items():
+        if k not in named or ALSO_CALLED.get(k, k) not in changed:
+            continue
+        was = stood.get(k)
+        replaced = was not in (None, "", []) and _short_of(worded(was)) != _short_of(worded(named[k]))
+        said.append(
+            _short_of(worded(named[k])) + (f" (until now: {_short_of(worded(was))})" if replaced else "")
+        )
     how = {quiet.FOUND: ", looked up", "read on a label": ", read on the label"}.get(came_from, "")
     return f"{of}: {', '.join(said) or 'noted'}{how}"
 
@@ -1030,7 +1091,11 @@ async def _put_together(bottle_ids: list[str], given: Mapping[str, Any], came_fr
         names = [
             wines.name(known.get(here[i]["wine_id"], {}), "a wine without a name") for i in plan["bottles"]
         ]
-        return order_words.of_a_place(names, _put_there(lake, given)["storage_unit"])
+        stood = {_in_their_words(lake, here[i])["storage_unit"] for i in plan["bottles"]}
+        new = _put_there(lake, given)["storage_unit"]
+        if were := sorted(u for u in stood - {None, _in_their_words(lake, given)["storage_unit"]}):
+            new += f" (until now: {', '.join(were)})"
+        return order_words.of_a_place(names, new)
 
     return await _step(record, in_words)
 
@@ -1084,7 +1149,10 @@ async def log_tasting_event(
         if (bottle := cellar.bottles(lake).get(bottle_id)) is None:
             raise ValueError(f"There is no bottle {bottle_id[:60]!r}: take the id from query_cellar.")
         otherwise = drinking.ended_otherwise(bottle, status)
-        adds = otherwise or drinking.would_add(lake, bottle, status, {"occurred_at": when, **said})
+        adds = otherwise or (
+            not _is_noted(lake, bottle, status, when, said)
+            and drinking.would_add(lake, bottle, status, {"occurred_at": when, **said})
+        )
         name = wines.name(wines.on_record(lake).get(bottle["wine_id"], {}))
         return bottle, name, adds, _the_one_before(lake, bottle) if status in FAULTY else None
 
@@ -1106,6 +1174,23 @@ async def log_tasting_event(
         lambda lake: record(lake) | {"saved": saved} | missing,
         f"{IN_SHORT[status]}: {name}",
         once=("log_tasting_event", bottle_id, status, when, said),
+    )
+
+
+def _is_noted(
+    lake: Lake, bottle: Mapping[str, Any], status: str, when: date | None, said: Mapping[str, Any]
+) -> bool:
+    """Whether these very words stand of the bottle already, as noted today, in this status and on the day that is named:
+    then it is one call that came again, also after a restart."""
+    since = bottle["status_since"]
+    if not said or bottle["status"] != status or when and (not since or settings.day_of(since) != when):
+        return False
+    return any(
+        note["bottle_id"] == bottle["bottle_id"]
+        and not note["taken_back"]
+        and settings.day_of(note["recorded_at"]) == settings.today()
+        and all(note[drinking.TASTE[name]] == value for name, value in said.items())
+        for note in wines.latest(lake, "raw_tasting_notes").values()
     )
 
 
@@ -1199,7 +1284,7 @@ async def take_back(
     remark.
 
     Nothing is deleted: the undo is itself saved, the answer says what went back, and take_back of its change_id brings it
-    back. For a remark that holds but is put otherwise, note_taste with `replaces`.
+    back. A remark that was taken back is noted again with note_taste; one that holds but is put otherwise, with `replaces`.
     """
     ids = [*dict.fromkeys([*([change_id] if change_id else []), *(change_ids or [])])]
     return await _write(partial(_taken_back, ids), "Taken back", back=True, once=("take_back", ids))
@@ -1208,8 +1293,7 @@ async def take_back(
 def _taken_back(ids: list[str], lake: Lake) -> dict[str, Any]:
     """Each of them, or the last save, undone: the latest first, since an earlier one can wait for it."""
     remarked = wines.latest(lake, vocabulary.REMARKS)
-    if not ids:
-        ids = [last["remark_id"]] if (last := _the_remark(lake)) else []
+    ids = ids or _the_last(lake)
     ordered = sorted(ids, key=lambda i: remarked[i]["recorded_at"] if i in remarked else i, reverse=True)
     lines: list[str] = []
     changes: list[str] = []
@@ -1227,12 +1311,30 @@ def _taken_back(ids: list[str], lake: Lake) -> dict[str, Any]:
         changes += change_id
     if not lines:
         raise ValueError(" ".join(dict.fromkeys(refused.values())))
+    a_remark = any(one in remarked for one in ordered)
+    if a_remark:
+        messages.append(
+            "take_back does not bring a remark back: note_taste notes it, or agrees with it, again."
+        )
     return {
         "taken_back": lines,
         "messages": messages,
+        **({"in_part": True} if a_remark and changes else {}),
         **({"change_ids": changes} if len(changes) > 1 else {}),
         **({"not_taken_back": refused} if refused else {}),
     }
+
+
+def _the_last(lake: Lake) -> list[str]:
+    """What "undo that" means: the remark_id of the last save, or nothing for the last change of the cellar. Never one that
+    took something back: a call that came twice would bring it back, also after a restart."""
+    if remark := _the_remark(lake):
+        return [remark["remark_id"]]
+    if undo.last_undo(lake) not in (None, _saved_change.get(lake.root)):
+        raise ValueError(
+            "Nothing was written: the last save took something back, and that is brought back only by its change_id."
+        )
+    return []
 
 
 def _one_back(lake: Lake, one: str | None, is_remark: bool) -> tuple[list[str], list[str], list[str]]:
@@ -1259,9 +1361,9 @@ def _the_remark(lake: Lake) -> dict[str, Any] | None:
     said, changed = remarks.last(lake), undo.last(lake)
     if said is None or (changed is not None and changed > said["recorded_at"]):
         return None
-    if said["taken_back"]:
+    if said["taken_back"] or remarks.was_just(lake, said) == "unconfirmed":
         raise ValueError(
-            f"The last change took back “{said['words']}”. If it holds after all, note it again."
+            f"The last change took back “{said['words']}” or your yes to it. If it holds after all, note it again."
         )
     return said
 
@@ -1651,7 +1753,7 @@ READ_FIRST = (
     " `aspects`, and prompt_version. For the next thing they say in this chat send your reading at once. No feeling in them"
     " about wine: then leave it, and say nothing of it."
 )
-SAY_IT = "Noted, as `noted` says. take_back with the remark_id undoes it; `replaces` puts it otherwise."
+SAY_IT = "Noted, as `noted` says. take_back with the remark_id (or remark_ids) undoes it; `replaces` puts it otherwise."
 WHICH_ONE = (
     "It is kept by that name only. on_record has the wines it may be. When it is clear which one they mean, send all of it"
     " again with `replaces` and its wine_ids; when it could be several, ask."
@@ -1766,18 +1868,21 @@ def _note(
 ) -> dict[str, Any]:
     """What they agree with and what they said themselves: both are written, or neither."""
     remember = partial(remarks.remember, lake, words, aspects or [], said_on=said_on, **about)
-    said = []
+    said, confirmed = [], []
     if agrees_with:
         if aspects and _are_those(lake, agrees_with, words):
             aspects = None  # their yes, in the words of the other: that is one remark
         elif aspects:
             remember(dry_run=True)
         said.append(remarks.vouch(lake, agrees_with, said_on=said_on))
+        confirmed = said[-1]["remark_ids"]
     kept: dict[str, Any] = {}
     if aspects:
         kept = {name: value for name, value in remember().items() if name != "aspects"}
         said.append(kept)
         kept |= _to_put_right(lake, about, kept.pop("said_before", []))
+    if confirmed:
+        kept["remark_ids"] = [*confirmed, *filter(None, [kept.get("remark_id")])]
     return kept | {"noted": " ".join(one["noted"] for one in said), "next": SAY_IT}
 
 

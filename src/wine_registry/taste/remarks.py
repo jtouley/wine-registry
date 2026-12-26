@@ -315,6 +315,10 @@ def take_back(
     _refuse_a_speech(words or "")
     with change.alone(lake):
         remark, before = _standing(lake, remark_id), standing(lake)
+        if was_just(lake, remark) == "confirmed":
+            lake.append(REMARKS, [_again(remark, confirmed_on=None)])
+            noted = f"Taken back: your yes to “{remark['words']}”. It is noted as somebody else's, as before."
+            return {"remark_id": remark_id, "noted": noted, "messages": []}
         # On another computer the same may have been noted as well: they mean both.
         meant = {_said(line) for line in _in_these_words(wines.latest(lake, REMARKS), remark)}
         same = [line for line in _not_taken_back(lake).values() if _said(line) in meant]
@@ -378,6 +382,15 @@ def not_noted_yet(lake: Lake, bottle_id: str, note: str | None) -> str | None:
         if wine_id in _wine_ids(lake, line) and telling.is_of_one_day(line, now)
     ]
     return telling.beyond(note, said)
+
+
+def was_just(lake: Lake, remark: Mapping[str, Any]) -> str | None:
+    """ "confirmed" or "unconfirmed", when that is what the last line of this remark did."""
+    lines = [line for line in lake.rows(REMARKS) if line["remark_id"] == remark["remark_id"]]
+    days = [line["confirmed_on"] for line in sorted(lines, key=lambda line: line["recorded_at"])[-2:]]
+    if len(days) < 2 or bool(days[0]) == bool(days[1]):
+        return None
+    return "confirmed" if days[1] else "unconfirmed"
 
 
 def last(lake: Lake) -> dict[str, Any] | None:

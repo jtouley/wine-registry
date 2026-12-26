@@ -630,13 +630,17 @@ the owner clicks.
 - A tool that writes saves in one call. Lines are only added, `take_back` undoes what one call saved, or several, and is an
   entry itself. The answer names what was saved, so that a wrong save does not stay unseen. The writing tools stay marked as not
   read-only, so that an app can go on asking before it calls one.
-- The server cannot tell who the words came from: `came_from` is the assistant's word. What was read on a label or found is
-  recorded as `extraction`, only states what nobody has, never goes before the owner's word, and takes no place, price, merchant
-  or day (`ingest/quiet.py`). Photos of papers, and text that looks like a key or an address, are refused.
-- One program saves only so much in a short time, over all writing tools together (`saving` in `config/extraction.yaml`), and
-  taking back is counted by itself. A call that may be the same one sent again saves nothing twice: by what is on record, or, for
-  a tasting, web pages, a bill and `take_back`, by the call itself while nothing else was saved in between. Both are held in
-  memory, so a restart forgets them.
+- The server cannot tell who the words came from: `came_from` is the assistant's word, and a call without it counts as the
+  person's. What was read on a label or found is recorded as `extraction`, only states what nobody has and never goes before
+  the owner's word. `update_bottle` takes no place, price, merchant or day from it (`ingest/quiet.py`); `add_bottle` and the
+  photo tool take those four as the person's own word, and their descriptions say that they come only from the person. Order
+  fields have no place for an address or payment, and photos of papers are refused. Free text is not searched for them.
+- One program saves only so much in a short time, over all writing tools together (`saving` in `config/extraction.yaml`),
+  counting what was written; taking back is counted by itself. A call that may be the same one sent again saves nothing twice:
+  by what is on record (a tasting note also after a restart), or, for web pages, a bill, `take_back` and a `one_more` of an
+  older list of tools, by the call itself while nothing else was saved in between. That and the limit are held in memory.
+- A `take_back` without an id never brings back what was taken back: that takes its `change_id`. A confirmation of somebody
+  else's remark is taken back to unconfirmed; a remark that was taken back is noted again, not brought back.
 - A tool's description and its answers carry the rules that matter, since some apps do not pass the server's instructions on.
 - SQL that someone typed never runs in the server. `query_cellar`'s condition goes the way of a typed SELECT
   (`upstream.select`, above), over a copy of the cellar table and nothing else.

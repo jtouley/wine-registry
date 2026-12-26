@@ -102,7 +102,8 @@ twelve of these", "They came, one was broken".
 | What you think, and the web | `note_taste`, `what_they_said`, `save_web_pages` |
 
 A tool that changes your cellar saves at once, and its answer names what was saved. What one call saved is taken back
-with one sentence ("undo that"), as is a taking back. Nothing is saved when it can't be told which bottle you mean, or
+with one sentence ("undo that"). A taking back can be taken back too, by naming it, except of a remark, which you say
+again. Nothing is saved when it can't be told which bottle you mean, or
 when a new bottle may be one you have already: then you are asked. Where a new bottle goes, its year and its price can
 follow later. An assistant saves what you say has happened or is yours, not what you ask about or consider. One program
 can save only so much in a short time (`config/extraction.yaml`). If your app can ask before a tool that writes, its own
