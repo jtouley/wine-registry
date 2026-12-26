@@ -1,0 +1,58 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_grape_shares
+name: "Each grape of a wine once"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes of each wine. Two names of one grape count once, at the first place and with both shares."
+  usage: "int_wine_grapes has them together, by `weight`."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_grape_shares
+    physicalName: int_wine_grape_shares
+    physicalType: table
+    logicalType: object
+    description: "One row per grape of a wine."
+    dataGranularityDescription: "One row per wine_id, place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_stated_grapes}
+      - {property: grain, value: [wine_id, known_as, unknown_name]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: known_as, logicalType: string, physicalType: VARCHAR, description: "The grape, when the ontology knows it."}
+      - {name: unknown_name, logicalType: string, physicalType: VARCHAR, description: "The name of one that it does not know."}
+      - name: place
+        logicalType: integer
+        physicalType: BIGINT
+        required: true
+        description: "Where it was stated first."
+        primaryKey: true
+        primaryKeyPosition: 2
+        customProperties: [{property: measure, value: {min: place}}]
+      - name: name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The name that was stated first."
+        customProperties: [{property: expression, value: "(list(clean_name order by place) filter (where clean_name is not null))[1]"}]
+      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent. Null when one of its names has none.", customProperties: [{property: expression, value: "whole_share(stated_share)"}]}
+      - name: grapes_of_the_wine
+        logicalType: integer
+        physicalType: BIGINT
+        required: true
+        description: "How many grapes the wine has."
+        customProperties: [{property: expression, value: "count(*) over (partition by wine_id)"}]
+      - name: grapes_with_a_share
+        logicalType: integer
+        physicalType: BIGINT
+        required: true
+        description: "How many of them have a share."
+        customProperties: [{property: expression, value: "count(share) over (partition by wine_id)"}]
+      - {name: shares_together, logicalType: number, physicalType: DOUBLE, description: "What the shares come to.", customProperties: [{property: expression, value: "sum(share) over (partition by wine_id)"}]}
+      - name: weight
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Its share, when each grape has one, or when it is more than is left to 100: then no grape without a share can be larger. The others follow as they were stated."
+        customProperties: [{property: expression, value: "case when grapes_of_the_wine = grapes_with_a_share or share > 100 - shares_together then share end"}]

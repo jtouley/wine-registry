@@ -136,14 +136,24 @@ def names(
         "CREATE TABLE ontology_names AS SELECT 'alder valley' AS name_norm, 'alder' AS appellation_id"
     )
     con.execute(
-        "CREATE TABLE ontology_appellations AS SELECT 'alder' AS appellation_id,"
-        " 'Testland → Upper Osmond → Alder Valley' AS hierarchy"
+        "CREATE TABLE ontology_appellations AS SELECT 'alder' AS appellation_id, 'Testland' AS country,"
+        " 'Testland → Upper Osmond → Alder Valley' AS hierarchy, ['red', 'white'] AS colours"
+    )
+    con.execute("CREATE TABLE int_appellation_bases AS SELECT 'alder' AS appellation_id, 'alder' AS base_id")
+    con.execute(
+        "CREATE TABLE int_variety_grapes AS SELECT DISTINCT variety, false AS is_blend, [variety] AS words"
+        " FROM dim_reference_wines"
     )
     con.execute("CREATE TABLE corpus AS FROM dim_reference_wines")
     con.execute(
         "CREATE TABLE int_outside_wines AS SELECT reference_id, colour AS wine_colour, grape_id FROM dim_reference_wines"
     )
-    made(con, rendered, "int_outside_names", "mart_wine_names", "mart_wine_words")
+    made(
+        con,
+        rendered,
+        *("int_named_places", "int_outside_labels", "int_outside_titles"),
+        *("int_outside_names", "mart_wine_names", "int_outside_name_words", "mart_wine_words"),
+    )
     con.execute("UPDATE mart_wine_words SET producers = 10000 WHERE list_contains(?, word)", [COMMON])
     return con
 

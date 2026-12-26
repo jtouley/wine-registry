@@ -11,17 +11,85 @@ layers:
   mart: {dir: marts}
   # A shape other code reads, that dbt does not build.
   interface: {dir: null}
-custom_properties: [atMostTogether, default, lakePath, sameIdAgain, stagedBy]
+custom_properties: [assumed, atMostTogether, lakePath, sameIdAgain, stagedBy]
 handwritten: allow
 enum_severity: error
 # The app rebuilds while its owner waits for an answer, and dbt is slow to start each of nearly 400 tests.
 tests_per: table
 build: {served_layers: [mart]}
 layer_exceptions:
-  int_outside_scores: "reads the marts dim_reference_wines and mart_palate"
-  int_faulty_bottles: "reads every line of raw_bottle_events with staged(): the base model keeps the last one, not when it was first said"
-  int_tasting_notes: "reads every line of raw_tasting_notes with staged(): the base model keeps the last one, not when it was first said"
-sql_functions: [to_json]
+  int_outside_similarities: "reads the marts dim_reference_wines and mart_palate"
+  int_first_lines: "reads every line of raw_bottle_events and raw_tasting_notes with staged(): the base models keep the last one, not when it was first said"
+sql_functions: [array_cosine_similarity, array_extract, array_to_string, concat_ws, flatten, format, list, list_append,
+  list_concat, list_position, list_where, map, map_contains, map_extract_value, map_keys, map_values, nfc_normalize,
+  regexp_extract_all, row, sha256, string_split, strip_accents, struct_pack, to_json]
+# What a contract may name with a $: a variable that the build gets from config/, ontology/ or the clock.
+settings:
+  abv_may_differ: {type: DOUBLE, var: web_facts.abv_may_differ}
+  as_of: {type: DATE}
+  default_storage_temp_c: {type: DOUBLE}
+  likely_colour_share: {type: DOUBLE, var: recommendations.likely_colour.share}
+  likely_colour_wines: {type: INTEGER, var: recommendations.likely_colour.min_wines}
+  liking_threshold: {type: DOUBLE, var: recommendations.liking_threshold}
+  main_grape_from: {type: DOUBLE}
+  notes_weight: {type: DOUBLE, var: recommendations.weights.notes}
+  per_grape: {type: INTEGER, var: recommendations.diversity.per_grape}
+  per_producer: {type: INTEGER, var: recommendations.diversity.per_producer}
+  shares_may_differ: {type: DOUBLE, var: web_facts.shares_may_differ}
+  shortlist: {type: INTEGER, var: recommendations.shortlist}
+  structure_weight: {type: DOUBLE, var: recommendations.weights.structure}
+# What contracts call by name, worked out by one macro each.
+rules:
+  alike_in_bubbles: {arguments: [BOOLEAN, BOOLEAN], returns: BOOLEAN, macro: alike_in_bubbles, description: "Whether a style and a wine are both still or both sparkling, as far as that is known"}
+  clean: {arguments: [VARCHAR], returns: VARCHAR, macro: clean, description: "A text without control and invisible characters; null when nothing is left"}
+  colour_in_title: {arguments: [VARCHAR, VARCHAR], returns: VARCHAR, macro: colour_in_title, variables: [title_colours], description: "The colour that a title plainly states"}
+  day_begins: {arguments: [DATE], returns: TIMESTAMP, macro: day_begins, variables: [time_zone], description: "The time in UTC at which a day begins on the clock of the owner's computer"}
+  designation: {arguments: ["VARCHAR[]", "VARCHAR[]"], returns: "VARCHAR[]", macro: designation, variables: [same_wine_without, portrait], description: "What a wine is called, without the words of others"}
+  house: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: house, variables: [name_steps], description: "The words of a producer as spelled, in their order"}
+  house_kind: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: house_kind, variables: [recommendations], description: "Those of them that many producers have"}
+  house_name: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: house_name, variables: [recommendations], description: "Those of them that are its own"}
+  is_meant: {arguments: [VARCHAR, DOUBLE], returns: BOOLEAN, macro: is_meant, description: "Whether a term counts for a portrait"}
+  local: {arguments: [TIMESTAMP], returns: TIMESTAMP, macro: local, variables: [time_zone], description: "A time of the lake on the clock of the owner's computer"}
+  made_of: {arguments: [VARCHAR], returns: VARCHAR, macro: made_of, description: "The colour of the grapes that a wine of this colour is made of"}
+  maker_key: {arguments: ["VARCHAR[]", VARCHAR], returns: VARCHAR, macro: maker_key, variables: [recommendations], description: "What one maker of two sources has in common"}
+  maker_words: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: maker_words, variables: [name_steps, recommendations], description: "The words that tell one producer from another"}
+  makes_colour: {arguments: ["VARCHAR[]", VARCHAR], returns: BOOLEAN, macro: makes_colour, description: "Whether a place makes wine of a colour"}
+  name_key: {arguments: [VARCHAR], returns: VARCHAR, macro: name_key, description: "What two names are compared by"}
+  names_of: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: names_of, description: "The names of a list in a sentence"}
+  normalise: {arguments: [VARCHAR], returns: VARCHAR, macro: normalise, variables: [name_steps], description: "A name in the form names are matched in"}
+  only_names_it: {arguments: [VARCHAR], returns: BOOLEAN, macro: only_names_it, variables: [page_mentions], description: "Whether a term of a page only names an axis"}
+  order_came_to: {arguments: [VARCHAR], returns: VARCHAR, macro: order_came_to, description: "What became of an order, in words"}
+  other_letters: {arguments: [VARCHAR], returns: VARCHAR, macro: other_letters, description: "The letters of a name that are not Latin"}
+  own_words: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: own_words, variables: [recommendations], description: "The words of a maker that other makers don't share, else all it has"}
+  said_as: {arguments: [VARCHAR, VARCHAR, VARCHAR, DOUBLE], returns: VARCHAR, macro: said_as, description: "The code of what the terms of a text come to"}
+  said_of_the_fault: {arguments: [TIMESTAMP, TIMESTAMP, DATE, DATE], returns: BOOLEAN, macro: said_of_the_fault, variables: [time_zone], description: "Whether something was said of a faulty bottle, and not of a good one"}
+  shifted: {arguments: [DOUBLE, DOUBLE], returns: DOUBLE, macro: shifted, description: "An axis moved by the words of a text, kept on the 0 to 5 scale"}
+  spaced_words: {arguments: [VARCHAR], returns: VARCHAR, macro: spaced_words, description: "A text as lower-case words with one space around each"}
+  stands: {arguments: [BOOLEAN], returns: BOOLEAN, macro: stands, description: "Whether a line of the lake still counts"}
+  structure_vector: {arguments: [DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE], returns: "FLOAT[7]", macro: structure_vector, description: "The seven axes as one vector"}
+  taste_words: {arguments: [VARCHAR, "VARCHAR[]"], returns: "VARCHAR[]", macro: taste_words, variables: [taste_steps], description: "The words of a text to look for terms in"}
+  telling_words: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: telling_words, variables: [same_wine_without], description: "The words of a name that tell a wine from another"}
+  time_in_words: {arguments: [TIMESTAMP], returns: VARCHAR, macro: minute, variables: [time_zone], description: "A time of the lake for a sentence"}
+  whole_share: {arguments: [DOUBLE], returns: DOUBLE, macro: whole_share, description: "The share of a grape that was named more than once"}
+  without_other_words: {arguments: [VARCHAR], returns: VARCHAR, macro: without_other_words, variables: [not_tastes], description: "A text without what only looks like a taste word"}
+  words_of: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: words_of, variables: [name_steps], description: "The words of a name"}
+# What is no table that a contract could say, but a way to work something out. The other models by hand become contracts.
+sql:
+  exceptions:
+    - {kind: by_hand, model: int_buying_families, what: recursive, reason: "a line replaces one that replaced another, any number of times"}
+    - {kind: by_hand, model: int_taste_versions, what: recursive, reason: "a remark takes the place of one that took another's, any number of times"}
+    - {kind: by_hand, model: int_first_lines, what: files, reason: "reads every line of the lake, to know when something was first said"}
+    - {kind: by_hand, model: stg_extractions, what: parsing, reason: "takes the labels out of the JSON that was read from a photo"}
+    - {kind: by_hand, model: stg_page_windows, what: parsing, reason: "takes the drinking windows out of the JSON that was read from a page"}
+    - {kind: by_hand, model: int_label_readings, what: parsing, reason: "takes a label apart into the ways it can be read"}
+    - {kind: by_hand, model: int_label_blend_names, what: parsing, reason: "looks for the name of a blend at the end of a name, and for that of a grape beside it"}
+    - {kind: by_hand, model: int_wine_label_words, what: parsing, reason: "looks for the words of a colour inside the words of a label"}
+    - {kind: by_hand, model: int_tasting_terms, what: parsing, reason: "takes each term of two words apart, to know which words make a pair of a single one"}
+    - {kind: by_hand, model: int_reference_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
+    - {kind: by_hand, model: int_review_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
+    - {kind: by_hand, model: int_page_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
+    - {kind: by_hand, model: int_review_colours, what: parsing, reason: "takes a review apart into clauses to know which wine a colour is said of"}
+    - {kind: by_hand, model: int_appellation_bases, what: parsing, reason: "takes the path of a place apart to find the appellation it lies in"}
 workarounds:
   src/wine_registry/contracts.py:
     issue: 2

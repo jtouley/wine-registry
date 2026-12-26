@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_place_names
+name: "What a name of a place means"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each name of a place, and where that place lies."
+  usage: "A country is none of a wine's label, so ontology_names leaves it out; here it is one."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_place_names
+    physicalName: int_place_names
+    physicalType: view
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name_norm."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_named_places, values: {is_country: false}}, {model: int_country_names, values: {is_country: true}}]}
+    properties:
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The name, normalised.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "The path of the place from the country down."}
+      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}}
+      - {name: is_country, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is a country."}

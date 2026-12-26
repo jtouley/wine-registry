@@ -1,0 +1,38 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_faulty_remarks
+name: "What was said of faulty bottles"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Remarks on a bottle that was found faulty."
+  usage: "They are about the fault: no liking or dislike of the wine."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_faulty_remarks
+    physicalName: int_faulty_remarks
+    physicalType: table
+    logicalType: object
+    description: "One row per remark and faulty bottle."
+    dataGranularityDescription: "One row per remark_id, place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_remarks}
+      - {property: filter, value: "about_kind = 'bottle'"}
+      - {property: elements, value: {of: about, element: bottle_id, position: place}}
+      - {property: joins, value: {fault: {model: int_faulty_bottles, "on": {bottle_id: bottle_id}}}}
+      - {property: keep, value: [is_of_the_fault]}
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "The place of the bottle in the remark.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle."}
+      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first written, UTC."}
+      - {name: fault_noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the fault was noted, UTC.", customProperties: [{property: from, value: fault.noted_at}]}
+      - {name: opened_on, logicalType: date, physicalType: DATE, description: "The day on which it was opened.", customProperties: [{property: from, value: fault.opened_on}]}
+      - {name: found_on, logicalType: date, physicalType: DATE, description: "The day on which it was found faulty.", customProperties: [{property: from, value: fault.found_on}]}
+      - name: is_of_the_fault
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It was said of the faulty bottle, and not of the good one before."
+        customProperties: [{property: expression, value: "said_of_the_fault(noted_at, fault_noted_at, opened_on, found_on)"}]

@@ -1,0 +1,36 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_places
+name: "The place that each way to read a label names"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the ontology knows by the name that a label is read as, and else by that name without its words on ageing and sweetness."
+  usage: "int_wine_appellations takes the best."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_places
+    physicalName: int_label_places
+    physicalType: view
+    logicalType: object
+    description: "One row per way to read a label."
+    dataGranularityDescription: "One row per wine_id, preference and tier."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_label_names}
+      - {property: joins, value: {whole: {model: ontology_names, "on": {name_norm: name}}, bare: {model: ontology_names, "on": {name_norm: bare_name}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: tier, logicalType: string, physicalType: VARCHAR, required: true, description: "The tier that the cuvée states.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: preference, logicalType: integer, physicalType: INTEGER, required: true, description: "The order in which they are tried.", primaryKey: true, primaryKeyPosition: 2}
+      - name: appellation_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The place. Null when it names none."
+        customProperties: [{property: from, value: whole.appellation_id}, {property: default, value: {from: bare.appellation_id}}]
+      - name: depth
+        logicalType: integer
+        physicalType: INTEGER
+        description: "How many places down from the country it lies."
+        customProperties: [{property: from, value: whole.depth}, {property: default, value: {from: bare.depth}}]

@@ -1,0 +1,92 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_events_in_order
+name: "Bottle events in order"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The event log in the order in which things happened to each bottle. ingest/change.py orders it alike."
+  usage: "Read int_bottle_events, which also says which of them can have happened."
+  limitations: "A bottle is acquired first, whatever the dates say. One that was ordered is ordered first, and what became of the order comes second: an arrival counts before a cancellation, since a bottle that somebody had in hand did come. Private: it holds shops, prices and places."
+schema:
+  - name: int_events_in_order
+    physicalName: int_events_in_order
+    physicalType: table
+    logicalType: object
+    description: "One row per event of a bottle that was not entered by mistake."
+    dataGranularityDescription: "One row per event_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_bottle_events}
+      - {property: matching, value: [{model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: drop}]}
+    properties:
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine, as the event says it. Null when it says nothing of it."}
+      - name: event_type
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What happened."
+        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
+      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said, which only an opened bottle, one that is gone and one that was ordered can have. Of acquired it is the purchase date, or without one the time the line was written; of a bottle that was ordered, the day it arrived."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Photo that came with the event."}
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where the event puts the bottle; null when it says nothing of it."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, as the event says it, °C."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit, as the event says it."}
+      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
+      - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
+      - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars; not part of the price."}
+      - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars; not part of the price."}
+      - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought, or ordered."}
+      - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When its order was to arrive, as it was said: a year, a month or a day."}
+      - {name: provenance_risk, logicalType: string, physicalType: VARCHAR, description: "Known risk in how it was kept before purchase. Null when nobody stated it.", enum: [{value: none}, {value: retail_warm_shelf}]}
+      - name: is_the_end
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "After it the bottle is gone: drunk, given away or poured out."
+        customProperties: [{property: expression, value: "event_type in ('consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other')"}]
+      - name: settles_an_order
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It says what became of an order: the bottle came, came broken, or never came."
+        customProperties: [{property: expression, value: "event_type in ('acquired', 'arrived_broken', 'cancelled')"}]
+      - name: step
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Which part of a bottle's life it belongs to, whatever its date: 1 ordered, 2 to 4 what became of the order, 5 all the rest."
+        customProperties: [{property: sourceField, value: event_type}, {property: mapped, value: {map: {ordered: 1, acquired: 2, arrived_broken: 3, cancelled: 4}, otherwise: 5}}]
+      - name: step_at_once
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Which comes first of what was written with one time: a bottle is then moved, opened and drunk."
+        customProperties: [{property: sourceField, value: event_type}, {property: mapped, value: {map: {moved: 1, corrected: 1, opened: 2}, otherwise: 3}}]
+      - name: place
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "1 for the first event of its bottle. Without a date an opening comes first and an end last, so that neither contradicts a date on record."
+        customProperties: [{property: expression, value: "row_number() over (partition by bottle_id order by step, is_the_end and occurred_at is null, occurred_at nulls first, step_at_once, recorded_at, event_id)"}]
+      - name: names_a_purchase_day
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It states when the bottle was bought."
+        customProperties: [{property: expression, value: purchase_date is not null}]
+      - name: ends_an_order
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The bottle of an order arrived."
+        customProperties: [{property: expression, value: "event_type = 'acquired' and order_id is not null"}]

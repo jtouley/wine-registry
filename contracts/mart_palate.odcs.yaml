@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_palate
 name: "Palate profile"
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,9 +16,12 @@ schema:
     logicalType: object
     description: "One row, or none for an empty cellar."
     dataGranularityDescription: "One row for the owner."
-    customProperties: [{property: layer, value: mart}]
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_palate_structure}
+      - {property: joins, value: {note: {model: int_palate_note, "on": {basis: basis}}}}
     properties:
-      - {name: palate_id, logicalType: string, physicalType: VARCHAR, description: "Always 'owner'.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: palate_id, logicalType: string, physicalType: VARCHAR, description: "Always 'owner'.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, customProperties: [{property: expression, value: "'owner'"}]}
       - name: basis
         logicalType: string
         physicalType: VARCHAR
@@ -40,9 +43,11 @@ schema:
         physicalType: "FLOAT[7]"
         description: "The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice, each less 2.5 so that the cosine compares shape around the middle of the scale."
         logicalTypeOptions: {dimensions: 7, distanceMetric: cosine}
+        customProperties: [{property: expression, value: "structure_vector(acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice)"}]
       - name: note_vector
         logicalType: vector
         physicalType: "FLOAT[256]"
         description: "Weighted mean of the embeddings of those tastings' notes and of the wines' style descriptions."
         logicalTypeOptions: {dimensions: 256, elementType: float32, distanceMetric: cosine}
-      - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "Day it was computed for."}
+        customProperties: [{property: from, value: note.note_vector}]
+      - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "Day it was computed for.", customProperties: [{property: expression, value: $as_of}]}

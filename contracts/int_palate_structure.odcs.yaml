@@ -1,0 +1,68 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_structure
+name: "The mean structure of the wines of the palate"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The weighted mean of each of the seven axes."
+  usage: "mart_palate takes it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_palate_structure
+    physicalName: int_palate_structure
+    physicalType: view
+    logicalType: object
+    description: "One row, or none for an empty cellar."
+    dataGranularityDescription: "One row per basis."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_palate_tastes}
+      - {property: grain, value: [basis]}
+    properties:
+      - name: basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the profile is worked out from."
+        primaryKey: true
+        primaryKeyPosition: 1
+        unique: true
+        enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
+      - {name: wines_used, logicalType: integer, physicalType: BIGINT, required: true, description: "How many wines it rests on.", customProperties: [{property: measure, value: {count_distinct: wine_id}}]}
+      - name: acidity
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. Ordered, so that the sum is the same on every run; rounding keeps a mean of fives at 5."
+        customProperties: [{property: expression, value: "round(cast(sum(acidity * weight order by taste_id) / sum(weight order by taste_id) filter (where acidity is not null) as decimal(38, 8)), 3)"}]
+      - name: minerality
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. Ordered, so that the sum is the same on every run; rounding keeps a mean of fives at 5."
+        customProperties: [{property: expression, value: "round(cast(sum(minerality * weight order by taste_id) / sum(weight order by taste_id) filter (where minerality is not null) as decimal(38, 8)), 3)"}]
+      - name: body
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. Ordered, so that the sum is the same on every run; rounding keeps a mean of fives at 5."
+        customProperties: [{property: expression, value: "round(cast(sum(body * weight order by taste_id) / sum(weight order by taste_id) filter (where body is not null) as decimal(38, 8)), 3)"}]
+      - name: tannin
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. Ordered, so that the sum is the same on every run; rounding keeps a mean of fives at 5."
+        customProperties: [{property: expression, value: "round(cast(sum(tannin * weight order by taste_id) / sum(weight order by taste_id) filter (where tannin is not null) as decimal(38, 8)), 3)"}]
+      - name: oak_level
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. Ordered, so that the sum is the same on every run; rounding keeps a mean of fives at 5."
+        customProperties: [{property: expression, value: "round(cast(sum(oak_level * weight order by taste_id) / sum(weight order by taste_id) filter (where oak_level is not null) as decimal(38, 8)), 3)"}]
+      - name: fruit_ripeness
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. Ordered, so that the sum is the same on every run; rounding keeps a mean of fives at 5."
+        customProperties: [{property: expression, value: "round(cast(sum(fruit_ripeness * weight order by taste_id) / sum(weight order by taste_id) filter (where fruit_ripeness is not null) as decimal(38, 8)), 3)"}]
+      - name: aromatic_spice
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5. Ordered, so that the sum is the same on every run; rounding keeps a mean of fives at 5."
+        customProperties: [{property: expression, value: "round(cast(sum(aromatic_spice * weight order by taste_id) / sum(weight order by taste_id) filter (where aromatic_spice is not null) as decimal(38, 8)), 3)"}]

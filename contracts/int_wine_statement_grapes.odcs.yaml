@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_statement_grapes
+name: "Grapes that a line names"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes that each line on a wine names, in its order, with their shares."
+  usage: "int_wine_blends has the ones that count."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_statement_grapes
+    physicalName: int_wine_statement_grapes
+    physicalType: table
+    logicalType: object
+    description: "One row per line and grape it names."
+    dataGranularityDescription: "One row per wine_id, strength, place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_statements}
+      - {property: elements, value: {of: grapes, element: name, position: place}}
+      - {property: joins, value: {spelling: {model: int_grape_spellings, "on": {name: name}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: strength, logicalType: integer, physicalType: BIGINT, required: true, description: "The line, 1 for the strongest of its wine (int_wine_statements).", primaryKey: true, primaryKeyPosition: 2}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The grape as it is written."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Where it stands in the line, from 1.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent.", customProperties: [{property: expression, value: "grape_shares[place]"}]}
+      - {name: grape, logicalType: string, physicalType: VARCHAR, description: "The grape: its id, or its name in the form names are matched in.", customProperties: [{property: from, value: spelling.key}]}

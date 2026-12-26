@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_reference_wines
 name: "Wines to recommend from"
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,9 @@ schema:
     logicalType: object
     description: "One row per distinct outside wine."
     dataGranularityDescription: "One row per reference_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_outside_structures}
     properties:
       - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "'<corpus>:<hash or id>'.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - name: corpus
@@ -40,6 +42,7 @@ schema:
         physicalType: VARCHAR
         description: "Colour, as the source states it, else as the title plainly states it, else as the review does, else from the grape."
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+        customProperties: [{property: sourceField, value: wine_colour}]
       - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
       - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}
       - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it."}
@@ -48,21 +51,23 @@ schema:
       - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent, when the source gives it."}
       - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words; null when the source has none."}
       - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the embedded text; key of mart_wine_embeddings."}
-      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: expression, value: "coalesce(given_acidity, shifted(style_acidity, moved_acidity))"}]}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: expression, value: "shifted(style_minerality, moved_minerality)"}]}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: expression, value: "coalesce(given_body, shifted(style_body, moved_body))"}]}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: expression, value: "coalesce(given_tannin, shifted(style_tannin, moved_tannin))"}]}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: expression, value: "shifted(style_oak_level, moved_oak_level)"}]}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: expression, value: "shifted(style_fruit_ripeness, moved_fruit_ripeness)"}]}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: expression, value: "shifted(style_aromatic_spice, moved_aromatic_spice)"}]}
       - name: structure_vector
         logicalType: vector
         physicalType: "FLOAT[7]"
         description: "The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice, each less 2.5 so that the cosine compares shape around the middle of the scale."
         logicalTypeOptions: {dimensions: 7, distanceMetric: cosine}
+        customProperties: [{property: expression, value: "structure_vector(acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice)"}]
       - name: structure_basis
         logicalType: string
         physicalType: VARCHAR
         required: true
         description: "Where the axes come from; the words of the review move those that come from the grape."
         enum: [{value: source, description: "Acidity, body or tannin given by the corpus itself; the rest from the grape."}, {value: grape}, {value: unknown, description: "The ontology has no style for the grape in the wine's colour; the axes are null and it is never recommended on structure."}]
+        customProperties: [{property: expression, value: "case when coalesce(given_acidity, given_body, given_tannin) is not null then 'source' when style_of is not null then 'grape' else 'unknown' end"}]

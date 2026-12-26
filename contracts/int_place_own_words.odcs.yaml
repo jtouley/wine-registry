@@ -1,0 +1,30 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_place_own_words
+name: "The words of each place"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words of all names of a place."
+  usage: "They say where a wine is from and make no name."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_place_own_words
+    physicalName: int_place_own_words
+    physicalType: view
+    logicalType: object
+    description: "One row per place."
+    dataGranularityDescription: "One row per appellation_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_names}
+      - {property: grain, value: [appellation_id]}
+    properties:
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The words."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_distinct(flatten(list(string_split(name_norm, ' '))))"}]

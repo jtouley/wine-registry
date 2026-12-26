@@ -6,13 +6,26 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_outside_names
-    contract_version: 0.1.0
+    contract_version: 0.3.0
   columns:
   - name: wine_number
     data_type: integer
     description: Number of the wine in this build. Another build may give it another.
+  - name: producer_key
+    data_type: varchar
+    description: What the rows of one wine share of the producer.
+  - name: name_key
+    data_type: varchar
+    description: What they share of the name.
+  - name: place_norm
+    data_type: varchar
+    description: Their place, normalised.
+  - name: words_as_written
+    data_type: varchar[]
+    description: The words of the producer, in their order.
   - name: producer
     data_type: varchar
     description: Producer, as the source writes it.
@@ -41,6 +54,12 @@ models:
     data_type: varchar[]
     description: Words of grape, place, region and country, and of what the ontology says the place lies
       in. May be empty.
+  - name: all_words
+    data_type: varchar[]
+    description: All of these words, each once.
+  - name: maker
+    data_type: varchar
+    description: The words of the producer in one text, to count producers by.
   - name: reference_ids
     data_type: varchar[]
     description: Its rows in dim_reference_wines.
@@ -57,6 +76,22 @@ models:
           select 'not_null_wine_number' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "wine_number" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_number)') else not (value = 0.0) end
+          union all
+          select 'not_null_producer_key' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "producer_key" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_producer_key)') else not (value = 0.0) end
+          union all
+          select 'not_null_name_key' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "name_key" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_name_key)') else not (value = 0.0) end
+          union all
+          select 'not_null_place_norm' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "place_norm" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_place_norm)') else not (value = 0.0) end
+          union all
+          select 'not_null_words_as_written' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "words_as_written" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_words_as_written)') else not (value = 0.0) end
           union all
           select 'not_null_producer' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "producer" is null)) as measured(value)
@@ -81,6 +116,14 @@ models:
           select 'not_null_other_words' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "other_words" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_other_words)') else not (value = 0.0) end
+          union all
+          select 'not_null_all_words' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "all_words" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_all_words)') else not (value = 0.0) end
+          union all
+          select 'not_null_maker' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "maker" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_maker)') else not (value = 0.0) end
           union all
           select 'not_null_reference_ids' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "reference_ids" is null)) as measured(value)

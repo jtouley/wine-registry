@@ -1,0 +1,73 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_said
+name: "Remarks that were not taken back"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The remarks that were not taken back, with the words that came first. Somebody else's words never count instead of the owner's, whichever came later."
+  usage: "int_taste_remarks keeps the latest of them."
+  limitations: "One that was replaced is still here. Private."
+schema:
+  - name: int_taste_said
+    physicalName: int_taste_said
+    physicalType: table
+    logicalType: object
+    description: "One row per remark."
+    dataGranularityDescription: "One row per remark_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_lines}
+      - {property: filter, value: not is_gone}
+      - {property: joins, value: {version: {model: int_taste_versions, "on": {remark_id: remark_id}}, wines: {model: int_taste_wines, "on": {remark_id: remark_id}}}}
+      - {property: keep, value: [may_count]}
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "Day it was said, by the owner's calendar. Null when nobody knows."}
+      - {name: given_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first written, UTC."}
+      - {name: words, logicalType: string, physicalType: VARCHAR, description: "Their words as they said them, slips and all. Null only in an older line that takes the remark back."}
+      - {name: said_by, logicalType: string, physicalType: VARCHAR, description: "Who put it in these words, when they pass on what somebody else wrote or said of their taste, as in \"you avoid oaky wine\". It counts for less than their own words, and never against them. Null: the owner. Never a name."}
+      - {name: is_own, logicalType: boolean, physicalType: BOOLEAN, description: "The owner said it, or said that it is so."}
+      - {name: kind, logicalType: string, physicalType: VARCHAR, description: "What sort of remark it is. An opinion says the most about their taste."}
+      - {name: meant_for, logicalType: string, physicalType: VARCHAR, description: "Whose taste it speaks of. Only `themselves` counts for the profile."}
+      - {name: occasion, logicalType: string, physicalType: VARCHAR, description: "When, where or with what they had it, in their words."}
+      - {name: about_kind, logicalType: string, physicalType: VARCHAR, description: "What the entries of `about` are. Null when the talk was of no wine in particular, or of one that is not on record."}
+      - {name: about, logicalType: array, physicalType: "VARCHAR[]", description: "The bottles, wines or wineries the words are about.", items: {logicalType: string}}
+      - {name: about_name, logicalType: string, physicalType: VARCHAR, description: "What they called a wine that is not on record. Its place and grape count for nothing until a later line names the wine in `about`."}
+      - {name: any_vintage, logicalType: boolean, physicalType: BOOLEAN, description: "True when they meant a wine without saying which year they had: `about` then stands for its name, not for its vintage."}
+      - {name: corrects, logicalType: array, physicalType: "VARCHAR[]", description: "remark_ids of earlier remarks on the same wine that gave another reason. They stand, but for this wine the reason given here counts. That holds as well for a remark that takes the place of one of them.", items: {logicalType: string}}
+      - {name: replaces, logicalType: string, physicalType: VARCHAR, description: "remark_id of an earlier remark that this one takes the place of."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the line was written, UTC."}
+      - name: first_content
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What was said first of all that it goes back to, to tell which remarks are one."
+        customProperties: [{property: from, value: version.first_content}]
+      - {name: since, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When its reason was first given, UTC.", customProperties: [{property: from, value: version.since}]}
+      - name: said_before_it
+        logicalType: array
+        physicalType: "STRUCT(said_on DATE, words VARCHAR)[]"
+        required: true
+        description: "What was said before in its place, the latest first."
+        customProperties: [{property: from, value: version.said_before}]
+      - name: said_before
+        logicalType: array
+        physicalType: "STRUCT(said_on DATE, words VARCHAR)[]"
+        required: true
+        description: "The same in other words than these."
+        customProperties: [{property: expression, value: "list_filter(said_before_it, lambda one: one.words <> words)"}]
+      - name: wine_ids
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The wines on record it is about."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: wines.wine_ids}, {property: default, value: []}]
+      - name: may_count
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is the owner's own, or none of their own goes back to the same words."
+        customProperties: [{property: expression, value: "is_own or not bool_or(is_own) over (partition by first_content)"}]

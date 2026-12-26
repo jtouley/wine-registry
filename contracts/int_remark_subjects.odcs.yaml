@@ -1,0 +1,41 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_remark_subjects
+name: "What each remark is about, one by one"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The bottles, the wines or the winery that a remark names, each with the wines on record that it stands for."
+  usage: "int_taste_wines has them together."
+  limitations: "That a bottle was entered by mistake takes back nothing of what they said about its wine. No rule is checked here."
+schema:
+  - name: int_remark_subjects
+    physicalName: int_remark_subjects
+    physicalType: view
+    logicalType: object
+    description: "One row per thing that a remark names."
+    dataGranularityDescription: "One row per remark_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_lines}
+      - {property: elements, value: {of: about, element: subject, position: place}}
+      - {property: joins, value: {bottle: {model: int_bottles, "on": {bottle_id: subject}}, before: {model: int_bottle_last_wines, "on": {bottle_id: subject}}, years: {model: int_wine_vintages, "on": {wine_id: subject}}}}
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, description: "The remark."}
+      - {name: about_kind, logicalType: string, physicalType: VARCHAR, description: "What it is about, when that is on record."}
+      - {name: any_vintage, logicalType: boolean, physicalType: BOOLEAN, description: "It speaks of the wine whatever the year."}
+      - {name: subject, logicalType: string, physicalType: VARCHAR, description: "A bottle, a wine or a winery."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, description: "Its place in the remark."}
+      - name: wine_of_the_bottle
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The wine that the bottle holds, or held."
+        customProperties: [{property: from, value: bottle.wine_id}, {property: default, value: {from: before.wine_id}}]
+      - {name: vintages, logicalType: array, physicalType: "VARCHAR[]", description: "The wine in all its years.", items: {logicalType: string}, customProperties: [{property: from, value: years.vintages}]}
+      - name: wine_ids
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The wines on record that it stands for."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_concat(case about_kind when 'bottle' then [wine_of_the_bottle] when 'wine' then [subject] else [] end, case when any_vintage then vintages else [] end)"}]

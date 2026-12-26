@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_names
+name: "Ways to read a label, with and without added words"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "Each way to read a label, and the same without its words on ageing and sweetness."
+  usage: "int_wine_appellations looks both up."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_names
+    physicalName: int_label_names
+    physicalType: view
+    logicalType: object
+    description: "One row per way to read a label."
+    dataGranularityDescription: "One row per wine_id, preference and tier."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_label_readings}
+      - {property: joins, value: {added: {model: int_word_lists, "on": {role: {value: added}}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: tier, logicalType: string, physicalType: VARCHAR, required: true, description: "The tier that the cuvée states.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: preference, logicalType: integer, physicalType: INTEGER, required: true, description: "The order in which they are tried.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "What it reads."}
+      - {name: added_words, logicalType: array, physicalType: "VARCHAR[]", description: "Words on ageing and sweetness.", items: {logicalType: string}, customProperties: [{property: from, value: added.words}]}
+      - name: bare_name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What it reads without them."
+        customProperties: [{property: expression, value: "array_to_string(list_filter(string_split(name, ' '), lambda w: not coalesce(list_contains(added_words, w), false)), ' ')"}]

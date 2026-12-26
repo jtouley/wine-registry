@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_buying_habits
 name: "How the owner buys wine: what holds"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,12 @@ schema:
     logicalType: object
     description: "One row per kind of wine in a statement that holds."
     dataGranularityDescription: "One row per habit_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: raw_buying_habits}
+      - {property: filter, value: "stands(taken_back)"}
+      - {property: matching, value: [{model: int_buying_standing, "on": {statement_id: statement_id}, rows: keep}]}
+      - {property: joins, value: {place_of_it: {model: dim_appellations, "on": {appellation_id: place}}}}
     properties:
       - {name: habit_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the row.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the statement."}
@@ -41,7 +46,7 @@ schema:
           - {value: comes_and_goes, description: "It is drunk up, and more of it is bought."}
           - {value: stays, description: "It is mostly left lying. That is no dislike."}
       - {name: place, logicalType: string, physicalType: VARCHAR, description: "Where it comes from: an appellation_id."}
-      - {name: place_name, logicalType: string, physicalType: VARCHAR, description: "The name of that place."}
+      - {name: place_name, logicalType: string, physicalType: VARCHAR, description: "The name of that place.", customProperties: [{property: from, value: place_of_it.name}]}
       - {name: grape, logicalType: string, physicalType: VARCHAR, description: "Its grape: a grape_id."}
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour."}
       - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "True for sparkling wine, false for still wine, null when they said neither."}

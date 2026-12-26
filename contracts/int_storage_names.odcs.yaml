@@ -1,0 +1,52 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_storage_names
+name: "What was last said of a storage unit"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The last name and the last temperature that the owner stated of each storage unit."
+  usage: "int_storage_units settles a name that two units got."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_storage_names
+    physicalName: int_storage_names
+    physicalType: table
+    logicalType: object
+    description: "One row per storage unit."
+    dataGranularityDescription: "One row per storage_unit."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_storage_statements}
+      - {property: grain, value: [storage_unit]}
+    properties:
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The storage unit."
+        primaryKey: true
+        primaryKeyPosition: 1
+        unique: true
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - name: stated_name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the owner called it last."
+        customProperties: [{property: measure, value: {last: stated_name, by: [recorded_at, record_id], where: [names_it]}}]
+      - name: named_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "When that was written, UTC."
+        customProperties: [{property: measure, value: {last: recorded_at, by: [recorded_at, record_id], where: [names_it]}}]
+      - name: named_by
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The line that says so."
+        customProperties: [{property: measure, value: {last: record_id, by: [recorded_at, record_id], where: [names_it]}}]
+      - name: storage_temp_c
+        logicalType: number
+        physicalType: DOUBLE
+        description: "How cold the owner said it is there, last."
+        customProperties: [{property: measure, value: {last: storage_temp_c, by: [recorded_at, record_id], where: [says_how_cold]}}]

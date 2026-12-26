@@ -1,0 +1,55 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_styles
+name: "Styles with their ageing curve"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every style of the ontology, with its ageing curve as a list, and whether it says something of the taste."
+  usage: "int_wine_place_styles and int_wine_grape_styles join it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_styles
+    physicalName: int_styles
+    physicalType: view
+    logicalType: object
+    description: "One row per style."
+    dataGranularityDescription: "One row per scope, scope_id and colour."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_styles}
+    properties:
+      - {name: scope, logicalType: string, physicalType: VARCHAR, required: true, description: "Whether it is the style of a grape or of a place.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: scope_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape or the place.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, required: true, description: "The colour of the wine.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Whether it is the style of a sparkling wine."}
+      - {name: unlike_grape, logicalType: boolean, physicalType: BOOLEAN, description: "Whether the place makes another kind of wine than its grapes suggest: sweet, fortified or aged under flor."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Acidity, 0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Minerality, 0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "Body, 0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Tannin, 0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "Oak, 0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "Ripeness of the fruit, 0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "Spice, 0 to 5."}
+      - {name: drink_from_years, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage until it is ready to drink."}
+      - {name: peak_start_years, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage until it is at the start of its peak."}
+      - {name: peak_end_years, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage until it is at the end of its peak."}
+      - {name: drink_by_years, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage until it is to be drunk."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Minutes in a decanter."}
+      - {name: glass, logicalType: string, physicalType: VARCHAR, description: "The glass it is served in, by its id in ontology/serving.yaml."}
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of style_text; key of mart_wine_embeddings."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "The coolest it is served, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "The warmest it is served, °C."}
+      - name: has_axes
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It says something of the taste."
+        customProperties: [{property: expression, value: "coalesce(acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice) is not null"}]
+      - name: curve
+        logicalType: array
+        physicalType: "INTEGER[]"
+        description: "Years after the vintage: ready, peak starts, peak ends, drink by. A curve is taken whole or not at all."
+        items: {logicalType: integer}
+        customProperties: [{property: expression, value: "case when drink_from_years + peak_start_years + peak_end_years + drink_by_years is not null then [drink_from_years, peak_start_years, peak_end_years, drink_by_years] end"}]

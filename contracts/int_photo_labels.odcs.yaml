@@ -1,0 +1,35 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_photo_labels
+name: "What was read on a photo"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The labels that were read on each photo, in words."
+  usage: "mart_review_queue names them."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_photo_labels
+    physicalName: int_photo_labels
+    physicalType: table
+    logicalType: object
+    description: "One row per photo that was read."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: stg_extractions}
+      - {property: grain, value: [photo_sha256]}
+    properties:
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, required: true, description: "The photo.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: labels
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its wine labels, in their order."
+        customProperties: [{property: expression, value: "nullif(string_agg(concat_ws(' ', vintage, producer, appellation_label, cuvee), '; ' order by label_number) filter (where not_wine is null), '')"}]
+      - name: shows_no_wine
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Every label on it is of another drink."
+        customProperties: [{property: expression, value: "bool_and(not_wine is not null)"}]

@@ -1,0 +1,39 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: stg_photos
+name: "Photos and how their reading ended"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What a photo shows, how its reading ended, and how many bottles in it could not be read."
+  usage: "Read it for the state of a photo; stg_extractions has the labels that were read on it."
+  limitations: "A model wrote the reading, so a value that is no number is empty here and does not stop the build."
+schema:
+  - name: stg_photos
+    physicalName: stg_photos
+    physicalType: view
+    logicalType: object
+    description: "One row per photo."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: staging}
+      - {property: source, value: raw_bottle_photos}
+    properties:
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, required: true, description: "Latest photo linked to the bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: photo_role
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the photo shows."
+        enum: [{value: front_label, description: "The front label of one bottle."}, {value: back_label, description: "The back label of one bottle: importer, barcode, blend."}, {value: shelf_scan, description: "A shop shelf. Its bottles are not owned."}, {value: haul_group, description: "Several bottles of the owner's in one photo: just bought, in a fridge or on a counter."}, {value: close_up, description: "The neck label, capsule or cork of one bottle, close up. Often it holds no more than the year."}, {value: pour_color, description: "Wine in a glass, for its colour."}]
+      - name: extraction_status
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How the reading ended."
+        enum: [{value: read, description: "The photo was read and the reading validated."}, {value: illegible, description: "The photo was looked at, and nothing on it could be read."}, {value: refused, description: "The model declined."}, {value: failed, description: "The call or its validation failed; the photo can be read again."}, {value: skipped, description: "No reading was handed in or asked for, or no credential was available."}]
+      - {name: near_duplicate_of, logicalType: string, physicalType: VARCHAR, description: "photo_sha256 of an earlier photo with a close photo_dhash. A flag for review, never a merge."}
+      - name: unread_bottles
+        logicalType: integer
+        physicalType: INTEGER
+        description: "How many bottles in it the reading saw and could not read. None said is 0; null when the reading gave no number."
+        customProperties: [{property: expression, value: "try_cast(coalesce(json_extract_string(extracted_json, '$.unread_bottles'), '0') as integer)"}]

@@ -1,0 +1,79 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_titles
+name: "The words of each outside wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words that each outside wine of a known producer can be found by, and what the rows of one wine share."
+  usage: "int_outside_names puts the years and sources of one wine into one row; int_review_words has what its review says."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_outside_titles
+    physicalName: int_outside_titles
+    physicalType: table
+    logicalType: object
+    description: "One row per outside wine of a known producer."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_labels}
+      - {property: joins, value: {place: {model: int_named_places, "on": {name_norm: place_norm}}, wine: {model: int_outside_wines, "on": {reference_id: reference_id}}, grape: {model: int_variety_grapes, "on": {variety: variety}}}}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage, when the source gives one."}
+      - {name: variety, logicalType: string, physicalType: VARCHAR, description: "Variety as the source writes it."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
+      - {name: has_text, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether the source has a review of it."}
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Its place, as the source writes it."}
+      - {name: wine_name, logicalType: string, physicalType: VARCHAR, description: "Its name."}
+      - {name: place_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "Its place, normalised."}
+      - {name: made_by, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words of its producer.", items: {logicalType: string}}
+      - name: years
+        logicalType: array
+        physicalType: "INTEGER[]"
+        required: true
+        description: "The years that the source knows."
+        items: {logicalType: integer}
+        customProperties: [{property: expression, value: "coalesce(vintages, case when vintage is null then [] else [vintage] end)"}]
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Where its place lies.", customProperties: [{property: from, value: place.hierarchy}]}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour, as near as anybody tells it.", customProperties: [{property: from, value: wine.wine_colour}]}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend.", customProperties: [{property: from, value: wine.grape_id}]}
+      - {name: is_blend, logicalType: boolean, physicalType: BOOLEAN, description: "It is a kind of blend.", customProperties: [{property: from, value: grape.is_blend}]}
+      - name: grape_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of its variety."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: grape.words}, {property: default, value: []}]
+      - name: called
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of its name."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "words_of(coalesce(wine_name, ''))"}]
+      - name: described
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Those of its grape and its place, with what that lies in, because a label may name the vineyard and a person \"Burgundy\"."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "words_of(concat_ws(' ', variety, appellation_label, region, country, hierarchy))"}]
+      - name: name_key
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the rows of one wine share of the name. Letters that are not Latin make no words to be found by, but they tell two wines apart."
+        customProperties: [{property: expression, value: "array_to_string(list_sort(telling_words(called)), ' ') || other_letters(coalesce(wine_name, ''))"}]
+      - name: producer_key
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What they share of the producer."
+        customProperties: [{property: expression, value: "array_to_string(list_sort(made_by), ' ') || other_letters(producer)"}]

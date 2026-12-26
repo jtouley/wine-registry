@@ -1,0 +1,51 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_owned_wines
+name: "Wines the owner bought or had a bottle of"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The colour and the grapes of each wine that the owner bought or had a bottle of. One that is on order is bought, so it is no news either. One whose order came to nothing is."
+  usage: "int_owned_makers has them by producer."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_owned_wines
+    physicalName: int_owned_wines
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_enriched}
+      - {property: filter, value: producer is not null}
+      - {property: keep, value: [is_owned]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: producer_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "Its producer, normalised.", customProperties: [{property: expression, value: "normalise(producer)"}]}
+      - name: is_bought
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It was bought."
+        customProperties: [{property: from, value: int_bought_wines.is_bought}, {property: default, value: false}]
+      - name: was_tasted
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "They had a bottle of it."
+        customProperties: [{property: matching, value: {model: int_own_tastings, "on": {wine_id: wine_id}}}]
+      - {name: is_owned, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is no news to them.", customProperties: [{property: expression, value: is_bought or was_tasted}]}
+      - name: known_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its colour. One that is only likely is none to leave anything out by."
+        customProperties: [{property: expression, value: "case when not starts_with(colour_basis, 'likely') then colour end"}]
+      - name: known_grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Its grapes. To leave out what is known already, the usual ones of its place are good enough."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "case when grapes_basis = 'stated' then grapes else usual_grapes end"}]
+      - {name: main_grape, logicalType: string, physicalType: VARCHAR, description: "The first of them.", customProperties: [{property: expression, value: "known_grapes[1]"}]}

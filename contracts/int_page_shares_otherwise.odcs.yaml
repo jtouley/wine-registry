@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_shares_otherwise
+name: "Shares of a page that are another blend's"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines for which a page gives the shares of another blend."
+  usage: "int_page_contradictions names them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_shares_otherwise
+    physicalName: int_page_shares_otherwise
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_facts}
+      - {property: filter, value: contradicted_by_page is not null}
+      - {property: keep, value: [is_here]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: contradicting_page, logicalType: string, physicalType: VARCHAR, description: "The page."}
+      - {name: contradicted_by_page, logicalType: string, physicalType: VARCHAR, required: true, description: "What it says otherwise."}
+      - name: is_here
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The wine is in the cellar."
+        customProperties: [{property: from, value: int_asked_wines.is_here}, {property: default, value: false}]

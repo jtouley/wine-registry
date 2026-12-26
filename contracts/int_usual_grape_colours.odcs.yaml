@@ -1,0 +1,36 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_usual_grape_colours
+name: "The usual grapes of a white or red wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The usual grapes of the place of each still white or red wine that are of its colour."
+  usage: "They cover every colour of the place: a still white or red keeps those of its own."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_usual_grape_colours
+    physicalName: int_usual_grape_colours
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and grape."
+    dataGranularityDescription: "One row per wine_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_labels}
+      - {property: elements, value: {of: place_grapes, element: grape_id, position: place}}
+      - {property: joins, value: {kind: {model: ontology_grapes, "on": {grape_id: grape_id}}}}
+      - {property: keep, value: [is_of_the_colour]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "The colour of the wine.", customProperties: [{property: from, value: int_wine_colours.colour}]}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "The wine sparkles.", customProperties: [{property: from, value: int_wine_colours.is_sparkling}]}
+      - {name: grape_colour, logicalType: string, physicalType: VARCHAR, description: "The colour of a still wine of the grape.", customProperties: [{property: from, value: kind.colour}]}
+      - name: is_of_the_colour
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The grape has the colour of the wine."
+        customProperties: [{property: expression, value: "not is_sparkling and colour <> 'rose' and grape_colour = made_of(colour)"}]

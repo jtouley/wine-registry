@@ -1,0 +1,38 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_photo_uses
+name: "What each photo is of"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What each photo is of, by all that was recorded with it."
+  usage: "int_asked_photos leaves out what is of no bottle."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_photo_uses
+    physicalName: int_photo_uses
+    physicalType: view
+    logicalType: object
+    description: "One row per photo that something was recorded with."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_photo_facts}
+    properties:
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, required: true, description: "The photo.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: is_of_a_drink
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Of a wine they drank that added no bottle, and of which something was recorded. One that came with one more remark is on no tasting: that one has a photo of its own, or none."
+        customProperties: [{property: expression, value: is_only_a_drink and has_a_record and not has_an_arrival}]
+      - name: is_of_no_bottle
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It led only to a bottle that was entered by mistake, or to a wine that never was in the cellar."
+        customProperties: [{property: expression, value: "(is_of_a_drink or has_a_mistake) and not has_an_event"}]
+      - {name: is_of_the_gone, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Of bottles, now or before, whose wines have no bottle left."}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle it belongs to, when it is only one."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine of that bottle."}

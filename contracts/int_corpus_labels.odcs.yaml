@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_corpus_labels
+name: "Appellations as the outside wines write them"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each appellation that the sources of the outside wines write."
+  usage: "int_label_bases says which place it is."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_corpus_labels
+    physicalName: int_corpus_labels
+    physicalType: view
+    logicalType: object
+    description: "One row per appellation."
+    dataGranularityDescription: "One row per appellation_label."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: corpus}
+      - {property: filter, value: appellation_label is not null}
+      - {property: grain, value: [appellation_label]}
+    properties:
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation as it is written.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, description: "The same, normalised.", customProperties: [{property: expression, value: "normalise(appellation_label)"}]}

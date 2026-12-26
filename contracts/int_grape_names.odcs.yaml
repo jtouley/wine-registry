@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grape_names
+name: "The names of grapes, each once"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The names of grapes that somebody wrote."
+  usage: "int_grape_spellings says which grape each means."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_grape_names
+    physicalName: int_grape_names
+    physicalType: view
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_grapes_written}
+      - {property: filter, value: name is not null}
+      - {property: grain, value: [name]}
+    properties:
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The name."}
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, description: "The name in the form names are matched in.", customProperties: [{property: expression, value: "normalise(name)"}]}

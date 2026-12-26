@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_contradictions
+name: "Where pages contradict the label"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Where pages say something else of a wine in the cellar than the owner or the label."
+  usage: "mart_review_queue asks for each."
+  limitations: "A place inside the one on record, or around it, is no other place. Third-party words: private use."
+schema:
+  - name: int_page_contradictions
+    physicalName: int_page_contradictions
+    physicalType: table
+    logicalType: object
+    description: "One row per page and what it says otherwise."
+    dataGranularityDescription: "One row per wine, page and what it says."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_page_facts_otherwise}, {model: int_page_shares_otherwise, columns: {page: contradicting_page, otherwise: contradicted_by_page}}, {model: int_pages_unused, columns: {otherwise: in_words}}]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: page, logicalType: string, physicalType: VARCHAR, description: "The page, as it is named to the owner."}
+      - {name: otherwise, logicalType: string, physicalType: VARCHAR, required: true, description: "What it says otherwise, in words."}

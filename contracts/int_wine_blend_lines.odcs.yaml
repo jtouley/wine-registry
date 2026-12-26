@@ -1,0 +1,49 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_blend_lines
+name: "Which line gives the shares of a wine"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The lines that name grapes of a wine, and whether one can lend its shares to the strongest, which states none."
+  usage: "Only a line that names all of its grapes can: one written later, or one that names no other grape. Never shares alone: they belong to the names beside them."
+  limitations: "wines.merged in Python has the same rule. No rule is checked here."
+schema:
+  - name: int_wine_blend_lines
+    physicalName: int_wine_blend_lines
+    physicalType: view
+    logicalType: object
+    description: "One row per line that names a grape."
+    dataGranularityDescription: "One row per wine_id and strength."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_statement_blends}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine."}
+      - {name: strength, logicalType: integer, physicalType: BIGINT, description: "The line, 1 for the strongest of its wine."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was written, UTC."}
+      - {name: named, logicalType: array, physicalType: "VARCHAR[]", description: "Its grapes.", items: {logicalType: string}}
+      - {name: has_shares, logicalType: boolean, physicalType: BOOLEAN, description: "It states a share."}
+      - {name: counts, logicalType: boolean, physicalType: BOOLEAN, description: "It is the strongest that names a grape."}
+      - name: grapes_that_count
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The grapes of the strongest line."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "max(named) filter (where counts) over (partition by wine_id)"}]
+      - name: shares_are_there
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The strongest line states a share."
+        customProperties: [{property: expression, value: "bool_or(has_shares) filter (where counts) over (partition by wine_id)"}]
+      - name: counted_from
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "When the strongest line was written, UTC."
+        customProperties: [{property: expression, value: "max(recorded_at) filter (where counts) over (partition by wine_id)"}]
+      - name: lends_shares
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Its names and shares stand for those of the strongest line."
+        customProperties: [{property: expression, value: "has_shares and not shares_are_there and list_has_all(named, grapes_that_count) and (recorded_at > counted_from or list_has_all(grapes_that_count, named))"}]

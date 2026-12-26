@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_last_wines
+name: "The wine that was last named for a bottle"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The wine that the log last named for each bottle, also of one that was entered by mistake."
+  usage: "int_remark_subjects asks for it when int_bottles has the bottle no more."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_bottle_last_wines
+    physicalName: int_bottle_last_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle in the log."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_bottle_events}
+      - {property: grain, value: [bottle_id]}
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: wine_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The wine that was named last."
+        customProperties: [{property: expression, value: "(list(wine_id order by recorded_at desc, wine_id desc) filter (where wine_id is not null))[1]"}]

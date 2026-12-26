@@ -1,0 +1,44 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_statements
+name: "What each page says of its wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What each page that counts says of its wine: of a page that was read more than once, the last reading that gives the fact."
+  usage: "int_page_facts takes the strongest kind of page for each fact."
+  limitations: "Third-party words: private use."
+schema:
+  - name: int_page_statements
+    physicalName: int_page_statements
+    physicalType: table
+    logicalType: object
+    description: "One row per fact and page."
+    dataGranularityDescription: "One row per finding_id, fact."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_lines}
+      - {property: latest, value: {key: [finding_id, fact], order: [recorded_at desc, reading_id desc]}}
+    properties:
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year.", primaryKey: true, primaryKeyPosition: 1}
+      - name: fact
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it says something of."
+        primaryKey: true
+        primaryKeyPosition: 2
+        enum: [{value: producer}, {value: appellation_label}, {value: colour}, {value: abv}, {value: grapes}, {value: grape_shares}]
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts)."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the reading was written, UTC."}
+      - {name: said, logicalType: string, physicalType: VARCHAR, required: true, description: "What the page says of it, in words."}
+      - {name: alike, logicalType: string, physicalType: VARCHAR, description: "What two pages that say the same have in common."}
+      - {name: place_in_line, logicalType: integer, physicalType: INTEGER, required: true, description: "How strong the page is, from 0."}
+      - {name: page, logicalType: string, physicalType: VARCHAR, description: "The page, as it is named to the owner."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Percent of alcohol, when it says that."}
+      - {name: names, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes it names, in its order.", items: {logicalType: string}}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key."}
+      - {name: keys, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes, by their keys.", items: {logicalType: string}}
+      - {name: knows_all_grapes, logicalType: boolean, physicalType: BOOLEAN, description: "The ontology knows each grape it names."}

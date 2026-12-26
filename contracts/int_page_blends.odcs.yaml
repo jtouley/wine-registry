@@ -1,0 +1,51 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_blends
+name: "Blends that a page names"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes that each reading of a page names, side by side: in words, and as shares that can be compared."
+  usage: "Join on reading_id."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_page_blends
+    physicalName: int_page_blends
+    physicalType: table
+    logicalType: object
+    description: "One row per reading that names a grape."
+    dataGranularityDescription: "One row per reading_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_grapes}
+      - {property: grain, value: [reading_id]}
+    properties:
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: names
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Their names, in the order of the page."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(name order by place, key)"}]
+      - name: keys
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The grapes, by their keys."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(key order by key)"}]
+      - name: shares
+        logicalType: object
+        physicalType: "MAP(VARCHAR, DOUBLE)"
+        required: true
+        description: "Share of each, percent, by its key."
+        customProperties: [{property: expression, value: "map(list(key order by key), list(share order by key))"}]
+      - {name: has_shares, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The page gives a share for one of them.", customProperties: [{property: expression, value: "count(share) > 0"}]}
+      - {name: knows_all_grapes, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The ontology knows each of them.", customProperties: [{property: measure, value: {every: is_known}}]}
+      - name: said
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The grapes with their shares, in words."
+        customProperties: [{property: expression, value: "string_agg(concat_ws(' ', name, regexp_replace(cast(share as varchar), '\\.0$', '') || ' %'), ', ' order by place, key)"}]

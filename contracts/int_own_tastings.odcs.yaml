@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_own_tastings
+name: "Tastings of the owner's own bottles"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The tastings of a wine that was never in the cellar, of a bottle that was the owner's all the same."
+  usage: "int_owned_wines asks for them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_own_tastings
+    physicalName: int_own_tastings
+    physicalType: view
+    logicalType: object
+    description: "One row per tasting."
+    dataGranularityDescription: "One row per note_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_tasting_notes}
+      - {property: filter, value: own_bottle}
+    properties:
+      - {name: note_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}

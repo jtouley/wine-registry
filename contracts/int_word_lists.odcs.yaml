@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_word_lists
+name: "Lists of words"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words of the ontology that a table wants as one list: those on labels by what they do, the names of grapes, and the words that only stand between a negating word and a term (\"not too crisp\")."
+  usage: "A table that needs one of the lists joins it."
+  limitations: "The words are those of ontology/."
+schema:
+  - name: int_word_lists
+    physicalName: int_word_lists
+    physicalType: table
+    logicalType: object
+    description: "One row per role."
+    dataGranularityDescription: "One row per role."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_listed_words}
+      - {property: grain, value: [role]}
+    properties:
+      - {name: role, logicalType: string, physicalType: VARCHAR, required: true, description: "What the words do.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words, normalised."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(word order by word)"}]

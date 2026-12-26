@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: raw_bottle_events
 name: What happened to each bottle
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -58,7 +58,7 @@ schema:
         physicalType: DOUBLE
         description: "Temperature it is kept at, °C. It does not follow the bottle into a storage unit."
         logicalTypeOptions: {minimum: -5, maximum: 40}
-        customProperties: [{property: default, value: 11.0, description: "Assumed until the owner states another."}]
+        customProperties: [{property: assumed, value: 11.0, description: "Assumed until the owner states another."}]
       - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit. It does not follow the bottle into another one."}
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from.", examples: ["Example Wine Shop", "Invented Cellars"]}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid for this bottle, US dollars.", logicalTypeOptions: {minimum: 0}}

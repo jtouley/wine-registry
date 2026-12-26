@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: int_tasting_notes
-    contract_version: 0.1.0
+    contract_version: 0.3.0
   columns:
   - name: note_id
     data_type: varchar
@@ -17,12 +17,12 @@ models:
   - name: bottle_id
     data_type: varchar
     description: The bottle tasted. Null for a wine that was never in the cellar.
+  - name: knows_the_bottle
+    data_type: boolean
+    description: Its bottle is on record.
   - name: wine_id
     data_type: varchar
     description: The wine tasted. A row of dim_wines only when its appellation resolved.
-  - name: display_name
-    data_type: varchar
-    description: Its name, also when dim_wines lacks it.
   - name: opened_at
     data_type: timestamp
     description: When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody
@@ -72,6 +72,21 @@ models:
   - name: menu_price_for
     data_type: varchar
     description: What that price buys. Null when nobody said.
+  - name: is_on_record
+    data_type: boolean
+    description: It is of a wine that was never in the cellar, or of a bottle on record.
+  - name: noted_at
+    data_type: timestamp
+    description: When it was first written, UTC.
+  - name: fault_noted_at
+    data_type: timestamp
+    description: When a fault of the bottle was first written, UTC.
+  - name: fault_opened_on
+    data_type: date
+    description: The day a faulty bottle was first opened.
+  - name: fault_found_on
+    data_type: date
+    description: The day the bottle was found faulty.
   - name: is_faulty
     data_type: boolean
     description: 'It was said of a faulty bottle: that tells nothing about the wine, and mart_palate leaves
@@ -91,13 +106,13 @@ models:
           from (select (select count(*) from {object} where "note_id" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_note_id)') else not (value = 0.0) end
           union all
+          select 'not_null_knows_the_bottle' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "knows_the_bottle" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_knows_the_bottle)') else not (value = 0.0) end
+          union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
-          union all
-          select 'not_null_display_name' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "display_name" is null)) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (not_null_display_name)') else not (value = 0.0) end
           union all
           select 'photo_sha256_in_raw_bottle_photos' as rule, cast(value as double) as value
           from (select (select count(*) from {object} as child where child."photo_sha256" is not null and not exists (select 1 from {raw_bottle_photos} as parent where parent."photo_sha256" = child."photo_sha256"))) as measured(value)
@@ -130,6 +145,10 @@ models:
           select 'between_menu_price_usd' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "menu_price_usd" < 0.0)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_menu_price_usd)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_on_record' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_on_record" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_on_record)') else not (value = 0.0) end
           union all
           select 'not_null_is_faulty' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "is_faulty" is null)) as measured(value)

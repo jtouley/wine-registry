@@ -1,0 +1,37 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_blend_choices
+name: "The line that a blend is taken from"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The line that says what a wine is made of."
+  usage: "int_wine_blends has its names and shares."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_blend_choices
+    physicalName: int_wine_blend_choices
+    physicalType: table
+    logicalType: object
+    description: "One row per wine with a named grape."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_blend_lines}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: strongest, logicalType: integer, physicalType: BIGINT, required: true, description: "The strongest line that names a grape.", customProperties: [{property: measure, value: {min: strength}}]}
+      - name: lender
+        logicalType: integer
+        physicalType: BIGINT
+        description: "The strongest line that gives the shares when that one states none."
+        customProperties: [{property: measure, value: {min: strength, where: [lends_shares]}}]
+      - {name: strength, logicalType: integer, physicalType: BIGINT, required: true, description: "The line that is taken.", customProperties: [{property: expression, value: "coalesce(lender, strongest)"}]}
+      - name: in_the_order_of
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The grapes in the order of the strongest line, when another one is taken: a label that adds the shares doesn't say which grape is the main one."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "case when bool_or(lends_shares) then max(grapes_that_count) end"}]

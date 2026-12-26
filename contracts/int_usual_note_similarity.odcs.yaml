@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_usual_note_similarity
+name: "How like the palate a review usually is"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The average of the cosines of what was written, over the outside wines with a review."
+  usage: "It stands in for a wine without a review: structure cosines run higher than note cosines, so structure alone would put every such wine on top."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_usual_note_similarity
+    physicalName: int_usual_note_similarity
+    physicalType: view
+    logicalType: object
+    description: "One row per palate."
+    dataGranularityDescription: "One row per palate_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_similarities}
+      - {property: filter, value: note_similarity is not null}
+      - {property: grain, value: [palate_id]}
+    properties:
+      - {name: palate_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The palate.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: average
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "The average. Its order makes the sum the same on every run."
+        customProperties: [{property: expression, value: "sum(note_similarity order by reference_id) / count(note_similarity)"}]

@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_entries
+name: "What says that a bottle was here"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The events and tastings that say that a bottle arrived or was drunk."
+  usage: "int_entries_of_the_mistaken keeps those of a bottle that was taken back before."
+  limitations: "No rule is checked here: what it is made of is checked, and what reads it."
+schema:
+  - name: int_bottle_entries
+    physicalName: int_bottle_entries
+    physicalType: view
+    logicalType: object
+    description: "One row per event and tasting."
+    dataGranularityDescription: "One row per entry_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: raw_bottle_events, filter: "event_type in ('acquired', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other')", columns: {entry_id: event_id, what: event_type}}, {model: raw_tasting_notes, filter: "stands(taken_back)", columns: {entry_id: note_id}, values: {what: a tasting}}]}
+    properties:
+      - {name: entry_id, logicalType: string, physicalType: VARCHAR, description: "The event or the tasting."}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle."}
+      - {name: what, logicalType: string, physicalType: VARCHAR, description: "The event, or a tasting."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was written, UTC."}

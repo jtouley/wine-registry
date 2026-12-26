@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_wines
 name: Wines, enriched from the ontology
-version: 0.7.0
+version: 0.8.0
 status: draft
 domain: wine
 description:
@@ -16,14 +16,17 @@ schema:
     logicalType: object
     description: "One row per wine whose appellation resolved."
     dataGranularityDescription: "One row per wine_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties:
+      - {property: layer, value: mart}
+      - {property: source, value: int_wine_enriched}
+      - {property: filter, value: appellation_id is not null}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Slug of producer, cuvée, appellation, classification and vintage.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Slug of producer, cuvée, appellation, classification and vintage.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it."}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer.", customProperties: [{property: default, value: Unknown producer}]}
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year; null for a non-vintage wine and when it is not known.", logicalTypeOptions: {minimum: 1950}}
-      - {name: is_nv, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True only when the wine is stated to be non-vintage."}
+      - {name: is_nv, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True only when the wine is stated to be non-vintage.", customProperties: [{property: expression, value: "vintage_status = 'non_vintage'"}]}
       - name: vintage_status
         logicalType: string
         physicalType: VARCHAR
@@ -100,10 +103,10 @@ schema:
           - {value: colour, description: "The baseline of every rosé or orange wine, where no stated grape and no named blend has one."}
           - {value: unknown, description: "No baseline; the axes are null."}
       - {name: stated_axes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The axes somebody stated for this wine, and oak_level when they stated that it saw no oak. Every other one is typical of such a wine, or Vivino's, whatever structure_basis says.", items: {logicalType: string}}
-      - {name: drink_from, logicalType: integer, physicalType: INTEGER, description: "First year it is ready to drink."}
-      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year."}
-      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year."}
-      - {name: drink_by, logicalType: integer, physicalType: INTEGER, description: "Last year before it is probably past its peak."}
+      - {name: drink_from, logicalType: integer, physicalType: INTEGER, description: "First year it is ready to drink.", customProperties: [{property: from, value: int_drink_windows.drink_from}]}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year.", customProperties: [{property: from, value: int_drink_windows.peak_start}]}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year.", customProperties: [{property: from, value: int_drink_windows.peak_end}]}
+      - {name: drink_by, logicalType: integer, physicalType: INTEGER, description: "Last year before it is probably past its peak.", customProperties: [{property: from, value: int_drink_windows.drink_by}]}
       - name: window_source
         logicalType: string
         physicalType: VARCHAR
@@ -118,15 +121,37 @@ schema:
           - {value: label, description: "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}
           - {value: colour, description: "Vintage plus the ageing curve of every rosé or orange wine, where no stated grape and no named blend has one."}
           - {value: none, description: "No vintage, no colour or no curve; the window is null."}
-      - {name: drink_from_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window."}
-      - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start."}
-      - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end."}
-      - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by."}
-      - {name: computed_peak_start, logicalType: integer, physicalType: INTEGER, description: "The peak worked out without the owner's years or a published window: from the curve and the vintage chart, or from Vivino. The same as peak_start when there is neither."}
-      - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year."}
-      - {name: vintage_shift_years, logicalType: integer, physicalType: INTEGER, required: true, description: "Years the vintage chart moves the computed window; 0 when it moves nothing, also where it has a note."}
-      - {name: window_note, logicalType: string, physicalType: VARCHAR, description: "The owner's reason for an override, else the vintage chart's note. Then whose years these are, when they are those of one grape and that isn't plain: it is not the main part of the wine or not the grape that was named first, or there is as much of another. Beside an owner's peak year this is said of the other years. For published years it names each window with whose it is, when they said so and the page, in place of the chart's note, and then the years worked out here, or Vivino's, when those are others. Published windows that are not used are named with the reason."}
-      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."}
+        customProperties: [{property: from, value: int_drink_windows.window_source}]
+      - name: drink_from_is_estimate
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window."
+        customProperties: [{property: from, value: int_drink_windows.drink_from_is_estimate}]
+      - {name: peak_start_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_start.", customProperties: [{property: from, value: int_drink_windows.peak_start_is_estimate}]}
+      - {name: peak_end_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for peak_end.", customProperties: [{property: from, value: int_drink_windows.peak_end_is_estimate}]}
+      - {name: drink_by_is_estimate, logicalType: boolean, physicalType: BOOLEAN, description: "The same for drink_by.", customProperties: [{property: from, value: int_drink_windows.drink_by_is_estimate}]}
+      - name: computed_peak_start
+        logicalType: integer
+        physicalType: INTEGER
+        description: "The peak worked out without the owner's years or a published window: from the curve and the vintage chart, or from Vivino. The same as peak_start when there is neither."
+        customProperties: [{property: from, value: int_drink_windows.computed_peak_start}]
+      - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year.", customProperties: [{property: from, value: int_drink_windows.computed_peak_end}]}
+      - name: vintage_shift_years
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Years the vintage chart moves the computed window; 0 when it moves nothing, also where it has a note."
+        customProperties: [{property: from, value: int_drink_windows.vintage_shift_years}]
+      - name: window_note
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason for an override, else the vintage chart's note. Then whose years these are, when they are those of one grape and that isn't plain: it is not the main part of the wine or not the grape that was named first, or there is as much of another. Beside an owner's peak year this is said of the other years. For published years it names each window with whose it is, when they said so and the page, in place of the chart's note, and then the years worked out here, or Vivino's, when those are others. Published windows that are not used are named with the reason."
+        customProperties: [{property: from, value: int_drink_windows.window_note}]
+      - name: window_override_reason
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."
+        customProperties: [{property: from, value: int_drink_windows.window_override_reason}]
       - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °C."}
       - name: serve_temp_basis

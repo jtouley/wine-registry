@@ -7,7 +7,7 @@ import pytest
 from wine_registry import contracts
 from wine_registry.ingest import cellar, naming, units
 
-DEFAULT = contracts.load("raw_bottle_events").custom("default", "storage_temp_c")
+DEFAULT = contracts.load("raw_bottle_events").custom("assumed", "storage_temp_c")
 
 
 def said(lake, unit, minutes, **fields):

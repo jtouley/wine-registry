@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_reference_moves
+name: "How far each term of a review moves an axis"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "How far each term that stands in a review moves an axis of the structure from the baseline of the grape."
+  usage: "Read int_reference_words for the sums."
+  limitations: "Made of the reviews of outside wines, which are not the owner's. No rule is checked here, since each check would search all reviews again."
+schema:
+  - name: int_reference_moves
+    physicalName: int_reference_moves
+    physicalType: view
+    logicalType: object
+    description: "One row per review, term and factor."
+    dataGranularityDescription: "One row per reference_id, vocabulary, term and factor."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_reference_terms}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "The outside wine."}
+      - {name: vocabulary, logicalType: string, physicalType: VARCHAR, description: "axis: what a review says of the structure."}
+      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The term (int_tasting_terms)."}
+      - {name: factor, logicalType: number, physicalType: DOUBLE, description: "1 as it stands, less or below 0 behind a word that denies it."}
+      - {name: axis, logicalType: string, physicalType: VARCHAR, description: "The axis it moves.", customProperties: [{property: from, value: int_tasting_terms.axis}]}
+      - {name: effect, logicalType: number, physicalType: DOUBLE, description: "How far it moves it, as it stands.", customProperties: [{property: from, value: int_tasting_terms.effect}]}
+      - name: moves
+        logicalType: number
+        physicalType: DOUBLE
+        description: "How far it moves it here. A denied term counts the other way: \"not crisp\"."
+        customProperties: [{property: expression, value: "effect * factor"}]

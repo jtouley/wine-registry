@@ -1,0 +1,40 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_pages_unused
+name: "Pages that speak of another wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The pages that give a wine in the cellar another place or another colour, so that nothing of them is used."
+  usage: "int_page_contradictions names them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_pages_unused
+    physicalName: int_pages_unused
+    physicalType: view
+    logicalType: object
+    description: "One row per page."
+    dataGranularityDescription: "One row per finding_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_fit}
+      - {property: filter, value: not fits}
+      - {property: keep, value: [is_here]}
+    properties:
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: page, logicalType: string, physicalType: VARCHAR, description: "The page, as it is named to the owner."}
+      - {name: otherwise, logicalType: array, physicalType: "VARCHAR[]", description: "What it says otherwise.", items: {logicalType: string}}
+      - name: is_here
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The wine is in the cellar."
+        customProperties: [{property: from, value: int_asked_wines.is_here}, {property: default, value: false}]
+      - name: in_words
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The same in words."
+        customProperties: [{property: expression, value: "array_to_string(otherwise, ' and ') || ', so nothing of it is used'"}]

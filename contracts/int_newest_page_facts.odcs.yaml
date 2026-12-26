@@ -1,0 +1,80 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_newest_page_facts
+name: "What a page adds to a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Of the facts of a wine that nobody else states, or only reference data, those that the pages agree on, each from the page that was read last."
+  usage: "int_wine_page_facts has them in one row."
+  limitations: "Third-party words: private use."
+schema:
+  - name: int_newest_page_facts
+    physicalName: int_newest_page_facts
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and fact."
+    dataGranularityDescription: "One row per wine_id, fact."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_facts}
+      - {property: filter, value: not is_disputed}
+      - {property: keep, value: [is_wanted]}
+      - {property: latest, value: {key: [wine_id, fact], order: [recorded_at desc, finding_id desc]}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: fact
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it says something of."
+        primaryKey: true
+        primaryKeyPosition: 2
+        enum: [{value: producer}, {value: appellation_label}, {value: colour}, {value: abv}, {value: grapes}, {value: grape_shares}]
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the reading was written, UTC."}
+      - {name: said, logicalType: string, physicalType: VARCHAR, required: true, description: "What the page says of it, in words."}
+      - {name: page, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, as it is named to the owner."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Percent of alcohol, when it says that."}
+      - {name: names, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes it names, in its order.", items: {logicalType: string}}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key."}
+      - name: weak_facts
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The facts that only reference data states."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_claims.only_in_reference_data}]
+      - {name: own_producer, logicalType: string, physicalType: VARCHAR, description: "The same, when somebody stated it.", customProperties: [{property: from, value: int_wine_claims.producer}]}
+      - {name: own_appellation_label, logicalType: string, physicalType: VARCHAR, description: "The same, when somebody stated it.", customProperties: [{property: from, value: int_wine_claims.appellation_label}]}
+      - {name: own_colour, logicalType: string, physicalType: VARCHAR, description: "The same, when somebody stated it.", customProperties: [{property: from, value: int_wine_claims.colour}]}
+      - {name: own_abv, logicalType: number, physicalType: DOUBLE, description: "The same, when somebody stated it.", customProperties: [{property: from, value: int_wine_claims.abv}]}
+      - name: own_grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The same, when somebody stated it."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_claims.grapes}]
+      - name: own_grape_shares
+        logicalType: array
+        physicalType: "DOUBLE[]"
+        description: "The same, when somebody stated it."
+        items: {logicalType: number}
+        customProperties: [{property: from, value: int_wine_claims.grape_shares}]
+      - name: lacking
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The facts that nobody states."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_where(['producer', 'appellation_label', 'colour', 'abv', 'grapes', 'grape_shares'], [own_producer is null, own_appellation_label is null, own_colour is null, own_abv is null, own_grapes is null, own_grape_shares is null])"}]
+      - name: is_wanted
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Nobody else states it, or only reference data."
+        customProperties: [{property: expression, value: "list_contains(weak_facts, fact) or list_contains(lacking, fact)"}]
+      - name: told
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The fact with the page it is from."
+        customProperties: [{property: expression, value: "concat(fact, ': ', said, ' (', page, ')')"}]

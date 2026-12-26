@@ -1,0 +1,37 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_grape_lines
+name: "Each name of a grape on a page"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each grape that a reading names, with the grape that it means."
+  usage: "int_page_grapes has each grape once."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_grape_lines
+    physicalName: int_page_grape_lines
+    physicalType: view
+    logicalType: object
+    description: "One row per name in the list of a reading."
+    dataGranularityDescription: "One row per reading_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_readings}
+      - {property: elements, value: {of: grapes, element: stated_name, position: place}}
+      - {property: joins, value: {spelling: {model: int_grape_spellings, "on": {name: stated_name}}}}
+    properties:
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1}
+      - {name: stated_name, logicalType: string, physicalType: VARCHAR, description: "The name as the page has it."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place in the list.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each, percent.", items: {logicalType: number}}
+      - {name: stated_share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent.", customProperties: [{property: expression, value: "grape_shares[place]"}]}
+      - name: key
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The grape: its id, or its name in the form names are matched in (int_grape_spellings)."
+        customProperties: [{property: from, value: spelling.key}]
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape, when the ontology knows it.", customProperties: [{property: from, value: spelling.grape_id}]}
+      - {name: clean_name, logicalType: string, physicalType: VARCHAR, description: "The name without what cannot be seen.", customProperties: [{property: expression, value: "clean(stated_name)"}]}
+      - {name: is_a_known_one, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The ontology knows it.", customProperties: [{property: expression, value: grape_id is not null}]}

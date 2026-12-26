@@ -1,0 +1,30 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_usual_grapes
+name: "The usual grapes in the colour of the wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The usual grapes of its place that have the colour of the wine."
+  usage: "int_wine_traits takes them before all of the place."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wine_usual_grapes
+    physicalName: int_wine_usual_grapes
+    physicalType: view
+    logicalType: object
+    description: "One row per wine with such a grape."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_usual_grape_colours}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: grape_ids
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The grapes, main one first."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(grape_id order by place)"}]

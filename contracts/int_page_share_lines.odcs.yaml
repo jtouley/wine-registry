@@ -1,0 +1,30 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_share_lines
+name: "The share of each grape on each page"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The share that each page gives each grape."
+  usage: "int_page_share_gaps holds the pages of a wine side by side."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_share_lines
+    physicalName: int_page_share_lines
+    physicalType: view
+    logicalType: object
+    description: "One row per page and grape."
+    dataGranularityDescription: "One row per finding_id and grape."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_statements}
+      - {property: filter, value: "fact = 'grape_shares'"}
+      - {property: elements, value: {of: keys, element: grape}}
+    properties:
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: grape, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: place_in_line, logicalType: integer, physicalType: INTEGER, required: true, description: "How strong the page is, from 0."}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key."}
+      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent.", customProperties: [{property: expression, value: "map_extract_value(shares, grape)"}]}

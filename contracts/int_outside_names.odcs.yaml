@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_outside_names
 name: "Outside wines by name"
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -16,20 +16,89 @@ schema:
     logicalType: object
     description: "One row per outside wine, whatever the year."
     dataGranularityDescription: "One row per wine_number."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_titles}
+      - {property: grain, value: [producer_key, name_key, place_norm, colour]}
     properties:
-      - {name: wine_number, logicalType: integer, physicalType: INTEGER, description: "Number of the wine in this build. Another build may give it another.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer, as the source writes it."}
-      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The rest of the title, without year and place; null when nothing is left."}
+      - name: wine_number
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Number of the wine in this build. Another build may give it another."
+        primaryKey: true
+        primaryKeyPosition: 1
+        required: true
+        unique: true
+        customProperties: [{property: expression, value: "row_number() over (order by producer_key asc, name_key asc, place_norm asc, colour asc)"}]
+      - {name: producer_key, logicalType: string, physicalType: VARCHAR, required: true, description: "What the rows of one wine share of the producer."}
+      - {name: name_key, logicalType: string, physicalType: VARCHAR, required: true, description: "What they share of the name."}
+      - {name: place_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "Their place, normalised."}
+      - name: words_as_written
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of the producer, in their order."
+        items: {logicalType: string}
+        customProperties: [{property: measure, value: {first: made_by, by: [reference_id]}}]
+      - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer, as the source writes it.", customProperties: [{property: measure, value: {first: producer, by: [reference_id]}}]}
+      - name: name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The rest of the title, without year and place; null when nothing is left."
+        customProperties: [{property: expression, value: "(list(wine_name order by reference_id) filter (where wine_name is not null))[1]"}]
       - name: colour
         logicalType: string
         physicalType: VARCHAR
         description: "Colour, as in dim_reference_wines."
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
-      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Appellation, else region, as the source writes it."}
-      - {name: grape_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Main grapes or blends of its rows, ids of ontology/grapes.yaml. May be empty.", items: {logicalType: string}}
-      - {name: vintages, logicalType: array, physicalType: "INTEGER[]", required: true, description: "The years the sources know, in order. May be empty.", items: {logicalType: integer}}
-      - {name: producer_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the producer, normalised as in ontology/name_normalisation.yaml.", items: {logicalType: string}}
-      - {name: name_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of the name. May be empty.", items: {logicalType: string}}
-      - {name: other_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words of grape, place, region and country, and of what the ontology says the place lies in. May be empty.", items: {logicalType: string}}
-      - {name: reference_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Its rows in dim_reference_wines.", items: {logicalType: string}}
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Appellation, else region, as the source writes it.", customProperties: [{property: expression, value: "(list(place order by reference_id) filter (where place is not null))[1]"}]}
+      - name: grape_ids
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Main grapes or blends of its rows, ids of ontology/grapes.yaml. May be empty."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(distinct grape_id order by grape_id) filter (where grape_id is not null)"}, {property: default, value: []}]
+      - name: vintages
+        logicalType: array
+        physicalType: "INTEGER[]"
+        required: true
+        description: "The years the sources know, in order. May be empty."
+        items: {logicalType: integer}
+        customProperties: [{property: expression, value: "list_sort(list_distinct(flatten(list(years))))"}]
+      - name: producer_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Words of the producer, normalised as in ontology/name_normalisation.yaml."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(words_as_written)"}]
+      - name: name_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Words of the name. May be empty."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(list_distinct(flatten(list(called))))"}]
+      - name: other_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Words of grape, place, region and country, and of what the ontology says the place lies in. May be empty."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(list_distinct(flatten(list(described))))"}]
+      - name: all_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "All of these words, each once."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(list_distinct(list_concat(producer_words, name_words, other_words)))"}]
+      - {name: maker, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of the producer in one text, to count producers by.", customProperties: [{property: expression, value: "array_to_string(producer_words, ' ')"}]}
+      - name: reference_ids
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Its rows in dim_reference_wines."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(reference_id order by reference_id)"}]

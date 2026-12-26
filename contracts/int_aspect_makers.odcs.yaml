@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_aspect_makers
+name: "The makers of the wines of a remark, one by one"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The maker of each wine that a remark is about."
+  usage: "int_aspect_wineries has them together."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_aspect_makers
+    physicalName: int_aspect_makers
+    physicalType: view
+    logicalType: object
+    description: "One row per aspect and wine."
+    dataGranularityDescription: "One row per aspect_id and wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_aspects}
+      - {property: elements, value: {of: wine_ids, element: wine_id}}
+      - {property: joins, value: {wine: {model: int_wine_enriched, "on": {wine_id: wine_id}}}}
+    properties:
+      - {name: aspect_id, logicalType: string, physicalType: VARCHAR, description: "The aspect."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its maker.", customProperties: [{property: from, value: wine.producer}]}
+      - {name: winery, logicalType: string, physicalType: VARCHAR, description: "The maker in the form names are matched in.", customProperties: [{property: expression, value: "normalise(producer)"}]}

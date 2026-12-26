@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_last_readings
+name: "The last reading of each remark"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Which reading of a remark counts: the last one."
+  usage: "Take the aspects of that reading alone."
+  limitations: "Private."
+schema:
+  - name: int_taste_last_readings
+    physicalName: int_taste_last_readings
+    physicalType: table
+    logicalType: object
+    description: "One row per remark that was read."
+    dataGranularityDescription: "One row per remark_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_taste_readings}
+      - {property: latest, value: {key: [remark_id], order: [recorded_at desc, reading_id desc, aspect_id]}}
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: raw_taste_remarks.remark_id}]}
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading that counts."}

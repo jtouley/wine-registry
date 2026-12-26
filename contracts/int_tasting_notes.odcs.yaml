@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_tasting_notes
 name: Tasting notes by wine
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -16,12 +16,27 @@ schema:
     logicalType: object
     description: "One row per tasting that counts. Left out are those that were taken back, and those of a bottle that is not on record, which mart_review_queue names (note_without_bottle)."
     dataGranularityDescription: "One row per note_id."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_tasting_notes}
+      - {property: filter, value: "stands(taken_back)"}
+      - {property: keep, value: [is_on_record]}
+      - {property: joins, value: {bottle: {model: int_bottles, "on": {bottle_id: bottle_id}}, first_line: {model: int_first_lines, "on": {kind: {value: tasting}, id: note_id}}, fault: {model: int_faulty_bottles, "on": {bottle_id: bottle_id}}}}
     properties:
       - {name: note_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the note.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle tasted. Null for a wine that was never in the cellar."}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine tasted. A row of dim_wines only when its appellation resolved."}
-      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Its name, also when dim_wines lacks it."}
+      - name: knows_the_bottle
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its bottle is on record."
+        customProperties: [{property: matching, value: {model: int_bottles, "on": {bottle_id: bottle_id}}}]
+      - name: wine_id
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The wine tasted. A row of dim_wines only when its appellation resolved."
+        customProperties: [{property: from, value: bottle.wine_id}, {property: default, value: {column: wine_id}}]
       - {name: opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
       - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
@@ -43,4 +58,19 @@ schema:
         enum:
           - {value: glass}
           - {value: bottle}
-      - {name: is_faulty, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It was said of a faulty bottle: that tells nothing about the wine, and mart_palate leaves it out. False for what was said of it on an earlier day, before anybody found a fault, and for a wine drunk elsewhere, which has no bottle here."}
+      - name: is_on_record
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is of a wine that was never in the cellar, or of a bottle on record."
+        customProperties: [{property: expression, value: bottle_id is null or knows_the_bottle}]
+      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first written, UTC.", customProperties: [{property: from, value: first_line.noted_at}]}
+      - {name: fault_noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When a fault of the bottle was first written, UTC.", customProperties: [{property: from, value: fault.noted_at}]}
+      - {name: fault_opened_on, logicalType: date, physicalType: DATE, description: "The day a faulty bottle was first opened.", customProperties: [{property: from, value: fault.opened_on}]}
+      - {name: fault_found_on, logicalType: date, physicalType: DATE, description: "The day the bottle was found faulty.", customProperties: [{property: from, value: fault.found_on}]}
+      - name: is_faulty
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It was said of a faulty bottle: that tells nothing about the wine, and mart_palate leaves it out. False for what was said of it on an earlier day, before anybody found a fault, and for a wine drunk elsewhere, which has no bottle here."
+        customProperties: [{property: expression, value: "said_of_the_fault(noted_at, fault_noted_at, fault_opened_on, fault_found_on)"}, {property: default, value: false}]

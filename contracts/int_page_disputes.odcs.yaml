@@ -1,0 +1,40 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_disputes
+name: "Facts that pages dispute"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Where pages contradict each other about what nobody else states of a wine in the cellar."
+  usage: "mart_review_queue asks for each."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_page_disputes
+    physicalName: int_page_disputes
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and fact."
+    dataGranularityDescription: "One row per wine_id, fact."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_facts}
+      - {property: filter, value: is_disputed}
+      - {property: matching, value: [{model: int_lacked_facts, "on": {wine_id: wine_id, fact: fact}, rows: keep}]}
+      - {property: grain, value: [wine_id, fact]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: fact
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What they contradict each other about."
+        primaryKey: true
+        primaryKeyPosition: 2
+        enum: [{value: producer}, {value: appellation_label}, {value: colour}, {value: abv}, {value: grapes}, {value: grape_shares}]
+      - name: said
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What each of them says, with the page."
+        customProperties: [{property: expression, value: "string_agg(said || ' (' || page || ')', ' or ' order by page, said, finding_id)"}]

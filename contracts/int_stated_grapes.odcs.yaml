@@ -1,0 +1,40 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_stated_grapes
+name: "The grapes of each wine, one by one"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each grape that is on record of a wine, with the grape that the ontology knows by that name."
+  usage: "A name the photo cut short counts when it can only be one grape, as in ontology.grape_id."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_stated_grapes
+    physicalName: int_stated_grapes
+    physicalType: view
+    logicalType: object
+    description: "One row per grape in the list of a wine."
+    dataGranularityDescription: "One row per wine_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_facts}
+      - {property: elements, value: {of: grapes, element: stated_name, position: place}}
+      - {property: joins, value: {spelling: {model: int_grape_spellings, "on": {name: stated_name}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: stated_name, logicalType: string, physicalType: VARCHAR, description: "The name as it was stated."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place in the list.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "The shares of all.", items: {logicalType: number}}
+      - {name: stated_share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent.", customProperties: [{property: expression, value: "grape_shares[place]"}]}
+      - name: known_as
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The grape, when the ontology knows it."
+        customProperties: [{property: from, value: spelling.grape_id}, {property: default, value: {from: spelling.cut_grape_id}}]
+      - {name: clean_name, logicalType: string, physicalType: VARCHAR, description: "The name without what cannot be seen.", customProperties: [{property: expression, value: "clean(stated_name)"}]}
+      - name: unknown_name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The name of one that it does not know."
+        customProperties: [{property: expression, value: case when known_as is null then clean_name end}]

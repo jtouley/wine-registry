@@ -1,0 +1,54 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_wines
+name: "Grape and colour of the outside wines"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grape of each outside wine, by the name of its variety, and its colour."
+  usage: "The source's colour comes first, then the one that the title plainly states, the one that the review does, and the grape's. A rosé of Pinot Noir is no red."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_outside_wines
+    physicalName: int_outside_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: corpus}
+      - {property: joins, value: {variety: {model: int_variety_grapes, "on": {variety: variety}}, review: {model: int_review_colours, "on": {reference_id: reference_id}}}}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend.", customProperties: [{property: from, value: variety.grape_id}]}
+      - {name: source_colour, logicalType: string, physicalType: VARCHAR, description: "The colour that the source gives.", customProperties: [{property: sourceField, value: colour}]}
+      - name: spaced_variety
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Its variety, to look for in the title."
+        customProperties: [{property: from, value: variety.spaced}, {property: default, value: ""}]
+      - {name: review_colour, logicalType: string, physicalType: VARCHAR, description: "The colour that its review says.", customProperties: [{property: from, value: review.colour}]}
+      - {name: grape_colour, logicalType: string, physicalType: VARCHAR, description: "The colour of a wine of its grape.", customProperties: [{property: from, value: variety.grape_colour}]}
+      - name: title_words
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The title without the maker's name in front, which may be Rosato."
+        customProperties: [{property: expression, value: "spaced_words(case when starts_with(lower(title), lower(producer)) then substr(title, length(producer) + 1) else title end)"}]
+      - name: title_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour that the title plainly states."
+        customProperties: [{property: expression, value: "colour_in_title(title_words, spaced_variety)"}]
+      - name: wine_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its colour, as near as anybody tells it."
+        customProperties: [{property: expression, value: "coalesce(source_colour, title_colour, review_colour, grape_colour)"}]
+      - name: style_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour whose style it has. A rosé of a white grape or blend, such as a Champagne, has no style of its own: it keeps the white's."
+        customProperties: [{property: expression, value: "case when wine_colour = 'rose' and grape_colour = 'white' then 'white' else wine_colour end"}]

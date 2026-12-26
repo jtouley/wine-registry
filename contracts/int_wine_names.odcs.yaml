@@ -1,0 +1,86 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_names
+name: "What each wine is called"
+version: 0.3.0
+status: draft
+domain: wine
+description:
+  purpose: "The name of each wine: its maker, its place, its classification and its cuvée, and its grape where they don't say it."
+  usage: "display_name is the one for people."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_names
+    physicalName: int_wine_names
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_facts}
+      - {property: joins, value: {fillers: {model: int_word_lists, "on": {role: {value: grape_filler}}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its maker."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Its place, as the label has it."}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Its classification."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Its cuvée."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Its year."}
+      - {name: vintage_status, logicalType: string, physicalType: VARCHAR, description: "What is known of its year."}
+      - {name: has_grapes_of_a_page, logicalType: boolean, physicalType: BOOLEAN, description: "Its grapes are from a page."}
+      - {name: only_name, logicalType: string, physicalType: VARCHAR, description: "The grape, when it was the only one.", customProperties: [{property: from, value: int_wine_grapes.only_name}]}
+      - name: unknown_names
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Grapes that the ontology does not know. A page can write anything there, and a name is no place for it."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_grapes.unknown_names}]
+      - {name: place_name, logicalType: string, physicalType: VARCHAR, description: "The place that the label names.", customProperties: [{property: from, value: int_wine_known_places.name}]}
+      - name: fillers
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Colours and other words that many grapes share: they tell none."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: fillers.words}]
+      - name: grape
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its grape, when it has one and a name may say it."
+        customProperties: [{property: expression, value: "case when not (has_grapes_of_a_page and unknown_names <> []) then only_name end"}]
+      - {name: said, logicalType: string, physicalType: VARCHAR, description: "What the label says, to look for the grape in.", customProperties: [{property: expression, value: "concat_ws(' ', producer, appellation_label, classification, cuvee, '')"}]}
+      - {name: grape_words, logicalType: array, physicalType: "VARCHAR[]", description: "The words of the grape.", items: {logicalType: string}, customProperties: [{property: expression, value: "string_split(normalise(grape), ' ')"}]}
+      - name: telling_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Those of them that tell the grape."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_filter([grape_words[1], grape_words[-1]], lambda w: w <> '' and not list_contains(fillers, w))"}]
+      - name: says_the_grape
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The name says the grape already."
+        customProperties: [{property: expression, value: "list_has_any(string_split(normalise(said), ' '), telling_words) or contains(name_key(said), name_key(grape))"}]
+      - {name: words_beside_the_tier, logicalType: string, physicalType: VARCHAR, description: "The name without the classification.", customProperties: [{property: expression, value: "concat_ws(' ', producer, cuvee, appellation_label, '')"}]}
+      - name: told_classification
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its classification. As in the wine's id: not when the names say it already, nor a classification of estates, which normalise leaves out."
+        customProperties: [{property: expression, value: "case when normalise(classification) <> '' and not list_has_all(string_split(normalise(words_beside_the_tier), ' '), string_split(normalise(classification), ' ')) then classification end"}]
+      - name: told_cuvee
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its cuvée, unless the appellation says it: a label may print the climat with it. A name in another alphabet normalises to nothing."
+        customProperties: [{property: expression, value: "case when normalise(cuvee) <> '' and contains(concat(' ', normalise(coalesce(appellation_label, '')), ' '), concat(' ', normalise(cuvee), ' ')) then null else cuvee end"}]
+      - name: full_name
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Its name without the vintage."
+        customProperties: [{property: expression, value: "concat_ws(' ', coalesce(nullif(concat_ws(' ', producer, coalesce(appellation_label, place_name), told_classification, told_cuvee), ''), wine_id), case when not says_the_grape then grape end)"}]
+      - name: display_name
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it."
+        customProperties: [{property: expression, value: "concat_ws(' ', case when vintage_status = 'non_vintage' then 'NV' else cast(vintage as varchar) end, full_name)"}]

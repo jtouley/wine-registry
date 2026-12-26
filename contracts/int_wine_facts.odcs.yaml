@@ -1,0 +1,177 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_facts
+name: "What is on record about each wine"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner, a label or an order states of each wine, and from the pages the assistant read what none of them states."
+  usage: "Nothing is worked out here yet: int_wine_enriched adds what the place, the grapes and the style imply."
+  limitations: "A page never replaces a statement of theirs, only one of reference data. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_facts
+    physicalName: int_wine_facts
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_claims}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
+      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Classification stated apart from the appellation, for example Riserva."}
+      - {name: region_label, logicalType: string, physicalType: VARCHAR, description: "Region as stated."}
+      - {name: region_norm, logicalType: string, physicalType: VARCHAR, description: "The same in the form names are matched in.", customProperties: [{property: expression, value: "normalise(region_label)"}]}
+      - {name: country_label, logicalType: string, physicalType: VARCHAR, description: "Country as stated."}
+      - {name: importer, logicalType: string, physicalType: VARCHAR, description: "Importer."}
+      - {name: barcode, logicalType: string, physicalType: VARCHAR, description: "EAN or UPC digits."}
+      - {name: window_override_reason, logicalType: string, physicalType: VARCHAR, description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."}
+      - {name: sweetness, logicalType: string, physicalType: VARCHAR, description: "Sweetness, when stated.", enum: [{value: dry}, {value: off_dry}, {value: sweet}]}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Whether it sparkles, when stated."}
+      - name: oak_regime
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How it was raised, when stated."
+        enum: [{value: stainless_steel_only}, {value: unoaked}, {value: neutral_oak}, {value: partial_new_oak}, {value: new_oak}, {value: concrete_or_amphora}]
+      - name: soil
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Soil, when stated."
+        enum: [{value: kimmeridgian_limestone}, {value: portlandian_limestone}, {value: clay_limestone}, {value: fissured_limestone}, {value: gravel}, {value: gravel_limestone}, {value: sand}, {value: clay}, {value: granite}, {value: pink_granite}, {value: schist}, {value: slate}, {value: volcanic}, {value: chalk}, {value: calcareous_marl}, {value: sandstone}, {value: loess}, {value: alluvial}, {value: galets_roules}, {value: flint}]
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "As stated, 0 to 5."}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "Serving temperature as stated, lower end, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "The same, upper end."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time as stated; 0 for none."}
+      - name: vintage_status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Whether the vintage is known."
+        enum: [{value: stated}, {value: non_vintage}, {value: not_on_label, description: "The owner says that the label states no year. Not known, and there is nothing to look at again."}, {value: unknown, description: "None of these was stated. No window is computed until the owner says which."}]
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage year; null for a non-vintage wine and when it is not known."}
+      - {name: stated_peak_start, logicalType: integer, physicalType: INTEGER, description: "First peak year as stated."}
+      - {name: stated_peak_end, logicalType: integer, physicalType: INTEGER, description: "Last peak year as stated."}
+      - {name: peak_start, logicalType: integer, physicalType: INTEGER, description: "The first peak year that counts: the stronger one where the two contradict."}
+      - {name: peak_end, logicalType: integer, physicalType: INTEGER, description: "The last peak year that counts."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer.", customProperties: [{property: from, value: int_wine_page_facts.producer}, {property: default, value: {column: producer}}]}
+      - name: appellation_label
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Appellation, as stated or as a page has it."
+        customProperties: [{property: from, value: int_wine_page_facts.appellation_label}, {property: default, value: {column: appellation_label}}]
+      - name: abv
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Its alcohol, percent."
+        customProperties: [{property: from, value: int_wine_page_facts.abv_percent}, {property: default, value: {column: abv}}]
+      - name: colour_on_a_page
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its colour on a page. The words of the label tell the colour too, and go before it."
+        customProperties: [{property: from, value: int_wine_page_facts.colour}]
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its colour, as stated. Null where a page gives one: then only reference data has another."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+        customProperties: [{property: expression, value: case when colour_on_a_page is null then colour end}]
+      - name: grapes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The names of its grapes, as stated or as a page has them."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_page_facts.grape_names}, {property: default, value: {column: grapes}}]
+      - name: has_grapes_of_a_page
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its grapes are from a page."
+        customProperties: [{property: from, value: int_wine_page_facts.has_grapes}, {property: default, value: false}]
+      - name: shares_of_a_page
+        logicalType: array
+        physicalType: "DOUBLE[]"
+        description: "The shares that a page gives its grapes, whether they count or not."
+        items: {logicalType: number}
+        customProperties: [{property: from, value: int_wine_page_shares.shares}]
+      - name: takes_these_shares
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "They count: nobody else states any, and they are those of these grapes."
+        customProperties: [{property: from, value: int_wine_page_shares.are_taken}, {property: default, value: false}]
+      - name: grape_shares
+        logicalType: array
+        physicalType: "DOUBLE[]"
+        description: "Share of each of its grapes, percent. Null when none is known."
+        items: {logicalType: number}
+        customProperties: [{property: expression, value: case when takes_these_shares then shares_of_a_page else grape_shares end}]
+      - name: shares_on_a_page
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The grapes with their shares as that page has them, in words."
+        customProperties: [{property: from, value: int_wine_page_facts.grape_shares}]
+      - name: shares_are_anothers
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "They are the shares of other grapes than those on record."
+        customProperties: [{property: from, value: int_wine_page_shares.are_anothers}, {property: default, value: false}]
+      - name: contradicted_by_page
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What a page says of its grapes against what is on record, for mart_review_queue."
+        customProperties: [{property: expression, value: "case when shares_are_anothers then 'the grapes ' || shares_on_a_page || ', on record ' || array_to_string(grapes, ', ') end"}]
+      - {name: contradicting_page, logicalType: string, physicalType: VARCHAR, description: "The page that gives the shares.", customProperties: [{property: from, value: int_wine_page_facts.page_of_grape_shares}]}
+      - name: told_by_pages
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "What pages add to it but the shares, each with the page."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_page_facts.told}]
+      - {name: shares_told, logicalType: string, physicalType: VARCHAR, description: "The same of the shares.", customProperties: [{property: from, value: int_wine_page_facts.told_of_shares}]}
+      - name: facts_from_the_web
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "What is taken from pages the owner's assistant read, because neither the owner nor the label states it, each with the page: \"abv: 14.1 (who publishes it, address)\". Empty when nothing is. The drinking window has its pages in window_note."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_filter(list_append(coalesce(told_by_pages, []), case when takes_these_shares then shares_told end), lambda fact: fact is not null)"}]
+      - name: has_no_oak
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Somebody stated that it saw no oak."
+        customProperties: [{property: expression, value: "coalesce(oak_regime in ('stainless_steel_only', 'unoaked'), false)"}]
+      - name: oak_by_regime
+        logicalType: number
+        physicalType: DOUBLE
+        description: "The oak level that this tells: 0. Null when it tells none."
+        customProperties: [{property: expression, value: "case when has_no_oak then 0 end"}]
+      - name: has_stated_axes
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Somebody stated one of the axes."
+        customProperties: [{property: expression, value: "coalesce(acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice) is not null"}]
+      - name: stated_axes
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The axes somebody stated for this wine, and oak_level when they stated that it saw no oak. Every other one is typical of such a wine, or Vivino's, whatever structure_basis says."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_where(['acidity', 'minerality', 'body', 'tannin', 'oak_level', 'fruit_ripeness', 'aromatic_spice'], [acidity is not null, minerality is not null, body is not null, tannin is not null, oak_level is not null or has_no_oak, fruit_ripeness is not null, aromatic_spice is not null])"}]
+      - name: decant_is_stated
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Somebody stated a decanting time."
+        customProperties: [{property: expression, value: decant_minutes is not null}]

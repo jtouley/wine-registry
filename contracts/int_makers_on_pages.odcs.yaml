@@ -1,0 +1,37 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_makers_on_pages
+name: "The makers that pages name"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The producers that the pages of each wine name."
+  usage: "While nobody stated one, two pages that name two producers cannot both be right."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_makers_on_pages
+    physicalName: int_makers_on_pages
+    physicalType: view
+    logicalType: object
+    description: "One row per wine with a page."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_pages_of_wines}
+      - {property: filter, value: wine_id is not null}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: makers
+        logicalType: array
+        physicalType: "VARCHAR[][]"
+        description: "The words of each maker."
+        items: {logicalType: array}
+        customProperties: [{property: expression, value: "list(distinct theirs order by theirs) filter (where theirs <> [])"}, {property: default, value: []}]
+      - name: are_two
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Two of them share no word."
+        customProperties: [{property: expression, value: "len(list_filter(makers, lambda one: len(list_filter(makers, lambda other: not list_has_any(one, other))) > 0)) > 0"}]

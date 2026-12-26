@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_lacked_facts
+name: "Facts that nobody states of a wine here"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What nobody states of each wine in the cellar, fact by fact."
+  usage: "Match it by wine and fact with what a page says."
+  limitations: "Of a wine without a bottle in the cellar nothing is asked any more. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_lacked_facts
+    physicalName: int_lacked_facts
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and lacked fact."
+    dataGranularityDescription: "One row per wine_id, fact."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_asked_wines}
+      - {property: elements, value: {of: lacked_facts, element: fact}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: fact
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What nobody states."
+        primaryKey: true
+        primaryKeyPosition: 2
+        enum: [{value: producer}, {value: appellation_label}, {value: colour}, {value: abv}, {value: grapes}, {value: grape_shares}]

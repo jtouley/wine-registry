@@ -1,0 +1,137 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_carried
+name: "Bottles after each of their events"
+version: 0.3.0
+status: draft
+domain: wine
+description:
+  purpose: "What was known of each bottle after each event that can have happened. A field that an event leaves out keeps its value."
+  usage: "Read int_bottle_states, which also says where the temperature and the slot still hold."
+  limitations: "The temperature and the slot are here as the event states them: they belong to the place where the bottle stood. Private: it holds shops, prices and places."
+schema:
+  - name: int_bottle_carried
+    physicalName: int_bottle_carried
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle event that can have happened."
+    dataGranularityDescription: "One row per event_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottle_events}
+      - {property: filter, value: is_possible}
+    properties:
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
+      - name: event_seq
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "1 for the bottle's first event, which is ordered or acquired even when another one has an earlier date. Of a bottle that was ordered, what became of the order comes second."
+        customProperties: [{property: expression, value: "row_number() over (partition by bottle_id order by place, event_id)"}]
+      - name: event_type
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What happened."
+        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
+      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived; of acquired without a purchase date or an order it is the time that was recorded."}
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, as the event says it, °C."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit, as the event says it."}
+      - name: wine_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The wine in it, as last said by then."
+        customProperties: [{property: expression, value: "last_value(wine_id ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: order_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The order it came with, or is to come with; null for a bottle that was not ordered."
+        customProperties: [{property: expression, value: "last_value(order_id ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: photo_sha256
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Latest photo linked to the bottle by then."
+        customProperties: [{property: expression, value: "last_value(photo_sha256 ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where it was put last, also when it is not there any more. Null until it has been placed."
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+        customProperties: [{property: expression, value: "last_value(storage_unit ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: merchant
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Shop it was bought from."
+        customProperties: [{property: expression, value: "last_value(merchant ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: purchase_price_usd
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Price paid, US dollars."
+        customProperties: [{property: expression, value: "last_value(purchase_price_usd ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: shipping_usd
+        logicalType: number
+        physicalType: DOUBLE
+        description: "This bottle's share of the shipping, US dollars; not part of the price."
+        customProperties: [{property: expression, value: "last_value(shipping_usd ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: duties_usd
+        logicalType: number
+        physicalType: DOUBLE
+        description: "This bottle's share of duties and taxes, US dollars; not part of the price."
+        customProperties: [{property: expression, value: "last_value(duties_usd ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: purchase_date
+        logicalType: date
+        physicalType: DATE
+        description: "Day it was bought, or ordered."
+        customProperties: [{property: expression, value: "last_value(purchase_date ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: expected_arrival
+        logicalType: string
+        physicalType: VARCHAR
+        description: "When its order was to arrive, as it was said: a year, a month or a day."
+        customProperties: [{property: expression, value: "last_value(expected_arrival ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: provenance_risk
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Known risk in how it was kept before purchase. Null when nobody stated it."
+        enum: [{value: none}, {value: retail_warm_shelf}]
+        customProperties: [{property: expression, value: "last_value(provenance_risk ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: first_opened_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "When it was first opened, up to this event, UTC."
+        customProperties: [{property: expression, value: "min(occurred_at) filter (where event_type = 'opened') over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: last_opened_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "When it was last opened, UTC."
+        customProperties: [{property: expression, value: "max(occurred_at) filter (where event_type = 'opened') over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: event_status
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the event alone makes of the bottle. Null for one that changes nothing of that."
+        customProperties: [{property: sourceField, value: event_type}, {property: mapped, value: {map: {ordered: on_order, acquired: in_cellar, opened: opened, consumed: consumed, gifted: gifted, corked: corked, flawed_premox: flawed_premox, flawed_other: flawed_other, cancelled: cancelled, arrived_broken: arrived_broken, moved: null, corrected: null, entered_by_mistake: null}}}]
+      - name: status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Status after the event."
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+        customProperties: [{property: expression, value: "last_value(event_status ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)"}]
+      - name: prior_status
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Status before the event; null for the first."
+        enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
+        customProperties: [{property: expression, value: "last_value(event_status ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)"}]
+      - name: changes_place
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The event puts the bottle somewhere else than it was, or somewhere for the first time."
+        customProperties: [{property: expression, value: "storage_unit is not null and storage_unit is distinct from last_value(storage_unit ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)"}]
+      - name: is_current
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "True for the bottle's latest event."
+        customProperties: [{property: expression, value: "lead(event_id) over (partition by bottle_id order by place, event_id) is null"}]

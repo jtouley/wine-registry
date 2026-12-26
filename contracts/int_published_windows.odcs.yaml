@@ -1,0 +1,43 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_published_windows
+name: "Published drinking windows of a wine"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The drinking windows that others published for a wine, side by side."
+  usage: "Take the span only where why_unused is null."
+  limitations: "A voice counts once, however many pages quote it. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_published_windows
+    physicalName: int_published_windows
+    physicalType: table
+    logicalType: object
+    description: "One row per wine with a published window."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_published_once}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: span
+        logicalType: array
+        physicalType: "INTEGER[]"
+        required: true
+        description: "Earliest and latest first year, earliest and latest last year."
+        items: {logicalType: integer}
+        customProperties: [{property: expression, value: "[min(first_year), max(first_year), min(last_year), max(last_year)]"}]
+      - name: why_unused
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Why none of them is used. Null when they are."
+        customProperties: [{property: expression, value: "case when bool_or(is_one_of_two) then 'one page has two windows of ' || names_of(list(distinct stated_by order by stated_by) filter (where is_one_of_two)) when max(first_year) > min(last_year) then 'they share no year' end"}]
+      - {name: published_by, logicalType: string, physicalType: VARCHAR, required: true, description: "Who published them.", customProperties: [{property: expression, value: "names_of(list(distinct stated_by order by stated_by))"}]}
+      - name: said
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Each window with who said it, when and where."
+        customProperties: [{property: expression, value: "string_agg(in_words, '; ' order by first_year, last_year, stated_by, url, who)"}]

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottles
 name: "Every bottle as it is now"
-version: 0.2.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: is_current}
     properties:
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the physical bottle.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine in it, as last said."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine in it, as last said.", relationships: [{to: int_wine_claims.wine_id}]}
       - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo linked to the bottle.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
       - name: storage_unit
@@ -30,6 +30,7 @@ schema:
         physicalType: VARCHAR
         description: "Where it is kept; null until it has been placed."
         enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls that unit. Null until they give it a name."}
       - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, °C. Null for a bottle that never arrived."}
       - name: storage_temp_basis
         logicalType: string

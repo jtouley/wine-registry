@@ -1,0 +1,43 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_lines
+name: "What each reading says, one fact below the other"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each fact that a reading of a page gives of its wine."
+  usage: "int_page_statements takes the last reading of a page that gives it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_lines
+    physicalName: int_page_lines
+    physicalType: view
+    logicalType: object
+    description: "One row per fact and reading."
+    dataGranularityDescription: "One row per reading_id and fact."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_page_words, filter: said_producer is not null, columns: {said: said_producer, alike: alike_producer}, values: {fact: producer}}, {model: int_page_words, filter: said_appellation_label is not null, columns: {said: said_appellation_label, alike: alike_appellation_label}, values: {fact: appellation_label}}, {model: int_page_words, filter: colour is not null, columns: {said: colour, alike: colour}, values: {fact: colour}}, {model: int_page_words, filter: said_abv is not null, columns: {said: said_abv}, values: {fact: abv, alike: ""}}, {model: int_page_words, filter: said_grapes is not null, columns: {said: said_grapes, alike: alike_grapes, page: page_of_grapes, place_in_line: place_of_grapes}, values: {fact: grapes}}, {model: int_page_words, filter: said_grape_shares is not null, columns: {said: said_grape_shares, alike: alike_grapes}, values: {fact: grape_shares}}]}
+    properties:
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the reading was written, UTC."}
+      - name: fact
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it says something of."
+        primaryKey: true
+        primaryKeyPosition: 2
+        enum: [{value: producer}, {value: appellation_label}, {value: colour}, {value: abv}, {value: grapes}, {value: grape_shares}]
+      - {name: said, logicalType: string, physicalType: VARCHAR, required: true, description: "What the page says of it, in words."}
+      - {name: alike, logicalType: string, physicalType: VARCHAR, description: "What two pages that say the same have in common."}
+      - {name: place_in_line, logicalType: integer, physicalType: INTEGER, required: true, description: "How strong the page is, from 0."}
+      - {name: page, logicalType: string, physicalType: VARCHAR, description: "The page, as it is named to the owner."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Percent of alcohol, when it says that."}
+      - {name: names, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes it names, in its order.", items: {logicalType: string}}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key."}
+      - {name: keys, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes, by their keys.", items: {logicalType: string}}
+      - {name: knows_all_grapes, logicalType: boolean, physicalType: BOOLEAN, description: "The ontology knows each grape it names."}

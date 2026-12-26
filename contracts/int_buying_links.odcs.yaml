@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_buying_links
+name: "Which statement on buying replaced which"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Which statement on buying takes the place of which."
+  usage: "A statement that stands as `earlier` holds no longer."
+  limitations: "One that does not count yet takes nobody's place. Private: how the owner buys. Not exported."
+schema:
+  - name: int_buying_links
+    physicalName: int_buying_links
+    physicalType: table
+    logicalType: object
+    description: "One row per statement and each one that it takes the place of."
+    dataGranularityDescription: "One row per later, earlier."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_buying_statements}
+      - {property: filter, value: counts}
+      - {property: elements, value: {of: replaces, element: earlier}}
+    properties:
+      - name: later
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The statement that took its place."
+        primaryKey: true
+        primaryKeyPosition: 1
+        customProperties: [{property: sourceField, value: statement_id}]
+      - {name: earlier, logicalType: string, physicalType: VARCHAR, required: true, description: "The statement that holds no longer.", primaryKey: true, primaryKeyPosition: 2}

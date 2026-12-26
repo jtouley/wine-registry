@@ -1,0 +1,39 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wines_once_here
+name: "Wines that were in the cellar, by their style"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every wine that ever was in the cellar, each counting the same."
+  usage: "int_palate_tastes takes them before the first tasting that was liked."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wines_once_here
+    physicalName: int_wines_once_here
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_enriched}
+      - {property: filter, value: "not starts_with(colour_basis, 'likely')"}
+      - {property: keep, value: [was_here]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: was_here
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It was in the cellar. One that was ordered and never arrived was not, nor one that was only noted as drunk: nobody said that it was liked."
+        customProperties: [{property: from, value: int_bought_wines.was_here}, {property: default, value: false}]
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
+      - {name: style_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text on the style of the wine (embeddings)."}

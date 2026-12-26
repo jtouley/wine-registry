@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_photo_mentions
+name: "Where a photo is named"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Everything that was recorded with a photo."
+  usage: "int_photo_uses says what each photo is of."
+  limitations: "No rule is checked here: what it is made of is checked, and what reads it."
+schema:
+  - name: int_photo_mentions
+    physicalName: int_photo_mentions
+    physicalType: view
+    logicalType: object
+    description: "One row per line that names a photo."
+    dataGranularityDescription: "One row per line and kind of line."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: raw_label_purposes, values: {what: purpose, is_a_drink: {expression: "purpose in ('past', 'elsewhere', 'drinking')"}, is_an_arrival: null, wine_is_here: null, bottle_id: null, wine_id: null}}, {model: raw_wine_records, values: {what: record, is_a_drink: null, is_an_arrival: null, wine_is_here: null, bottle_id: null, wine_id: null}}, {model: raw_bottle_events, matching: [{model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: drop}], values: {what: event, is_a_drink: null, is_an_arrival: {expression: "event_type = 'acquired'"}, wine_is_here: null, bottle_id: null, wine_id: null}}, {model: raw_bottle_events, matching: [{model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: keep}], values: {what: event of a mistake, is_a_drink: null, is_an_arrival: {expression: "event_type = 'acquired'"}, wine_is_here: null, bottle_id: null, wine_id: null}}, {model: raw_tasting_notes, filter: bottle_id is null, values: {what: tasting without a bottle, is_a_drink: null, is_an_arrival: null, wine_is_here: null, bottle_id: null, wine_id: null}}, {model: int_bottle_states, matching: [{model: int_bottles_of_the_gone, "on": {bottle_id: bottle_id}, rows: drop}], values: {what: bottle, is_a_drink: null, is_an_arrival: null, wine_is_here: true, bottle_id: null, wine_id: null}}, {model: int_bottle_states, matching: [{model: int_bottles_of_the_gone, "on": {bottle_id: bottle_id}, rows: keep}], values: {what: bottle, is_a_drink: null, is_an_arrival: null, wine_is_here: false, bottle_id: null, wine_id: null}}, {model: int_bottles, values: {what: latest of a bottle, is_a_drink: null, is_an_arrival: null, wine_is_here: null}}]}
+    properties:
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "The photo."}
+      - {name: what, logicalType: string, physicalType: VARCHAR, description: "What was recorded with it."}
+      - {name: is_a_drink, logicalType: boolean, physicalType: BOOLEAN, description: "Whoever sent it was drinking that wine."}
+      - {name: is_an_arrival, logicalType: boolean, physicalType: BOOLEAN, description: "The event is that the bottle arrived."}
+      - {name: wine_is_here, logicalType: boolean, physicalType: BOOLEAN, description: "A bottle of the wine is in the cellar."}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle whose latest photo it is."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine of that bottle."}

@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_appellations
+name: "The place that each label names"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The node of the ontology that the appellation label of each wine names."
+  usage: "The deepest node wins, and of two as deep the one that was read first. The rules are those of ontology.resolve in Python."
+  limitations: "No fuzzy match: a label that names no node is left for mart_review_queue. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_appellations
+    physicalName: int_wine_appellations
+    physicalType: table
+    logicalType: object
+    description: "One row per wine whose label names a place."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_label_places}
+      - {property: filter, value: appellation_id is not null}
+      - {property: latest, value: {key: [wine_id], order: [depth desc, preference, tier]}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place.", relationships: [{to: ontology_appellations.appellation_id}]}

@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_blend_names
+name: "Names of blends on labels"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The kinds of blend that the label of a wine without a stated grape names, such as a Meritage."
+  usage: "int_wine_label_blends takes one."
+  limitations: "It counts at the end of a name, where it says what the wine is, not in \"Claret Vineyard\", nor beside the name of a grape. Written by hand: it looks for words inside words. Private."
+schema:
+  - name: int_label_blend_names
+    physicalName: int_label_blend_names
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and kind of blend."
+    dataGranularityDescription: "One row per wine_id, grape_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "The colour of the wine."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The kind of blend: a row of ontology_grapes.", primaryKey: true, primaryKeyPosition: 2}

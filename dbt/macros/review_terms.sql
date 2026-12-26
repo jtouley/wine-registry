@@ -15,7 +15,9 @@
 {#- A text without what only looks like a taste word once accents and places are gone (portrait.not_tastes in
     ontology/tasting_taxonomy.yaml). -#}
 {% macro without_other_words(text) -%}
-    regexp_replace(lower(nfc_normalize({{ text }})), '\b({{ var("not_tastes") | join("|") }})(\P{L}|$)', ' \2', 'g')
+    regexp_replace(
+        lower(nfc_normalize({{ text }})), {{ quoted("\\b(" ~ var("not_tastes") | join("|") ~ ")(\\P{L}|$)") }}, ' \2', 'g'
+    )
 {%- endmacro %}
 
 {#- Which terms stand in `words` (a list, with the reference_id of its text): a pair uses up its words, so "no oak" does not
@@ -47,27 +49,22 @@
     group by w.reference_id, t.vocabulary, t.term, coalesce(n.factor, 1)
 {%- endmacro %}
 
-{#- What each text says, as codes of a portrait: "acidity+" or "acidity-" by the sum of its terms of that axis, and
-    "taste:citrus", "sweet:off dry" or "made:lees" for the words of `portrait` in ontology/tasting_taxonomy.yaml, a denied one
-    left out. One row per text and code. A term of `unsaid` counts only when it is denied: the words of a page that only name
-    the acidity say nothing of how much there is. -#}
-{% macro review_codes(found, unsaid=[]) -%}
-    select
-        f.reference_id,
-        case
-            when f.vocabulary = 'word' then t.code
-            else t.axis || case when sum(t.effect * f.factor) > 0 then '+' else '-' end
-        end as code
-    from {{ found }} as f
-    inner join {{ ref('int_tasting_terms') }} as t on f.vocabulary = t.vocabulary and f.term = t.term
-    where
-        case
-            when f.vocabulary = 'word' then f.factor = 1
-            {%- if unsaid %}
-            when f.term in ('{{ unsaid | join("', '") }}') then f.factor <> 1
-            {%- endif %}
-            else true
-        end
-    group by f.reference_id, f.vocabulary, t.axis, t.code
-    having f.vocabulary = 'word' or sum(t.effect * f.factor) <> 0
+{#- Whether a term counts for a portrait: a word that is denied does not. -#}
+{% macro is_meant(vocabulary, factor) -%}
+    ({{ vocabulary }} <> 'word' or {{ factor }} = 1)
+{%- endmacro %}
+
+{#- The words of a page that only name the acidity say nothing of how much there is, unless they deny it. -#}
+{% macro only_names_it(term) -%}
+    {{ term }} in ({{ listed(var("page_mentions")) }})
+{%- endmacro %}
+
+{#- The code of what the terms of a text come to: "acidity+" or "acidity-" by the sum of those of that axis, and "taste:citrus",
+    "sweet:off dry" or "made:lees" for a word of `portrait` in ontology/tasting_taxonomy.yaml. -#}
+{% macro said_as(vocabulary, axis, code, moved) -%}
+    case
+        when {{ vocabulary }} = 'word' then {{ code }}
+        when {{ moved }} > 0 then {{ axis }} || '+'
+        when {{ moved }} < 0 then {{ axis }} || '-'
+    end
 {%- endmacro %}

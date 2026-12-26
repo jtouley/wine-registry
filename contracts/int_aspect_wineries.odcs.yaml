@@ -1,0 +1,30 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_aspect_wineries
+name: "The makers of the wines of a remark"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The makers of the wines that a remark is about, for each thing that it says."
+  usage: "fct_taste_aspects says them."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_aspect_wineries
+    physicalName: int_aspect_wineries
+    physicalType: table
+    logicalType: object
+    description: "One row per aspect that is about a wine."
+    dataGranularityDescription: "One row per aspect_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_aspect_makers}
+      - {property: grain, value: [aspect_id]}
+    properties:
+      - {name: aspect_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The aspect.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: wineries
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The makers, normalised. Null when none is known."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(distinct winery order by winery) filter (where winery is not null)"}]

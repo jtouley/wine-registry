@@ -1,0 +1,35 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_maker_titles
+name: "Outside wines of a maker in a place"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The titles of each maker's outside wines of an appellation, by colour, for the makers of the wines on record."
+  usage: "int_outside_colours looks for a wine's name in them."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_maker_titles
+    physicalName: int_maker_titles
+    physicalType: table
+    logicalType: object
+    description: "One row per appellation, colour and maker."
+    dataGranularityDescription: "One row per base_id, wine_colour, maker."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_peers}
+      - {property: filter, value: "maker <> ''"}
+      - {property: matching, value: [{model: int_wines_by_name, "on": {base_id: base_id, maker: maker}, rows: keep}]}
+      - {property: grain, value: [base_id, wine_colour, maker]}
+    properties:
+      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: wine_colour, logicalType: string, physicalType: VARCHAR, required: true, description: "The colour.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: maker, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of the maker.", primaryKey: true, primaryKeyPosition: 3}
+      - name: titles
+        logicalType: array
+        physicalType: "VARCHAR[][]"
+        required: true
+        description: "The words of each title."
+        items: {logicalType: array}
+        customProperties: [{property: expression, value: "list(string_split(normalise(title), ' '))"}]

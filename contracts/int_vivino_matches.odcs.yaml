@@ -1,0 +1,60 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_vivino_matches
+name: "What Vivino says about each wine"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "Its own vintage first, then the wine across vintages, field by field."
+  usage: "Join on wine_id."
+  limitations: "A drinking window is only taken from the same vintage. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_vivino_matches
+    physicalName: int_vivino_matches
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that Vivino has."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_vivino_vintages}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: acidity
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5, by Vivino's users."
+        customProperties: [{property: expression, value: "(list(acidity order by is_this_vintage desc, fetched_at desc, vivino_key asc) filter (where acidity is not null))[1]"}]
+      - name: body
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5, by Vivino's users."
+        customProperties: [{property: expression, value: "(list(body order by is_this_vintage desc, fetched_at desc, vivino_key asc) filter (where body is not null))[1]"}]
+      - name: tannin
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5, by Vivino's users."
+        customProperties: [{property: expression, value: "(list(tannin order by is_this_vintage desc, fetched_at desc, vivino_key asc) filter (where tannin is not null))[1]"}]
+      - name: price_usd
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Latest US offer price seen."
+        customProperties: [{property: expression, value: "(list(price_usd order by is_this_vintage desc, fetched_at desc, vivino_key asc) filter (where price_usd is not null))[1]"}]
+      - name: rating
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Users' average, 1 to 5."
+        customProperties: [{property: expression, value: "(list(rating order by is_this_vintage desc, fetched_at desc, vivino_key asc) filter (where rating is not null))[1]"}]
+      - name: window_start
+        logicalType: integer
+        physicalType: INTEGER
+        description: "First year of Vivino's window for this vintage."
+        customProperties: [{property: expression, value: "(list(first_year order by is_this_vintage desc, fetched_at desc, vivino_key asc) filter (where first_year is not null))[1]"}]
+      - name: window_end
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Last year of it."
+        customProperties: [{property: expression, value: "(list(last_year order by is_this_vintage desc, fetched_at desc, vivino_key asc) filter (where last_year is not null))[1]"}]
+      - {name: tells_the_taste, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It has one of the axes.", customProperties: [{property: measure, value: {any: tells_the_taste}}]}

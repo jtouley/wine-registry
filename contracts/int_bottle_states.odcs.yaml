@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_states
 name: "The log of the bottles, replayed"
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,10 @@ schema:
     logicalType: object
     description: "One row per bottle event that can have happened, in order."
     dataGranularityDescription: "One row per event_id."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottle_stays}
+      - {property: joins, value: {unit: {model: int_storage_units, "on": {storage_unit: storage_unit}}}}
     properties:
       - {name: event_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
@@ -31,12 +34,37 @@ schema:
       - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of dim_wines, or an open item of mart_review_queue while its appellation is unresolved. An earlier row may name an unresolved wine the bottle was corrected away from, which is no longer asked about."}
       - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo linked to the bottle.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - name: came_to_nothing
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Whether it was ordered and never came: the order was cancelled, or it arrived broken."
+        customProperties: [{property: expression, value: "status in ('cancelled', 'arrived_broken')"}]
+      - name: never_here
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Whether it is on order or came to nothing. Such a bottle has no place and was never in the cellar."
+        customProperties: [{property: expression, value: "came_to_nothing or status = 'on_order'"}]
+      - {name: unit_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls the unit that was stated.", customProperties: [{property: from, value: unit.storage_name}]}
+      - {name: unit_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature that the owner stated of that unit.", customProperties: [{property: from, value: unit.storage_temp_c}]}
+      - name: stated_temp_c
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Temperature that was stated of the bottle for this stay."
+        customProperties: [{property: expression, value: "last_value(storage_temp_c ignore nulls) over (partition by bottle_id, stay order by event_seq, event_id rows between unbounded preceding and current row)"}]
       - name: storage_unit
         logicalType: string
         physicalType: VARCHAR
         description: "Where it is kept; null until it has been placed."
         enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
-      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, °C. What the owner last said of the unit holds for earlier events too. Null for a bottle that never arrived."}
+        customProperties: [{property: expression, value: case when not never_here then storage_unit end}]
+      - {name: storage_name, logicalType: string, physicalType: VARCHAR, description: "What the owner calls that unit. Null until they give it a name.", customProperties: [{property: expression, value: case when not never_here then unit_name end}]}
+      - name: storage_temp_c
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Temperature it is kept at, °C. What the owner last said of the unit holds for earlier events too. Null for a bottle that never arrived."
+        customProperties: [{property: expression, value: "case when not never_here then coalesce(stated_temp_c, unit_temp_c, $default_storage_temp_c) end"}]
       - name: storage_temp_basis
         logicalType: string
         physicalType: VARCHAR
@@ -45,7 +73,12 @@ schema:
           - {value: bottle, description: "The owner, of this bottle, while it stood where it is."}
           - {value: storage_unit, description: "The owner, of the unit it is kept in."}
           - {value: assumed, description: "Nobody: it is the default of raw_bottle_events."}
-      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after the bottle was put into a unit, until it is stated."}
+        customProperties: [{property: expression, value: "case when never_here then null when stated_temp_c is not null then 'bottle' when unit_temp_c is not null then 'storage_unit' else 'assumed' end"}]
+      - name: rack_slot
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Place inside the unit; null after the bottle was put into a unit, until it is stated."
+        customProperties: [{property: expression, value: "case when not never_here then last_value(rack_slot ignore nulls) over (partition by bottle_id, stay order by event_seq, event_id rows between unbounded preceding and current row) end"}]
       - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
       - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
       - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars; not part of the price."}
@@ -69,7 +102,5 @@ schema:
         description: "Status after the event."
         enum: [{value: in_cellar}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: on_order}, {value: cancelled}, {value: arrived_broken}]
       - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "True for the bottle's latest event."}
-      - {name: came_to_nothing, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether it was ordered and never came: the order was cancelled, or it arrived broken."}
-      - {name: never_here, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether it is on order or came to nothing. Such a bottle has no place and was never in the cellar."}
       - {name: first_opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first opened, up to this event, UTC."}
       - {name: last_opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was last opened, up to this event, UTC."}

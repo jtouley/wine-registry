@@ -1,0 +1,39 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_review_texts
+name: "The words of each stored review"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words of each stored review to look for terms in: as they are, and without what only looks like a taste."
+  usage: "int_reference_terms and int_review_terms look for terms in them (macros/review_terms.sql)."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_review_texts
+    physicalName: int_review_texts
+    physicalType: view
+    logicalType: object
+    description: "One row per review."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: corpus}
+      - {property: filter, value: note_text is not null}
+      - {property: joins, value: {passed: {model: int_word_lists, "on": {role: {value: passed_over}}}}}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words."}
+      - name: passed_over
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Words that only stand between a negating word and a term."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: passed.words}]
+      - {name: words, logicalType: array, physicalType: "VARCHAR[]", description: "Its words.", items: {logicalType: string}, customProperties: [{property: expression, value: "taste_words(note_text, passed_over)"}]}
+      - name: taste_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Its words without those that are none of a taste."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "taste_words(without_other_words(note_text), passed_over)"}]

@@ -1,0 +1,69 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_similarities
+name: "How like the palate each outside wine is"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The two cosines of each outside wine with the palate: of the structure, and of what was written."
+  usage: "int_outside_scores makes one score of them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_outside_similarities
+    physicalName: int_outside_similarities
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine with a structure."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: dim_reference_wines}
+      - {property: keep, value: [has_a_structure]}
+      - {property: joins, value: {palate: {model: mart_palate, "on": {palate_id: {value: owner}}}, text: {model: embeddings, "on": {text_sha: text_sha}}}}
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend."}
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour, as the source states it, else as the title plainly states it, else as the review does, else from the grape."
+        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
+      - {name: structure_vector, logicalType: array, physicalType: "FLOAT[7]", description: "The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice, each less 2.5 so that the cosine compares shape around the middle of the scale.", items: {logicalType: number}}
+      - name: palate_structure
+        logicalType: array
+        physicalType: "FLOAT[7]"
+        description: "The structure of the palate."
+        items: {logicalType: number}
+        customProperties: [{property: from, value: palate.structure_vector}]
+      - name: palate_note
+        logicalType: array
+        physicalType: "FLOAT[256]"
+        description: "The centre of what was written on its wines."
+        items: {logicalType: number}
+        customProperties: [{property: from, value: palate.note_vector}]
+      - {name: embedding, logicalType: array, physicalType: "FLOAT[256]", description: "The vector, normalised to length 1.", items: {logicalType: number}, customProperties: [{property: from, value: text.embedding}]}
+      - {name: palate_id, logicalType: string, physicalType: VARCHAR, description: "The palate.", customProperties: [{property: from, value: palate.palate_id}]}
+      - name: structure_cosine
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Cosine of the structures; no number when one is all zeros, which has no direction."
+        customProperties: [{property: expression, value: "array_cosine_similarity(structure_vector, palate_structure)"}]
+      - {name: note_cosine, logicalType: number, physicalType: DOUBLE, description: "The same of what was written.", customProperties: [{property: expression, value: "array_cosine_similarity(embedding, palate_note)"}]}
+      - name: structure_similarity
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Cosine of the structure vectors, -1 to 1."
+        customProperties: [{property: expression, value: "case when isfinite(structure_cosine) then structure_cosine end"}]
+      - name: note_similarity
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Cosine of the note embeddings, -1 to 1."
+        customProperties: [{property: expression, value: "case when isfinite(note_cosine) then note_cosine end"}]
+      - name: has_a_structure
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its structure can be compared."
+        customProperties: [{property: expression, value: structure_similarity is not null}]

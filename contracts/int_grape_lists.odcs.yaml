@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grape_lists
+name: "Lists of grapes"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes as labels, people and web pages list them."
+  usage: "int_grapes_written takes them one by one."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_grape_lists
+    physicalName: int_grape_lists
+    physicalType: view
+    logicalType: object
+    description: "One row per line."
+    dataGranularityDescription: "One row per line."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: raw_wine_records}, {model: raw_web_facts}]}
+    properties:
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "The names of the grapes.", items: {logicalType: string}}

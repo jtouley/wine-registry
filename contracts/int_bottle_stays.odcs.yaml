@@ -1,0 +1,50 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_stays
+name: "Which stay an event belongs to"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Which stay in a storage unit each event of a bottle belongs to."
+  usage: "What was said of a slot or a temperature holds for that stay."
+  limitations: "Private: it names the owner's wines. Not exported. No rule is checked here: int_bottle_carried is checked, and int_bottle_states."
+schema:
+  - name: int_bottle_stays
+    physicalName: int_bottle_stays
+    physicalType: view
+    logicalType: object
+    description: "One row per event."
+    dataGranularityDescription: "One row per event_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottle_carried}
+    properties:
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the event."}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the physical bottle."}
+      - {name: event_seq, logicalType: integer, physicalType: INTEGER, description: "1 for the bottle's first event, which is ordered or acquired even when another one has an earlier date. Of a bottle that was ordered, what became of the order comes second."}
+      - {name: event_type, logicalType: string, physicalType: VARCHAR, description: "What happened."}
+      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived; of acquired without a purchase date or an order it is the time that was recorded."}
+      - {name: order_id, logicalType: string, physicalType: VARCHAR, description: "The order it came with, or is to come with; null for a bottle that was not ordered."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine in it, as last said."}
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Latest photo linked to the bottle."}
+      - {name: storage_unit, logicalType: string, physicalType: VARCHAR, description: "Where it is kept; null until it has been placed."}
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, °C. Null for a bottle that never arrived."}
+      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit; null after the bottle was put into a unit, until it is stated."}
+      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was bought from."}
+      - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price paid, US dollars."}
+      - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars; not part of the price."}
+      - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars; not part of the price."}
+      - {name: purchase_date, logicalType: date, physicalType: DATE, description: "Day it was bought, or ordered."}
+      - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When its order was to arrive, as it was said: a year, a month or a day."}
+      - {name: provenance_risk, logicalType: string, physicalType: VARCHAR, description: "Known risk in how it was kept before purchase. Null when nobody stated it."}
+      - {name: prior_status, logicalType: string, physicalType: VARCHAR, description: "Status before the event; null for the first."}
+      - {name: status, logicalType: string, physicalType: VARCHAR, description: "What became of it so far."}
+      - {name: is_current, logicalType: boolean, physicalType: BOOLEAN, description: "True for the bottle's latest event."}
+      - {name: first_opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first opened, up to this event, UTC."}
+      - {name: last_opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was last opened, UTC."}
+      - name: stay
+        logicalType: integer
+        physicalType: BIGINT
+        description: "Which of its stays it is, 0 before the first."
+        customProperties: [{property: expression, value: "count(*) filter (where changes_place) over (partition by bottle_id order by event_seq, event_id)"}]

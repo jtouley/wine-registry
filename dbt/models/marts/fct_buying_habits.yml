@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: fct_buying_habits
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: habit_id
     data_type: varchar

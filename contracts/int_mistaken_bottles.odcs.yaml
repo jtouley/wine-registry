@@ -1,0 +1,38 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_mistaken_bottles
+name: "Bottles entered by mistake"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The bottles that somebody entered by mistake, and when that was said last."
+  usage: "Leave these bottles out: there never was one of them, whatever else the log says of it."
+  limitations: "Private: it names bottles. Not exported."
+schema:
+  - name: int_mistaken_bottles
+    physicalName: int_mistaken_bottles
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle that was entered by mistake."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_bottle_events}
+      - {property: grain, value: [bottle_id]}
+      - {property: keep, value: [was_taken_back]}
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine that was to be in it.", customProperties: [{property: measure, value: {max: wine_id}}]}
+      - name: taken_back_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        required: true
+        description: "When it was last said to be a mistake, UTC."
+        customProperties: [{property: expression, value: "max(recorded_at) filter (where event_type = 'entered_by_mistake')"}]
+      - name: was_taken_back
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Somebody said that it was entered by mistake."
+        customProperties: [{property: expression, value: "bool_or(event_type = 'entered_by_mistake')"}]

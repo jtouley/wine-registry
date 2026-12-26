@@ -1,0 +1,212 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_drink_windows
+name: "The drinking window of every wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Ready, peak starts, peak ends, drink by: the owner's peak years first, then what others published for this wine and vintage, then the window computed here."
+  usage: "dim_wines has it for readers. The columns before window_source say how it came about."
+  limitations: "Computed from the ageing curve of its appellation, else Vivino's window for the same vintage, else the curve of its style. Nothing is computed for a wine whose colour is not known: every curve is that of a colour. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_drink_windows
+    physicalName: int_drink_windows
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_enriched}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: stated_start, logicalType: integer, physicalType: INTEGER, description: "The owner's first peak year.", customProperties: [{property: from, value: int_wine_facts.peak_start}]}
+      - {name: stated_end, logicalType: integer, physicalType: INTEGER, description: "The owner's last peak year.", customProperties: [{property: from, value: int_wine_facts.peak_end}]}
+      - name: window_override_reason
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."
+        customProperties: [{property: from, value: int_wine_facts.window_override_reason}]
+      - name: published_span
+        logicalType: array
+        physicalType: "INTEGER[]"
+        description: "The windows that others published: earliest and latest first year, earliest and latest last year."
+        items: {logicalType: integer}
+        customProperties: [{property: from, value: int_published_windows.span}]
+      - {name: why_unused, logicalType: string, physicalType: VARCHAR, description: "Why none of them is used. Null when they are.", customProperties: [{property: from, value: int_published_windows.why_unused}]}
+      - {name: published_by, logicalType: string, physicalType: VARCHAR, description: "Who published them.", customProperties: [{property: from, value: int_published_windows.published_by}]}
+      - {name: published_as, logicalType: string, physicalType: VARCHAR, description: "Each of them with who said it, when and where.", customProperties: [{property: from, value: int_published_windows.said}]}
+      - {name: vivino_start, logicalType: integer, physicalType: INTEGER, description: "First year of Vivino's window for this vintage.", customProperties: [{property: from, value: int_vivino_matches.window_start}]}
+      - {name: vivino_end, logicalType: integer, physicalType: INTEGER, description: "Last year of it.", customProperties: [{property: from, value: int_vivino_matches.window_end}]}
+      - name: place_has_a_curve
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its place has an ageing curve for its colour."
+        customProperties: [{property: from, value: int_wine_styles.place_has_a_curve}]
+      - {name: style_curve_source, logicalType: string, physicalType: VARCHAR, description: "Whose ageing curve its style has.", customProperties: [{property: from, value: int_wine_styles.curve_source}]}
+      - name: curve
+        logicalType: array
+        physicalType: "INTEGER[]"
+        description: "Years after the vintage: ready, peak starts, peak ends, drink by."
+        items: {logicalType: integer}
+        customProperties: [{property: from, value: int_wine_styles.curve}]
+      - name: whose_years
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The stated grape whose curve it is, where that is not plain."
+        customProperties: [{property: from, value: int_wine_styles.whose_years}]
+      - {name: chart_years, logicalType: integer, physicalType: INTEGER, description: "Years the vintage chart moves a curve.", customProperties: [{property: from, value: vintage_shifts.shift_years}]}
+      - {name: chart_note, logicalType: string, physicalType: VARCHAR, description: "What the chart says of the year.", customProperties: [{property: from, value: vintage_shifts.note}]}
+      - name: published_window
+        logicalType: array
+        physicalType: "INTEGER[]"
+        description: "The published windows, where they count."
+        items: {logicalType: integer}
+        customProperties: [{property: expression, value: case when why_unused is null then published_span end}]
+      - name: computed_source
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where a window worked out here comes from."
+        enum: [{value: none}, {value: appellation}, {value: vivino}, {value: grape}, {value: label}, {value: colour}]
+        customProperties: [{property: expression, value: "case when vintage is null or colour is null then 'none' when place_has_a_curve then 'appellation' when vivino_start is not null then 'vivino' else coalesce(style_curve_source, 'none') end"}]
+      - name: is_on_a_curve
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is worked out from an ageing curve."
+        customProperties: [{property: expression, value: "computed_source not in ('vivino', 'none')"}]
+      - name: vintage_shift_years
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Years the vintage chart moves the computed window; 0 when it moves nothing, also where it has a note."
+        customProperties: [{property: expression, value: "case when is_on_a_curve then coalesce(chart_years, 0) else 0 end"}]
+      - name: computed_window
+        logicalType: array
+        physicalType: "INTEGER[]"
+        description: "The window worked out here: a curve is moved by the vintage chart, but never to before the vintage."
+        items: {logicalType: integer}
+        customProperties: [{property: expression, value: "case when is_on_a_curve then list_transform(curve, lambda years: greatest(vintage, vintage + years + vintage_shift_years)) when computed_source = 'vivino' then [vivino_start, vivino_start, vivino_end, vivino_end] end"}]
+      - name: next_best
+        logicalType: array
+        physicalType: "INTEGER[]"
+        description: "The window without the owner's years."
+        items: {logicalType: integer}
+        customProperties: [{property: expression, value: "coalesce(published_window, computed_window)"}]
+      - name: a_stated_peak_year
+        logicalType: integer
+        physicalType: INTEGER
+        description: "A peak year that the owner stated, the first one if there are two."
+        customProperties: [{property: expression, value: "coalesce(stated_start, stated_end)"}]
+      - name: is_override
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The owner's years count. One stated end is only usable next to another's other end."
+        customProperties: [{property: expression, value: "a_stated_peak_year is not null and (next_best is not null or (stated_start is not null and stated_end is not null))"}]
+      - name: peak_start
+        logicalType: integer
+        physicalType: INTEGER
+        description: "First peak year."
+        customProperties: [{property: expression, value: "case when is_override then coalesce(stated_start, least(next_best[2], stated_end)) else next_best[2] end"}]
+      - name: peak_end
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Last peak year."
+        customProperties: [{property: expression, value: "case when is_override then coalesce(stated_end, greatest(next_best[3], stated_start)) else next_best[3] end"}]
+      - name: drink_from
+        logicalType: integer
+        physicalType: INTEGER
+        description: "First year it is ready to drink. Without another window the peak years are the window."
+        customProperties: [{property: expression, value: "least(next_best[1], peak_start)"}]
+      - {name: drink_by, logicalType: integer, physicalType: INTEGER, description: "Last year before it is probably past its peak.", customProperties: [{property: expression, value: "greatest(next_best[4], peak_end)"}]}
+      - name: window_source
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Where the window comes from."
+        enum: [{value: owner_override, description: "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."}, {value: published, description: "Windows that critics, shops or the producer published for this wine and vintage, from pages that were read: from the earliest first year to the latest last one, with the years they all share as the peak. window_note names each. Where two share no year, or one page has two of the same voice, none is used, and window_note says so."}, {value: appellation, description: "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."}, {value: vivino, description: "Vivino's drinking window for this wine and vintage."}, {value: grape, description: "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}, {value: label, description: "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}, {value: colour, description: "Vintage plus the ageing curve of every rosé or orange wine, where no stated grape and no named blend has one."}, {value: none, description: "No vintage, no colour or no curve; the window is null."}]
+        customProperties: [{property: expression, value: "case when is_override then 'owner_override' when published_window is not null then 'published' else computed_source end"}]
+      - name: computed_peak_start
+        logicalType: integer
+        physicalType: INTEGER
+        description: "The peak worked out without the owner's years or a published window: from the curve and the vintage chart, or from Vivino. The same as peak_start when there is neither."
+        customProperties: [{property: expression, value: "computed_window[2]"}]
+      - {name: computed_peak_end, logicalType: integer, physicalType: INTEGER, description: "The same for the last peak year.", customProperties: [{property: expression, value: "computed_window[3]"}]}
+      - name: drink_from_is_estimate
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window."
+        customProperties: [{property: expression, value: "case when window_source <> 'none' then stated_start is null or coalesce(next_best[1] < stated_start, false) end"}]
+      - name: peak_start_is_estimate
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The same for peak_start."
+        customProperties: [{property: expression, value: "case when window_source <> 'none' then stated_start is null end"}]
+      - name: peak_end_is_estimate
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The same for peak_end."
+        customProperties: [{property: expression, value: "case when window_source <> 'none' then stated_end is null end"}]
+      - name: drink_by_is_estimate
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The same for drink_by."
+        customProperties: [{property: expression, value: "case when window_source <> 'none' then stated_end is null or coalesce(next_best[4] > stated_end, false) end"}]
+      - name: has_estimates
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "One of the four years is not the owner's own. Null without a window."
+        customProperties: [{property: expression, value: drink_from_is_estimate or peak_start_is_estimate or peak_end_is_estimate or drink_by_is_estimate}]
+      - name: such_years
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How a sentence on these years begins."
+        customProperties: [{property: expression, value: "case when is_override then 'The other years' else 'The years' end || ' are those of '"}]
+      - name: grape_note
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The grape whose years they are, in a sentence."
+        customProperties: [{property: expression, value: "case when has_estimates and published_window is null and computed_source = 'grape' then such_years || whose_years end"}]
+      - name: published_note
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Who published them, in a sentence, for a list. window_note says who gave which years, and on which page."
+        customProperties: [{property: expression, value: "case when has_estimates and published_window is not null then such_years || published_by || '.' end"}]
+      - name: own_reason
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason in their own words, with a full stop only when a sentence follows."
+        customProperties: [{property: expression, value: "case when coalesce(grape_note, published_as) is null then window_override_reason else regexp_replace(window_override_reason, '([^.!?])$', '\\1.') end"}]
+      - name: published_begins
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How the sentence on the published windows begins. They are named also where they don't count, or the answer would keep them from the owner."
+        customProperties: [{property: expression, value: "case when published_note is not null then 'Published: ' when why_unused is not null then 'Published, but not used, because ' || why_unused || ': ' else 'Published, beside the owner''s years, which stand: ' end"}]
+      - name: years_beside
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The years worked out here, where published ones count and these are others."
+        customProperties: [{property: expression, value: "case when published_note is not null and (computed_window[1] <> published_window[1] or computed_window[4] <> published_window[4]) then computed_window[1] || ' to ' || computed_window[4] || '.' end"}]
+      - name: window_note
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason for an override, else the vintage chart's note. Then whose years these are, when they are those of one grape and that isn't plain: it is not the main part of the wine or not the grape that was named first, or there is as much of another. Beside an owner's peak year this is said of the other years. For published years it names each window with whose it is, when they said so and the page, in place of the chart's note, and then the years worked out here, or Vivino's, when those are others. Published windows that are not used are named with the reason."
+        customProperties: [{property: expression, value: "nullif(concat_ws(' ', coalesce(own_reason, case when is_on_a_curve and published_window is null then chart_note end), grape_note, published_begins || published_as || '.', case when computed_source = 'vivino' then 'Vivino has ' else 'Worked out here it would be ' end || years_beside), '')"}]
+      - name: missing_peak_year
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The one peak year still to be asked for, when the owner gave the other and nothing else tells it."
+        enum: [{value: first}, {value: last}]
+        customProperties: [{property: expression, value: "case when next_best is not null or a_stated_peak_year is null then null when stated_end is null then 'last' when stated_start is null then 'first' end"}]
+      - name: lacks_a_curve
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Place, colour and vintage are known, and still nothing covers it."
+        customProperties: [{property: expression, value: "appellation_id is not null and colour is not null and vintage is not null and window_source = 'none' and missing_peak_year is null"}]

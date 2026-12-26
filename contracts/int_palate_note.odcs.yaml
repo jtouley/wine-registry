@@ -1,0 +1,38 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_note
+name: "The centre as one vector"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The centre of what was written on the wines that the palate rests on: of the tastings' notes and of the texts on the wines' styles."
+  usage: "mart_palate takes it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_palate_note
+    physicalName: int_palate_note
+    physicalType: view
+    logicalType: object
+    description: "One row, or none when nothing was written."
+    dataGranularityDescription: "One row per basis."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_palate_centre}
+      - {property: grain, value: [basis]}
+    properties:
+      - name: basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the profile is worked out from."
+        primaryKey: true
+        primaryKeyPosition: 1
+        unique: true
+        enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
+      - name: note_vector
+        logicalType: array
+        physicalType: "FLOAT[256]"
+        description: "The vector."
+        items: {logicalType: number}
+        customProperties: [{property: expression, value: "cast(list(mean order by dimension) as float[256])"}]
