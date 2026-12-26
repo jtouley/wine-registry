@@ -1,0 +1,55 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_places
+name: "Place and colour to hold a page against"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The place and the colour of each wine as the owner and the label say them, to hold a web page against."
+  usage: "The words of the wine tell its colour too, and so does a place that makes one only."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_places
+    physicalName: int_wine_places
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_own_places}
+      - {property: joins, value: {appellation: {model: int_place_names, "on": {name_norm: appellation_norm}}, region: {model: int_place_names, "on": {name_norm: region_norm}}, country: {model: int_place_names, "on": {name_norm: country_norm}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: own_appellation, logicalType: string, physicalType: VARCHAR, description: "Its appellation."}
+      - {name: own_region, logicalType: string, physicalType: VARCHAR, description: "Its region."}
+      - {name: own_country, logicalType: string, physicalType: VARCHAR, description: "Its country."}
+      - {name: own_colour, logicalType: string, physicalType: VARCHAR, description: "Its colour."}
+      - {name: title, logicalType: string, physicalType: VARCHAR, description: "Its cuvée and classification."}
+      - name: place_colours
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The colours that its appellation makes."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: appellation.colours}]
+      - {name: appellation_path, logicalType: string, physicalType: VARCHAR, description: "Where its appellation lies.", customProperties: [{property: from, value: appellation.hierarchy}]}
+      - {name: region_path, logicalType: string, physicalType: VARCHAR, description: "Where its region lies.", customProperties: [{property: from, value: region.hierarchy}]}
+      - {name: country_path, logicalType: string, physicalType: VARCHAR, description: "Its country, as a path.", customProperties: [{property: from, value: country.hierarchy}]}
+      - name: place
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its place in words."
+        customProperties: [{property: expression, value: "coalesce(own_appellation, concat_ws(', ', own_region, own_country))"}]
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its colour. Null when nothing tells it."
+        customProperties: [{property: expression, value: "coalesce(own_colour, colour_in_title(title, ''), case when len(place_colours) = 1 then place_colours[1] end)"}]
+      - name: places
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Where each of them lies, for those that are known."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_filter([appellation_path, region_path, country_path], lambda h: h is not null)"}]

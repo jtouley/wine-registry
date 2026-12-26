@@ -1,0 +1,51 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_own_places
+name: "The place of each wine as the owner and the label say it"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner and the label say of the place and the colour of each wine."
+  usage: "What only reference data says is left out: it gives way to a page."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_own_places
+    physicalName: int_own_places
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_claims}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: own_appellation
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its appellation."
+        customProperties: [{property: expression, value: "case when not list_contains(only_in_reference_data, 'appellation_label') then appellation_label end"}]
+      - name: own_region
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its region."
+        customProperties: [{property: expression, value: "case when not list_contains(only_in_reference_data, 'region_label') then region_label end"}]
+      - name: own_country
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its country."
+        customProperties: [{property: expression, value: "case when not list_contains(only_in_reference_data, 'country_label') then country_label end"}]
+      - name: own_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its colour."
+        customProperties: [{property: expression, value: "case when not list_contains(only_in_reference_data, 'colour') then colour end"}]
+      - name: title
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its cuvée and classification, to look for a colour in."
+        customProperties: [{property: expression, value: "spaced_words(concat_ws(' ', cuvee, classification))"}]
+      - {name: appellation_norm, logicalType: string, physicalType: VARCHAR, description: "The appellation, normalised.", customProperties: [{property: expression, value: "normalise(own_appellation)"}]}
+      - {name: region_norm, logicalType: string, physicalType: VARCHAR, description: "The region, normalised.", customProperties: [{property: expression, value: "normalise(own_region)"}]}
+      - {name: country_norm, logicalType: string, physicalType: VARCHAR, description: "The country, normalised.", customProperties: [{property: expression, value: "normalise(own_country)"}]}

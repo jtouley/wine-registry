@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_page_shares
 name: "Shares of grapes that pages state"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,11 +16,28 @@ schema:
     logicalType: object
     description: "One row per wine that has no shares on record and a page with some."
     dataGranularityDescription: "One row per wine_id."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_offered_grapes}
+      - {property: grain, value: [wine_id]}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each grape of the wine, percent, in their order.", items: {logicalType: number}}
-      - {name: has_each, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The page gives a share for each of them."}
-      - {name: is_this_blend, logicalType: boolean, physicalType: BOOLEAN, description: "The page speaks of this blend: the same grapes, or for those on record the largest share is of one of them."}
-      - {name: are_taken, logicalType: boolean, physicalType: BOOLEAN, description: "The shares go to the wine."}
-      - {name: are_anothers, logicalType: boolean, physicalType: BOOLEAN, description: "The shares are those of another blend, and contradict what is on record."}
+      - {name: shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each grape of the wine, percent, in their order.", items: {logicalType: number}, customProperties: [{property: expression, value: "list(share order by place)"}]}
+      - {name: has_each, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The page gives a share for each of them.", customProperties: [{property: expression, value: "bool_and(is_named) and count(*) = count(distinct key)"}]}
+      - name: is_this_blend
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The page speaks of this blend: the same grapes, or for those on record the largest share is of one of them."
+        customProperties: [{property: expression, value: "case when bool_or(is_a_pages) then count(distinct key) filter (where is_named) = max(grapes_of_the_page) else bool_or(is_the_largest) end"}]
+      - name: are_for_those_on_record
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Somebody else stated the grapes."
+        customProperties: [{property: expression, value: "not bool_or(is_a_pages)"}]
+      - {name: are_taken, logicalType: boolean, physicalType: BOOLEAN, description: "The shares go to the wine.", customProperties: [{property: expression, value: has_each and is_this_blend}]}
+      - name: are_anothers
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The shares are those of another blend, and contradict what is on record."
+        customProperties: [{property: expression, value: has_each and are_for_those_on_record and not is_this_blend}]

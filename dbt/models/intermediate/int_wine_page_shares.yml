@@ -6,9 +6,10 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_wine_page_shares
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -23,6 +24,9 @@ models:
     data_type: boolean
     description: 'The page speaks of this blend: the same grapes, or for those on record the largest share
       is of one of them.'
+  - name: are_for_those_on_record
+    data_type: boolean
+    description: Somebody else stated the grapes.
   - name: are_taken
     data_type: boolean
     description: The shares go to the wine.
@@ -50,6 +54,10 @@ models:
           select 'not_null_has_each' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "has_each" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_has_each)') else not (value = 0.0) end
+          union all
+          select 'not_null_are_for_those_on_record' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "are_for_those_on_record" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_are_for_those_on_record)') else not (value = 0.0) end
         reads:
           '{int_wine_claims}': int_wine_claims
       config:

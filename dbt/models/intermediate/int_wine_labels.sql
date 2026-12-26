@@ -21,6 +21,6 @@ select
     cast((case when soil is not null then [soil] else place_soils end) as varchar[]) as "soils"
 from {{ ref('int_wine_facts') }} as src
 left join (select "wine_id" as "__key1", "appellation_id" as "__j1_appellation_id" from {{ ref('int_wine_appellations') }}) as j1 on src."wine_id" = j1."__key1"
-left join (select "name_norm" as "__key1", "country" as "__j2_country" from {{ ref('int_region_countries') }}) as j2 on src."region_norm" = j2."__key1"
+left join (select "name_norm" as "__key1", "country" as "__j2_country" from {{ ref('int_named_places') }}) as j2 on src."region_norm" = j2."__key1"
 left join (select "wine_id" as "__key1", "colours" as "__j3_colours", "grapes" as "__j3_grapes", "prescribed_grapes" as "__j3_prescribed_grapes", "soils" as "__j3_soils" from {{ ref('int_wine_known_places') }}) as j3 on src."wine_id" = j3."__key1"
 left join (select "wine_id" as "__key1", "grape_ids" as "__j4_grape_ids", "unknown_names" as "__j4_unknown_names" from {{ ref('int_wine_grapes') }}) as j4 on src."wine_id" = j4."__key1"

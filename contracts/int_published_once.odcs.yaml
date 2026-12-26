@@ -1,0 +1,45 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_published_once
+name: "Each published drinking window once"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The drinking windows that others published. A voice counts once however many pages quote it; when two pages quote one note with other years, both stand."
+  usage: "int_published_windows puts them side by side."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_published_once
+    physicalName: int_published_once
+    physicalType: view
+    logicalType: object
+    description: "One row per voice and window."
+    dataGranularityDescription: "One row per wine_id, who, first_year and last_year."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_published_voices}
+      - {property: latest, value: {key: [wine_id, who, first_year, last_year], order: [is_one_of_two desc, stated_on desc nulls last, recorded_at desc, url asc, stated_by asc, voice asc, worked_out_from asc, reading_id asc, place asc]}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: who, logicalType: string, physicalType: VARCHAR, required: true, description: "The same, normalised.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: first_year, logicalType: integer, physicalType: INTEGER, required: true, description: "First year to drink it.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: last_year, logicalType: integer, physicalType: INTEGER, required: true, description: "Last year to drink it.", primaryKey: true, primaryKeyPosition: 4}
+      - {name: url, logicalType: string, physicalType: VARCHAR, required: true, description: "The address of the page."}
+      - {name: stated_by, logicalType: string, physicalType: VARCHAR, required: true, description: "Who states it."}
+      - {name: voice, logicalType: string, physicalType: VARCHAR, description: "Whose word that is."}
+      - {name: worked_out_from, logicalType: string, physicalType: VARCHAR, description: "The words that the years were worked out from."}
+      - {name: is_counted, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Its years are counted from the vintage."}
+      - {name: stated_on, logicalType: date, physicalType: DATE, description: "When it was stated. Null when the page gives no day."}
+      - {name: is_one_of_two, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The page has two different windows of the same voice."}
+      - name: where_from
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Who said it, when and where."
+        customProperties: [{property: expression, value: "concat_ws(', ', concat('\"', stated_by, '\"'), voice, coalesce(strftime(stated_on, '%Y'), 'undated'), case when is_counted then 'counted from the vintage' end, 'worked out from \"' || worked_out_from || '\"', url)"}]
+      - name: in_words
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The window in words."
+        customProperties: [{property: expression, value: "concat(first_year, ' to ', last_year, ' (', where_from, ')')"}]

@@ -21,14 +21,17 @@ layer_exceptions:
   int_outside_scores: "reads the marts dim_reference_wines and mart_palate"
   int_first_lines: "reads every line of raw_bottle_events and raw_tasting_notes with staged(): the base models keep the last one, not when it was first said"
 sql_functions: [array_extract, array_to_string, concat_ws, flatten, format, list, list_append, list_concat,
-  list_position, list_where, map, nfc_normalize, row, string_split, strip_accents, struct_pack, to_json]
+  list_position, list_where, map, map_contains, map_extract_value, map_keys, map_values, nfc_normalize, row,
+  string_split, strip_accents, struct_pack, to_json]
 # What a contract may name with a $: a variable that the build gets from config/, ontology/ or the clock.
 settings:
+  abv_may_differ: {type: DOUBLE, var: web_facts.abv_may_differ}
   as_of: {type: DATE}
   default_storage_temp_c: {type: DOUBLE}
   likely_colour_share: {type: DOUBLE, var: recommendations.likely_colour.share}
   likely_colour_wines: {type: INTEGER, var: recommendations.likely_colour.min_wines}
   main_grape_from: {type: DOUBLE}
+  shares_may_differ: {type: DOUBLE, var: web_facts.shares_may_differ}
 # What contracts call by name, worked out by one macro each.
 rules:
   alike_in_bubbles: {arguments: [BOOLEAN, BOOLEAN], returns: BOOLEAN, macro: alike_in_bubbles, description: "Whether a style and a wine are both still or both sparkling, as far as that is known"}
@@ -39,6 +42,8 @@ rules:
   made_of: {arguments: [VARCHAR], returns: VARCHAR, macro: made_of, description: "The colour of the grapes that a wine of this colour is made of"}
   makes_colour: {arguments: ["VARCHAR[]", VARCHAR], returns: BOOLEAN, macro: makes_colour, description: "Whether a place makes wine of a colour"}
   time_in_words: {arguments: [TIMESTAMP], returns: VARCHAR, macro: minute, variables: [time_zone], description: "A time of the lake for a sentence"}
+  maker_words: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: maker_words, variables: [name_steps, recommendations], description: "The words that tell one producer from another"}
+  names_of: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: names_of, description: "The names of a list in a sentence"}
   name_key: {arguments: [VARCHAR], returns: VARCHAR, macro: name_key, description: "What two names are compared by"}
   normalise: {arguments: [VARCHAR], returns: VARCHAR, macro: normalise, variables: [name_steps], description: "A name in the form names are matched in"}
   order_came_to: {arguments: [VARCHAR], returns: VARCHAR, macro: order_came_to, description: "What became of an order, in words"}

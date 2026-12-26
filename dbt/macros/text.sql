@@ -29,7 +29,9 @@
 {% macro maker_words(name) -%}
     coalesce(list_filter(
         string_split({{ normalise(name) }}, ' '),
-        lambda w: w <> '' and not list_contains({{ var("recommendations")["matching"]["generic_words"] }}, w)
+        lambda w: w <> '' and w not in (
+            {%- for word in var("recommendations")["matching"]["generic_words"] %}{{ quoted(word) }}{{ ", " if not loop.last }}{% endfor -%}
+        )
     ), [])
 {%- endmacro %}
 
@@ -43,8 +45,8 @@
 {%- endmacro %}
 
 {#- The names of a list in a sentence: "one", "another". -#}
-{% macro names_of(list) -%}
-    ('"' || array_to_string({{ list }}, '", "') || '"')
+{% macro names_of(names) -%}
+    ('"' || array_to_string({{ names }}, '", "') || '"')
 {%- endmacro %}
 
 {#- A time of the lake, which is UTC, on the clock of this computer: the one "today" is read from (settings.today). -#}

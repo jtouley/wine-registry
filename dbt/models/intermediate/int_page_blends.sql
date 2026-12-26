@@ -2,6 +2,7 @@
 select
     cast(src."reading_id" as varchar) as "reading_id",
     cast((list(name order by place, key)) as varchar[]) as "names",
+    cast((list(key order by key)) as varchar[]) as "keys",
     cast((map(list(key order by key), list(share order by key))) as map(varchar, double)) as "shares",
     cast((count(share) > 0) as boolean) as "has_shares",
     cast(bool_and(src."is_known") as boolean) as "knows_all_grapes",

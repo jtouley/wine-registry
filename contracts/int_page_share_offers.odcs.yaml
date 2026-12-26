@@ -1,0 +1,39 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_share_offers
+name: "Shares that pages offer"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The shares that pages state for a wine, with the grapes they are to go to: those on record, or else those of a page."
+  usage: "int_offered_grapes has the grapes one by one."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_share_offers
+    physicalName: int_page_share_offers
+    physicalType: view
+    logicalType: object
+    description: "One row per wine with shares on a page and none on record."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_page_facts}
+      - {property: filter, value: shares is not null}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key."}
+      - {name: grape_names, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes that a page names.", items: {logicalType: string}}
+      - name: grapes_on_record
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "Those that somebody stated."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_claims.grapes}]
+      - {name: is_a_pages, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "They go to the grapes of a page.", customProperties: [{property: expression, value: grapes_on_record is null}]}
+      - name: takers
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The grapes they are to go to."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: int_wine_claims.grapes}, {property: default, value: {column: grape_names}}]

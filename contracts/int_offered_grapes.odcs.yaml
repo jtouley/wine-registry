@@ -1,0 +1,39 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_offered_grapes
+name: "Each grape that a page's share is to go to"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each grape of a wine for which a page has shares, with the share it would get."
+  usage: "int_wine_page_shares says whether they go there."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_offered_grapes
+    physicalName: int_offered_grapes
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and grape."
+    dataGranularityDescription: "One row per wine_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_share_offers}
+      - {property: elements, value: {of: takers, element: taker, position: place}}
+      - {property: joins, value: {spelling: {model: int_grape_spellings, "on": {name: taker}}}}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: taker, logicalType: string, physicalType: VARCHAR, description: "The grape by name."}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key."}
+      - {name: is_a_pages, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "They go to the grapes of a page."}
+      - {name: key, logicalType: string, physicalType: VARCHAR, description: "The grape (int_grape_spellings).", customProperties: [{property: from, value: spelling.key}]}
+      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share on the page, percent.", customProperties: [{property: expression, value: "map_extract_value(shares, key)"}]}
+      - {name: is_named, logicalType: boolean, physicalType: BOOLEAN, description: "The page names it.", customProperties: [{property: expression, value: "map_contains(shares, key)"}]}
+      - name: is_the_largest
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "No grape of the page has more."
+        customProperties: [{property: expression, value: "share = list_max(map_values(shares))"}, {property: default, value: false}]
+      - {name: grapes_of_the_page, logicalType: integer, physicalType: BIGINT, description: "How many grapes the page names.", customProperties: [{property: expression, value: "len(map_keys(shares))"}]}

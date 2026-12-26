@@ -1,0 +1,48 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_claims
+name: "What each page says of place and colour"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The place and the colour that each page gives, from its last reading with one."
+  usage: "int_page_fit holds them against the wine."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_claims
+    physicalName: int_page_claims
+    physicalType: view
+    logicalType: object
+    description: "One row per page of a wine on record."
+    dataGranularityDescription: "One row per finding_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_makers}
+      - {property: filter, value: wine_id is not null and not is_of_another}
+      - {property: grain, value: [finding_id]}
+    properties:
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: wine_id
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The wine: a row of int_wine_claims."
+        relationships: [{to: int_wine_claims.wine_id}]
+        customProperties: [{property: measure, value: {min: wine_id}}]
+      - name: said_place
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The place."
+        customProperties: [{property: expression, value: "(list(clean(appellation_label) order by recorded_at desc, reading_id desc) filter (where clean(appellation_label) is not null))[1]"}]
+      - name: said_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour."
+        customProperties: [{property: expression, value: "(list(colour order by recorded_at desc, reading_id desc) filter (where colour is not null))[1]"}]
+      - name: page
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The page, as it is named to the owner."
+        customProperties: [{property: expression, value: "(list(clean(publisher) || ', ' || url order by recorded_at desc, reading_id desc))[1]"}]
+      - {name: place_norm, logicalType: string, physicalType: VARCHAR, description: "The place, normalised.", customProperties: [{property: expression, value: "normalise(said_place)"}]}

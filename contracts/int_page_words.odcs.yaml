@@ -1,0 +1,90 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_words
+name: "What each reading says, in words"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What each reading of a page says of its wine, each fact in words, and what two pages that say the same have in common."
+  usage: "int_page_lines has the facts one below the other."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_words
+    physicalName: int_page_words
+    physicalType: view
+    logicalType: object
+    description: "One row per reading of a page of a wine on record."
+    dataGranularityDescription: "One row per reading_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_readings}
+      - {property: filter, value: wine_id is not null}
+      - {property: joins, value: {blend: {model: int_page_blends, "on": {reading_id: reading_id}}, place: {model: ontology_names, "on": {name_norm: appellation_norm}}}}
+    properties:
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the reading was written, UTC."}
+      - {name: publisher, logicalType: string, physicalType: VARCHAR, description: "Who publishes it."}
+      - {name: url, logicalType: string, physicalType: VARCHAR, description: "Vivino page."}
+      - {name: publisher_kind, logicalType: string, physicalType: VARCHAR, description: "Whose word it is.", enum: [{value: producer}, {value: other}]}
+      - {name: is_of_its_year, logicalType: boolean, physicalType: BOOLEAN, description: "It speaks of the wine in the year on record."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer, as the page has it."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation, as the page has it."}
+      - {name: names_the_place, logicalType: boolean, physicalType: BOOLEAN, description: "It names the place itself, and not only one around it."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour, as the page has it.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol, percent, as the page has it."}
+      - {name: appellation_norm, logicalType: string, physicalType: VARCHAR, description: "The appellation, normalised."}
+      - {name: names, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes it names, in its order.", items: {logicalType: string}, customProperties: [{property: from, value: blend.names}]}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key.", customProperties: [{property: from, value: blend.shares}]}
+      - {name: keys, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes, by their keys.", items: {logicalType: string}, customProperties: [{property: from, value: blend.keys}]}
+      - {name: knows_all_grapes, logicalType: boolean, physicalType: BOOLEAN, description: "The ontology knows each grape it names.", customProperties: [{property: from, value: blend.knows_all_grapes}]}
+      - {name: has_shares, logicalType: boolean, physicalType: BOOLEAN, description: "The page gives a share for one of them.", customProperties: [{property: from, value: blend.has_shares}]}
+      - {name: blend, logicalType: string, physicalType: VARCHAR, description: "The grapes with their shares, in words.", customProperties: [{property: from, value: blend.said}]}
+      - {name: page, logicalType: string, physicalType: VARCHAR, description: "The page, as it is named to the owner.", customProperties: [{property: expression, value: "clean(publisher) || ', ' || url"}]}
+      - name: place_in_line
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "How strong the page is: the producer's own go before all others."
+        customProperties: [{property: sourceField, value: publisher_kind}, {property: mapped, value: {map: {producer: 0}, otherwise: 1}}]
+      - name: page_of_grapes
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The page, for its grapes."
+        customProperties: [{property: expression, value: "case when is_of_its_year then page else page || ', names no year' end"}]
+      - name: place_of_grapes
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Grapes change with the year, so of them a page of the wine's own year goes before one that names none, whoever wrote it."
+        customProperties: [{property: expression, value: "case when is_of_its_year then place_in_line else place_in_line + 2 end"}]
+      - {name: said_producer, logicalType: string, physicalType: VARCHAR, description: "The producer.", customProperties: [{property: expression, value: "clean(producer)"}]}
+      - name: alike_producer
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The producer, to compare."
+        customProperties: [{property: expression, value: "coalesce(nullif(array_to_string(list_sort(maker_words(producer)), ' '), ''), name_key(producer))"}]
+      - name: said_appellation_label
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The appellation."
+        customProperties: [{property: expression, value: "case when names_the_place then clean(appellation_label) end"}]
+      - name: alike_appellation_label
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The appellation, to compare."
+        customProperties: [{property: from, value: place.appellation_id}, {property: default, value: {column: appellation_norm}}]
+      - name: said_abv
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The alcohol. It changes with the year."
+        customProperties: [{property: expression, value: "case when is_of_its_year then cast(abv as varchar) end"}]
+      - {name: said_grapes, logicalType: string, physicalType: VARCHAR, description: "The grapes.", customProperties: [{property: expression, value: "array_to_string(names, ', ')"}]}
+      - {name: alike_grapes, logicalType: string, physicalType: VARCHAR, description: "The grapes, to compare.", customProperties: [{property: expression, value: "array_to_string(keys, ',')"}]}
+      - name: said_grape_shares
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The shares of its grapes. They change with the year."
+        customProperties: [{property: expression, value: case when is_of_its_year and has_shares then blend end}]

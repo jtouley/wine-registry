@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_labels
 name: "What the label of each wine says"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -19,7 +19,7 @@ schema:
     customProperties:
       - {property: layer, value: intermediate}
       - {property: source, value: int_wine_facts}
-      - {property: joins, value: {region: {model: int_region_countries, "on": {name_norm: region_norm}}}}
+      - {property: joins, value: {region: {model: int_named_places, "on": {name_norm: region_norm}}}}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - name: appellation_id

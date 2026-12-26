@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_countries
+name: "Countries with all their names"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The countries of the ontology, each with its name and its other names in one list."
+  usage: "int_country_names has them one by one."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_countries
+    physicalName: int_countries
+    physicalType: view
+    logicalType: object
+    description: "One row per country."
+    dataGranularityDescription: "One row per appellation_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_appellations}
+      - {property: filter, value: "level = 'country'"}
+    properties:
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The country.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: aliases, logicalType: array, physicalType: "VARCHAR[]", description: "Its other names.", items: {logicalType: string}}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "Its name."}
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Its path."}
+      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}}
+      - {name: called, logicalType: array, physicalType: "VARCHAR[]", description: "All its names.", items: {logicalType: string}, customProperties: [{property: expression, value: "list_append(aliases, name)"}]}

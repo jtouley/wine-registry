@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_grapes
 name: "Grapes that a page names"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,11 +16,14 @@ schema:
     logicalType: object
     description: "One row per reading and grape."
     dataGranularityDescription: "One row per reading_id, key."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_grape_lines}
+      - {property: grain, value: [reading_id, key]}
     properties:
       - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1}
       - {name: key, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape: its id, or its name in the form names are matched in (int_grape_spellings).", primaryKey: true, primaryKeyPosition: 2}
-      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Where it stands among the grapes of the page, from 1."}
-      - {name: name, logicalType: string, physicalType: VARCHAR, description: "Its name, as the page has it."}
-      - {name: is_known, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The ontology knows it."}
-      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent. Null when it is not known how much there is of it."}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Where it stands among the grapes of the page, from 1.", customProperties: [{property: measure, value: {min: place}}]}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "Its name, as the page has it.", customProperties: [{property: expression, value: "(list(clean_name order by place, clean_name) filter (where clean_name is not null))[1]"}]}
+      - {name: is_known, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The ontology knows it.", customProperties: [{property: measure, value: {every: is_a_known_one}}]}
+      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent. Null when it is not known how much there is of it.", customProperties: [{property: expression, value: "whole_share(stated_share)"}]}

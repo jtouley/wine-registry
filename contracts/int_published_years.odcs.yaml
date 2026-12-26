@@ -1,0 +1,61 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_published_years
+name: "Drinking windows on pages, in calendar years"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each drinking window that a page states for a wine and its vintage, in calendar years."
+  usage: "A producer's \"three to nine years\" is counted from the vintage."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_published_years
+    physicalName: int_published_years
+    physicalType: view
+    logicalType: object
+    description: "One row per window of a reading."
+    dataGranularityDescription: "One row per reading_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: stg_page_windows}
+      - {property: joins, value: {reading: {model: int_page_readings, "on": {reading_id: reading_id}}}}
+      - {property: keep, value: [counts, is_possible]}
+    properties:
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place on the page.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, description: "The page, the wine and the year.", customProperties: [{property: from, value: reading.finding_id}]}
+      - name: wine_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The wine: a row of int_wine_claims."
+        relationships: [{to: int_wine_claims.wine_id}]
+        customProperties: [{property: from, value: reading.wine_id}]
+      - {name: url, logicalType: string, physicalType: VARCHAR, description: "The address of the page.", customProperties: [{property: from, value: reading.url}]}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the reading was written, UTC.", customProperties: [{property: from, value: reading.recorded_at}]}
+      - {name: wine_vintage, logicalType: integer, physicalType: INTEGER, description: "The year of the wine.", customProperties: [{property: from, value: reading.wine_vintage}]}
+      - name: counts
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is the last reading of its page with a drinking window."
+        customProperties: [{property: from, value: reading.gives_the_windows}, {property: default, value: false}]
+      - {name: stated_by, logicalType: string, physicalType: VARCHAR, required: true, description: "Who states it."}
+      - {name: who, logicalType: string, physicalType: VARCHAR, required: true, description: "The same, normalised."}
+      - {name: voice, logicalType: string, physicalType: VARCHAR, description: "Whose word that is."}
+      - {name: worked_out_from, logicalType: string, physicalType: VARCHAR, description: "The words that the years were worked out from."}
+      - {name: is_counted, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Its years are counted from the vintage."}
+      - {name: opens_in, logicalType: integer, physicalType: INTEGER, description: "Its first year."}
+      - {name: opens_after, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage at which it opens."}
+      - {name: closes_in, logicalType: integer, physicalType: INTEGER, description: "Its last year."}
+      - {name: closes_after, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage at which it closes."}
+      - {name: said_on, logicalType: date, physicalType: DATE, description: "The day the page gives for it."}
+      - {name: published_on, logicalType: date, physicalType: DATE, description: "The day the page gives for itself.", customProperties: [{property: from, value: reading.published_on}]}
+      - {name: stated_on, logicalType: date, physicalType: DATE, description: "When it was stated.", customProperties: [{property: expression, value: "coalesce(said_on, published_on)"}]}
+      - {name: first_year, logicalType: integer, physicalType: INTEGER, description: "First year to drink it.", customProperties: [{property: expression, value: "coalesce(opens_in, wine_vintage + opens_after)"}]}
+      - {name: last_year, logicalType: integer, physicalType: INTEGER, description: "Last year to drink it.", customProperties: [{property: expression, value: "coalesce(closes_in, wine_vintage + closes_after)"}]}
+      - name: is_possible
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "A window that opens before the vintage is of another wine, or misread."
+        customProperties: [{property: expression, value: "first_year >= wine_vintage and last_year >= first_year"}]

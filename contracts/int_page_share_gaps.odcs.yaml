@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_share_gaps
+name: "Grapes whose share is in dispute"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes that pages of one kind give shares too far apart."
+  usage: "A rounded number contradicts nobody (shares_may_differ in config/web_facts.yaml)."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_page_share_gaps
+    physicalName: int_page_share_gaps
+    physicalType: view
+    logicalType: object
+    description: "One row per wine, kind of page and grape."
+    dataGranularityDescription: "One row per wine_id, place_in_line and grape."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_share_lines}
+      - {property: grain, value: [wine_id, place_in_line, grape]}
+      - {property: keep, value: [is_too_far]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: place_in_line, logicalType: integer, physicalType: INTEGER, required: true, description: "How strong the page is, from 0.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: grape, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape.", primaryKey: true, primaryKeyPosition: 3}
+      - name: is_too_far
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The shares are further apart than rounding explains."
+        customProperties: [{property: expression, value: "max(share) - min(share) > $shares_may_differ"}]

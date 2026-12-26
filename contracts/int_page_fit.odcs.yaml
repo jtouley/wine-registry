@@ -1,0 +1,63 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_fit
+name: "How each page fits its wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "How each page fits what the owner and the label say of the place and the colour of its wine."
+  usage: "One that says another place or another colour speaks of another wine: nothing of it is used (int_page_readings), and mart_review_queue has `otherwise`."
+  limitations: "A place that is not in the ontology cannot be compared. Third-party words: private use."
+schema:
+  - name: int_page_fit
+    physicalName: int_page_fit
+    physicalType: table
+    logicalType: object
+    description: "One row per page of a wine on record."
+    dataGranularityDescription: "One row per finding_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_claims}
+      - {property: joins, value: {place: {model: int_place_names, "on": {name_norm: place_norm}}}}
+    properties:
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: page, logicalType: string, physicalType: VARCHAR, description: "The page, as it is named to the owner."}
+      - {name: said_place, logicalType: string, physicalType: VARCHAR, description: "The place that it says."}
+      - {name: said_colour, logicalType: string, physicalType: VARCHAR, description: "The colour that it says."}
+      - {name: said_path, logicalType: string, physicalType: VARCHAR, description: "Where that place lies.", customProperties: [{property: from, value: place.hierarchy}]}
+      - {name: colours_there, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}, customProperties: [{property: from, value: place.colours}]}
+      - {name: is_country, logicalType: boolean, physicalType: BOOLEAN, description: "It is a country.", customProperties: [{property: from, value: place.is_country}]}
+      - {name: own_place, logicalType: string, physicalType: VARCHAR, description: "The place on record.", customProperties: [{property: from, value: int_wine_places.place}]}
+      - {name: own_places, logicalType: array, physicalType: "VARCHAR[]", description: "Where that lies.", items: {logicalType: string}, customProperties: [{property: from, value: int_wine_places.places}]}
+      - {name: own_colour, logicalType: string, physicalType: VARCHAR, description: "The colour on record.", customProperties: [{property: from, value: int_wine_places.colour}]}
+      - name: names_the_place
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It names the place itself. A place around the one on record contradicts nothing, but tells nothing either, like a country alone."
+        customProperties: [{property: expression, value: "not is_country and len(list_filter(own_places, lambda h: not starts_with(said_path || ' → ', h || ' → '))) = 0"}, {property: default, value: true}]
+      - name: is_elsewhere
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Neither place lies in the other."
+        customProperties: [{property: expression, value: "len(list_filter(own_places, lambda h: not starts_with(said_path || ' → ', h || ' → ') and not starts_with(h || ' → ', said_path || ' → '))) > 0"}]
+      - name: other_place
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The place, when it is another or makes no wine of that colour."
+        customProperties: [{property: expression, value: "case when is_elsewhere then concat('the place ', said_place, ', on record ', own_place) when colours_there <> [] and not list_contains(colours_there, made_of(own_colour)) then concat('the place ', said_place, ', on record ', own_colour) end"}]
+      - name: other_colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The colour, when it is another."
+        customProperties: [{property: expression, value: "case when made_of(said_colour) <> made_of(own_colour) then concat('the colour ', said_colour, ', on record ', own_colour) end"}]
+      - name: otherwise
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "What it says otherwise, in words."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_filter([other_place, other_colour], lambda other: other is not null)"}]
+      - {name: fits, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It says nothing otherwise.", customProperties: [{property: expression, value: "otherwise = []"}]}

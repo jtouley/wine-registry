@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_blends
 name: "Blends that a page names"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -29,6 +29,13 @@ schema:
         description: "Their names, in the order of the page."
         items: {logicalType: string}
         customProperties: [{property: expression, value: "list(name order by place, key)"}]
+      - name: keys
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The grapes, by their keys."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list(key order by key)"}]
       - name: shares
         logicalType: object
         physicalType: "MAP(VARCHAR, DOUBLE)"

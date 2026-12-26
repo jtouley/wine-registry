@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_named_places
+name: "What a name of a place on a label means"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each name of the ontology for a place that a label can state, with that place."
+  usage: "A country is none of a wine's label; int_place_names has those too."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_named_places
+    physicalName: int_named_places
+    physicalType: view
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name_norm."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_names}
+      - {property: joins, value: {place: {model: ontology_appellations, "on": {appellation_id: appellation_id}}, base: {model: int_appellation_bases, "on": {appellation_id: appellation_id}}}}
+    properties:
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The name, normalised.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Its country, in English.", customProperties: [{property: from, value: place.country}]}
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Its path from the country down.", customProperties: [{property: from, value: place.hierarchy}]}
+      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}, customProperties: [{property: from, value: place.colours}]}
+      - {name: base_id, logicalType: string, physicalType: VARCHAR, description: "The appellation that it lies in, or itself.", customProperties: [{property: from, value: base.base_id}]}

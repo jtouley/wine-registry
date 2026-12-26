@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_facts
 name: "What each page says of a wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,10 @@ schema:
     logicalType: object
     description: "One row per wine, fact and page."
     dataGranularityDescription: "One row per wine_id, fact, finding_id."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_statements}
+      - {property: keep, value: [is_of_the_strongest]}
     properties:
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page as it was read (raw_web_facts).", primaryKey: true, primaryKeyPosition: 3}
@@ -35,4 +38,33 @@ schema:
       - {name: names, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes it names, in its order.", items: {logicalType: string}}
       - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key."}
       - {name: knows_all_grapes, logicalType: boolean, physicalType: BOOLEAN, description: "The ontology knows each grape it names."}
-      - {name: is_disputed, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Another page of that kind says otherwise."}
+      - {name: alike, logicalType: string, physicalType: VARCHAR, description: "What two pages that say the same have in common."}
+      - {name: place_in_line, logicalType: integer, physicalType: INTEGER, required: true, description: "How strong the page is, from 0."}
+      - name: is_of_the_strongest
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "No stronger kind of page speaks of the fact."
+        customProperties: [{property: expression, value: "place_in_line = min(place_in_line) over (partition by wine_id, fact)"}]
+      - name: abv_gap
+        logicalType: number
+        physicalType: DOUBLE
+        description: "How far apart the alcohol is that pages of that kind say."
+        customProperties: [{property: expression, value: "max(abv) over (partition by wine_id, fact, place_in_line) - min(abv) over (partition by wine_id, fact, place_in_line)"}]
+      - name: says_otherwise
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Pages of that kind say it in two ways."
+        customProperties: [{property: expression, value: "min(alike) over (partition by wine_id, fact, place_in_line) <> max(alike) over (partition by wine_id, fact, place_in_line)"}]
+      - name: shares_differ
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "They give a grape shares that are too far apart."
+        customProperties: [{property: matching, value: {model: int_page_share_gaps, "on": {wine_id: wine_id, place_in_line: place_in_line}}}]
+      - name: is_disputed
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Another page of that kind says otherwise."
+        customProperties: [{property: expression, value: "case fact when 'abv' then abv_gap > $abv_may_differ when 'grape_shares' then says_otherwise or shares_differ else says_otherwise end"}]

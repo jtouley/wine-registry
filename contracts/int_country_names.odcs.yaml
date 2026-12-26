@@ -1,0 +1,44 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_country_names
+name: "Names of countries"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each name of a country in the form names are matched in, once."
+  usage: "int_place_names has them beside those of the other places."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_country_names
+    physicalName: int_country_names
+    physicalType: view
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name_norm."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_countries}
+      - {property: elements, value: {of: called, element: spelling, position: place}}
+      - {property: keep, value: [is_first]}
+    properties:
+      - {name: spelling, logicalType: string, physicalType: VARCHAR, description: "The name."}
+      - name: name_norm
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The name, normalised."
+        primaryKey: true
+        primaryKeyPosition: 1
+        unique: true
+        customProperties: [{property: expression, value: "normalise(spelling)"}]
+      - {name: place, logicalType: integer, physicalType: BIGINT, description: "Its place among the names of the country."}
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, description: "The country."}
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Its path."}
+      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}}
+      - name: is_first
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "No name before it is the same."
+        customProperties: [{property: expression, value: "row_number() over (partition by name_norm order by appellation_id, place) = 1"}]

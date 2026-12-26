@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: int_page_blends
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reading_id
     data_type: varchar
@@ -17,6 +17,9 @@ models:
   - name: names
     data_type: varchar[]
     description: Their names, in the order of the page.
+  - name: keys
+    data_type: varchar[]
+    description: The grapes, by their keys.
   - name: shares
     data_type: map(varchar, double)
     description: Share of each, percent, by its key.
@@ -46,6 +49,10 @@ models:
           select 'not_null_names' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "names" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_names)') else not (value = 0.0) end
+          union all
+          select 'not_null_keys' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "keys" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_keys)') else not (value = 0.0) end
           union all
           select 'not_null_shares' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "shares" is null)) as measured(value)

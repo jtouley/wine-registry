@@ -53,11 +53,11 @@ models:
       int_grape_candidates: {+materialized: view}
       int_grape_hints: {+materialized: view}
       int_grape_hints_stated: {+materialized: view}
+      int_named_places: {+materialized: view}
       int_label_blend_styles: {+materialized: view}
       int_label_names: {+materialized: view}
       int_label_places: {+materialized: view}
       int_label_word_lists: {+materialized: view}
-      int_region_countries: {+materialized: view}
       int_sparkling_places: {+materialized: view}
       int_stated_grapes: {+materialized: view}
       int_styles: {+materialized: view}
@@ -65,6 +65,25 @@ models:
       int_wine_grape_kinds: {+materialized: view}
       int_wine_known_places: {+materialized: view}
       int_wine_usual_grapes: {+materialized: view}
+      int_countries: {+materialized: view}
+      int_country_names: {+materialized: view}
+      int_makers_on_pages: {+materialized: view}
+      int_offered_grapes: {+materialized: view}
+      int_own_places: {+materialized: view}
+      int_page_claims: {+materialized: view}
+      int_page_facts_otherwise: {+materialized: view}
+      int_page_grape_lines: {+materialized: view}
+      int_page_lines: {+materialized: view}
+      int_page_share_gaps: {+materialized: view}
+      int_page_share_lines: {+materialized: view}
+      int_page_share_offers: {+materialized: view}
+      int_page_shares_otherwise: {+materialized: view}
+      int_page_words: {+materialized: view}
+      int_pages_of_wines: {+materialized: view}
+      int_pages_unused: {+materialized: view}
+      int_place_names: {+materialized: view}
+      int_published_once: {+materialized: view}
+      int_published_years: {+materialized: view}
       int_wine_blend_grapes: {+materialized: view}
       int_wine_blend_lines: {+materialized: view}
       int_wine_lines: {+materialized: view}

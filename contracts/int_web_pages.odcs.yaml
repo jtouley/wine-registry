@@ -1,0 +1,69 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_web_pages
+name: "What was read on web pages"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each reading of a web page, with what the page is about and whose wine it speaks of."
+  usage: "An extract, an AI's answer and a reading that was taken back are not here."
+  limitations: "What a page is about is as its last reading has it. Third-party words: private use."
+schema:
+  - name: int_web_pages
+    physicalName: int_web_pages
+    physicalType: table
+    logicalType: object
+    description: "One row per reading."
+    dataGranularityDescription: "One row per reading_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_web_facts}
+      - {property: filter, value: "read_as = 'page' and stands(taken_back)"}
+    properties:
+      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine, when it is on record.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_name, logicalType: string, physicalType: VARCHAR, description: "Producer and wine, as the page has them."}
+      - {name: url, logicalType: string, physicalType: VARCHAR, description: "Vivino page."}
+      - {name: publisher, logicalType: string, physicalType: VARCHAR, description: "Who publishes it."}
+      - {name: publisher_kind, logicalType: string, physicalType: VARCHAR, description: "Whose word it is.", enum: [{value: producer}, {value: other}]}
+      - {name: read_on, logicalType: date, physicalType: DATE, description: "The day the words were read."}
+      - {name: published_on, logicalType: date, physicalType: DATE, description: "The day the page gives for itself. Null when it gives none."}
+      - {name: page_vintage, logicalType: integer, physicalType: INTEGER, description: "The vintage the page speaks of, as it stands there. Null when it names none. A page about this wine has the wine's own: another year's blend, alcohol or window is no fact about this one."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer, as the page has it."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation, as the page has it."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour, as the page has it.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Grapes, as the page has them.", items: {logicalType: string}}
+      - {name: grape_shares, logicalType: array, physicalType: "DOUBLE[]", description: "Share of each, percent.", items: {logicalType: number}}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol, percent, as the page has it."}
+      - {name: taste_words, logicalType: string, physicalType: VARCHAR, description: "The exact words of the page on its taste. Null when it has none."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the reading was written down, UTC."}
+      - {name: windows, logicalType: array, physicalType: JSON, description: "Drinking windows the page gives for a normal bottle, one for each who states one; never that of a magnum. Only with a first and a last year: \"best after 2027\" is no window, and stays in the quote. Both years stand in the words of quote, or are counted from them."}
+      - name: has_windows
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It states a drinking window."
+        customProperties: [{property: expression, value: "json_array_length(windows) > 0"}, {property: default, value: false}]
+      - name: last_about
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Whether it speaks of the wine in its year, or whatever the year, as its last reading has it."
+        customProperties: [{property: expression, value: "last_value(about) over (partition by finding_id order by recorded_at, reading_id rows between unbounded preceding and unbounded following)"}]
+      - {name: named_maker, logicalType: string, physicalType: VARCHAR, description: "The producer that this reading names.", customProperties: [{property: expression, value: "clean(producer)"}]}
+      - name: last_maker
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The producer that the page names, as its last reading with one has it."
+        customProperties: [{property: expression, value: "last_value(named_maker ignore nulls) over (partition by finding_id order by recorded_at, reading_id rows between unbounded preceding and unbounded following)"}]
+      - name: maker
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its maker: the producer it names, or the one whose own page it is."
+        customProperties: [{property: expression, value: "coalesce(last_maker, case when publisher_kind = 'producer' then clean(publisher) end)"}]
+      - name: about
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Which wine the page speaks of."
+        enum: [{value: this_wine, description: "This wine, and this vintage when it has one."}, {value: any_vintage, description: "This wine, without naming a year."}, {value: other_vintage, description: "This wine in another year. Kept as a neighbour, never counted as this one."}, {value: other_wine, description: "Another wine of the house or the place. Kept as a neighbour."}, {value: unclear, description: "The same text stands under several vintages or wines, or the page does not say."}]

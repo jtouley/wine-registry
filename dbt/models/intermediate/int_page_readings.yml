@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_page_readings
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: reading_id
     data_type: varchar
@@ -75,6 +75,21 @@ models:
   - name: recorded_at
     data_type: timestamp
     description: When the reading was written down, UTC.
+  - name: wine_vintage
+    data_type: integer
+    description: The year of the wine on record.
+  - name: appellation_norm
+    data_type: varchar
+    description: The appellation, normalised.
+  - name: fits
+    data_type: boolean
+    description: It says no other place and no other colour.
+  - name: is_of_a_wine
+    data_type: boolean
+    description: The wine is on record.
+  - name: has_taste_words
+    data_type: boolean
+    description: It has words on the taste.
   - name: names_the_place
     data_type: boolean
     description: It names the place itself, and not only one around it.
@@ -133,6 +148,18 @@ models:
           select 'not_null_recorded_at' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "recorded_at" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_recorded_at)') else not (value = 0.0) end
+          union all
+          select 'not_null_fits' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "fits" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_fits)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_of_a_wine' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_of_a_wine" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_of_a_wine)') else not (value = 0.0) end
+          union all
+          select 'not_null_has_taste_words' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "has_taste_words" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_has_taste_words)') else not (value = 0.0) end
           union all
           select 'not_null_names_the_place' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "names_the_place" is null)) as measured(value)
