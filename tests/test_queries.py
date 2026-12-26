@@ -238,7 +238,7 @@ def test_a_whole_cellar_is_short_and_counts_equal_bottles(tables):
     cellar[4] |= {"vintage": None, "display_name": "NV Domaine Imaginaire"}
     cellar[69] |= {"storage_unit": None}
     found = queries.query_cellar(tables(mart_cellar_current=cellar))
-    short = queries.in_short(found)
+    short = queries.in_short(found, timing=True)
     assert len(json.dumps(short)) < 5000 < len(json.dumps([queries.for_people(b) for b in found]))
     here, unplaced = short["basement_fridge_1"], short["no place on record"]
     assert len(here) == 37 and len(unplaced) == 1, "an open bottle is told apart from its twin"
@@ -361,12 +361,12 @@ def test_nothing_says_what_was_searched_what_is_close_and_what_is_not_known(spel
 def test_a_long_list_ends_and_says_how_much_it_left_out(tables, monkeypatch):
     con = tables(mart_cellar_current=[bottle(n, storage_unit="basement_fridge_1") for n in range(450)])
     found = queries.query_cellar(con)
-    for in_full in (False, True):
-        shown = queries.listed(found, in_full=in_full)
+    for timing in (False, True):
+        shown = queries.listed(found, timing=timing)
         lines = [line for about in shown["wines"].values() for line in about]
         assert (shown["count"], len(lines)) == (450, queries._MOST_LINES)
         assert shown["lines_left_out"].startswith("250: narrow it down")
-        assert ("not_in_full" in shown) is in_full and len(json.dumps(shown)) < 20_000
+        assert len(json.dumps(shown)) < 20_000
 
 
 def test_what_is_an_estimate_is_called_one_in_the_short_list_too(tables):
@@ -374,20 +374,16 @@ def test_what_is_an_estimate_is_called_one_in_the_short_list_too(tables):
     con = tables(
         mart_cellar_current=[bottle(1, **years), bottle(2, **years | {"drink_by_is_estimate": False})]
     )
-    [first, second] = queries.in_short(queries.query_cellar(con))["no place on record"]
+    [first, second] = queries.in_short(queries.query_cellar(con), timing=True)["no place on record"]
     assert "| drink by 2028 (estimate)" in first and "(estimate)" not in second
 
 
-def test_a_rating_has_its_scale_a_glass_its_words_and_a_last_year_its_nought(tables):
-    con = tables(mart_cellar_current=[bottle(1, vivino_rating=4.1)])
-    [mine] = queries.query_cellar(con)
-    assert queries.for_people(mine, full=True)["vivino_rating"] == "4.1 out of 5"
-    glass = contracts.enum("dim_wines", "glass")[0]
-    [last] = queries.queue_for_people(
-        [{"bottle_id": "1", "years_left": 0, "glass": glass, "drink_by_is_estimate": False}]
+def test_where_a_wine_stands_is_said_only_when_it_says_something():
+    assert queries.stands({"drink_status": "PEAK"}) is None and queries.stands({}) is None
+    assert (
+        queries.stands({"drink_status": "HOLD", "drink_from_is_estimate": True}) == "still young, estimated"
     )
-    assert last["years_left"] == 0 and "drink_by_is_estimate" not in last
-    assert last["glass"] != glass and "_" not in last["glass"]
+    assert queries.stands({"drink_status": "PAST_PEAK", "drink_by_is_estimate": False}) == "past its best"
 
 
 # --- what an assistant is asked to look up -----------------------------------------------------------------------------

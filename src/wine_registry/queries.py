@@ -19,21 +19,40 @@ from .asked import likely_grapes as likely_grapes
 _CELLAR = "mart_cellar_current"
 MOST = 10_000  # bottles in one answer
 WINDOW = ("drink_from", "peak_start", "peak_end", "drink_by")
-# What a list of bottles needs; the rest is there on request.
+# What an answer about a bottle carries: what it is like, whose and where it is, and what was stated of it.
 _BRIEF = (
-    *("bottle_id", "display_name", "colour", "region", "status", "storage_unit", "storage_name", "rack_slot"),
-    *("sweetness", "is_sparkling", "abv", "classification", "portrait", "note"),
     *(
+        "bottle_id",
+        "display_name",
+        "colour",
+        "colour_rests_on",
+        "region",
+        "status",
+        "storage_unit",
+        "storage_name",
+    ),
+    *(
+        "rack_slot",
         "grapes",
         "usual_grapes",
-        "facts_from_the_web",
-        "drink_status",
-        *WINDOW,
+        "unknown_grapes",
+        "sweetness",
+        "is_sparkling",
+        "abv",
+        "classification",
+    ),
+    *(
+        "portrait",
+        "stands",
+        "note",
         "purchase_price_usd",
         "no_year_on_record",
+        "serving_warning",
+        "facts_from_the_web",
     ),
-    *("serve_temp_min_c", "serve_temp_max_c", "decant_minutes", "serving_warning"),
 )
+# And what it carries only when they ask how long it keeps, when to open it or how warm to serve it.
+_TIMING = ("drink_status", *WINDOW, "serve_temp_min_c", "serve_temp_max_c", "decant_minutes")
 _QUEUED = (
     *(
         "bottle_id",
@@ -42,19 +61,22 @@ _QUEUED = (
         "storage_unit",
         "storage_name",
         "rack_slot",
-        "drink_status",
         "drink_by",
-    ),
-    *(
-        "drink_by_is_estimate",
-        "years_left",
         "reason",
-        "serve_temp_min_c",
-        "serve_temp_max_c",
-        "decant_minutes",
     ),
-    *("serve_temp_basis", "glass", "serving_warning", "no_year_on_record", "facts_from_the_web"),
+    *("serving_warning", "no_year_on_record", "facts_from_the_web"),
 )
+# Where a wine stands, said only when it says something, and the flag that makes it an estimate.
+_STANDS = {
+    "HOLD": ("still young", "drink_from_is_estimate"),
+    "DRINK_SOON": ("to drink soon", "peak_end_is_estimate"),
+    "PAST_PEAK": ("past its best", "drink_by_is_estimate"),
+}
+# What a likely colour is a guess from. It needs no yes of theirs.
+RESTS_ON = {
+    "likely_wine": "a guess from other wines of this maker and name; a label photo or a web page would settle it",
+    "likely_place": "a guess from most wines of its appellation; a label photo or a web page would settle it",
+}
 _SHARED = ("shipping_usd", "duties_usd")  # costs of a whole order, which each bottle has a share of
 # A wine that has no vintage says so in its name, and dim_wines, which would say it too, lacks wines of unknown places.
 _NO_YEAR = "(vintage IS NULL AND NOT starts_with(display_name, 'NV '))"
@@ -188,37 +210,38 @@ def _meets(name: str, value: str, bottle: Mapping[str, Any]) -> bool:
     return by_name[name](bottle, value) if name in by_name else bool(bottle[name] == value)
 
 
-def for_people(bottle: Mapping[str, Any], *, full: bool = False) -> dict[str, Any]:
-    """A bottle without what is not known about it, in short or in full; and which years of its window are estimates."""
+def stands(bottle: Mapping[str, Any]) -> str | None:
+    """Where the wine stands in its life, when that is worth saying: nothing of one that is simply fine to open."""
+    said = _STANDS.get(str(bottle.get("drink_status")))
+    if not said:
+        return None
+    return said[0] + (", estimated" if bottle.get(said[1]) else "")
+
+
+def for_people(bottle: Mapping[str, Any], *, timing: bool = False) -> dict[str, Any]:
+    """A bottle without what is not known about it. `timing`: also its years, which of them are estimates, and how to
+    serve it."""
     known = {
         **bottle,
         "no_year_on_record": bottle.get("no_year_on_record") or None,
         "colour": told_colour(bottle),
+        "colour_rests_on": RESTS_ON.get(str(bottle.get("colour_basis"))),
         "portrait": portrait.of_axes(bottle),
+        "stands": stands(bottle),
+        # That a wine is still says nothing that needs saying.
+        "is_sparkling": bottle.get("is_sparkling") or None,
     }
-    # That a wine is still says nothing that needs saying in short.
-    if not full:
-        known["is_sparkling"] = bottle.get("is_sparkling") or None
-    known.pop("colour_basis", None)
-    shown = {k: v for k, v in known.items() if v not in (None, []) and (full or k in _BRIEF)}
-    flags = [f"{year}_is_estimate" for year in WINDOW]
-    kept = {k: v for k, v in shown.items() if k not in flags}
-    if "vivino_rating" in kept:
-        kept["vivino_rating"] = _of_scale("vivino", kept["vivino_rating"])
-    estimated = [year for year, flag in zip(WINDOW, flags, strict=True) if bottle.get(flag)]
-    return kept | ({"estimated_years": estimated} if estimated else {})
+    fields = _BRIEF + (_TIMING if timing else ())
+    shown = {k: v for k, v in known.items() if k in fields and v not in (None, [])}
+    estimated = [year for year in WINDOW if timing and bottle.get(f"{year}_is_estimate")]
+    return shown | ({"estimated_years": estimated} if estimated else {})
 
 
-def _of_scale(corpus: str, rating: float) -> str:
-    """A rating with its scale: 88 points and 4.1 stars stand side by side in one answer."""
-    return f"{rating:g} out of {settings.config('corpora')['corpora'][corpus]['rating_out_of']}"
-
-
-def listed(found: Sequence[Mapping[str, Any]], *, in_full: bool = False) -> dict[str, Any]:
+def listed(found: Sequence[Mapping[str, Any]], *, timing: bool = False) -> dict[str, Any]:
     """Bottles for an answer: a few one by one, more of them as a short list by place, which ends somewhere."""
     if len(found) <= ONE_BY_ONE:
-        return {"count": len(found), "bottles": [for_people(b, full=in_full) for b in found]}
-    lines, room, left = in_short(found), _MOST_LINES, 0
+        return {"count": len(found), "bottles": [for_people(b, timing=timing) for b in found]}
+    lines, room, left = in_short(found, timing=timing), _MOST_LINES, 0
     of_one_wine = len({b["wine_id"] for b in found}) == 1 and len(found) <= _MOST_LINES
     for place, about in lines.items():
         lines[place], left = about[:room], left + len(about[room:])
@@ -230,7 +253,6 @@ def listed(found: Sequence[Mapping[str, Any]], *, in_full: bool = False) -> dict
         "wines": {place: about for place, about in lines.items() if about},
         **({"bottle_ids": _by_place(found)} if of_one_wine else {}),
         **({"lines_left_out": f"{left}: {narrow}"} if left else {}),
-        **({"not_in_full": f"only up to {ONE_BY_ONE} bottles are: {narrow}"} if in_full else {}),
     }
 
 
@@ -247,8 +269,9 @@ def _place(bottle: Mapping[str, Any]) -> str:
     return str(bottle["storage_name"] or bottle["storage_unit"] or "no place on record")
 
 
-def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
-    """The wines in each place, one line each: name and year, colour, the last year to drink it, how many bottles."""
+def in_short(bottles: Sequence[Mapping[str, Any]], *, timing: bool = False) -> dict[str, list[str]]:
+    """The wines in each place, one line each: name and year, colour, where it stands or with `timing` the last year to
+    drink it, how many bottles."""
     lines: dict[str, list[str]] = {}
     alike = Counter(
         (
@@ -256,9 +279,7 @@ def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
             b["display_name"],
             told_colour(b) or "colour unknown",
             str(b.get("sweetness") or "").replace("_", " "),
-            "drink by " + f"{b['drink_by']}{' (estimate)' if b['drink_by_is_estimate'] else ''}"
-            if b["drink_by"]
-            else "no drinking window",
+            _until(b) if timing else stands(b) or "",
             "no year on record" if b["no_year_on_record"] else "",
             "open" if b["status"] == "opened" else "",
         )
@@ -268,6 +289,12 @@ def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
         line = " | ".join(filter(None, [*about, f"{count} bottles" if count > 1 else ""]))
         lines.setdefault(str(place), []).append(line)
     return lines
+
+
+def _until(bottle: Mapping[str, Any]) -> str:
+    if not bottle["drink_by"]:
+        return "no drinking window"
+    return f"drink by {bottle['drink_by']}{' (estimate)' if bottle['drink_by_is_estimate'] else ''}"
 
 
 def _bottles_matching(con: duckdb.DuckDBPyConnection, condition: str) -> set[str]:
@@ -320,16 +347,17 @@ def drink_now(
 
 
 def queue_for_people(queue: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """The queue without what is not known, nor what only a program needs."""
-    queue = [{**b, "colour": told_colour(b)} for b in queue]
-    return [
-        {
-            k: contracts.meaning("dim_wines", k, b[k]) if k in ("glass", "serve_temp_basis") else b[k]
-            for k in _QUEUED
-            if _is_known(b.get(k))
-        }
-        for b in queue
-    ]
+    """The queue without what is not known, nor what only a program needs. `drink_by` says the time of each bottle; the
+    `reason` is left for one that is open or has no last year."""
+    shown = []
+    for bottle in queue:
+        said = {**bottle, "colour": told_colour(bottle), "drink_by": None}
+        if year := bottle.get("drink_by"):
+            said["drink_by"] = f"{year}, estimated" if bottle.get("drink_by_is_estimate") else str(year)
+            if not str(bottle.get("reason")).startswith("Open"):
+                said["reason"] = None
+        shown.append({k: said[k] for k in _QUEUED if _is_known(said.get(k))})
+    return shown
 
 
 def _is_known(value: Any) -> bool:

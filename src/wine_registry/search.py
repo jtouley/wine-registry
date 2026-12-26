@@ -765,14 +765,15 @@ WITH wines AS (
         appellation_label AS place, vintage, is_nv,
         CASE WHEN NOT starts_with(colour_basis, 'likely') THEN colour END AS colour,
         CASE WHEN starts_with(colour_basis, 'likely') THEN 'most likely ' || colour END AS likely_colour,
+        CASE WHEN starts_with(colour_basis, 'likely') THEN colour_basis END AS likely_basis,
         w.grapes, w.usual_grapes, w.country, w.region, a.hierarchy
     FROM dim_wines AS w LEFT JOIN dim_appellations AS a USING (appellation_id)
     UNION ALL
-    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, NULL, grapes, usual_grapes, country, region,
+    SELECT DISTINCT wine_id, producer, cuvee, appellation, vintage, NULL, colour, NULL, NULL, grapes, usual_grapes, country, region,
         hierarchy
     FROM mart_cellar_current WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines)
     UNION
-    SELECT wine_id, producer, cuvee, appellation, vintage, NULL, colour, NULL, grapes, [], country, region, NULL
+    SELECT wine_id, producer, cuvee, appellation, vintage, NULL, colour, NULL, NULL, grapes, [], country, region, NULL
     FROM mart_on_order
     WHERE wine_id NOT IN (SELECT wine_id FROM dim_wines UNION ALL SELECT wine_id FROM mart_cellar_current)
 ),
@@ -821,4 +822,5 @@ def _described_own(fit: Fit, found: Sequence[Fit], asked: Question) -> dict[str,
     maybe = {k: fit.wine[k] for k in ("bottles_on_order", "look_up") if fit.wine[k]}
     if fit.wine["likely_colour"]:
         maybe["colour"] = fit.wine["likely_colour"]
+        maybe["colour_rests_on"] = queries.RESTS_ON[fit.wine["likely_basis"]]
     return {k: fit.wine[k] for k in shown} | maybe | _how_well(fit, found, asked)

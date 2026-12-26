@@ -45,3 +45,6 @@ too_many_producers: 5 # so many that all fit alike: the words are too general to
 
 # What a wine is like in words (portrait.py): from this an axis is said as high, to this as low. Estimates.
 portrait: {high_from: 3.5, low_to: 1.5}
+
+# What they said that comes along with a wine (taste/telling.py): how many remarks, and how much of a long one.
+beside: {remarks: 3, letters: 200}
