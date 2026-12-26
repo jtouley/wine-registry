@@ -15,7 +15,7 @@ with owned as (
         w.producer is not null
         and (
             w.wine_id in (
-                select wine_id from {{ ref('int_bottle_states') }} where is_current and status not in ('cancelled', 'arrived_broken')
+                select wine_id from {{ ref('int_bottles') }} where not came_to_nothing
             )
             or w.wine_id in (select wine_id from {{ ref('fct_tasting_notes') }} where own_bottle)
         )
@@ -81,20 +81,20 @@ best_of_producer as (
     left join producers as p on p.producer = s.producer
     where s.reference_id not in (select reference_id from owned_already)
     qualify row_number() over (
-        partition by coalesce(p.producer_norm, s.reference_id) order by s.score desc, s.reference_id
-    ) <= {{ settings["diversity"]["per_producer"] }}
+            partition by coalesce(p.producer_norm, s.reference_id) order by s.score desc, s.reference_id asc
+        ) <= {{ settings["diversity"]["per_producer"] }}
 ),
 
 best_of_grape as (
     select *
     from best_of_producer
-    qualify row_number() over (partition by grape_id order by score desc, reference_id)
+    qualify row_number() over (partition by grape_id order by score desc, reference_id asc)
         <= {{ settings["diversity"]["per_grape"] }}
 )
 
 select
     reference_id,
-    row_number() over (order by score desc, reference_id) as rank,
+    row_number() over (order by score desc, reference_id asc) as rank,
     title,
     producer,
     grape_id,

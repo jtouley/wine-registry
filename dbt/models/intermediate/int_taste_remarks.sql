@@ -6,10 +6,10 @@ with recursive remarks as (
     -- Taken back is also what another computer had noted in the same words before that.
     select
         * replace (coalesce(noted_at, recorded_at) as noted_at),
-        to_json([
-            words, said_on::varchar, kind, about_kind, about::varchar, about_name, any_vintage::varchar, occasion, meant_for, said_by,
-            corrects::varchar
-        ])::varchar as content,
+        cast(to_json([
+            words, cast(said_on as varchar), kind, about_kind, cast(about as varchar), about_name, cast(any_vintage as varchar), occasion, meant_for, said_by,
+            cast(corrects as varchar)
+        ]) as varchar) as content,
         coalesce(recorded_at <= max(recorded_at) filter (where taken_back) over (partition by content), false) as is_gone,
         said_by is null or confirmed_on is not null as is_own
     from {{ ref('raw_taste_remarks') }}
@@ -24,7 +24,7 @@ versions as (
         -- Noted on two computers, it was given when the first of them noted it.
         case when is_gone then noted_at else min(noted_at) over (partition by content, is_gone) end as since,
         coalesce(corrects, []) as corrects,
-        cast([] as struct (said_on date, words varchar) []) as said_before
+        cast([] as struct(said_on date, words varchar)[]) as said_before
     from remarks
     where replaces is null
     union all
@@ -36,7 +36,7 @@ versions as (
         -- What they had said before in other words, the latest first. It no longer counts, and it was said.
         case
             when before.is_own and not before.is_gone and before.words <> r.words
-                then list_prepend({'said_on': before.said_on, 'words': before.words}, v.said_before)
+                then list_prepend({ 'said_on': before.said_on, 'words': before.words }, v.said_before)
             else v.said_before
         end
     from remarks as r
@@ -61,8 +61,8 @@ standing as (
     from said
     where remark_id not in (select replaces from said where replaces is not null)
     qualify row_number() over (
-        partition by first_content order by is_own desc, recorded_at desc, remark_id desc
-    ) = 1
+            partition by first_content order by is_own desc, recorded_at desc, remark_id desc
+        ) = 1
 ),
 
 names as (
@@ -82,7 +82,7 @@ names as (
 bottles as (
     select e.bottle_id, coalesce(any_value(b.wine_id), arg_max(e.wine_id, e.recorded_at)) as wine_id
     from {{ ref('raw_bottle_events') }} as e
-    left join {{ ref('int_bottle_states') }} as b on b.bottle_id = e.bottle_id and b.is_current
+    left join {{ ref('int_bottles') }} as b on b.bottle_id = e.bottle_id
     group by e.bottle_id
 ),
 

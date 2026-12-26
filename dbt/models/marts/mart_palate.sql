@@ -38,7 +38,7 @@ bought as (
         null as note_text_sha
     from {{ ref('int_wine_enriched') }}
     where
-        wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current and not {{ never_here("status") }})
+        wine_id in (select wine_id from {{ ref('int_bottles') }} where not never_here)
         and not starts_with(colour_basis, 'likely')
 ),
 
@@ -53,11 +53,11 @@ structure as (
     select
         basis,
         count(distinct wine_id) as wines_used,
-        {% for axis in axes() %}
-        round(
-            sum({{ axis }} * weight order by taste_id) / sum(weight order by taste_id) filter (where {{ axis }} is not null), 3
-        ) as {{ axis }}{{ "," if not loop.last }}
-        {% endfor %}
+    {% for axis in axes() %}
+    round(
+        sum({{ axis }} * weight order by taste_id) / sum(weight order by taste_id) filter (where {{ axis }} is not null), 3
+    ) as {{ axis }}{{ "," if not loop.last }}
+    {% endfor %}
     from tastes
     group by basis
 ),
@@ -73,8 +73,8 @@ numbers as (
         t.taste_id,
         t.part,
         t.weight,
-        unnest(e.embedding::float[]) as value,
-        generate_subscripts(e.embedding::float[], 1) as dimension
+        unnest(cast(e.embedding as float[])) as value,
+        generate_subscripts(cast(e.embedding as float[]), 1) as dimension
     from texts as t
     inner join {{ ref('mart_wine_embeddings') }} as e on e.text_sha = t.text_sha
 ),
@@ -93,6 +93,6 @@ select
     {{ axis }},
     {% endfor %}
     {{ structure_vector() }} as structure_vector,
-    (select list(value order by dimension)::float[256] from centre having count(*) > 0) as note_vector,
+    (select cast(list(value order by dimension) as float[256]) from centre having count(*) > 0) as note_vector,
     date '{{ var("as_of") }}' as as_of
 from structure
