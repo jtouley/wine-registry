@@ -42,8 +42,11 @@ _TYPICAL = {
 def macro() -> Any:
     """The portrait macro of the dbt project, so that the tables and an answer put reviews together in one way."""
     folder = jinja2.FileSystemLoader(settings.DBT / "macros")
-    # It writes SQL, not HTML.
-    env = jinja2.Environment(loader=folder, autoescape=False)  # noqa: S701
+    # An HTML file would be escaped. This is SQL, in which a < has to stay one.
+    escaped = jinja2.select_autoescape(
+        enabled_extensions=("html", "xml"), default=False, default_for_string=False
+    )
+    env = jinja2.Environment(loader=folder, autoescape=escaped)
     return getattr(env.get_template("portrait.sql").module, "portrait")  # noqa: B009
 
 
