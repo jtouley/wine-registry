@@ -257,7 +257,7 @@ def test_a_colour_that_nothing_tells_is_the_likely_one_and_is_said_so(lake, no_t
 
     [bottle] = call("query_cellar", {"words": "Inconnu"})[0]["bottles"]
     assert bottle["colour"] == "most likely white" and "colour_basis" not in bottle
-    assert bottle["serve_temp_max_c"], "what opening it needs"
+    assert bottle["colour_rests_on"].startswith("a guess from most wines of its appellation")
     queue = call("get_drink_now_queue", {"style_filter": "white", "limit": 20})[0]["queue"]
     assert "most likely white" in {one["colour"] for one in queue}
     [label] = call("look_up_wine", {"labels": ["Domaine Inconnu Rully red 2022"]})[0]["labels"]
@@ -320,6 +320,18 @@ def test_what_was_stated_of_a_bottle_reaches_the_answer_and_no_score_does(lake, 
     assert shown["portrait"]["of"].startswith("typical of its")
     assert "high acidity" in shown["portrait"]["typical_of_its_kind"]
     assert not {"acidity", "stated_axes", "colour_basis"} & shown.keys()
+    years = {
+        "drink_from",
+        "peak_start",
+        "peak_end",
+        "drink_by",
+        "drink_status",
+        "serve_temp_max_c",
+        "decant_minutes",
+    }
+    assert not years & shown.keys(), "years and serving come when they are asked for"
+    [asked_for] = call("query_cellar", {"when_and_how": True})[0]["bottles"]
+    assert years <= asked_for.keys() and asked_for["estimated_years"]
 
 
 def test_where_a_fact_comes_from_is_said_in_plain_words(lake, no_text_model):
@@ -2438,10 +2450,10 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     assert "no_year_on_record" not in bottle and "notes" not in found
     [undated] = call("query_cellar", {"words": "erfunden"})[0]["bottles"]
     assert undated["no_year_on_record"] is True
-    french = call("query_cellar", {"region": "France", "in_full": True})[0]["bottles"]
-    assert {b["display_name"]: b["country"] for b in french} == {
-        bottle["display_name"]: "France",
-        "Domaine Restant": "France",  # as its region tells; the third one was drunk last night
+    french = call("query_cellar", {"region": "France"})[0]["bottles"]
+    assert {b["display_name"] for b in french} == {
+        bottle["display_name"],
+        "Domaine Restant",  # as its region tells; the third one was drunk last night
     }
     over, _ = call("explain_bottle", {"bottle_id": drunk})
     assert over["status"] == "consumed" and yesterday in json.dumps(over)
@@ -2449,7 +2461,7 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     [first] = call("get_drink_now_queue", {"style_filter": "white", "by_date_only": True, "limit": 1})[0][
         "queue"
     ]
-    assert first["bottle_id"] == theirs and first["drink_by_is_estimate"] is True
+    assert first["bottle_id"] == theirs and first["drink_by"].endswith(", estimated")
 
     known, _ = call(
         "look_up_wine", {"labels": ["Domaine Imaginaire Les Tests 2021", "Weingut Niemals Gehört"]}
@@ -2465,8 +2477,7 @@ def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     assert facts["stated"]["acidity"]["value"] == 5
     typical = facts["worked_out"]["structure"]["value"]
     assert "body" in typical and "acidity" not in typical, "what somebody stated is not worked out"
-    in_full = call("query_cellar", {"words": "imaginaire tests", "in_full": True})[0]["bottles"][0]
-    assert (in_full["structure_basis"], in_full["stated_axes"]) == ("stated", ["acidity"])
+    assert facts["worked_out"]["serving"]["serve_temp_max_c"], "how warm, in one call"
     assert [entry["what"] for entry in facts["recorded"]] == ["acquired"]
     with pytest.raises(ToolError, match="take the id from query_cellar"):
         call("explain_bottle", {"bottle_id": "nobody"})
@@ -2815,3 +2826,54 @@ def test_a_found_value_is_not_told_as_read_on_a_label(lake, no_text_model):
     warehouse.ensure_fresh(lake)
     by = call("explain_bottle", {"bottle_id": bottle_id})[0]["stated"]["colour"]["by"]
     assert by == "Not said by the owner. Noted with it: “the maker's own page”"
+
+
+def test_what_they_said_comes_with_the_wine_and_where_it_stands_only_when_that_says_something(
+    lake, no_text_model
+):
+    old = cellar.add_bottle(lake, producer="Mas Essai", appellation_label="Rioja", vintage=2001, colour="red")
+    cellar.add_bottle(lake, producer="Domaine Imaginaire", appellation_label="Chablis", vintage=2024)
+    for words, about, feeling in (
+        ("The Rioja was lovely", [old["bottle_id"]], "liked"),
+        ("I love a crisp white", [], "liked"),
+        ("Big tannins are hard work", [], "disliked"),
+    ):
+        said = {"aspect_kind": "other", "term": words.lower(), "quote": words, "feeling": feeling}
+        aspect = said | {"strength": "plain", "sureness": "clear"}
+        remarks.remember(lake, words, [aspect], bottle_ids=about)
+    warehouse.ensure_fresh(lake)
+    answer = call("query_cellar")[0]
+    shown = {b["display_name"]: b for b in answer["bottles"]}
+    [rioja, chablis] = sorted(shown.values(), key=lambda b: b["colour"])
+    assert [r["words"] for r in rioja["they_said"]] == ["The Rioja was lovely"] and "they_said" not in chablis
+    assert rioja["stands"] == "past its best, estimated" and "stands" not in chablis
+    assert {r["words"] for r in answer["they_said_in_general"]} == {
+        "I love a crisp white",
+        "Big tannins are hard work",
+    }
+    of_white = call("query_cellar", {"words": "Chablis"})[0]["they_said_in_general"]
+    assert [r["words"] for r in of_white] == ["I love a crisp white"]
+    label = call("look_up_wine", {"labels": ["Mas Essai Rioja 2001"]})[0]["labels"][0]
+    assert label["in_the_cellar"][0]["they_said"][0]["words"] == "The Rioja was lovely"
+
+
+def test_an_old_price_of_outside_data_comes_only_when_they_ask_what_it_costs(theirs, monkeypatch):
+    def found(*_, **__):
+        source = {
+            "source": "invented",
+            "abv": "13",
+            "price_usd_then": "20",
+            "price_usd_then_of_this_vintage": "20",
+        }
+        wine = {"wine_id": "w", "sources": [dict(source)]}
+        return [{"said": "", "in_the_cellar": [], "wines": [wine], "other_wines_like_it": []}]
+
+    monkeypatch.setattr(mcp_server.search, "find_each", found)
+    asked = {"labels": ["Domaine Imaginaire"]}
+    assert "price_usd_then" not in json.dumps(call("look_up_wine", asked)[0])
+    [label] = call("look_up_wine", asked | {"with_prices": True})[0]["labels"]
+    assert label["wines"][0]["sources"][0]["price_usd_then"] == "20"
+
+
+def test_an_app_with_the_old_list_of_tools_still_gets_an_answer(theirs):
+    assert call("query_cellar", {"in_full": True})[0]["count"] == 1

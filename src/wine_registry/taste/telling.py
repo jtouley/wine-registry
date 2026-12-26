@@ -137,6 +137,45 @@ _NAMES = """
 """
 
 
+def beside(
+    con: duckdb.DuckDBPyConnection, wine_ids: Collection[str], colours: Collection[str]
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
+    """Their own remarks that bear on these wines, the latest first, in their words: those of each wine, and those of wine
+    in general that don't name another colour than these have. Nothing somebody else wrote, or said of a faulty bottle."""
+    most = settings.config("search")["beside"]
+    of_wine: dict[str, list[dict[str, Any]]] = {}
+    general: list[dict[str, Any]] = []
+    aspects: dict[str, list[dict[str, Any]]] = {}
+    for row in queries.rows(con, _REMARKS):
+        aspects.setdefault(row["remark_id"], []).append(row)
+    for said in aspects.values():
+        first = said[0]
+        if not first["is_own"] or first["is_faulty"] or first["meant_for"] not in (None, "themselves"):
+            continue
+        words = first["words"]
+        if len(words) > most["letters"]:
+            words = words[: most["letters"]].rsplit(" ", 1)[0] + " …"
+        entry = {"words": words, "said_on": first["said_on"] and str(first["said_on"])}
+        entry = {name: value for name, value in entry.items() if value}
+        about = {wine_id for row in said for wine_id in row["wine_ids"]}
+        for wine_id in about & set(wine_ids):
+            of_wine.setdefault(wine_id, []).append(entry)
+        if not about and not any(row["wineries"] for row in said) and _bears_on(first["words"], colours):
+            general.append(entry)
+    return {wine_id: found[: most["remarks"]] for wine_id, found in of_wine.items()}, general[
+        : most["remarks"]
+    ]
+
+
+def _bears_on(words: str, colours: Collection[str]) -> bool:
+    """A remark that names colours, and none of these, is of other wines. So is one of tannin where nothing is red."""
+    said, file = _words(words), settings.ontology("colour_words")
+    named = {c for c in file["names"] if said & _words(c, *file["words"].get(c, ()))}
+    if colours and "red" not in colours and said & {"tannin", "tannins", "tannic"}:
+        return False
+    return not (named and colours) or bool(named & set(colours))
+
+
 def what_they_said(
     con: duckdb.DuckDBPyConnection, words: str | None = None, limit: int = 50
 ) -> dict[str, Any]:
