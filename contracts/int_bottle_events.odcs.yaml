@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_events
 name: "Bottle events and what contradicts them"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,10 @@ schema:
     logicalType: object
     description: "One row per event of a bottle that was not entered by mistake."
     dataGranularityDescription: "One row per event_id."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_events_in_order}
+      - {property: joins, value: {whole: {model: int_bottle_spans, "on": {bottle_id: bottle_id}}}}
     properties:
       - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
@@ -45,15 +48,74 @@ schema:
       - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When its order was to arrive, as it was said: a year, a month or a day."}
       - {name: provenance_risk, logicalType: string, physicalType: VARCHAR, description: "Known risk in how it was kept before purchase. Null when nobody stated it.", enum: [{value: none}, {value: retail_warm_shelf}]}
       - {name: place, logicalType: integer, physicalType: INTEGER, required: true, description: "1 for the first event of its bottle, in the order of int_events_in_order."}
-      - {name: ordered_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the bottle was ordered, UTC. Null when it was not, or nobody said when."}
-      - {name: acquired_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "Since when the bottle was here, UTC: the day its order arrived, else the start of the day it was bought. Null when nobody said."}
-      - {name: settled_type, logicalType: string, physicalType: VARCHAR, description: "What first became of its order, or its first arrival: an event_type."}
-      - {name: settled_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When that was, UTC."}
-      - {name: end_type, logicalType: string, physicalType: VARCHAR, description: "How it ended first: an event_type."}
-      - {name: end_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When that was, UTC."}
+      - {name: ordered_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the bottle was ordered, UTC. Null when it was not, or nobody said when.", customProperties: [{property: from, value: whole.ordered_at}]}
+      - name: acquired_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "Since when the bottle was here, UTC: the day its order arrived, else the start of the day it was bought. Null when nobody said."
+        customProperties: [{property: from, value: whole.acquired_at}]
+      - {name: settled_type, logicalType: string, physicalType: VARCHAR, description: "What first became of its order, or its first arrival: an event_type.", customProperties: [{property: from, value: whole.settled_type}]}
+      - {name: settled_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When that was, UTC.", customProperties: [{property: from, value: whole.settled_at}]}
+      - {name: end_type, logicalType: string, physicalType: VARCHAR, description: "How it ended first: an event_type.", customProperties: [{property: from, value: whole.end_type}]}
+      - {name: end_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When that was, UTC.", customProperties: [{property: from, value: whole.end_at}]}
+      - {name: was_ordered, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The bottle was ordered.", customProperties: [{property: from, value: whole.was_ordered}]}
+      - {name: was_acquired, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The bottle arrived.", customProperties: [{property: from, value: whole.was_acquired}]}
+      - {name: settled_place, logicalType: integer, physicalType: INTEGER, description: "Place of the event that settled its order.", customProperties: [{property: from, value: whole.settled_place}]}
+      - {name: end_place, logicalType: integer, physicalType: INTEGER, description: "Place of the event that ended it.", customProperties: [{property: from, value: whole.end_place}]}
+      - name: is_of_a_bottle
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The bottle was ordered or it arrived."
+        customProperties: [{property: expression, value: was_acquired or was_ordered}]
+      - name: is_ordered_again
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It orders a bottle that has a past."
+        customProperties: [{property: expression, value: "event_type = 'ordered' and place > 1"}]
+      - name: is_settled_again
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It says what became of an order that was settled."
+        customProperties: [{property: expression, value: "settles_an_order and place > settled_place"}]
+      - name: is_never_ordered
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It says what became of an order that never was."
+        customProperties: [{property: expression, value: "settles_an_order and event_type <> 'acquired' and not was_ordered"}]
+      - name: is_too_early
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It happens to a bottle that never arrived."
+        customProperties: [{property: expression, value: "not was_acquired and (is_the_end or event_type in ('moved', 'opened'))"}]
+      - name: is_after_the_end
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It happens to a bottle that was gone."
+        customProperties: [{property: expression, value: "(is_the_end or event_type = 'opened') and place > end_place"}]
+      - name: precedes_its_order
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The order was settled before it was placed."
+        customProperties: [{property: expression, value: "settles_an_order and occurred_at < ordered_at"}]
+      - name: precedes_its_purchase
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It is from before the bottle was here. What was corrected while it was on order is no contradiction."
+        customProperties: [{property: expression, value: "occurred_at < acquired_at and not (was_ordered and event_type in ('ordered', 'corrected'))"}]
       - name: contradiction
         logicalType: string
         physicalType: VARCHAR
         description: "Why the event cannot be as it is written. Null for one that can."
         enum: [{value: never_acquired}, {value: ordered_again}, {value: acquired_again}, {value: never_ordered}, {value: settled_otherwise}, {value: before_it_arrived}, {value: after_the_end}, {value: before_it_was_ordered}, {value: before_it_was_acquired}]
-      - {name: is_possible, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It counts in the history of the bottle: nothing contradicts it, or only its date is wrong."}
+        customProperties: [{property: expression, value: "case when not is_of_a_bottle then 'never_acquired' when is_ordered_again then 'ordered_again' when is_settled_again and event_type = 'acquired' then 'acquired_again' when is_never_ordered then 'never_ordered' when is_settled_again then 'settled_otherwise' when is_too_early then 'before_it_arrived' when is_after_the_end then 'after_the_end' when precedes_its_order then 'before_it_was_ordered' when precedes_its_purchase then 'before_it_was_acquired' end"}]
+      - name: is_possible
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It counts in the history of the bottle: nothing contradicts it, or only its date is wrong."
+        customProperties: [{property: expression, value: "contradiction is null or contradiction in ('before_it_was_acquired', 'before_it_was_ordered')"}]

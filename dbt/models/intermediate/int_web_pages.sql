@@ -18,7 +18,7 @@ select
         case when publisher_kind = 'producer' then {{ clean("publisher") }} end
     ) as maker
 from {{ ref('raw_web_facts') }} as f
-where read_as = 'page' and {{ stands("f") }}
+where read_as = 'page' and {{ stands("f.taken_back") }}
 window
     one_page as (
         partition by finding_id

@@ -3188,7 +3188,8 @@ def test_the_grapes_of_a_wine_are_put_together_alike_in_python_and_in_sql(
     claims = made(
         con,
         rendered,
-        *("int_grape_spellings", "int_mistaken_wines", "int_wine_statements", "int_wine_statement_grapes"),
+        *("int_mistaken_bottles", "int_wine_mentions", "int_mistaken_wines", "int_grape_spellings"),
+        *("int_wine_statements", "int_wine_statement_grapes"),
         *("int_wine_statement_blends", "int_wine_blends", "int_wine_claims"),
     )
     want = {wine: (told["grapes"], told.get("grape_shares")) for wine, told in wines.merged(lines).items()}

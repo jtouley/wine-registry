@@ -1,0 +1,53 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_contradicted_bottles
+name: "Bottles with events that contradict each other"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Events that contradict others of the same bottle."
+  usage: "mart_review_queue asks for each."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_contradicted_bottles
+    physicalName: int_contradicted_bottles
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_contradictions}
+      - {property: grain, value: [bottle_id]}
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: wine_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The wine that the bottle holds. Of one whose log holds no event that can have happened, the wine that was named first."
+        customProperties: [{property: measure, value: {min: held_wine}}]
+      - name: was_never_acquired
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It was never acquired."
+        customProperties: [{property: expression, value: "bool_or(contradiction = 'never_acquired')"}]
+      - name: disputed
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What became of its order, when an event says otherwise."
+        customProperties: [{property: measure, value: {min: settled_type, where: [is_settled_otherwise]}}]
+      - name: has_not_arrived
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Something happens to it that it had to arrive for."
+        customProperties: [{property: expression, value: "bool_or(contradiction = 'before_it_arrived')"}]
+      - {name: counts, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "They count all the same.", customProperties: [{property: measure, value: {every: is_possible}}]}
+      - name: said
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Each of them in a sentence, in their order."
+        customProperties: [{property: expression, value: "string_agg(said, '; ' order by place, event_id)"}]

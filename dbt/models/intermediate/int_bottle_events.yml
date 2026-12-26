@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_bottle_events
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: event_id
     data_type: varchar
@@ -87,6 +87,43 @@ models:
   - name: end_at
     data_type: timestamp
     description: When that was, UTC.
+  - name: was_ordered
+    data_type: boolean
+    description: The bottle was ordered.
+  - name: was_acquired
+    data_type: boolean
+    description: The bottle arrived.
+  - name: settled_place
+    data_type: integer
+    description: Place of the event that settled its order.
+  - name: end_place
+    data_type: integer
+    description: Place of the event that ended it.
+  - name: is_of_a_bottle
+    data_type: boolean
+    description: The bottle was ordered or it arrived.
+  - name: is_ordered_again
+    data_type: boolean
+    description: It orders a bottle that has a past.
+  - name: is_settled_again
+    data_type: boolean
+    description: It says what became of an order that was settled.
+  - name: is_never_ordered
+    data_type: boolean
+    description: It says what became of an order that never was.
+  - name: is_too_early
+    data_type: boolean
+    description: It happens to a bottle that never arrived.
+  - name: is_after_the_end
+    data_type: boolean
+    description: It happens to a bottle that was gone.
+  - name: precedes_its_order
+    data_type: boolean
+    description: The order was settled before it was placed.
+  - name: precedes_its_purchase
+    data_type: boolean
+    description: It is from before the bottle was here. What was corrected while it was on order is no
+      contradiction.
   - name: contradiction
     data_type: varchar
     description: Why the event cannot be as it is written. Null for one that can.
@@ -119,6 +156,34 @@ models:
           select 'not_null_place' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "place" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place)') else not (value = 0.0) end
+          union all
+          select 'not_null_was_ordered' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "was_ordered" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_was_ordered)') else not (value = 0.0) end
+          union all
+          select 'not_null_was_acquired' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "was_acquired" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_was_acquired)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_of_a_bottle' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_of_a_bottle" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_of_a_bottle)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_ordered_again' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_ordered_again" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_ordered_again)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_settled_again' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_settled_again" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_settled_again)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_never_ordered' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_never_ordered" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_never_ordered)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_too_early' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_too_early" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_too_early)') else not (value = 0.0) end
           union all
           select 'not_null_is_possible' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "is_possible" is null)) as measured(value)

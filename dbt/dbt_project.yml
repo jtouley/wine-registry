@@ -37,6 +37,14 @@ models:
       vivino_wines: {+materialized: view}
       wine_shops: {+materialized: view}
     intermediate:
+      # The rows of other tables one below the other, or with a column more: a table would store them twice.
+      int_bottle_entries: {+materialized: view}
+      int_bottle_stays: {+materialized: view}
+      int_bottles_of_the_gone: {+materialized: view}
+      int_photo_mentions: {+materialized: view}
+      int_photo_uses: {+materialized: view}
+      int_storage_statements: {+materialized: view}
+      int_wine_mentions: {+materialized: view}
       # Read once: a table would only store every review's words, or every wine's, again.
       int_lacked_facts: {+materialized: view}
       int_outside_name_words: {+materialized: view}

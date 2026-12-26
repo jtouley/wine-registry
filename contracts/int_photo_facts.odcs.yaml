@@ -1,0 +1,67 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_photo_facts
+name: "What was recorded with each photo"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What was recorded with each photo, and which bottle it belongs to."
+  usage: "int_photo_uses says what that makes of it."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_photo_facts
+    physicalName: int_photo_facts
+    physicalType: table
+    logicalType: object
+    description: "One row per photo that something was recorded with."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_photo_mentions}
+      - {property: filter, value: photo_sha256 is not null}
+      - {property: grain, value: [photo_sha256]}
+    properties:
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, required: true, description: "The photo.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: is_only_a_drink
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Whoever sent it was drinking that wine."
+        customProperties: [{property: measure, value: {every: is_a_drink}}, {property: default, value: false}]
+      - name: has_an_arrival
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "A bottle arrived with it."
+        customProperties: [{property: measure, value: {any: is_an_arrival}}, {property: default, value: false}]
+      - name: has_a_record
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "A wine or an event was recorded with it."
+        customProperties: [{property: expression, value: "bool_or(what in ('record', 'event', 'event of a mistake'))"}]
+      - name: has_a_mistake
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It led to a bottle that was entered by mistake, or to a tasting without one."
+        customProperties: [{property: expression, value: "bool_or(what in ('event of a mistake', 'tasting without a bottle'))"}]
+      - name: has_an_event
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It came with an event of a bottle that there was."
+        customProperties: [{property: expression, value: "bool_or(what = 'event')"}]
+      - name: is_of_the_gone
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Of bottles, now or before, whose wines have no bottle left."
+        customProperties: [{property: expression, value: "not coalesce(bool_or(wine_is_here), true)"}]
+      - name: bottle_id
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The bottle it belongs to, when it is only one."
+        customProperties: [{property: expression, value: "case when count(bottle_id) = 1 then min(bottle_id) end"}]
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine of that bottle.", customProperties: [{property: expression, value: "case when count(bottle_id) = 1 then min(wine_id) end"}]}

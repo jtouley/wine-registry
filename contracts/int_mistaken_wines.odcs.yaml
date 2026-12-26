@@ -1,0 +1,27 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_mistaken_wines
+name: "Wines that never were one"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Wines known only from bottles that were entered by mistake, or from tastings that were taken back."
+  usage: "Leave them out of the wines on record."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_mistaken_wines
+    physicalName: int_mistaken_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that never was one."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_mentions}
+      - {property: filter, value: wine_id is not null}
+      - {property: grain, value: [wine_id]}
+      - {property: keep, value: [is_mistaken]}
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: is_mistaken, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Nothing else names it.", customProperties: [{property: measure, value: {every: is_mistaken}}]}

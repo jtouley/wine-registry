@@ -3,7 +3,7 @@ select
     cast(src."note_id" as varchar) as "note_id",
     cast(src."bottle_id" as varchar) as "bottle_id",
     cast(src."wine_id" as varchar) as "wine_id",
-    cast(src."display_name" as varchar) as "display_name",
+    coalesce(cast(j1."__j1_display_name" as varchar), cast(src."wine_id" as varchar)) as "display_name",
     cast(src."opened_at" as timestamp) as "opened_at",
     cast(src."photo_sha256" as varchar) as "photo_sha256",
     cast(src."acidity" as double) as "acidity",
@@ -21,3 +21,4 @@ select
     cast(src."menu_price_for" as varchar) as "menu_price_for",
     cast(src."is_faulty" as boolean) as "is_faulty"
 from {{ ref('int_tasting_notes') }} as src
+left join (select "wine_id" as "__key1", "display_name" as "__j1_display_name" from {{ ref('int_wine_enriched') }}) as j1 on src."wine_id" = j1."__key1"

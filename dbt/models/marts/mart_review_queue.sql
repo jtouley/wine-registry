@@ -241,7 +241,7 @@ with items as (
         || ' under the same note_id: of two lines with one id the later counts.' as detail
     from {{ ref('raw_tasting_notes') }} as n
     where
-        {{ stands("n") }}
+        {{ stands("n.taken_back") }}
         and bottle_id is not null  -- a note about a wine drunk elsewhere
         and not exists (select 1 from {{ ref('int_bottles') }} as b where b.bottle_id = n.bottle_id)
         and not exists (select 1 from {{ ref('int_mistaken_bottles') }} as m where m.bottle_id = n.bottle_id)

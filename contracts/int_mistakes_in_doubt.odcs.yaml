@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_mistakes_in_doubt
+name: "Mistakes that may be none"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Bottles that one computer took back, while what another one wrote after that says that they were drunk, or that they arrived."
+  usage: "mart_review_queue asks for each."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_mistakes_in_doubt
+    physicalName: int_mistakes_in_doubt
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_entries_of_the_mistaken}
+      - {property: grain, value: [bottle_id]}
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Its wine, when one was named.", customProperties: [{property: measure, value: {max: wine_id}}]}
+      - name: entries
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What was written after that, in its order."
+        customProperties: [{property: expression, value: "string_agg(what, ', ' order by recorded_at, what, entry_id)"}]

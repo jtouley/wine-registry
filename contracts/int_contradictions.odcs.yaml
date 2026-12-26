@@ -1,0 +1,75 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_contradictions
+name: "Events that contradict others"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each event that contradicts another of the same bottle, in a sentence."
+  usage: "int_contradicted_bottles has them side by side."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_contradictions
+    physicalName: int_contradictions
+    physicalType: table
+    logicalType: object
+    description: "One row per event."
+    dataGranularityDescription: "One row per event_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottle_events}
+      - {property: filter, value: contradiction is not null}
+      - {property: joins, value: {bottle: {model: int_bottles, "on": {bottle_id: bottle_id}}}}
+    properties:
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle."}
+      - {name: place, logicalType: string, physicalType: VARCHAR, required: true, description: "Its place in the log of the bottle."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine that it names."}
+      - {name: wine_of_the_bottle, logicalType: string, physicalType: VARCHAR, description: "The wine that the bottle is known to hold.", customProperties: [{property: from, value: bottle.wine_id}]}
+      - name: wine_named_first
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The wine that these events of the bottle name first."
+        customProperties: [{property: expression, value: "first_value(wine_id ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and unbounded following)"}]
+      - {name: held_wine, logicalType: string, physicalType: VARCHAR, description: "The wine to ask about.", customProperties: [{property: expression, value: "coalesce(wine_of_the_bottle, wine_named_first)"}]}
+      - name: contradiction
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What is wrong with it."
+        enum: [{value: never_acquired}, {value: ordered_again}, {value: acquired_again}, {value: never_ordered}, {value: settled_otherwise}, {value: before_it_arrived}, {value: after_the_end}, {value: before_it_was_ordered}, {value: before_it_was_acquired}]
+      - {name: is_possible, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It counts all the same."}
+      - {name: settled_type, logicalType: string, physicalType: VARCHAR, description: "What became of the order."}
+      - name: is_settled_otherwise
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Another event says that something else became of the order."
+        customProperties: [{property: expression, value: "contradiction = 'settled_otherwise' and event_type <> settled_type"}]
+      - name: but
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What stands against it, in words."
+        customProperties: [{property: sourceField, value: contradiction}, {property: mapped, value: {map: {never_acquired: "", ordered_again: ", though it was ordered before", acquired_again: ", though it was acquired before", never_ordered: ", though it was never on order", settled_otherwise: ", though it ", before_it_arrived: ", though it has not arrived", after_the_end: ", after it was ", before_it_was_ordered: ", before it was ordered on ", before_it_was_acquired: ", before it was acquired on "}, otherwise: ""}}]
+      - name: other_event
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The event that it contradicts, in words."
+        customProperties: [{property: expression, value: "case contradiction when 'after_the_end' then replace(end_type, '_', ' ') || ' on ' when 'settled_otherwise' then order_came_to(settled_type) || ' on ' end"}]
+      - name: other_day
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "When that was, UTC."
+        customProperties: [{property: expression, value: "case contradiction when 'after_the_end' then end_at when 'settled_otherwise' then settled_at when 'before_it_was_ordered' then ordered_at when 'before_it_was_acquired' then acquired_at end"}]
+      - name: other_day_is_named
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The sentence names the day of the other event."
+        customProperties: [{property: expression, value: "contradiction in ('after_the_end', 'settled_otherwise', 'before_it_was_ordered', 'before_it_was_acquired')"}]
+      - name: said
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The event and what stands against it, in a sentence."
+        customProperties: [{property: expression, value: "concat(replace(event_type, '_', ' '), ' on ', coalesce(time_in_words(occurred_at), 'a day nobody named'), but, other_event, case when other_day_is_named then coalesce(time_in_words(other_day), 'a day nobody named') end, ' (event_id ', event_id, ')')"}]

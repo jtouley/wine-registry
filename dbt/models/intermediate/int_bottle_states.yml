@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_bottle_states
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: event_id
     data_type: varchar
@@ -40,6 +40,22 @@ models:
   - name: photo_sha256
     data_type: varchar
     description: Latest photo linked to the bottle.
+  - name: came_to_nothing
+    data_type: boolean
+    description: 'Whether it was ordered and never came: the order was cancelled, or it arrived broken.'
+  - name: never_here
+    data_type: boolean
+    description: Whether it is on order or came to nothing. Such a bottle has no place and was never in
+      the cellar.
+  - name: unit_name
+    data_type: varchar
+    description: What the owner calls the unit that was stated.
+  - name: unit_temp_c
+    data_type: double
+    description: Temperature that the owner stated of that unit.
+  - name: stated_temp_c
+    data_type: double
+    description: Temperature that was stated of the bottle for this stay.
   - name: storage_unit
     data_type: varchar
     description: Where it is kept; null until it has been placed.
@@ -88,13 +104,6 @@ models:
   - name: is_current
     data_type: boolean
     description: True for the bottle's latest event.
-  - name: came_to_nothing
-    data_type: boolean
-    description: 'Whether it was ordered and never came: the order was cancelled, or it arrived broken.'
-  - name: never_here
-    data_type: boolean
-    description: Whether it is on order or came to nothing. Such a bottle has no place and was never in
-      the cellar.
   - name: first_opened_at
     data_type: timestamp
     description: When it was first opened, up to this event, UTC.
@@ -139,14 +148,6 @@ models:
           from (select (select count(*) from {object} as child where child."photo_sha256" is not null and not exists (select 1 from {raw_bottle_photos} as parent where parent."photo_sha256" = child."photo_sha256"))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (photo_sha256_in_raw_bottle_photos)') else not (value = 0.0) end
           union all
-          select 'not_null_status' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "status" is null)) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (not_null_status)') else not (value = 0.0) end
-          union all
-          select 'not_null_is_current' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_current" is null)) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (not_null_is_current)') else not (value = 0.0) end
-          union all
           select 'not_null_came_to_nothing' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "came_to_nothing" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_came_to_nothing)') else not (value = 0.0) end
@@ -154,6 +155,14 @@ models:
           select 'not_null_never_here' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "never_here" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_never_here)') else not (value = 0.0) end
+          union all
+          select 'not_null_status' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "status" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_status)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_current' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "is_current" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_current)') else not (value = 0.0) end
           union all
           select 'enum_event_type' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "event_type" IS NOT NULL AND "event_type" NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) from {object})) as measured(value)

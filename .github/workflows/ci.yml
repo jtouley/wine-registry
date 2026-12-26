@@ -17,8 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
-      - uses: jtouley/covenant/.github/actions/setup@ae5fd27da05651530fda8c531081ec3221995621 # between v0.4.0 and v0.5.0
-      - uses: jtouley/covenant/.github/actions/lint@ae5fd27da05651530fda8c531081ec3221995621 # between v0.4.0 and v0.5.0
+      - uses: jtouley/covenant/.github/actions/setup@ad4de8e6714eb9c92c8b94f2ff228cca1ff41fb5 # between v0.4.0 and v0.5.0
+      - uses: jtouley/covenant/.github/actions/lint@ad4de8e6714eb9c92c8b94f2ff228cca1ff41fb5 # between v0.4.0 and v0.5.0
       - run: make validate-odcs
 
   # Every test. No network, no secret, no real data.
@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
-      - uses: jtouley/covenant/.github/actions/setup@ae5fd27da05651530fda8c531081ec3221995621 # between v0.4.0 and v0.5.0
+      - uses: jtouley/covenant/.github/actions/setup@ad4de8e6714eb9c92c8b94f2ff228cca1ff41fb5 # between v0.4.0 and v0.5.0
       - run: make test
       # Every fixture some test requests. It collects the whole suite, so it is not a commit hook.
       - run: uv run --no-sync covenant lint dead-fixtures

@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_entries_of_the_mistaken
+name: "What was written of a bottle that was taken back"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What says that a bottle was drunk or arrived, of those that somebody took back as entered by mistake."
+  usage: "int_mistakes_in_doubt asks about those written after that."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_entries_of_the_mistaken
+    physicalName: int_entries_of_the_mistaken
+    physicalType: table
+    logicalType: object
+    description: "One row per event or tasting of such a bottle, written after it was taken back."
+    dataGranularityDescription: "One row per entry_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottle_entries}
+      - {property: joins, value: {mistake: {model: int_mistaken_bottles, "on": {bottle_id: bottle_id}}}}
+      - {property: keep, value: [came_after_that]}
+    properties:
+      - {name: entry_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event or the tasting.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle."}
+      - {name: what, logicalType: string, physicalType: VARCHAR, required: true, description: "The event, or a tasting."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was written, UTC."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine of the bottle that was taken back.", customProperties: [{property: from, value: mistake.wine_id}]}
+      - {name: taken_back_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the bottle was taken back, UTC.", customProperties: [{property: from, value: mistake.taken_back_at}]}
+      - {name: came_after_that, logicalType: boolean, physicalType: BOOLEAN, description: "It was written after that.", customProperties: [{property: expression, value: "taken_back_at < recorded_at"}]}

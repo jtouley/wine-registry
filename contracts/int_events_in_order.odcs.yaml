@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_events_in_order
 name: "Bottle events in order"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -78,3 +78,15 @@ schema:
         required: true
         description: "1 for the first event of its bottle. Without a date an opening comes first and an end last, so that neither contradicts a date on record."
         customProperties: [{property: expression, value: "row_number() over (partition by bottle_id order by step, is_the_end and occurred_at is null, occurred_at nulls first, step_at_once, recorded_at, event_id)"}]
+      - name: names_a_purchase_day
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It states when the bottle was bought."
+        customProperties: [{property: expression, value: purchase_date is not null}]
+      - name: ends_an_order
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The bottle of an order arrived."
+        customProperties: [{property: expression, value: "event_type = 'acquired' and order_id is not null"}]

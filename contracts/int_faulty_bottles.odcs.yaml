@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_faulty_bottles
+name: "Bottles that were found faulty"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The bottles that were found faulty, and since when."
+  usage: "What was said of one says nothing about its wine, unless it was said on an earlier day, before anybody found a fault: of a bottle that was good on the first evening only the rest had turned (rule said_of_the_fault)."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_faulty_bottles
+    physicalName: int_faulty_bottles
+    physicalType: table
+    logicalType: object
+    description: "One row per faulty bottle."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottle_states}
+      - {property: filter, value: "event_type in ('corked', 'flawed_premox', 'flawed_other')"}
+      - {property: joins, value: {first_line: {model: int_first_lines, "on": {kind: {value: event}, id: event_id}}}}
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the event was first written, UTC.", customProperties: [{property: from, value: first_line.noted_at}]}
+      - name: found_on
+        logicalType: date
+        physicalType: DATE
+        required: true
+        description: "The day it was found faulty."
+        customProperties: [{property: expression, value: "cast(local(coalesce(occurred_at, noted_at)) as date)"}]
+      - {name: opened_on, logicalType: date, physicalType: DATE, description: "The day it was first opened.", customProperties: [{property: expression, value: "cast(local(first_opened_at) as date)"}]}

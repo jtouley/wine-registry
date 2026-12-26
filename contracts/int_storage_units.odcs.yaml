@@ -1,0 +1,49 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_storage_units
+name: "Storage units"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the owner calls each storage unit, and how cold it is there."
+  usage: "The same is worked out in Python for whoever asks for a unit by its name (ingest/units.py)."
+  limitations: "A name is refused when another unit has it, but two computers can each give it to a unit before they know of each other. Then the unit that got it last has it, and mart_review_queue asks for another name for the other one. Private."
+schema:
+  - name: int_storage_units
+    physicalName: int_storage_units
+    physicalType: table
+    logicalType: object
+    description: "One row per storage unit."
+    dataGranularityDescription: "One row per storage_unit."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_storage_names}
+    properties:
+      - name: storage_unit
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The storage unit."
+        primaryKey: true
+        primaryKeyPosition: 1
+        unique: true
+        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
+      - {name: stated_name, logicalType: string, physicalType: VARCHAR, description: "What the owner called it last."}
+      - name: holder
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The unit that got that name last."
+        customProperties: [{property: expression, value: "first_value(storage_unit) over (partition by name_key(stated_name) order by named_at desc nulls last, named_by desc nulls last, storage_unit asc)"}]
+      - name: storage_name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What the owner calls it. Null until they give it a name that no other unit has."
+        customProperties: [{property: expression, value: "case when storage_unit = holder then stated_name end"}]
+      - name: name_taken_by
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The unit that has its name now."
+        customProperties: [{property: expression, value: "case when stated_name is not null and storage_unit <> holder then holder end"}]
+      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "How cold the owner said it is there."}

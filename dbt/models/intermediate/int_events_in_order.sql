@@ -22,6 +22,8 @@ select
     cast((event_type in ('acquired', 'arrived_broken', 'cancelled')) as boolean) as "settles_an_order",
     cast(case when src."event_type" is null then null when src."event_type" = 'ordered' then cast(1 as integer) when src."event_type" = 'acquired' then cast(2 as integer) when src."event_type" = 'arrived_broken' then cast(3 as integer) when src."event_type" = 'cancelled' then cast(4 as integer) else cast(5 as integer) end as integer) as "step",
     cast(case when src."event_type" is null then null when src."event_type" = 'moved' then cast(1 as integer) when src."event_type" = 'corrected' then cast(1 as integer) when src."event_type" = 'opened' then cast(2 as integer) else cast(3 as integer) end as integer) as "step_at_once",
-    cast((row_number() over (partition by bottle_id order by step, is_the_end and occurred_at is null, occurred_at nulls first, step_at_once, recorded_at, event_id)) as integer) as "place"
+    cast((row_number() over (partition by bottle_id order by step, is_the_end and occurred_at is null, occurred_at nulls first, step_at_once, recorded_at, event_id)) as integer) as "place",
+    cast((purchase_date is not null) as boolean) as "names_a_purchase_day",
+    cast((event_type = 'acquired' and order_id is not null) as boolean) as "ends_an_order"
 from {{ ref('raw_bottle_events') }} as src
 where not exists (select 1 from {{ ref('int_mistaken_bottles') }} as m1 where m1."bottle_id" = src."bottle_id")

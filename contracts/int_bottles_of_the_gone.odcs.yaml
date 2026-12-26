@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottles_of_the_gone
+name: "Bottles of wines that are gone"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The bottles whose wine has no bottle left in the cellar."
+  usage: "Nobody can look at their label any more."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_bottles_of_the_gone
+    physicalName: int_bottles_of_the_gone
+    physicalType: view
+    logicalType: object
+    description: "One row per bottle."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottles}
+      - {property: keep, value: [is_gone]}
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle."}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Its wine.", relationships: [{to: int_bought_wines.wine_id}]}
+      - name: wine_is_here
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "A bottle of the wine is in the cellar."
+        customProperties: [{property: from, value: int_bought_wines.is_here}, {property: default, value: false}]
+      - {name: is_gone, logicalType: boolean, physicalType: BOOLEAN, description: "None is.", customProperties: [{property: expression, value: not wine_is_here}]}

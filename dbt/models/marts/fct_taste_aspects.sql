@@ -48,7 +48,9 @@ select
     coalesce(a.about_kind = 'bottle', false) and exists (
         select 1
         from {{ ref('int_faulty_bottles') }} as f
-        where list_contains(a.about, f.bottle_id) and {{ said_of_the_fault("a.noted_at", "f") }}
+        where
+            list_contains(a.about, f.bottle_id)
+            and {{ said_of_the_fault("a.noted_at", "f.noted_at", "f.opened_on", "f.found_on") }}
     ) as is_faulty
 from {{ ref('int_taste_aspects') }} as a
 left join makers as m on a.aspect_id = m.aspect_id

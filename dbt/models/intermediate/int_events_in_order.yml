@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_events_in_order
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: event_id
     data_type: varchar
@@ -86,6 +86,12 @@ models:
     data_type: integer
     description: 1 for the first event of its bottle. Without a date an opening comes first and an end
       last, so that neither contradicts a date on record.
+  - name: names_a_purchase_day
+    data_type: boolean
+    description: It states when the bottle was bought.
+  - name: ends_an_order
+    data_type: boolean
+    description: The bottle of an order arrived.
   data_tests:
   - odcs_checks:
       name: odcs__int_events_in_order
@@ -131,6 +137,14 @@ models:
           select 'not_null_place' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "place" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place)') else not (value = 0.0) end
+          union all
+          select 'not_null_names_a_purchase_day' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "names_a_purchase_day" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_names_a_purchase_day)') else not (value = 0.0) end
+          union all
+          select 'not_null_ends_an_order' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "ends_an_order" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_ends_an_order)') else not (value = 0.0) end
           union all
           select 'enum_event_type' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "event_type" IS NOT NULL AND "event_type" NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) from {object})) as measured(value)

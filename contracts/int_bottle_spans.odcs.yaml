@@ -1,0 +1,65 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_spans
+name: "Since when and until when a bottle was here"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the log of a bottle says as a whole: when it was ordered, when it came, what became of the order, and how it ended."
+  usage: "int_bottle_events holds each event against it."
+  limitations: "The arrival of an order has the day that somebody named, or none. Any other bottle came on the purchase date as it was last stated; without one nobody said since when it was here. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_bottle_spans
+    physicalName: int_bottle_spans
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_events_in_order}
+      - {property: grain, value: [bottle_id]}
+    properties:
+      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: was_ordered, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It was ordered.", customProperties: [{property: expression, value: "bool_or(event_type = 'ordered')"}]}
+      - {name: was_acquired, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It arrived.", customProperties: [{property: expression, value: "bool_or(event_type = 'acquired')"}]}
+      - name: ordered_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "When it was ordered, UTC."
+        customProperties: [{property: expression, value: "min(occurred_at) filter (where event_type = 'ordered')"}]
+      - {name: came_with_an_order, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It arrived as part of an order.", customProperties: [{property: measure, value: {any: ends_an_order}}]}
+      - {name: arrived_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the order arrived, UTC.", customProperties: [{property: measure, value: {min: occurred_at, where: [ends_an_order]}}]}
+      - name: bought_on
+        logicalType: date
+        physicalType: DATE
+        description: "The purchase date, as it was last stated."
+        customProperties: [{property: measure, value: {last: purchase_date, by: [place, event_id], where: [names_a_purchase_day]}}]
+      - name: acquired_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "Since when it was here, UTC. Null when nobody said."
+        customProperties: [{property: expression, value: "case when came_with_an_order then arrived_at when not was_ordered then day_begins(bought_on) end"}]
+      - name: settled_place
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Place of the event that settled its order."
+        customProperties: [{property: measure, value: {min: place, where: [settles_an_order]}}]
+      - name: settled_type
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What became of its order."
+        customProperties: [{property: measure, value: {first: event_type, by: [place, event_id], where: [settles_an_order]}}]
+      - name: settled_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "When that was, UTC. Null when nobody said."
+        customProperties: [{property: expression, value: "(list(occurred_at order by place, event_id) filter (where settles_an_order))[1]"}]
+      - {name: end_place, logicalType: integer, physicalType: INTEGER, description: "Place of the event that ended it.", customProperties: [{property: measure, value: {min: place, where: [is_the_end]}}]}
+      - {name: end_type, logicalType: string, physicalType: VARCHAR, description: "How it ended.", customProperties: [{property: measure, value: {first: event_type, by: [place, event_id], where: [is_the_end]}}]}
+      - name: end_at
+        logicalType: timestamp
+        physicalType: TIMESTAMP
+        description: "When it ended, UTC. Null when nobody said."
+        customProperties: [{property: expression, value: "(list(occurred_at order by place, event_id) filter (where is_the_end))[1]"}]
