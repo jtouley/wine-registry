@@ -101,14 +101,15 @@ twelve of these", "They came, one was broken".
 | Orders and shops | `add_order`, `update_order`, `get_orders`, `find_wine_shops` (United States, [needs a listing](docs/DATA_SOURCES.md#wine-shops)) |
 | What you think, and the web | `note_taste`, `what_they_said`, `save_web_pages` |
 
-A tool that changes your cellar first shows what it would save and waits for your yes. Where your app can't show the
-server's own question, that wait is up to the assistant. A detail that you state or correct, such as a colour or a
-price, is saved at once instead. What was saved can be taken back in one sentence; something you said, taken back by its
-id, goes at once.
+A tool that changes your cellar saves at once, and its answer names what was saved. What one call saved is taken back
+with one sentence ("undo that"), as is a taking back. Nothing is saved when it can't be told which bottle you mean, or
+when a new bottle may be one you have already: then you are asked. Where a new bottle goes, its year and its price can
+follow later. An assistant saves what you say has happened or is yours, not what you ask about or consider. One program
+can save only so much in a short time (`config/extraction.yaml`). If your app can ask before a tool that writes, its own
+setting does that.
 
-Before noting what you think of a wine, the assistant asks. To skip that question, put
-`taste: {note_without_asking: true}` in `profile.yaml`: in `lake/` on a computer; for the online server, at the top of your
-private dataset (edit it on Hugging Face, then restart the Space). It also holds your
+The private dataset may hold a `profile.yaml`, in `lake/` on a computer; for the online server it is at the top of your
+dataset (edit it on Hugging Face, then restart the Space). It holds your
 [other settings](docs/CLI.md#your-settings).
 
 ## What it can't do yet

@@ -1568,7 +1568,3 @@ def test_an_origin_that_makes_no_sense_is_not_let_in(lake: Lake, wrong: dict[str
 def test_the_axes_and_styles_of_the_contract_are_those_of_the_ontology():
     [rule] = [c for c in contracts.checks("raw_taste_readings") if c.id == "a_term_that_can_be"]
     assert all(f"'{term}'" in rule.sql for term in (*ontology.axes(), *vocabulary.styles()))
-
-
-def test_noting_without_asking_is_theirs_to_switch_on():
-    assert settings.config("recommendations")["taste"]["note_without_asking"] is False

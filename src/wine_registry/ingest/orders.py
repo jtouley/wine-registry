@@ -254,7 +254,7 @@ def _wine(change: Change, facts: Facts, line: str) -> tuple[str, bool]:
 class _Meant:
     """Which bottles are meant, as a person says it: of an order or a wine, so many or all that is still on order, and
     the day, if any was named. `besides` says that they are more than those that may be the same: how many these are.
-    `shown` are the bottles that the person said yes to, when they were asked: no others will do."""
+    `shown` are the bottles that were looked at before writing: no others will do."""
 
     order_id: str | None
     wine_id: str | None

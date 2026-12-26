@@ -1,20 +1,21 @@
-"""A detail that is corrected or added without a yes: what may be saved like that, and what is asked first.
+"""What a save may hold, and how much one program may save in a short time.
 
-A text on a label or a page can steer an assistant, and here no person looks before the lines are written. So only what
-take_back undoes as a whole goes this way, one bottle at a time, and what was not said by the person only fills a gap.
+No person is asked before a line is written, and a text on a label or a page can steer an assistant. So what was not said
+by the person never takes the place of what they said, take_back undoes a save as a whole, and a program that saves more
+than a person would is stopped for a while.
 """
 
 from __future__ import annotations
 
+import math
 import threading
 import time
-from collections.abc import Mapping
-from pathlib import Path
+from collections.abc import Hashable, Mapping
 from typing import Any
 
 from .. import settings
 from . import wines
-from .change import HERE, Change, as_kept
+from .change import Change, as_kept
 
 SAID = "said by the person"
 FOUND = "found elsewhere"
@@ -24,36 +25,63 @@ _WINDOW = ("peak_start", "peak_end", "window_override_reason")
 
 
 class Recent:
-    """Which wines were changed without a yes a moment ago, in this program alone."""
+    """What was saved a moment ago, in this program alone: each bottle counts one, and any other save one."""
 
     def __init__(self) -> None:
-        self._at: dict[Path, dict[str, float]] = {}
+        self._at: dict[Hashable, list[tuple[float, int]]] = {}
         self._lock = threading.Lock()
 
-    def too_many(self, root: Path, wine_id: str) -> bool:
+    def count(self, key: Hashable, saves: int = 1) -> None:
+        """Count what is about to be saved. Raises ValueError, saying when it goes on, when a limit was reached before:
+        what begins under a limit is saved as a whole."""
         now = time.monotonic()
+        limits = settings.config("extraction")["saving"]["limits"]
         with self._lock:
-            others = [at for wine, at in self._at.get(root, {}).items() if wine != wine_id]
-        return any(
-            sum(at >= now - limit["within_seconds"] for at in others) >= limit["wines"]
-            for limit in settings.config("extraction")["quiet_changes"]["limits"]
-        )
+            done = self._at.setdefault(key, [])
+            done[:] = [one for one in done if one[0] > now - max(x["within_seconds"] for x in limits)]
+            waits = [_wait(done, now, limit) for limit in limits]
+            if wait := max(waits):
+                raise ValueError(
+                    "Nothing was saved: this program has saved more in a short time than a person does. It goes on in"
+                    f" {math.ceil(wait / 60)} minutes."
+                )
+            done.append((now, saves))
 
-    def add(self, root: Path, wine_id: str) -> None:
-        with self._lock:
-            self._at.setdefault(root, {})[wine_id] = time.monotonic()
+
+def _wait(done: list[tuple[float, int]], now: float, limit: Mapping[str, int]) -> float:
+    """Seconds until less than the limit was saved within its time."""
+    within = [one for one in done if one[0] > now - limit["within_seconds"]]
+    total = sum(saves for _, saves in within)
+    wait = 0.0
+    for at, saves in within:
+        if total < limit["saves"]:
+            break
+        total, wait = total - saves, at + limit["within_seconds"] - now
+    return wait
 
 
 def refuse_what_cannot_be_said(
-    change: Change, wine_id: str, facts: Mapping[str, Any], note: str | None, came_from: str
+    change: Change, wine_id: str, facts: Mapping[str, Any], details: Mapping[str, Any], came_from: str
 ) -> None:
-    """What was found or read never takes the place of what the owner stated, and what was found names its source."""
+    """What was found or read never takes the place of what the owner stated, says nothing that only they know, and names
+    its source when it was found."""
+    if not all(map(_short, (*facts.values(), *details.values()))):
+        raise ValueError("Nothing was written: a text is too long, or has signs that do not show.")
+    if came_from == SAID:
+        return
+    note = details.get("note")
     if came_from == FOUND and not note:
         raise ValueError(
             "Nothing was written: say in `note` where you found it, such as the name of the page."
         )
-    if came_from == SAID:
-        return
+    if came_from == FOUND and len(str(note)) > settings.config("extraction")["saving"]["longest_source"]:
+        raise ValueError("Nothing was written: `note` holds the name of the source and nothing else.")
+    theirs_alone = [*(details.keys() - {"note"}), *(set(_WINDOW) & facts.keys())]
+    if theirs_alone or (note and not (came_from == FOUND and facts)):
+        raise ValueError(
+            "Nothing was written: where a bottle is, what was paid, its drinking years and a note of its own are only"
+            " what they say. Send it as said by the person when they said it."
+        )
     wine = change.wines.get(wine_id, {})
     year = any(change.said_by(wine_id, f) in wines.THE_OWNER for f in wines.OF_THE_YEAR)
     theirs = [
@@ -101,75 +129,10 @@ def news(
     return new_facts, new_details
 
 
-def sorted_out(
-    change: Change,
-    bottle: Mapping[str, Any],
-    facts: Mapping[str, Any],
-    details: Mapping[str, Any],
-    came_from: str,
-    recent: Recent,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
-    """What there is to write without a yes, and the answer instead when nothing is to be written now: it is on record
-    already, or it is shown to them first."""
-    facts, details = news(change, bottle, facts, details, came_from)
-    held = None
-    if not facts and not details:
-        held = {"bottle_id": bottle["bottle_id"], "wine_id": bottle["wine_id"], "already_so": True}
-    elif why := why_ask(change, bottle["wine_id"], facts, details, came_from, recent):
-        held = {"recorded": False, "ask_first": why}
-    return facts, details, held
-
-
-def why_ask(
-    change: Change,
-    wine_id: str,
-    facts: Mapping[str, Any],
-    details: Mapping[str, Any],
-    came_from: str,
-    recent: Recent,
-) -> str | None:
-    """Why the person is asked before this is written, or None when it goes at once."""
-    wine = change.wines.get(wine_id, {})
-    checks = {
-        "another year makes the bottle another wine": {"vintage", "is_nv"} & facts.keys(),
-        "a long text, or one with signs that do not show": not all(
-            map(_short, (*facts.values(), *details.values()))
-        ),
-        "it was not said by the person": came_from != SAID and _more_than_a_gap(wine, facts, details),
-        # A note of its own, or one of a label, is free text that nobody stated and nothing checks.
-        "a note that they did not give": "note" in details
-        and came_from != SAID
-        and (came_from != FOUND or not facts),
-        "more than the name of a source": came_from == FOUND
-        and len(details.get("note", "")) > _longest_source(),
-        "a place that nothing is in yet": _is_new(change, details.get("storage_unit")),
-        "several wines were changed a moment ago": recent.too_many(change.lake.root, wine_id),
-    }
-    return next((why for why, holds in checks.items() if holds), None)
-
-
-def _more_than_a_gap(wine: Mapping[str, Any], facts: Mapping[str, Any], details: Mapping[str, Any]) -> bool:
-    """Whether it does more than state what nobody has: it replaces or contradicts something, says when to drink the
-    wine, or says something of the bottle, whose lines do not tell who said them."""
-    replaces = any(wine.get(f) not in (None, []) for f in facts)
-    contradicts = any(wines.unlike(f, facts, wine) for f in wines.TRAITS if f in facts)
-    return replaces or contradicts or bool({*_WINDOW} & facts.keys()) or bool(details.keys() - {"note"})
-
-
 def _short(value: Any) -> bool:
     texts = [str(v) for v in value] if isinstance(value, list) else [str(value)]
     longest = settings.config("extraction")["max_text_characters"]
     return len(texts) <= 15 and all(len(t) <= longest and t.isprintable() for t in texts)
-
-
-def _longest_source() -> int:
-    return int(settings.config("extraction")["quiet_changes"]["longest_source"])
-
-
-def _is_new(change: Change, unit: str | None) -> bool:
-    """A place without a name or a bottle, while others are in use: it can be a slip for one of those."""
-    held = {b["storage_unit"] for b in change.bottles.values() if b["status"] in HERE and b["storage_unit"]}
-    return bool(unit and held and unit not in held and not change.units.get(unit, {}).get("storage_name"))
 
 
 def _alike(on_record: Any, value: Any) -> bool:

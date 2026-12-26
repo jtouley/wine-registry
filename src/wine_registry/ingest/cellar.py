@@ -11,7 +11,7 @@ import re
 import uuid
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -2432,7 +2432,7 @@ def add_bottle(
     *,
     quantity: int = 1,
     was_read: bool = False,
-    unless_within: timedelta | None = None,
+    besides: int | None = None,
     check: bool = False,
     filled_in: Collection[str] = (),
     **fields: Any,
@@ -2444,8 +2444,9 @@ def add_bottle(
 
     `filled_in` names what an assistant saw or knew, which nobody said: it is recorded as a reading, never as the owner's.
 
-    `unless_within`: a bottle that was added with the same words that short a time ago is taken for this very call, which
-    came twice. Nothing is added then, and `already_recorded` names it. `check` writes nothing.
+    `besides`: how many bottles that may be of this wine are here already, as far as the caller knows. When there are
+    some and it is another number, nothing is added and `may_be_here` names them: the same call sent twice adds one
+    bottle. None: add it without looking. `check` writes nothing.
     """
     if quantity < 1:
         raise ValueError("Say how many bottles, at least one.")
@@ -2453,8 +2454,8 @@ def add_bottle(
     if not facts.get("producer"):
         raise ValueError("A bottle needs at least a producer.")
     with changing(lake, dry_run=check) as change:
-        if unless_within and (before := _added_since(change, facts, details, change.now - unless_within)):
-            return {"already_recorded": before}
+        if besides is not None and (here := _may_be_here(change, facts)) and len(here) != besides:
+            return {"recorded": False, "may_be_here": here}
         _say_what_is_here(change, facts)
         source = "extraction" if was_read else "owner"
         bottle_id, identity = _acquire(change, facts, source, details, filled_in=filled_in)
@@ -2472,18 +2473,18 @@ def add_bottle(
     }
 
 
-def _added_since(change: Change, facts: Facts, details: Mapping[str, Any], since: datetime) -> str | None:
-    """A bottle that is here, of this wine and with the same place, price, shop and day, added since then. One that came
-    with an order is none: nobody added it, and it can be there beside a new one."""
-    wine_id = wines.identify(facts, change.wines).wine_id
-    said = {k: as_kept(v) for k, v in details.items() if k != "note"} | {"wine_id": wine_id}
-    for event in change.events.values():
-        added = event["event_type"] == "acquired" and event["order_id"] is None
-        if added and event["recorded_at"] >= as_kept(since):
-            bottle = change.bottles.get(event["bottle_id"])  # none when it was taken back since
-            if bottle and all(as_kept(bottle.get(k)) == v for k, v in said.items()):
-                return str(event["bottle_id"])
-    return None
+def _may_be_here(change: Change, facts: Facts) -> list[dict[str, Any]]:
+    """The bottles that are here, or on order, and may be of this wine."""
+    found = []
+    for bottle_id, bottle in change.bottles.items():
+        wine = change.wines.get(bottle["wine_id"], {})
+        if bottle["status"] not in (*HERE, "on_order"):
+            continue
+        if wines.may_be(facts, wine) or wines.same_wine(facts, wine):
+            since = str(settings.day_of(bottle["status_recorded_at"]))
+            about = {k: bottle[k] for k in ("status", "storage_unit")}
+            found.append({"bottle_id": bottle_id, "wine": wines.name(wine), "on_record_since": since} | about)
+    return found
 
 
 def update_bottle(
@@ -2492,7 +2493,7 @@ def update_bottle(
     *,
     check: bool = False,
     came_from: str = quiet.SAID,
-    at_once: quiet.Recent | None = None,
+    only_news: bool = False,
     **fields: Any,
 ) -> dict[str, Any]:
     """Record where a bottle is, what it cost, or a detail that was wrong or missing. Only what is given changes.
@@ -2501,8 +2502,8 @@ def update_bottle(
     corrected on the wine itself, for all its bottles, unless the corrected names are those of a wine on record. For a
     bottle that is another wine than the rest, use move_to_wine. `check` only says what it would touch.
 
-    `came_from` is one of quiet.SOURCES: what the person did not say never goes before what they did. With `at_once`
-    nothing was shown to them: only what is new is written, and what has to be asked first comes back as `ask_first`.
+    `came_from` is one of quiet.SOURCES: what the person did not say never goes before what they did. With `only_news`
+    what is on record already is not written again, and `changed` names what was.
     """
     facts, details = split(fields)
     if not facts and not details:
@@ -2510,24 +2511,20 @@ def update_bottle(
     with changing(lake) as change:
         bottle = change.bottle(bottle_id)
         _refuse_to_place_a_gone_bottle(bottle, details)
-        quiet.refuse_what_cannot_be_said(change, bottle["wine_id"], facts, details.get("note"), came_from)
-        if at_once:
-            facts, details, held = quiet.sorted_out(change, bottle, facts, details, came_from, at_once)
-            if held:
-                return held
+        quiet.refuse_what_cannot_be_said(change, bottle["wine_id"], facts, details, came_from)
+        if only_news:
+            facts, details = quiet.news(change, bottle, facts, details, came_from)
+            if not facts and not details:
+                return {"bottle_id": bottle_id, "wine_id": bottle["wine_id"], "already_so": True}
         changed = [*facts, *details]
         source = quiet.SOURCES[came_from]
         wine_id = _correct_wine(change, bottle, facts, source) if facts else bottle["wine_id"]
-        if at_once and wine_id != bottle["wine_id"]:
-            return {"recorded": False, "ask_first": "it would make the bottle another wine"}
         vintage = change.wines.get(wine_id, {}).get("vintage")
         refuse_bought_before_the_vintage(vintage, details.get("purchase_date") or _bought(bottle))
 
         _lines_of_a_bottle(change, bottle, wine_id, details)
         change.check() if check else change.write()
-        if at_once:
-            at_once.add(lake.root, wine_id)  # before the next writer looks
-    return _updated(change, bottle, wine_id) | ({"changed": changed} if at_once else {})
+    return _updated(change, bottle, wine_id) | ({"changed": changed} if only_news else {})
 
 
 def _lines_of_a_bottle(
