@@ -11,37 +11,16 @@ layers:
   mart: {dir: marts}
   # A shape other code reads, that dbt does not build.
   interface: {dir: null}
-custom_properties: [atMostTogether, default, lakePath, sameIdAgain]
+custom_properties: [atMostTogether, default, lakePath, sameIdAgain, stagedBy]
 handwritten: allow
 enum_severity: error
 # The app rebuilds while its owner waits for an answer, and dbt is slow to start each of nearly 400 tests.
 tests_per: table
 build: {served_layers: [mart]}
 layer_exceptions:
-  int_drink_windows: "reads ontology reference files with staged(); they have no staging model yet"
-  int_reference_words: "reads ontology reference files with staged(); they have no staging model yet"
-  int_review_codes: "reads ontology reference files with staged(); they have no staging model yet"
-  int_wine_claims: "reads ontology reference files with staged(); they have no staging model yet"
-  int_wine_appellations: "reads ontology reference files with staged(); they have no staging model yet"
-  int_wine_grapes: "reads ontology reference files with staged(); they have no staging model yet"
-  int_wine_styles: "reads ontology reference files with staged(); they have no staging model yet"
-  dim_reference_wines: "reads ontology reference files with staged(); they have no staging model yet"
-  dim_wine_shops: "reads the file of shops with staged(); it has no staging model yet"
-  mart_wine_names: "reads ontology reference files with staged(); they have no staging model yet"
-  mart_review_words: "reads ontology reference files with staged(); they have no staging model yet"
-  mart_wine_summaries: "reads ontology reference files with staged(); they have no staging model yet"
-  mart_recommendations: "reads ontology reference files with staged(); they have no staging model yet"
-  mart_review_queue: "reads ontology reference files with staged(); they have no staging model yet"
-  int_wine_enriched: "reads the mart dim_appellations, and ontology reference files with staged()"
-  int_likely_colours: "reads the marts dim_appellations and dim_reference_wines, and ontology reference files with staged()"
-  int_wine_traits: "reads the mart dim_appellations, and ontology reference files with staged()"
-  int_wine_gaps: "reads the mart dim_appellations"
-  int_page_facts: "reads ontology reference files with staged(); they have no staging model yet"
-  int_page_fit: "reads the mart dim_appellations, and ontology reference files with staged()"
-  int_wine_facts: "reads ontology reference files with staged(); they have no staging model yet"
+  int_likely_colours: "reads the mart dim_reference_wines"
   int_faulty_bottles: "reads every line of raw_bottle_events with staged(): the base model keeps the last one, not when it was first said"
   fct_tasting_notes: "reads every line of raw_tasting_notes with staged(): the base model keeps the last one, not when it was first said"
-  mart_wine_embeddings: "reads the embeddings file with staged(); it has no staging model yet"
 workarounds:
   src/wine_registry/contracts.py:
     issue: 2

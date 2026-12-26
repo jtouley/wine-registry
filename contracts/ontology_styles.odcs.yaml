@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_styles
+name: What a wine of a grape or a place is like
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "For a grape or a place in one colour: how the wine ages, tastes and is served."
+  usage: "Join scope, scope_id and colour. The style of a place goes before that of a grape."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it. A usual style, not a measurement."
+schema:
+  - name: ontology_styles
+    physicalName: ontology_styles
+    physicalType: table
+    logicalType: object
+    description: "One row per grape or place, and colour."
+    dataGranularityDescription: "One row per scope, scope_id and colour."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: scope, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "Whether it is the style of a grape or of a place.", enum: [{value: grape}, {value: appellation}]}
+      - {name: scope_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 2, required: true, description: "The grape or the place."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 3, required: true, description: "The colour of the wine.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: drink_from_years, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage until it is ready to drink."}
+      - {name: peak_start_years, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage until it is at the start of its peak."}
+      - {name: peak_end_years, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage until it is at the end of its peak."}
+      - {name: drink_by_years, logicalType: integer, physicalType: INTEGER, description: "Years after the vintage until it is to be drunk."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Acidity, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Minerality, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "Body, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Tannin, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "Oak, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "Ripeness of the fruit, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "Spice, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, description: "The coolest it is served, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, description: "The warmest it is served, °C."}
+      - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Minutes in a decanter.", logicalTypeOptions: {minimum: 0}}
+      - {name: glass, logicalType: string, physicalType: VARCHAR, description: "The glass it is served in, by its id in ontology/serving.yaml."}
+      - {name: style_text, logicalType: string, physicalType: VARCHAR, description: "The style in words, for the text similarity."}
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of style_text; key of mart_wine_embeddings."}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Whether it is the style of a sparkling wine."}
+      - {name: unlike_grape, logicalType: boolean, physicalType: BOOLEAN, description: "Whether the place makes another kind of wine than its grapes suggest: sweet, fortified or aged under flor."}

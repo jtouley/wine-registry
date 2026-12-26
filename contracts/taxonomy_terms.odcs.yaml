@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: taxonomy_terms
+name: Words that move an axis
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Words of a review that say more or less of an axis of the structure."
+  usage: "Look them up in the words of a text (macros/review_terms.sql)."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: taxonomy_terms
+    physicalName: taxonomy_terms
+    physicalType: table
+    logicalType: object
+    description: "One row per term."
+    dataGranularityDescription: "One row per term."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: term, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "One or two words."}
+      - {name: axis, logicalType: string, physicalType: VARCHAR, required: true, description: "The axis it moves.", enum: [{value: acidity}, {value: minerality}, {value: body}, {value: tannin}, {value: oak_level}, {value: fruit_ripeness}, {value: aromatic_spice}]}
+      - {name: effect, logicalType: number, physicalType: DOUBLE, required: true, description: "By how much, on the scale of 0 to 5."}

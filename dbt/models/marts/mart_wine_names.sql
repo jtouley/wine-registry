@@ -37,8 +37,8 @@ worded as (
         {{ words_of("concat_ws(' ', variety, appellation_label, w.region, w.country, p.hierarchy)") }} as other_words,
         place_key
     from (select *, {{ normalise("coalesce(place, '')") }} as place_key from named) as w
-    left join {{ staged('ontology_names') }} as n on n.name_norm = w.place_key
-    left join {{ staged('ontology_appellations') }} as p using (appellation_id)
+    left join {{ ref('ontology_names') }} as n on n.name_norm = w.place_key
+    left join {{ ref('ontology_appellations') }} as p using (appellation_id)
 ),
 
 keyed as (

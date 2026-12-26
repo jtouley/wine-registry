@@ -3,12 +3,12 @@
 -- place, when two thirds of them have one (likely_colour in config/recommendations.yaml). Never stated by anyone. A "same
 -- wine" needs a word of its own beyond the maker and the place: else the maker's other wine of the place would answer.
 with recursive appellations as (
-    select appellation_id, appellation_id as base_id, level, parent_id from {{ ref('dim_appellations') }}
+    select appellation_id, appellation_id as base_id, level, parent_id from {{ ref('ontology_appellations') }}
     union all
     -- A climat or cru counts as its appellation.
     select a.appellation_id, p.appellation_id, p.level, p.parent_id
     from appellations as a
-    inner join {{ ref('dim_appellations') }} as p on p.appellation_id = a.parent_id
+    inner join {{ ref('ontology_appellations') }} as p on p.appellation_id = a.parent_id
     where a.level in ('climat', 'cru_tier')
 ),
 
@@ -20,7 +20,7 @@ base as (
 placed as (
     select b.appellation_id, list_distinct(flatten(list(string_split(n.name_norm, ' ')))) as words
     from base as b
-    inner join {{ staged('ontology_names') }} as n on n.appellation_id in (b.appellation_id, b.base_id)
+    inner join {{ ref('ontology_names') }} as n on n.appellation_id in (b.appellation_id, b.base_id)
     group by b.appellation_id
 ),
 
@@ -37,12 +37,12 @@ wines as (
     from {{ ref('int_wine_facts') }} as c
     inner join {{ ref('int_wine_appellations') }} as r on r.wine_id = c.wine_id
     inner join base as b on b.appellation_id = r.appellation_id
-    inner join {{ ref('dim_appellations') }} as n on n.appellation_id = r.appellation_id
+    inner join {{ ref('ontology_appellations') }} as n on n.appellation_id = r.appellation_id
     left join placed as p on p.appellation_id = r.appellation_id
     -- A grape in the name tells its own colour, or none: nothing is guessed against it.
     where
         not exists (
-            select 1 from {{ staged('ontology_grape_names') }} as g
+            select 1 from {{ ref('ontology_grape_names') }} as g
             where contains(' ' || {{ normalise("concat_ws(' ', c.cuvee, c.appellation_label)") }} || ' ', ' ' || g.name_norm || ' ')
         )
 ),
@@ -55,7 +55,7 @@ labels as (
 places as (
     select l.appellation_label, b.base_id
     from labels as l
-    inner join {{ staged('ontology_names') }} as n on n.name_norm = l.name_norm
+    inner join {{ ref('ontology_names') }} as n on n.name_norm = l.name_norm
     inner join base as b on b.appellation_id = n.appellation_id
     qualify row_number() over (partition by l.appellation_label order by n.depth desc, b.base_id) = 1
 ),

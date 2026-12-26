@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_grapes
+name: Grapes and blends
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes and the kinds of blend that the ontology knows."
+  usage: "Join grape_id."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_grapes
+    physicalName: ontology_grapes
+    physicalType: table
+    logicalType: object
+    description: "One row per grape or kind of blend."
+    dataGranularityDescription: "One row per grape_id."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "Its id in ontology/grapes.yaml."}
+      - {name: name, logicalType: string, physicalType: VARCHAR, required: true, description: "Name as commonly written."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "The colour of a still wine of it; null for a blend that can be of any.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: colour_in_reviews, logicalType: string, physicalType: VARCHAR, description: "The colour of an outside source's wine of it, when neither the source nor colour says one.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: is_blend, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether it is a kind of blend."}

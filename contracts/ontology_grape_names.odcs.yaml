@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_grape_names
+name: What grapes are called
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every name of a grape, in the form names are matched in."
+  usage: "Join name_norm to a name that went through normalise."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_grape_names
+    physicalName: ontology_grape_names
+    physicalType: table
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name_norm."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The name, normalised."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape or blend: a row of ontology_grapes."}

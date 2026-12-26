@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_wine_embeddings
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: text_sha
     data_type: varchar

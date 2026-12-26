@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: statement_sources
+name: Who a fact about a wine can come from
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The sources of raw_wine_records in the order they count."
+  usage: "Join source. Of two lines that state a field, that of the lower strength counts."
+  limitations: "Written at each build from the values of raw_wine_records.source and from config/web_facts.yaml."
+schema:
+  - name: statement_sources
+    physicalName: statement_sources
+    physicalType: table
+    logicalType: object
+    description: "One row per source."
+    dataGranularityDescription: "One row per source."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: source, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "A value of raw_wine_records.source."}
+      - {name: strength, logicalType: integer, physicalType: INTEGER, required: true, unique: true, description: "Its place in the order: 1 is the strongest.", logicalTypeOptions: {minimum: 1}}
+      - {name: is_weaker_than_a_page, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether what a web page says goes before it (weaker_than_a_page in config/web_facts.yaml)."}

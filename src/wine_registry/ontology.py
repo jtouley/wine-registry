@@ -856,41 +856,11 @@ def text_axes(text: str, *, mentions: bool = True) -> dict[str, float]:
 
 
 @cache
-def _staged_columns() -> dict[str, dict[str, str]]:
-    def columns(kind: str, *names: str) -> dict[str, str]:
-        return dict.fromkeys(names, kind)
-
+def _staged_columns() -> dict[str, Mapping[str, str]]:
+    """The files `stage` writes, each with the columns of its contract."""
+    found = (contracts.load(name) for name in contracts.names())
     return {
-        "ontology_appellations": contracts.load("dim_appellations").columns,
-        "ontology_names": columns("VARCHAR", "name_norm", "appellation_id") | columns("INTEGER", "depth"),
-        # The role is tier, added, colour (with the colour), sparkling, grape_filler or after_a_blend.
-        "ontology_label_words": columns("VARCHAR", "word", "role", "colour"),
-        "ontology_rose_places": columns("VARCHAR", "appellation_id"),
-        "ontology_styles": columns("VARCHAR", "scope", "scope_id", "colour")
-        | columns("INTEGER", *_CURVE)
-        | columns("DOUBLE", *axes(), *_SERVE)
-        | columns("INTEGER", "decant_minutes")
-        | columns("VARCHAR", "glass", "style_text", "text_sha")
-        | columns("BOOLEAN", "is_sparkling", "unlike_grape"),
-        # The colour of an outside source's wine when neither it nor the grape says one (grapes.yaml).
-        "ontology_grapes": columns("VARCHAR", "grape_id", "name", "colour", "colour_in_reviews")
-        | columns("BOOLEAN", "is_blend"),
-        "ontology_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
-        "ontology_label_blends": columns("VARCHAR", "name_norm", "grape_id"),
-        # Only for names read from a label, and only when ontology_grape_names does not have them.
-        "ontology_cut_grape_names": columns("VARCHAR", "name_norm", "grape_id"),
-        "ontology_implied_grapes": columns("VARCHAR", "appellation_id", "colour", "grape_id"),
-        "ontology_made_as": columns("VARCHAR", "colour", "grape_id"),
-        "ontology_serving": columns("VARCHAR", "colour") | columns("DOUBLE", *_SERVE),
-        "ontology_short_names": columns("VARCHAR", "grape_id", "may_mean"),
-        "vintage_shifts": columns("VARCHAR", "appellation_id", "colour")
-        | columns("INTEGER", "vintage", "shift_years")
-        | columns("VARCHAR", "note"),
-        "taxonomy_terms": columns("VARCHAR", "term", "axis") | columns("DOUBLE", "effect"),
-        # A negating word with its factor; a word that is passed over has none.
-        "taxonomy_negation": columns("VARCHAR", "word") | columns("DOUBLE", "factor"),
-        # The words a portrait counts, each with the code it is counted under.
-        "taxonomy_words": columns("VARCHAR", "term", "code"),
+        contract.name: contract.columns for contract in found if contract.custom("stagedBy") == "ontology"
     }
 
 
@@ -954,6 +924,7 @@ def stage(lake: Lake, staged: Path) -> None:
             {"word": w, "factor": factor if w in negating else None} for w in sorted(negating | passed_over)
         ],
         "taxonomy_words": [{"term": t, "code": c} for t, c in _portrait_words().items()],
+        "statement_sources": _statement_sources(),
     }
     for table, columns in _staged_columns().items():
         schema = pa.schema([(column, _ARROW[kind]) for column, kind in columns.items()])
@@ -976,6 +947,15 @@ def words_that_tell_no_grape() -> frozenset[str]:
     """Those in the names of many grapes, colours among them."""
     fillers = settings.ontology("name_normalisation")["grape_name_fillers"]
     return frozenset({w for w, _ in _colour_words()} | {*fillers})
+
+
+def _statement_sources() -> list[dict[str, Any]]:
+    """Who a fact about a wine can come from, strongest first."""
+    weaker = settings.config("web_facts")["weaker_than_a_page"]
+    return [
+        {"source": source, "strength": strength, "is_weaker_than_a_page": source in weaker}
+        for strength, source in enumerate(contracts.enum("raw_wine_records", "source"), start=1)
+    ]
 
 
 def _telling_words() -> list[dict[str, Any]]:

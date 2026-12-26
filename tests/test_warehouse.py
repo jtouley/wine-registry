@@ -3029,8 +3029,8 @@ def test_the_kept_marts_name_every_staged_file_they_read():
             read |= set(re.findall(r"staged\('(\w+)'\)", sql))
             upstream = set(re.findall(r"ref\('(\w+)'\)", sql))
             todo += upstream
-            # A model that is not skipped with them must be a view: it would be rebuilt under them.
-            assert all(u in models or f"/staging/{u}.sql" in _path(u) for u in upstream)
+            # Any other model they read is one staged file as it is, whose content decides whether they are kept.
+            assert all(u in models or f"/base/{u}.sql" in _path(u) for u in upstream)
         assert read == set(files)
 
 
@@ -3096,7 +3096,7 @@ REVIEWED = {
 def _colours_of_reviews(rendered: Rendered, reviews: list[str], variety: str) -> dict[str, str]:
     con = duckdb.connect()
     con.execute(
-        "CREATE TABLE stg_reference_corpus AS SELECT t AS reference_id, t AS note_text, $variety AS variety"
+        "CREATE TABLE corpus AS SELECT t AS reference_id, t AS note_text, $variety AS variety"
         " FROM (SELECT unnest($reviews::VARCHAR[]) AS t)",
         {"reviews": reviews, "variety": variety},
     )
@@ -3174,9 +3174,8 @@ def test_the_grapes_of_a_wine_are_put_together_alike_in_python_and_in_sql(
     lines = [nothing | says(wine, **made_of) for wine, (made_of, _, _) in SHARES.items()]
     lines += [nothing | says(wine, source, 5, **said) for wine, (source, said) in SAID_TOO.items()]
     con = duckdb.connect()
-    con.execute(
-        f"CREATE TABLE ontology_grape_names AS FROM read_parquet('{tmp_path}/ontology_grape_names.parquet')"
-    )
+    for table in ("ontology_grape_names", "statement_sources"):
+        con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
     for table in ("raw_wine_records", "raw_bottle_events", "raw_tasting_notes"):
         types = ", ".join(f'"{name}" {kind}' for name, kind in contracts.load(table).columns.items())
         con.execute(f"CREATE TABLE {table} ({types})")
@@ -3301,7 +3300,6 @@ def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: 
     texts += DENIED
     con.execute("CREATE TABLE notes_in AS SELECT unnest(?::VARCHAR[]) AS note_text", [texts])
     con.execute("CREATE TABLE corpus AS SELECT note_text AS reference_id, note_text FROM notes_in")
-    con.execute("CREATE VIEW stg_reference_corpus AS FROM corpus")
     sql = rendered(Path(_path("int_reference_words")).read_text())
     moved = {row["reference_id"]: row for row in con.sql(sql).to_arrow_table().to_pylist()}
     for text in texts:

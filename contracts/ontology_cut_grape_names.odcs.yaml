@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_cut_grape_names
+name: Names of grapes that a photo cut short
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The beginnings and ends of names that can only be of one grape."
+  usage: "Only for a name read from a label, and only when ontology_grape_names does not have it."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_cut_grape_names
+    physicalName: ontology_cut_grape_names
+    physicalType: table
+    logicalType: object
+    description: "One row per part of a name."
+    dataGranularityDescription: "One row per name_norm."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The part of the name, normalised."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape or blend: a row of ontology_grapes."}

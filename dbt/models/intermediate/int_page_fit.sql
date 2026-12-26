@@ -4,11 +4,11 @@
 -- What a name of a place means. A country is none of a wine's label, so ontology_names leaves it out.
 with nodes as (
     select n.name_norm, a.hierarchy, a.colours, false as is_country
-    from {{ staged('ontology_names') }} as n
-    inner join {{ ref('dim_appellations') }} as a on a.appellation_id = n.appellation_id
+    from {{ ref('ontology_names') }} as n
+    inner join {{ ref('ontology_appellations') }} as a on a.appellation_id = n.appellation_id
     union all
     select distinct {{ normalise("s.called") }}, a.hierarchy, a.colours, true
-    from {{ ref('dim_appellations') }} as a
+    from {{ ref('ontology_appellations') }} as a
     cross join unnest(list_append(a.aliases, a.name)) as s (called)
     where a.level = 'country'
 ),

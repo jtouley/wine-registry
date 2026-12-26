@@ -16,7 +16,7 @@ with reviews as (
             when not regexp_matches(white_grape, '^ (?:{{ rules.states.rose | join("|") }}) $')
                 then replace(white_grape, ' ', '  ')
         end as white_wine
-    from {{ ref('stg_reference_corpus') }}
+    from {{ ref('corpus') }}
     where note_text is not null and variety is not null
 ),
 

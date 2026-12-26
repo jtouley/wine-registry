@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_label_blends
+name: Names of blends on a label
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What a label calls a kind of blend, such as Meritage."
+  usage: "Look for name_norm at the end of a name on a label."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_label_blends
+    physicalName: ontology_label_blends
+    physicalType: table
+    logicalType: object
+    description: "One row per name and the blend it can be of."
+    dataGranularityDescription: "One row per name_norm and grape_id."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The name, normalised."}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 2, required: true, description: "The kind of blend: a row of ontology_grapes."}

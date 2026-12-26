@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_implied_grapes
+name: Grapes whose ageing a place implies
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grape that tells how a wine of a place and colour ages, where the place has no curve of its own and nobody stated a grape."
+  usage: "Never as the grape of a wine."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_implied_grapes
+    physicalName: ontology_implied_grapes
+    physicalType: table
+    logicalType: object
+    description: "One row per place and colour."
+    dataGranularityDescription: "One row per appellation_id and colour."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The place: a row of ontology_appellations."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 2, required: true, description: "The colour of the wine.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape or blend: a row of ontology_grapes."}

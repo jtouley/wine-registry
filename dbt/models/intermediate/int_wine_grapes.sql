@@ -8,8 +8,8 @@ with stated as (
 named as (
     select s.wine_id, coalesce(g.grape_id, c.grape_id) as grape_id, {{ clean("s.name") }} as name, s.place, s.share
     from stated as s
-    left join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("s.name") }}
-    left join {{ staged('ontology_cut_grape_names') }} as c on g.grape_id is null and c.name_norm = {{ normalise("s.name") }}
+    left join {{ ref('ontology_grape_names') }} as g on g.name_norm = {{ normalise("s.name") }}
+    left join {{ ref('ontology_cut_grape_names') }} as c on g.grape_id is null and c.name_norm = {{ normalise("s.name") }}
 ),
 
 -- Two names of one grape count once, at the first place and with both shares. When one of them has none, how much there is

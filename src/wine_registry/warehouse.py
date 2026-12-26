@@ -316,7 +316,6 @@ def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
         "after_peak": settings.ontology("serving")["after_peak"],
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
         "recommendations": settings.recommendations(lake.root),
-        "sources": list(contracts.enum("raw_wine_records", "source")),
         "web_facts": settings.config("web_facts"),
         "portrait": settings.config("search")["portrait"],
         "page_mentions": settings.ontology("tasting_taxonomy")["mentions"],

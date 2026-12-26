@@ -21,7 +21,7 @@ with listed as (
         coalesce(operating_status = 'open', false) as is_open_stated,
         confidence,
         release
-    from {{ staged('wine_shops') }}
+    from {{ ref('wine_shops') }}
     -- What nobody states is taken for open, and is_open_stated says so.
     where is_a_shop and coalesce(operating_status, 'open') = 'open' and coalesce(confidence, 1) > 0
 )

@@ -16,7 +16,7 @@ with labels as (
 tiers as (
     select l.wine_id, l.cuvee, w.word, if(ends_with(l.label, w.word), l.label, l.label || ' ' || w.word) as label
     from labels as l
-    inner join {{ staged('ontology_label_words') }} as w
+    inner join {{ ref('ontology_label_words') }} as w
         on w.role = 'tier' and contains(l.cuvee, ' ' || w.word || ' ')
 ),
 
@@ -31,7 +31,7 @@ readings as (
 ),
 
 added as (
-    select coalesce(list(word), []) as words from {{ staged('ontology_label_words') }} where role = 'added'
+    select coalesce(list(word), []) as words from {{ ref('ontology_label_words') }} where role = 'added'
 ),
 
 plainer as (
@@ -52,8 +52,8 @@ found as (
         coalesce(n.appellation_id, m.appellation_id) as appellation_id,
         coalesce(n.depth, m.depth) as depth
     from plainer as p
-    left join {{ staged('ontology_names') }} as n on n.name_norm = p.name_norm
-    left join {{ staged('ontology_names') }} as m on m.name_norm = p.plain_name
+    left join {{ ref('ontology_names') }} as n on n.name_norm = p.name_norm
+    left join {{ ref('ontology_names') }} as m on m.name_norm = p.plain_name
 )
 
 select wine_id, appellation_id

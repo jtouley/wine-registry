@@ -7,7 +7,7 @@ with matched as (
         v.vintage is not distinct from w.vintage as same_vintage,
         row_number() over (partition by w.wine_id order by same_vintage desc, v.fetched_at desc, v.vivino_key) as closeness
     from {{ ref('int_wine_claims') }} as w
-    inner join {{ ref('stg_vivino') }} as v on v.wine_id = w.wine_id
+    inner join {{ ref('vivino_wines') }} as v on v.wine_id = w.wine_id
     where v.vintage is null or v.vintage = w.vintage
 )
 

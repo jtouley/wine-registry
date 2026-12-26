@@ -38,7 +38,7 @@ grapes as (
         from (
             select reading_id, grape_shares, unnest(grapes) as name, generate_subscripts(grapes, 1) as place from readings
         ) as r
-        left join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("r.name") }}
+        left join {{ ref('ontology_grape_names') }} as g on g.name_norm = {{ normalise("r.name") }}
     )
     group by reading_id, key
 ),
@@ -64,7 +64,7 @@ statements as (
         b.names, b.shares, b.knows_all_grapes
     from readings as r
     left join blends as b on b.reading_id = r.reading_id
-    left join {{ staged('ontology_names') }} as n on n.name_norm = {{ normalise("r.appellation_label") }}
+    left join {{ ref('ontology_names') }} as n on n.name_norm = {{ normalise("r.appellation_label") }}
     {{ "union all" if not loop.last }}
     {% endfor %}
 ),

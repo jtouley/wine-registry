@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: taxonomy_negation
+name: Words that deny
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Words that turn the next one round, and words that only stand between the two."
+  usage: "Pass over the words without a factor, then multiply by that of the word before a term."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: taxonomy_negation
+    physicalName: taxonomy_negation
+    physicalType: table
+    logicalType: object
+    description: "One row per word."
+    dataGranularityDescription: "One row per word."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: word, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The word."}
+      - {name: factor, logicalType: number, physicalType: DOUBLE, description: "What the effect of the next term is multiplied by; null for a word that is passed over."}

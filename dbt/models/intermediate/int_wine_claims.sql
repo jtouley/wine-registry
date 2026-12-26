@@ -25,13 +25,12 @@ mistaken as (
 ranked as (
     select
         -- A photo that shows no sign of a sparkling wine does not say that the wine is still.
-        * replace (case when is_sparkling or source <> 'extraction' then is_sparkling end as is_sparkling),
-        row_number() over (
-            partition by wine_id
-            order by list_position({{ var("sources") }}, source), recorded_at desc, record_id
-        ) as strength
-    from {{ ref('raw_wine_records') }}
-    where wine_id not in (select wine_id from mistaken)
+        r.* replace (case when r.is_sparkling or r.source <> 'extraction' then r.is_sparkling end as is_sparkling),
+        s.is_weaker_than_a_page,
+        row_number() over (partition by r.wine_id order by s.strength, r.recorded_at desc, r.record_id) as strength
+    from {{ ref('raw_wine_records') }} as r
+    inner join {{ ref('statement_sources') }} as s on s.source = r.source
+    where r.wine_id not in (select wine_id from mistaken)
 ),
 
 -- The grapes that each line names, by id in the ontology, else by normalised name.
@@ -39,7 +38,7 @@ named_grapes as (
     select r.wine_id, r.strength, r.recorded_at, r.name, r.place, r.grape_shares[r.place] as share,
         coalesce(g.grape_id, {{ normalise("r.name") }}) as grape
     from (select *, unnest(grapes) as name, generate_subscripts(grapes, 1) as place from ranked) as r
-    left join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("r.name") }}
+    left join {{ ref('ontology_grape_names') }} as g on g.name_norm = {{ normalise("r.name") }}
 ),
 
 blends as (
@@ -88,8 +87,7 @@ merged as (
         list_filter([
             {% for fact in ["appellation_label", "region_label", "country_label", "colour", "abv"] %}
             case
-                when list_contains({{ var("web_facts")["weaker_than_a_page"] }}, arg_min(source, strength) filter (where {{ fact }} is not null))
-                    then '{{ fact }}'
+                when arg_min(is_weaker_than_a_page, strength) filter (where {{ fact }} is not null) then '{{ fact }}'
             end{{ "," if not loop.last }}
             {% endfor %}
         ], lambda fact: fact is not null) as only_in_reference_data,

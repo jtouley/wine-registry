@@ -22,11 +22,11 @@ grapes as (
     union all
     select w.wine_id, m.grape_id, null, 'colour'
     from wines as w
-    inner join {{ staged('ontology_made_as') }} as m on m.colour = w.colour
+    inner join {{ ref('ontology_made_as') }} as m on m.colour = w.colour
     union all
     select w.wine_id, i.grape_id, 1, 'appellation'
     from wines as w
-    inner join {{ staged('ontology_implied_grapes') }} as i on i.appellation_id = w.appellation_id and i.colour = w.colour
+    inner join {{ ref('ontology_implied_grapes') }} as i on i.appellation_id = w.appellation_id and i.colour = w.colour
     where w.grapes_basis <> 'stated' and w.unknown_grapes = [] and w.label_blend is null
 ),
 
@@ -34,7 +34,7 @@ grape_styles as (
     select w.wine_id, w.told_sparkling, g.told_by, s.*
     from wines as w
     inner join grapes as g on g.wine_id = w.wine_id
-    inner join {{ staged('ontology_styles') }} as s
+    inner join {{ ref('ontology_styles') }} as s
         on s.scope = 'grape' and s.scope_id = g.grape_id and s.colour = w.colour
         and coalesce(s.is_sparkling = w.told_sparkling, true)
     qualify row_number() over (partition by w.wine_id order by g.place nulls last) = 1
@@ -112,10 +112,10 @@ select
             {% endfor %}
         ) as lacks_grape
 from wines as w
-left join {{ staged('ontology_styles') }} as a
+left join {{ ref('ontology_styles') }} as a
     on a.scope = 'appellation' and a.scope_id = w.appellation_id and a.colour = w.colour
     and (a.unlike_grape or coalesce(a.is_sparkling = w.told_sparkling, true))
 left join grape_styles as g on g.wine_id = w.wine_id and a.unlike_grape is not true
 left join told as t on t.wine_id = w.wine_id
 -- The usual range of the colour, for a still wine of which no more is known.
-left join {{ staged('ontology_serving') }} as c on c.colour = w.colour and not w.is_sparkling and a.unlike_grape is not true
+left join {{ ref('ontology_serving') }} as c on c.colour = w.colour and not w.is_sparkling and a.unlike_grape is not true

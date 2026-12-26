@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: vintage_shifts
+name: What a year did to the ageing
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "By how many years the wines of a place and a vintage ripen later or earlier than usual."
+  usage: "Join place, colour and vintage."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it. Each entry has its source in ontology/vintage_chart.yaml."
+schema:
+  - name: vintage_shifts
+    physicalName: vintage_shifts
+    physicalType: table
+    logicalType: object
+    description: "One row per place, colour and vintage."
+    dataGranularityDescription: "One row per appellation_id, colour and vintage."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The place: a row of ontology_appellations."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 2, required: true, description: "The colour of the wine.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, primaryKey: true, primaryKeyPosition: 3, required: true, description: "The year."}
+      - {name: shift_years, logicalType: integer, physicalType: INTEGER, required: true, description: "Years later; less than nothing is earlier."}
+      - {name: note, logicalType: string, physicalType: VARCHAR, description: "What the year was like, in a sentence for people."}

@@ -1,6 +1,6 @@
 -- One portrait for each wine on record, here, on order or gone (macros/portrait.sql), with what is usual for its kind.
 with blends as (
-    select grape_id from {{ staged('ontology_grapes') }} where is_blend
+    select grape_id from {{ ref('ontology_grapes') }} where is_blend
 ),
 
 -- The appellation a vineyard or a cru lies in: the sources name no finer place, so maker and kind go by it.
@@ -14,7 +14,7 @@ appellations as (
 
 grape_words as (
     select grape_id, list_distinct(flatten(list({{ words_of("name_norm") }}))) as words
-    from {{ staged('ontology_grape_names') }}
+    from {{ ref('ontology_grape_names') }}
     group by grape_id
 ),
 
@@ -76,12 +76,12 @@ page_texts as (
 
 page_plain as ({{ without("page_texts", var("not_tastes")) }}),
 
-page_notes as ({{ review_words("page_plain", staged('taxonomy_negation')) }}),
+page_notes as ({{ review_words("page_plain", ref('taxonomy_negation')) }}),
 
 page_codes as (
     select reference_id, list(code order by code) as codes
     from ({{ review_codes(
-        "page_notes", staged('taxonomy_terms'), staged('taxonomy_words'), staged('taxonomy_negation'), var("page_mentions")
+        "page_notes", ref('taxonomy_terms'), ref('taxonomy_words'), ref('taxonomy_negation'), var("page_mentions")
     ) }})
     group by reference_id
 ),
