@@ -118,12 +118,13 @@ def _acquire(
     of: Mapping[str, Any] | None = None,
     ids: tuple[str, str, str] | None = None,
     producer: str | None = None,
+    filled_in: Collection[str] = (),
 ) -> tuple[str, Identity]:
     """One new bottle of the wine described, which is a wine on record or becomes one. `of` names photo and label, and
     `producer` is the one the owner stated for it."""
     record_id, bottle_id, event_id = ids or (str(uuid.uuid4()) for _ in range(3))
     of = of or {}
-    identity = _state(change, facts, source, record_id, of, producer)
+    identity = _state(change, facts, source, record_id, of, producer, filled_in)
     _arrive(change, bottle_id, event_id, identity.wine_id, details, of)
     return bottle_id, identity
 
@@ -135,21 +136,31 @@ def _state(
     record_id: str,
     of: Mapping[str, Any],
     producer: str | None = None,
+    filled_in: Collection[str] = (),
 ) -> Identity:
     """What is described of a wine, which is a wine on record or becomes one. `of` names photo and label. A `producer` that
     the owner stated for a label without one is a statement of its own: the rest stays the word of the photo."""
-    identity = wines.identify(
-        facts | ({"producer": producer} if producer else {}), change.wines, change.names_before
-    )
+    described = facts | ({"producer": producer} if producer else {})
+    identity = wines.identify(described, change.wines, change.names_before)
+    if source == "owner" and filled_in:
+        identity = _as_stated(change, described, filled_in) or identity
     before = change.wines.get(identity.wine_id, {})
+    read = {}
+    if source == "owner":  # what nobody said is not the owner's word
+        read = _to_fill_in(change, facts, filled_in, identity.wine_id)
+        facts = {k: v for k, v in facts.items() if k not in filled_in}
     if source == "extraction":
         facts = _new_in(change, facts, identity.wine_id)
+        read = {k: v for k, v in facts.items() if k in filled_in}
     elif source == "owner":  # one more bottle by hand: the names on record stay as they are spelled there
         facts = {k: v for k, v in facts.items() if k not in wines.NAMES or before.get(k) is None}
     if producer and not _producer_is_stated(change, identity.wine_id, producer):
         change.state(identity.wine_id, "owner", producer=producer)
     if facts:
         change.state(identity.wine_id, source, record_id=record_id, **of, **facts)
+    change.filled += list(read)
+    if read and source == "owner":
+        change.state(identity.wine_id, "extraction", **read)
     after = change.wines[identity.wine_id]
     if changed := [f for f in wines.FIELDS if wines.unlike(f, before, after)]:
         said = "; ".join(_was(f, before, after) for f in changed)
@@ -157,6 +168,35 @@ def _state(
             f"The wine {identity.wine_id} is on record already, and this changes it for all its bottles: {said}."
         )
     return identity
+
+
+def _as_stated(change: Change, described: Facts, filled_in: Collection[str]) -> Identity | None:
+    """The wine on record that is meant by what was stated alone, when a filled-in detail speaks against it: it is no
+    other wine for what an assistant thought."""
+    plain = wines.identify(
+        {k: v for k, v in described.items() if k not in filled_in}, change.wines, change.names_before
+    )
+    wine = change.wines.get(plain.wine_id, {})
+    against = plain.known and any(wines.unlike(f, described, wine) for f in filled_in if f in described)
+    return plain if against else None
+
+
+def _to_fill_in(change: Change, facts: Facts, filled_in: Collection[str], wine_id: str) -> Facts:
+    """What of the filled-in details will hold: a detail that nobody stated, and that the name doesn't speak against."""
+    wine = change.wines.get(wine_id, {})
+    named = {k: v for k, v in (wine | facts).items() if k in wines.NAMES}
+    new = {k: v for k, v in facts.items() if k in filled_in and wine.get(k) in (None, [])}
+    kept = {k: v for k, v in new.items() if not wines.unlike(k, new, named)}
+    for name in filled_in:
+        stands = wine.get(name) if wine.get(name) not in (None, []) else None
+        if name in facts and name not in kept and (stands is None or wines.unlike(name, facts, wine)):
+            why = (
+                f"on record is {wines.worded(name, stands)}"
+                if stands is not None
+                else "the name says otherwise"
+            )
+            change.say(f"Not filled in: {name.replace('_', ' ')} {wines.worded(name, facts[name])}, {why}.")
+    return kept
 
 
 def _is_on_record_as(change: Change, wine_id: str, row: Mapping[str, Any], number: int) -> bool:
@@ -2394,12 +2434,15 @@ def add_bottle(
     was_read: bool = False,
     unless_within: timedelta | None = None,
     check: bool = False,
+    filled_in: Collection[str] = (),
     **fields: Any,
 ) -> dict[str, Any]:
     """Add bottles of one wine from what the owner states: fields of raw_wine_records, place, price, merchant, date, note.
 
     `was_read` says that the wine's name and details were read on a label or a photo of one. They are then recorded as
     that, and never go before what the owner said. What each bottle has holds for all of them.
+
+    `filled_in` names what an assistant saw or knew, which nobody said: it is recorded as a reading, never as the owner's.
 
     `unless_within`: a bottle that was added with the same words that short a time ago is taken for this very call, which
     came twice. Nothing is added then, and `already_recorded` names it. `check` writes nothing.
@@ -2413,7 +2456,8 @@ def add_bottle(
         if unless_within and (before := _added_since(change, facts, details, change.now - unless_within)):
             return {"already_recorded": before}
         _say_what_is_here(change, facts)
-        bottle_id, identity = _acquire(change, facts, "extraction" if was_read else "owner", details)
+        source = "extraction" if was_read else "owner"
+        bottle_id, identity = _acquire(change, facts, source, details, filled_in=filled_in)
         more = [str(uuid.uuid4()) for _ in range(quantity - 1)]
         for another in more:
             _arrive(change, another, str(uuid.uuid4()), identity.wine_id, details, {})
@@ -2423,6 +2467,7 @@ def add_bottle(
         "bottle_ids": [bottle_id, *more],
         "wines": [_shown(identity)],
         "fills_in": _stated(change).get(identity.wine_id, {}),
+        "filled": change.filled,
         "messages": change.messages,
     }
 

@@ -13,7 +13,7 @@ from typing import Any
 import duckdb
 
 from . import asked as asked_for
-from . import contracts, settings, upstream
+from . import contracts, portrait, settings, upstream
 from .asked import likely_grapes as likely_grapes
 
 _CELLAR = "mart_cellar_current"
@@ -22,6 +22,7 @@ WINDOW = ("drink_from", "peak_start", "peak_end", "drink_by")
 # What a list of bottles needs; the rest is there on request.
 _BRIEF = (
     *("bottle_id", "display_name", "colour", "region", "status", "storage_unit", "storage_name", "rack_slot"),
+    *("sweetness", "is_sparkling", "abv", "classification", "portrait", "note"),
     *(
         "grapes",
         "usual_grapes",
@@ -31,6 +32,7 @@ _BRIEF = (
         "purchase_price_usd",
         "no_year_on_record",
     ),
+    *("serve_temp_min_c", "serve_temp_max_c", "decant_minutes", "serving_warning"),
 )
 _QUEUED = (
     *(
@@ -157,8 +159,18 @@ _CALLED = {"region": "place", "storage_unit": "kept in"}
 def _all_bottles(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     return rows(
         con,
-        f"SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current ORDER BY display_name, bottle_id",
+        "SELECT c.*, q.serve_temp_min_c, q.serve_temp_max_c, q.decant_minutes, q.serving_warning"
+        f" FROM (SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current) AS c"
+        " LEFT JOIN mart_drink_now AS q USING (bottle_id)"
+        " ORDER BY c.display_name, c.bottle_id",
     )
+
+
+def told_colour(bottle: Mapping[str, Any]) -> str | None:
+    """The colour as it is said: one that is only likely is never said as if somebody had stated it."""
+    colour = bottle.get("colour")
+    likely = str(bottle.get("colour_basis") or "").startswith("likely")
+    return f"most likely {colour}" if colour and likely else colour
 
 
 def _tests(**asked: str | None) -> dict[str, Callable[[Mapping[str, Any]], bool]]:
@@ -178,7 +190,16 @@ def _meets(name: str, value: str, bottle: Mapping[str, Any]) -> bool:
 
 def for_people(bottle: Mapping[str, Any], *, full: bool = False) -> dict[str, Any]:
     """A bottle without what is not known about it, in short or in full; and which years of its window are estimates."""
-    known = {**bottle, "no_year_on_record": bottle.get("no_year_on_record") or None}
+    known = {
+        **bottle,
+        "no_year_on_record": bottle.get("no_year_on_record") or None,
+        "colour": told_colour(bottle),
+        "portrait": portrait.of_axes(bottle),
+    }
+    # That a wine is still says nothing that needs saying in short.
+    if not full:
+        known["is_sparkling"] = bottle.get("is_sparkling") or None
+    known.pop("colour_basis", None)
     shown = {k: v for k, v in known.items() if v not in (None, []) and (full or k in _BRIEF)}
     flags = [f"{year}_is_estimate" for year in WINDOW]
     kept = {k: v for k, v in shown.items() if k not in flags}
@@ -233,7 +254,8 @@ def in_short(bottles: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
         (
             _place(b),
             b["display_name"],
-            b["colour"] or "colour unknown",
+            told_colour(b) or "colour unknown",
+            str(b.get("sweetness") or "").replace("_", " "),
             "drink by " + f"{b['drink_by']}{' (estimate)' if b['drink_by_is_estimate'] else ''}"
             if b["drink_by"]
             else "no drinking window",
@@ -284,8 +306,9 @@ def drink_now(
     """
     check_limit(limit)
     tests = _tests(style=style).values()
-    kept = [b["bottle_id"] for b in _all_bottles(con) if all(test(b) for test in tests)]
-    return rows(
+    bottles = {b["bottle_id"]: b for b in _all_bottles(con)}
+    kept = [i for i, b in bottles.items() if all(test(b) for test in tests)]
+    queued = rows(
         con,
         "SELECT q.*, c.storage_name, c.no_year_on_record, c.facts_from_the_web FROM mart_drink_now AS q"
         f" JOIN (SELECT *, {_NO_YEAR} AS no_year_on_record FROM mart_cellar_current) AS c USING (bottle_id)"
@@ -293,10 +316,12 @@ def drink_now(
         f" ORDER BY {'q.drink_by NULLS LAST, ' if by_date else ''}q.queue_position LIMIT ?",
         [kept, limit],
     )
+    return queued
 
 
 def queue_for_people(queue: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """The queue without what is not known, nor what only a program needs."""
+    queue = [{**b, "colour": told_colour(b)} for b in queue]
     return [
         {
             k: contracts.meaning("dim_wines", k, b[k]) if k in ("glass", "serve_temp_basis") else b[k]

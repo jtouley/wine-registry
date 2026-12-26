@@ -31,6 +31,15 @@ _OF_AN_EVENT = (
     "photo_sha256",
 )
 _HAS_ITS_DAY = (*TASTINGS, "ordered", "arrived_broken", "cancelled")  # the one that somebody named, or none
+# Who stated a fact, and where a window is from, as a person would say it: the contracts' meanings speak of "the owner".
+_SAID_BY = {
+    "owner": "you told me",
+    "seed": "your own list of bottles",
+    "extraction": "read from a photo, or filled in by the assistant",
+    "order": "your order",
+    "openfoodfacts": "Open Food Facts",
+}
+_WINDOW_FROM = {"owner_override": "the years you gave; any marked as estimated are not yours"}
 
 
 def of_bottle(reading: Reading, bottle_id: str, here: Lake) -> dict[str, Any]:
@@ -104,6 +113,12 @@ def _stated(lines: Lake, wine_id: str) -> dict[str, Any]:
     return {name: _voices(name, holds[name], lines, notes) for name, lines in said.items() if lines}
 
 
+def notes_of(lake: Lake) -> dict[str, str]:
+    """The last note of each bottle, in the words it was recorded with."""
+    events = sorted(wines.latest(lake, _EVENTS).values(), key=lambda e: e["recorded_at"])
+    return {e["bottle_id"]: e["note"] for e in events if e.get("note")}
+
+
 def _voices(
     name: str, value: Any, lines: Sequence[Mapping[str, Any]], notes: Sequence[Mapping[str, Any]]
 ) -> dict[str, Any]:
@@ -117,7 +132,7 @@ def _voices(
 def _voice(line: Mapping[str, Any], notes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     photo = {"photo_sha256": line["photo_sha256"]} if line.get("photo_sha256") else {}
     recorded = _day(line["recorded_at"])
-    by = contracts.meaning(_WINES, "source", line["source"])
+    by = _SAID_BY[line["source"]]
     # What was found has its source in a note of the same change (quiet.py): it is not to be taken for a label.
     if line["source"] == "extraction" and not photo and (note := _noted_with(line, notes)):
         by = f"Not said by the owner. Noted with it: “{note}”"
@@ -168,7 +183,8 @@ def _window(bottle: Mapping[str, Any], wine: Mapping[str, Any]) -> dict[str, Any
     return {
         "drinking_window": {
             "value": years or None,
-            "from": contracts.meaning("dim_wines", "window_source", bottle["window_source"]),
+            "from": _WINDOW_FROM.get(bottle["window_source"])
+            or contracts.meaning("dim_wines", "window_source", bottle["window_source"]),
             "estimated_years": [year for year in years if bottle[f"{year}_is_estimate"]],
             **{k: wine[k] for k in ("window_note", "window_override_reason") if wine.get(k)},
         }

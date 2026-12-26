@@ -42,3 +42,6 @@ least_explained_to_name: {of_the_house: 0.4, of_another: 0.65} # to be named at 
 telling: 3.0 # a word worth less is no part of what tells a wine or a producer: about one producer in 20 uses it
 stated_weighs: 0.1 # among wines that fit alike, the one whose own name the question states most fully comes first
 too_many_producers: 5 # so many that all fit alike: the words are too general to name a wine
+
+# What a wine is like in words (portrait.py): from this an axis is said as high, to this as low. Estimates.
+portrait: {high_from: 3.5, low_to: 1.5}

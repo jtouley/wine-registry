@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: mart_on_order
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -35,6 +35,10 @@ models:
   - name: colour
     data_type: varchar
     description: Colour; null when nothing tells it.
+  - name: colour_basis
+    data_type: varchar
+    description: 'Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said
+      so.'
   - name: country
     data_type: varchar
     description: Country.

@@ -612,7 +612,11 @@ def _cellar(lake: Lake) -> list[dict[str, Any]] | None:
         return None
     with duckdb.connect() as con:
         wines = con.sql("SELECT * FROM read_parquet(?) ORDER BY wine_id", params=[str(path)])
-        return wines.to_arrow_table().to_pylist()
+        # A colour that is only likely must not rule out the wine it is looked for.
+        return [
+            w | {"colour": None} if str(w.get("colour_basis")).startswith("likely") else w
+            for w in wines.to_arrow_table().to_pylist()
+        ]
 
 
 # --- the table ------------------------------------------------------------------------------------------------------

@@ -101,40 +101,29 @@ UNTRUSTED = (
 )
 TASTE = (
     "When they say in passing what they think of a wine, or what they like, take it to note_taste without being asked. Its"
-    " answer says whether they want to be asked before it is kept. Never ask for a rating. What they said so far:"
-    " what_they_said."
+    " answer says whether they want to be asked before it is kept. Never ask for a rating."
 )
 _log = logging.getLogger(__name__)
 
 mcp: FastMCP = FastMCP(
     "wine-registry",
     instructions=(
-        "One person's wine cellar.\n"
-        "What they have: query_cellar. What to open: get_drink_now_queue. Which wine a label means, one or a whole photo of them: look_up_wine."
-        " Where a fact comes from: explain_bottle. How to read a photo: read_photo."
-        " What they ordered, and when it comes: get_orders. Where to buy near a place, and any shop they name:"
-        " find_wine_shops.\n"
-        "Changes, only when they asked for one: add_bottle, ingest_bottle_photo (several bottles in one photo),"
-        " update_bottle (place, price, a wrong or missing detail), log_tasting_event (opened, drunk, given away, corked or otherwise faulty),"
-        " add_order (bought and not here yet), update_order (it came, was cancelled or changed),"
-        " take_back (undo any of these)."
-        " Something is saved only when an answer has `recorded`.\n"
-        "Ask, don't conclude: whether a bottle is theirs, one they are drinking or one in a shop; which year it is, when"
-        " it cannot be seen; where a new bottle goes; what they paid, since a price tag does not say so. Put what you need"
-        " to know into one message, once; that they don't know is an answer. Days are theirs: pass on the date where"
-        " they are.\n"
+        "One person's wine cellar. They enjoy wine and are mostly on a phone: plain words. What a wine is like and whether"
+        " it suits them matter more to them than dates, and they shouldn't have to supply facts that can be found.\n"
+        "What they have: query_cellar. What a label means: look_up_wine. What to open: get_drink_now_queue. What they said"
+        " of wines and their taste: what_they_said. Where a fact comes from: explain_bottle. A photo: read_photo. Orders:"
+        " get_orders. Shops: find_wine_shops.\n"
+        "`theirs` says whether a wine is theirs. `portrait` says what it rests on, often the kind and not this bottle. A"
+        " 'most likely' colour is a guess from other wines, never saved. Years marked estimated are estimates. What is left"
+        " out is not known. Owning or buying a wine is not liking it.\n"
+        "Saved with update_bottle: a detail they state or correct, or one found that is certain. Only with their word:"
+        " add_bottle, ingest_bottle_photo (several bottles in one photo), log_tasting_event (opened, drunk, given away,"
+        " faulty), add_order (bought, not here yet), update_order, take_back (undo). Something is saved only when an answer"
+        " has `recorded`. Only they know whether a bottle is theirs, its year when it cannot be seen, where a new one goes"
+        " and what they paid. Days are theirs: pass on the date where they are.\n"
         f"{TASTE}\n"
-        "Look here before you search the web, and say which facts come from the web. What a page says of a wine is kept with"
-        " save_web_pages, so that nobody has to search for it again. When they name a shop to buy in, or because the label"
-        " tells too little to know which wine it is: ask find_wine_shops for it, with its town, and search that shop's own site,"
-        " for the words on the label when there is one. Once the wine is known, the shop stays out of every search about it."
-        " Show at most three wines with name, size, price and page, and ask which one it is, also when"
-        " only one fits. Take the year from the bottle or the person, never from the shop, and call a price 'online, store"
-        " not confirmed' unless the page names the store.\n"
-        "A bottle with no_year_on_record: ask for a photo of its label or capsule when you recommend or show that very"
-        " bottle. Of others say at most one line, with their number.\n"
-        "Owning or buying a wine is not liking it. Years of a drinking window are estimates where the answer says so:"
-        " call them that. What an answer leaves out is unknown: say so, don't fill it in. Pass on the notes.\n"
+        "Look here before you search the web, and keep what a page says with save_web_pages. A shop's price is 'online,"
+        " store not confirmed' unless the page names the store, and the year is never the shop's.\n"
         f"{UNTRUSTED}"
     ),
     mask_error_details=True,
@@ -772,6 +761,9 @@ def _what_is_added(given: Mapping[str, Any], how: Mapping[str, Any]) -> dict[str
         k: v for k, v in given.items() if k in _ALWAYS_SHOWN or not how["was_read"] or k in plan["fills_in"]
     }
     said = [_for_a_person(lake, m) for m in plan["messages"] if not m.startswith("A bottle was added beside")]
+    # A filled-in detail that will not hold is not shown as if it did, and `to know` says why.
+    shown = {k: v for k, v in shown.items() if k not in how["filled_in"] or k in plan["filled"]}
+    shown |= _marked_as_filled_in(shown, how["filled_in"])
     placed = {k: shown.pop(k, None) for k in ("storage_unit", "rack_slot")}
     came = f", {just_came} of them just arrived with an order" if just_came else ""
     return {
@@ -786,6 +778,15 @@ def _what_is_added(given: Mapping[str, Any], how: Mapping[str, Any]) -> dict[str
 YOU_HAVE = "you have already"
 NOT_KNOWN = "not known"
 _ALWAYS_SHOWN = {*wines.NAMES, "vintage", "is_nv", *OF_A_BOTTLE, "price", "note"}
+
+
+def _marked_as_filled_in(shown: Mapping[str, Any], filled_in: Mapping[str, str]) -> dict[str, str]:
+    """The lines that the person did not say, saying where they come from."""
+    return {
+        name: f"{_worded(shown[name])} ({how}, not said by you)"
+        for name, how in filled_in.items()
+        if name in shown
+    }
 
 
 def _where(lake: Lake, details: Mapping[str, Any]) -> dict[str, Any]:
@@ -829,19 +830,28 @@ async def add_bottle(
         Field(description="Where the wine's name and details come from."),
     ] = "said by the person",
     note: Note = None,
+    filled_in: Annotated[
+        dict[Literal["colour", "grapes", "sweetness", "is_sparkling"], CameFrom] | None,
+        Field(
+            description="For each of these that they did not say: `read on a label`, or `found elsewhere` when you saw it"
+            " in the photo or know it for certain of this very wine. What they say goes before it."
+        ),
+    ] = None,
     one_more: Annotated[
         bool,
         Field(description="True when the person says that it is one more bottle like the one just added."),
     ] = False,
     confirmation: Confirmation = None,
 ) -> dict[str, Any] | InputRequiredResult:
-    """Save a bottle to the person's cellar, or several of one wine, from a photo of its label that you read or from what
-    they say.
+    """Save a bottle of theirs that isn't on record to the person's cellar, or several of one wine, from a photo of its
+    label that you read or from what they say.
 
     First be sure that it is theirs and at home. When it could be one in a shop, or one they are drinking somewhere, ask.
     What they bought and is not here yet is for add_order, and what of it came for update_order: when some are on order that
-    may be the same, ask whether it is one of these. Give only what is printed or what they said: never guess. What is missing, the year or where it goes, ask for once, in one
-    message, and leave it out if they don't know. Leave out the price unless they say what they paid. "I bought it"
+    may be the same, ask whether it is one of these. Fill in what is printed or they said, and the colour and grapes you can see (the wine
+    through the glass) or know for certain of this very wine, saying so in `filled_in`. Otherwise never guess: a colour that is only
+    likely is left out, and the server works out the likely one. Ask once, in one
+    message, for the year or where it goes, and leave it out if they don't know. Leave out the price unless they say what they paid. "I bought it"
     without a day is today, by the date where they are. It shows them what would be saved and waits for a yes. It is
     saved only when the answer has `recorded`. A photo from the chat is not kept, so don't say that it is. When
     already_recorded comes back nothing was added: ask whether there is one more, and only then use one_more. When "you
@@ -870,6 +880,7 @@ async def add_bottle(
         "quantity": quantity,
         "was_read": came_from != "said by the person",
         "unless_within": None if one_more else REPEAT_WITHIN,
+        "filled_in": {k: v for k, v in (filled_in or {}).items() if v != quiet.SAID},
     }
     plan = await anyio.to_thread.run_sync(partial(_guarded, partial(_what_is_added, given, how)))
     if "already_recorded" in plan:
@@ -1103,7 +1114,7 @@ async def update_bottle(
     origin or alcohol. Only what is given changes.
 
     Call it as soon as they state or correct such a detail, without asking them first: it is saved at once, and the
-    answer has `done`, one short line to pass on; say nothing more of it. Give it also what you found or read that is
+    answer has `done`, which says what changed. Give it also what you found or read that is
     missing. Say in came_from who it is from, and for what you found put the source's name, and nothing else, in `note`.
     Only what is certain: never a guess or a likelihood. When it isn't clear which bottle they mean, ask that first.
 
@@ -1203,7 +1214,7 @@ async def _at_once(bottle_id: str, given: Mapping[str, Any], came_from: str) -> 
     if "recorded" not in answer:
         return answer
     then = "Nothing was written: this was on record already." if already else answer["next"]
-    return answer | {"done": line, "next": f"Pass on `done` and nothing more. {then}"}
+    return answer | {"done": line, "next": then}
 
 
 LONGEST_IN_THE_LINE = 60  # characters of a name in `done`
@@ -2277,6 +2288,42 @@ def _photo(image_path: str | None, image_base64: str | None) -> Path | bytes | N
 # --- reading --------------------------------------------------------------------------------------------------------
 
 
+def _not_built(reading: finished.Reading) -> list[dict[str, Any]]:
+    """The wines of bottles that are recorded and in no table yet, which an answer must not call missing."""
+    lake = Lake()
+    built = {
+        row["bottle_id"] for row in queries.rows(reading.con, "SELECT bottle_id FROM fct_cellar_inventory")
+    }
+    try:
+        known = wines.on_record(lake)
+        new = [
+            known.get(bottle["wine_id"], {})
+            for bottle_id, bottle in cellar.bottles(lake).items()
+            if bottle_id not in built and bottle["status"] in (*HERE, "on_order")
+        ]
+    except LakeError:  # lines of a newer version, which the notes of the answer say
+        return []
+    return [
+        {
+            "producer": w.get("producer"),
+            "vintage": w.get("vintage"),
+            "vintages": [w.get("vintage")],
+            "called": wines.name(w),
+        }
+        for w in new
+    ]
+
+
+def _whether_theirs(reading: finished.Reading, words: str) -> str:
+    """For words that found nothing under every filter: whether that is for the filters alone."""
+    if queries.query_cellar(reading.con, words=words):
+        return "in the cellar, and the other filters leave it out"
+    if len(words) > settings.config("search")["letters_of_a_label"]:
+        return "not on record"
+    [entry] = search.find_each(reading.con, [{"text": words}], recorded=_not_built(reading))
+    return entry.get("theirs", "not on record")
+
+
 @mcp.tool(title="Search the cellar", annotations=READ)
 def query_cellar(
     words: Annotated[
@@ -2301,7 +2348,9 @@ def query_cellar(
         ),
     ] = False,
 ) -> dict[str, Any]:
-    """The wines the person has, open bottles included. With no filter, all of them.
+    """The wines the person has, open bottles included. With no filter, all of them. Also for "shall I open this one?":
+    what it is like (portrait, and in full with in_full), where it is and how to serve it. what_they_said has their
+    taste.
 
     Many come as a short list by place, one line for each wine. A few come bottle by bottle, with the bottle_id that
     other tools ask for: narrow it down with `words` to get there. A whole case of one wine has them by place, under
@@ -2325,6 +2374,14 @@ def query_cellar(
         asked = {"words": words, "region": region, "grape": grape, "storage_unit": storage_unit}
         asked["drink_status"] = drink_status
         none = {} if found else queries.nothing_found(reading.con, **asked)
+        if words and not found:
+            none["theirs"] = _whether_theirs(reading, words)
+        elif 0 < len(found) <= queries.ONE_BY_ONE:
+            try:
+                notes = provenance.notes_of(Lake())
+            except LakeError:  # said by the notes of the answer
+                notes = {}
+            found = [b | {"note": notes.get(b["bottle_id"])} for b in found]
         return queries.listed(found, in_full=in_full) | none | queries.also_on_order(reading.con, **asked)
 
     return _read(find)
@@ -2399,7 +2456,8 @@ def look_up_wine(
     limit: Annotated[int, Field(ge=1, le=20, description="How many wines at most for each entry.")] = 3,
 ) -> dict[str, Any]:
     """Which wine a label means, and what the stored data knows of it: the person's own wines, also past ones and those on
-    order, and outside wines.
+    order, and outside wines. Give every label you read on a photo: each entry's `theirs` says whether it is in their
+    cellar.
 
     Look here before you search the web, and ask the person last. Each entry has `said`, what to make of it, and each wine
     `how_sure`. "same wine and year" or "same wine, other years": its facts hold, but a price or an alcohol is of the years and
@@ -2416,8 +2474,12 @@ def look_up_wine(
     """
 
     def find(reading: finished.Reading) -> dict[str, Any]:
-        found = search.find_each(reading.con, [{"text": label} for label in labels], limit=limit)
-        return {"labels": found, "outside_data": provenance.outside(reading.manifest)}
+        entries = [{"text": label} for label in labels]
+        found = search.find_each(reading.con, entries, limit=limit, recorded=_not_built(reading))
+        return {
+            "labels": found,
+            "outside_data": provenance.outside(reading.manifest),
+        }
 
     return _read(find)
 
@@ -2481,7 +2543,8 @@ def find_wine_shops(
 
 @mcp.tool(title="Where a fact comes from", annotations=READ)
 def explain_bottle(bottle_id: BottleId) -> dict[str, Any]:
-    """Everything known about one bottle, each fact with its source.
+    """Where the facts of one bottle come from, for "where does that come from?" or "why?". For what a bottle is, or
+    whether to open it, there is query_cellar.
 
     stated: who said or read what. worked_out: what follows from it, and by what rule. recorded: what happened to the
     bottle, with the notes made then, which often name the source of a correction. `on` is a day that somebody named;
@@ -2525,7 +2588,8 @@ def read_photo(
         ),
     ] = None,
 ) -> ToolResult:
-    """How to read a photo of wine, and the schema for what you read. Stores nothing.
+    """How to read a photo of wine, and the schema for what you read. Stores nothing. look_up_wine then says which
+    of the labels are in the cellar.
 
     You read the photo in the chat yourself: call this without a picture, for the instructions alone. This server gets no
     picture from the chat, so when something on it is too small to read, ask for a closer photo.

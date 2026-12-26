@@ -82,6 +82,13 @@ pairing:
 # How many days an opened bottle is taken to keep. An estimate: a sturdy red lasts longer, a sparkling wine not so long.
 open_bottle: {days: 5, days_sweet: 21}
 
+# The colour of a wine that nothing tells, from the outside wines (int_likely_colours): the share of the wines of its place
+# that must have one colour, and how many it takes to say anything of the place. Both were fixed before anything was
+# measured; on 500 held-out wines a share of two thirds was right for 273 of the 341 it named.
+likely_colour:
+  share: 0.6666
+  min_wines: 20
+
 # When two producer names are the same producer. Words that many names share are dropped before they are compared.
 matching:
   producer: 92 # 0 to 100, rapidfuzz token_sort_ratio; "Louis" and "Louise" are 91

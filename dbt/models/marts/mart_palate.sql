@@ -20,7 +20,10 @@ with liked as (
         sha256(n.note_text) as note_text_sha
     from {{ ref('fct_tasting_notes') }} as n
     inner join {{ ref('int_wine_enriched') }} as w on w.wine_id = n.wine_id
-    where n.personal_score_10 >= {{ threshold }} and not n.is_faulty
+    where
+        n.personal_score_10 >= {{ threshold }} and not n.is_faulty
+        -- What a likely colour gives a wine is not known of it, so it says nothing of a taste.
+        and not starts_with(w.colour_basis, 'likely')
 ),
 
 bought as (
@@ -34,7 +37,9 @@ bought as (
         style_text_sha,
         null as note_text_sha
     from {{ ref('int_wine_enriched') }}
-    where wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current and not {{ never_here("status") }})
+    where
+        wine_id in (select wine_id from {{ ref('int_bottle_states') }} where is_current and not {{ never_here("status") }})
+        and not starts_with(colour_basis, 'likely')
 ),
 
 tastes as (
