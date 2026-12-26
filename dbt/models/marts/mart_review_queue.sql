@@ -5,9 +5,21 @@ with bottles as (
 -- Wines a bottle is known to be now, or was to the last: one the owner re-identified is not asked about again. One on
 -- order is among them; one whose order came to nothing is not.
 known as (
-    select *
-    from {{ ref('int_wine_gaps') }}
-    where wine_id in (
+    select
+        w.*,
+        q.lacking,
+        q.questions,
+        n.name as place_name,
+        n.colours as place_colours,
+        d.window_source,
+        d.missing_peak_year,
+        d.a_stated_peak_year,
+        d.grape_note
+    from {{ ref('int_wine_enriched') }} as w
+    inner join {{ ref('int_wine_gaps') }} as q on w.wine_id = q.wine_id
+    inner join {{ ref('int_drink_windows') }} as d on w.wine_id = d.wine_id
+    left join {{ ref('ontology_appellations') }} as n on w.appellation_id = n.appellation_id
+    where w.wine_id in (
             select wine_id from {{ ref('int_bottles') }} where not came_to_nothing
         )
 ),

@@ -39,7 +39,12 @@ EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is expor
 # The marts that are kept, with the models that make them and the staged files those read.
 _OUTSIDE_WINES = (
     (
+        "int_tasting_terms",
+        "int_passed_words",
+        "int_review_texts",
+        "int_reference_terms",
         "int_reference_words",
+        "int_review_terms",
         "int_review_codes",
         "int_review_colours",
         "dim_reference_wines",

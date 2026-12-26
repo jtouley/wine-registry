@@ -184,7 +184,7 @@ def made_in(path: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 def _said_colour(label: Mapping[str, Any], path: Sequence[Mapping[str, Any]]) -> str | None:
-    """The colour a word of the label names, by the rule of dbt's int_wine_traits: behind the place any does ("Sancerre
+    """The colour a word of the label names, by the rule of dbt's int_wine_label_words: behind the place any does ("Sancerre
     Blanc"), in the wine's own name only one the place makes, and not a rose without its accent: that is a flower."""
     words = settings.ontology("name_normalisation")["colour_words"].values()
     written = {(ontology.normalise(w), c) for by_colour in words for c, ws in by_colour.items() for w in ws}

@@ -737,7 +737,7 @@ def _names_in_questions(
 
 
 def _likely_colour(graph: _Graph, appellation_id: str | None, grape_ids: Sequence[str]) -> str | None:
-    """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_traits works it out."""
+    """The only colour the appellation makes, else the one its grapes share, as dbt's int_wine_colours works it out."""
     made = graph.nodes[appellation_id]["colours"] if appellation_id in graph.nodes else []
     colours = {graph.grapes[g].get("colour") for g in grape_ids if g in graph.grapes} - {None}
     shared = colours.pop() if len(colours) == 1 else None

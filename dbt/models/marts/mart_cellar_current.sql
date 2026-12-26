@@ -62,10 +62,11 @@ select
     {% endfor %}
     w.structure_basis,
     w.stated_axes,
-    w.questions <> [] as needs_review,
+    q.questions <> [] as needs_review,
     date '{{ var("as_of") }}' as as_of
 from {{ ref('int_bottles') }} as b
-left join {{ ref('int_wine_gaps') }} as w on b.wine_id = w.wine_id
+left join {{ ref('int_wine_enriched') }} as w on b.wine_id = w.wine_id
+left join {{ ref('int_wine_gaps') }} as q on b.wine_id = q.wine_id
 left join {{ ref('int_drink_windows') }} as d on b.wine_id = d.wine_id
 left join {{ ref('int_vivino_matches') }} as v on b.wine_id = v.wine_id
 left join {{ ref('int_storage_units') }} as u on b.storage_unit = u.storage_unit

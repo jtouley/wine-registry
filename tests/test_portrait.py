@@ -10,6 +10,7 @@ from typing import Any
 
 import duckdb
 import pytest
+from conftest import made
 
 from wine_registry import contracts, mcp_server, ontology, portrait, queries, search, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings
@@ -472,13 +473,21 @@ def test_a_colour_or_a_place_is_not_a_taste(rendered: Callable[[str], str], tmp_
         "A lovely rose wine from Oak Knoll, near Clos de Tart and Chalk Hill.",
         "Scents of roses and rose petal.",
     ]
-    model = (settings.DBT / "models" / "intermediate" / "int_review_codes.sql").read_text()
     with duckdb.connect() as con:
         for name in ("taxonomy_terms", "taxonomy_words", "taxonomy_negation"):
             con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{tmp_path / name}.parquet')")
         con.execute("CREATE TABLE corpus (reference_id INTEGER, note_text VARCHAR)")
         con.executemany("INSERT INTO corpus VALUES (?, ?)", list(enumerate(texts)))
-        codes = dict(con.execute(rendered(model)).fetchall())
+        rows = made(
+            con,
+            rendered,
+            "int_tasting_terms",
+            "int_passed_words",
+            "int_review_texts",
+            "int_review_terms",
+            "int_review_codes",
+        )
+    codes = {row["reference_id"]: row["codes"] for row in rows}
     assert codes == {0: ["acidity+"], 2: ["aromatic_spice+", "taste:rose"]}
 
 

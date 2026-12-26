@@ -18,7 +18,7 @@ enum_severity: error
 tests_per: table
 build: {served_layers: [mart]}
 layer_exceptions:
-  int_likely_colours: "reads the mart dim_reference_wines"
+  int_outside_colours: "reads the mart dim_reference_wines"
   int_faulty_bottles: "reads every line of raw_bottle_events with staged(): the base model keeps the last one, not when it was first said"
   fct_tasting_notes: "reads every line of raw_tasting_notes with staged(): the base model keeps the last one, not when it was first said"
 workarounds:

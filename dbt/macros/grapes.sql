@@ -7,3 +7,13 @@
 {% macro made_of(colour) -%}
     case when {{ colour }} = 'orange' then 'white' else {{ colour }} end
 {%- endmacro %}
+
+{#- Whether a place makes wine of a colour: any, when nobody wrote down which it makes. -#}
+{% macro makes_colour(place_colours, colour) -%}
+    ({{ place_colours }} = [] or list_contains({{ place_colours }}, {{ colour }}))
+{%- endmacro %}
+
+{#- The style of a still wine says nothing about a sparkling one, nor the other way round. Where either is not known, it may. -#}
+{% macro alike_in_bubbles(style, wine) -%}
+    coalesce({{ style }}.is_sparkling = {{ wine }}.told_sparkling, true)
+{%- endmacro %}
