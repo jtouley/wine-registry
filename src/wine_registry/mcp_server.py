@@ -695,6 +695,8 @@ def _what_changes(bottle_id: str, given: Mapping[str, Any], came_from: str) -> t
             only_this = f"only this bottle, not your {alike} others of the wine"
             all_of_it = f"this bottle and your {alike} others of the same wine"
             lines["holds for"] = only_this if {"vintage", "is_nv"} & set(given) else all_of_it
+        if came_from != quiet.SAID:
+            lines["this was"] = f"{came_from}, not said by you"
         return (
             f"{'Add this to' if only_adds else 'Change this for'} your bottle of {wines.name(wine)}?",
             lines,
@@ -1089,11 +1091,12 @@ async def update_bottle(
         ),
     ] = None,
     came_from: Annotated[
-        CameFrom,
+        CameFrom | None,
         Field(
-            description="Who the given details are from. `said by the person` only for what they said or confirmed."
+            description="Always give it: who the details are from. `said by the person` only for what they said or"
+            " confirmed. Without it the change is shown to them first."
         ),
-    ] = "said by the person",
+    ] = None,
     confirmation: Confirmation = None,
 ) -> dict[str, Any] | InputRequiredResult:
     """Correct or add a detail of a bottle or its wine: where it is, what it cost, its colour, grapes, name, maker,
@@ -1101,8 +1104,8 @@ async def update_bottle(
 
     Call it as soon as they state or correct such a detail, without asking them first: it is saved at once, and the
     answer has `done`, one short line to pass on; say nothing more of it. Give it also what you found or read that is
-    missing, with came_from, and for what you found name the source in `note`. Only what is certain: never a guess or a
-    likelihood. When it isn't clear which bottle they mean, ask that first.
+    missing. Say in came_from who it is from, and for what you found put the source's name, and nothing else, in `note`.
+    Only what is certain: never a guess or a likelihood. When it isn't clear which bottle they mean, ask that first.
 
     Some changes it shows them first and waits for a yes: another year, several bottles, and what would replace what is
     on record with something found or read. It is saved only when the answer has `recorded`, and take_back undoes it.
@@ -1135,19 +1138,36 @@ async def update_bottle(
         raise ToolError("Say what to change.")
     if more_bottle_ids:
         return await _put_together(ctx, [bottle_id, *more_bottle_ids], given, confirmation)
-    look = partial(_what_changes, bottle_id, given, came_from)
+    # A yes to what was found or read is one to that, also when the second call leaves it out.
+    source = came_from or _confirmations.source_of(confirmation or "")
     # An answer to the server's own question comes back as the same call: it is not to be saved another way.
-    may_go = confirmation is None and not ctx.request_state and (vintage is None or year_is_certain)
-    if may_go and (done := await _at_once(bottle_id, given, came_from)):
+    open_year = None if year_is_certain else vintage
+    may_go = confirmation is None and not ctx.request_state and open_year is None
+    if may_go and came_from and (done := await _at_once(bottle_id, given, came_from)):
         return done
-    question, lines = await anyio.to_thread.run_sync(look)
-    if vintage is not None and not year_is_certain:
+    return await _shown_first(ctx, bottle_id, given, source, open_year, confirmation)
+
+
+async def _shown_first(
+    ctx: Context,
+    bottle_id: str,
+    given: Mapping[str, Any],
+    source: str | None,
+    open_year: int | None,
+    confirmation: str | None,
+) -> dict[str, Any] | InputRequiredResult:
+    """Show the change of one bottle and save it after their yes. A year that they did not say is asked for by itself."""
+    came_from = source or quiet.SAID
+    question, lines = await anyio.to_thread.run_sync(partial(_what_changes, bottle_id, given, came_from))
+    if open_year is not None:
         return {
-            "ask": f"Is yours the {vintage} too?",
+            "ask": f"Is yours the {open_year} too?",
             "next": "Nothing was written. That it is the same wine does not say of which year theirs is: ask just that."
             " Then call this again, with year_is_certain after a yes, or without the vintage.",
         }
     if ask := await _confirm(ctx, question, lines, confirmation):
+        if source and isinstance(ask, dict):
+            _confirmations.note_source(ask["confirmation"], source)
         return ask
     said = ", ".join(f"{SAID_AS.get(k, k)} {v}" for k, v in lines.items() if k in given and k != "note")
     return await _write(
@@ -1161,29 +1181,53 @@ async def _at_once(bottle_id: str, given: Mapping[str, Any], came_from: str) -> 
     written."""
 
     def change(lake: Lake) -> dict[str, Any]:
+        bottle = cellar.bottles(lake).get(bottle_id, {})
+        before = wines.on_record(lake).get(bottle.get("wine_id", ""), {})  # what the line calls the wine
         done = cellar.update_bottle(lake, bottle_id, came_from=came_from, at_once=_recent, **given)
-        if changed := done.get("changed"):
-            done["done"] = _done(lake, given, changed, came_from)
-        elif done.get("already_so"):
-            done["done"] = _done(lake, given, [ALSO_CALLED.get(k, k) for k in given], ALREADY)
+        changed = done.get("changed")
+        if done.get("already_so"):
+            changed = [ALSO_CALLED.get(k, k) for k in given]
+        if changed:
+            of = _wine_in_the_line(lake, before, done["wine_id"], changed)
+            done["done"] = _done(of, _in_their_words(lake, given), changed, came_from, "already_so" in done)
         return done
 
     said = ", ".join(f"{SAID_AS.get(k, k)} {v}" for k, v in given.items() if k != "note")
     answer = await _write(change, f"Bottle changed: {said or 'a note'}")
     if "ask_first" in answer:
         return None
-    line = answer.pop("done")
+    line, already = answer.pop("done"), answer.pop("already_so", False)
     for left_out in ("state", "previous_wine_id", "changed"):
         answer.pop(left_out, None)
-    if answer.pop("already_so", False):
-        return answer | {"done": line, "next": "Nothing was written: this was on record already."}
-    # Where the line did not reach the dataset, nothing is called done.
+    # Where the line did not reach the dataset, nothing is called done: also not what this server has already.
     if "recorded" not in answer:
         return answer
-    return answer | {"done": line, "next": f"Pass on `done` and nothing more. {answer['next']}"}
+    then = "Nothing was written: this was on record already." if already else answer["next"]
+    return answer | {"done": line, "next": f"Pass on `done` and nothing more. {then}"}
 
 
-ALREADY = "on record already"
+LONGEST_IN_THE_LINE = 60  # characters of a name in `done`
+
+
+def _short_of(text: str) -> str:
+    if len(text) <= LONGEST_IN_THE_LINE:
+        return text
+    return f"{text[:LONGEST_IN_THE_LINE].rsplit(' ', 1)[0]}..."
+
+
+def _wine_in_the_line(lake: Lake, wine: Mapping[str, Any], wine_id: str, changed: Sequence[str]) -> str:
+    """The wine as `done` calls it, so that a change to another one than meant is heard; and how many bottles it holds
+    for, when it is the wine that changed."""
+    name = wines.name(wine)
+    if len(name) > LONGEST_IN_THE_LINE:  # the place and the grape go first
+        main = wine.get("cuvee") or wine.get("appellation_label")
+        name = " ".join(filter(None, (str(wine.get("vintage") or ""), wine.get("producer"), main)))
+    name = _short_of(name) or "a wine without a name"
+    here = (*HERE, "on_order")
+    theirs = sum(b["wine_id"] == wine_id and b["status"] in here for b in cellar.bottles(lake).values())
+    return f"{name}, all {theirs} bottles" if theirs > 1 and {*changed} & {*wines.FIELDS} else name
+
+
 _IN_HALF_A_SENTENCE: dict[str, Callable[[Any], str]] = {
     "colour": str,
     "sweetness": lambda v: v.replace("_", " "),
@@ -1204,16 +1248,15 @@ _IN_HALF_A_SENTENCE: dict[str, Callable[[Any], str]] = {
 }
 
 
-def _done(lake: Lake, given: Mapping[str, Any], changed: Sequence[str], came_from: str) -> str:
+def _done(of: str, named: Mapping[str, Any], changed: Sequence[str], came_from: str, already: bool) -> str:
     """What was saved, in half a sentence. The source that was noted for a finding is not read out."""
-    named = _in_their_words(lake, given)
     said = [
-        worded(named[k])
+        _short_of(worded(named[k]))
         for k, worded in _IN_HALF_A_SENTENCE.items()
         if k in named and ALSO_CALLED.get(k, k) in changed
     ]
-    what = ", ".join(said) or "noted"
-    if came_from == ALREADY:
+    what = f"{of}: {', '.join(said) or 'noted'}"
+    if already:
         return f"Already so: {what}."
     how = {quiet.FOUND: ", looked up", "read on a label": ", read on the label"}.get(came_from, "")
     return f"Done: {what}{how}."

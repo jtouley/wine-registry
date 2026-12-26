@@ -55,11 +55,13 @@ purpose:
 occasions:
   repeated_call_minutes: 15 # the same said again so soon, or the same bottle added, is one call that came twice
 
-# A detail that is saved without a yes (ingest/quiet.py): of at most so many different wines within the time, one more
-# is asked. Estimates, meant to be adjusted. Its texts are no longer than max_text_characters.
+# A detail that is saved without a yes (ingest/quiet.py): after so many different wines within the time, one more is
+# asked. Estimates, meant to be adjusted. Its texts are no longer than max_text_characters.
 quiet_changes:
-  most_wines: 2
-  within_seconds: 60
+  limits:
+    - {wines: 2, within_seconds: 60}
+    - {wines: 10, within_seconds: 3600}
+  longest_source: 100 # characters of the note that names where a value was found
 
 # Pictures that show no wine but can show a name, an address or an order number, by the photo_role they come with. The lake
 # never deletes, so they are refused before anything is stored.

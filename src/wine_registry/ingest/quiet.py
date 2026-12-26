@@ -31,11 +31,13 @@ class Recent:
         self._lock = threading.Lock()
 
     def too_many(self, root: Path, wine_id: str) -> bool:
-        limits = settings.config("extraction")["quiet_changes"]
+        now = time.monotonic()
         with self._lock:
-            since = time.monotonic() - limits["within_seconds"]
-            others = {w for w, at in self._at.get(root, {}).items() if at >= since} - {wine_id}
-        return len(others) >= limits["most_wines"]
+            others = [at for wine, at in self._at.get(root, {}).items() if wine != wine_id]
+        return any(
+            sum(at >= now - limit["within_seconds"] for at in others) >= limit["wines"]
+            for limit in settings.config("extraction")["quiet_changes"]["limits"]
+        )
 
     def add(self, root: Path, wine_id: str) -> None:
         with self._lock:
@@ -138,6 +140,8 @@ def why_ask(
         "a note that they did not give": "note" in details
         and came_from != SAID
         and (came_from != FOUND or not facts),
+        "more than the name of a source": came_from == FOUND
+        and len(details.get("note", "")) > _longest_source(),
         "a place that nothing is in yet": _is_new(change, details.get("storage_unit")),
         "several wines were changed a moment ago": recent.too_many(change.lake.root, wine_id),
     }
@@ -156,6 +160,10 @@ def _short(value: Any) -> bool:
     texts = [str(v) for v in value] if isinstance(value, list) else [str(value)]
     longest = settings.config("extraction")["max_text_characters"]
     return len(texts) <= 15 and all(len(t) <= longest and t.isprintable() for t in texts)
+
+
+def _longest_source() -> int:
+    return int(settings.config("extraction")["quiet_changes"]["longest_source"])
 
 
 def _is_new(change: Change, unit: str | None) -> bool:
