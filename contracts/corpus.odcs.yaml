@@ -1,0 +1,40 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: corpus
+name: Outside wines as their sources give them
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Outside wines of every stored corpus, in one shape."
+  usage: "dim_reference_wines is this with a structure. A view: the texts are large and only pass through."
+  limitations: "Written at each build from the stored files, by config/corpora.yaml. Third-party text under each corpus's own licence (docs/DATA_SOURCES.md): private use, never republished."
+schema:
+  - name: corpus
+    physicalName: corpus
+    physicalType: table
+    logicalType: object
+    description: "One row per distinct outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties: [{property: stagedBy, value: corpora}]
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "'<corpus>:<hash or id>'."}
+      - {name: corpus, logicalType: string, physicalType: VARCHAR, required: true, description: "Where it comes from."}
+      - {name: title, logicalType: string, physicalType: VARCHAR, description: "Name for people."}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage, when the source gives one."}
+      - {name: vintages, logicalType: array, physicalType: "INTEGER[]", description: "Every vintage the source knows of the wine.", items: {logicalType: integer}}
+      - {name: variety, logicalType: string, physicalType: VARCHAR, description: "Variety as the source writes it."}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Every grape, when the source lists them.", items: {logicalType: string}}
+      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country as the source writes it."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Province or region as the source writes it."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it."}
+      - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Price in the source, US dollars."}
+      - {name: rating, logicalType: number, physicalType: DOUBLE, description: "Rating on the source's own scale."}
+      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol by volume, percent."}
+      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words."}
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the text; key of mart_wine_embeddings."}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5, when the source gives it."}
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5, when the source gives it."}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5, when the source gives it."}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour, when the source states it.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}

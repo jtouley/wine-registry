@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: dim_appellations
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: appellation_id
     data_type: varchar

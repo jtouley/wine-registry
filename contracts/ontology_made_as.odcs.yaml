@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_made_as
+name: Styles of a colour
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The style that every rosé or orange wine has at least, whatever it is of."
+  usage: "When neither the place nor a grape gives one."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_made_as
+    physicalName: ontology_made_as
+    physicalType: table
+    logicalType: object
+    description: "One row per colour."
+    dataGranularityDescription: "One row per colour."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: colour, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The colour of the wine.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The style: an entry of ontology_grapes."}

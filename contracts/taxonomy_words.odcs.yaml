@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: taxonomy_words
+name: Words a portrait counts
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Words of a review for a taste, for sweetness or for how a wine is made."
+  usage: "Count a code once for each review."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: taxonomy_words
+    physicalName: taxonomy_words
+    physicalType: table
+    logicalType: object
+    description: "One row per term."
+    dataGranularityDescription: "One row per term."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: term, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "One or two words."}
+      - {name: code, logicalType: string, physicalType: VARCHAR, required: true, description: "What it is counted as, such as taste:citrus."}

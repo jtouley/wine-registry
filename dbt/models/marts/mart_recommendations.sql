@@ -9,7 +9,7 @@ with owned as (
         case when not starts_with(w.colour_basis, 'likely') then w.colour end as colour,
         -- To leave out what is known already, the usual grapes of its place are good enough.
         case when w.grapes_basis = 'stated' then w.grapes else w.usual_grapes end as grapes,
-        len(grapes) > 1 or grapes[1] in (select grape_id from {{ staged('ontology_grapes') }} where is_blend) as is_blend
+        len(grapes) > 1 or grapes[1] in (select grape_id from {{ ref('ontology_grapes') }} where is_blend) as is_blend
     from {{ ref('int_wine_enriched') }} as w
     where
         w.producer is not null
@@ -69,7 +69,7 @@ owned_already as (
     from scored as s
     inner join producers as p on p.producer = s.producer
     inner join owned as o on o.producer_norm = p.producer_norm
-    left join {{ staged('ontology_grapes') }} as g on g.grape_id = s.grape_id
+    left join {{ ref('ontology_grapes') }} as g on g.grape_id = s.grape_id
     where
         list_contains(o.grapes, s.grape_id)
         or (o.colour = s.colour and (o.grapes = [] or (g.is_blend and o.is_blend)))

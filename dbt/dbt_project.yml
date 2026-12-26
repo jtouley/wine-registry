@@ -11,7 +11,6 @@
 #   after_peak             how a wine after its peak is served (ontology/serving.yaml)
 #   main_grape_from        the share from which a grape speaks for a wine (ontology/grapes.yaml)
 #   recommendations        config/recommendations.yaml with the owner's profile laid over it
-#   sources                sources of a wine record, strongest first (contracts/raw_wine_records)
 #   portrait               `portrait` of config/search.yaml, for the portrait macro
 #   page_mentions          words that say nothing of an axis on a page (mentions in ontology/tasting_taxonomy.yaml)
 #   web_facts              config/web_facts.yaml: when pages contradict each other or the label
@@ -31,5 +30,13 @@ flags:
 models:
   wine_registry:
     +materialized: table
+    base:
+      # Each is read by a mart or two, and holds much text or long vectors: a table would store them twice.
+      corpus: {+materialized: view}
+      embeddings: {+materialized: view}
+      vivino_wines: {+materialized: view}
+      wine_shops: {+materialized: view}
+    marts:
+      mart_wine_embeddings: {+materialized: view}
     staging:
       +materialized: view

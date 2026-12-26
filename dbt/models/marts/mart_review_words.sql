@@ -5,12 +5,12 @@ with names as (
 
 places as (
     select n.name_norm, p.hierarchy
-    from {{ staged('ontology_names') }} as n
-    inner join {{ staged('ontology_appellations') }} as p using (appellation_id)
+    from {{ ref('ontology_names') }} as n
+    inner join {{ ref('ontology_appellations') }} as p using (appellation_id)
 ),
 
 blends as (
-    select grape_id from {{ staged('ontology_grapes') }} where is_blend
+    select grape_id from {{ ref('ontology_grapes') }} where is_blend
 ),
 
 wines as (

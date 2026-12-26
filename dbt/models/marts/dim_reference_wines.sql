@@ -4,9 +4,9 @@
 -- of Pinot Noir is no red.
 with varieties as (
     select v.variety, g.grape_id, coalesce(o.colour, o.colour_in_reviews) as colour
-    from (select distinct variety from {{ ref('stg_reference_corpus') }} where variety is not null) as v
-    inner join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("v.variety") }}
-    inner join {{ staged('ontology_grapes') }} as o on o.grape_id = g.grape_id
+    from (select distinct variety from {{ ref('corpus') }} where variety is not null) as v
+    inner join {{ ref('ontology_grape_names') }} as g on g.name_norm = {{ normalise("v.variety") }}
+    inner join {{ ref('ontology_grapes') }} as o on o.grape_id = g.grape_id
 ),
 
 titles as (
@@ -16,7 +16,7 @@ titles as (
         {{ spaced_words("case when starts_with(lower(title), lower(producer)) then substr(title, length(producer) + 1)"
             ~ " else title end") }} as title_words,
         {{ spaced_words("variety") }} as variety_words
-    from {{ ref('stg_reference_corpus') }}
+    from {{ ref('corpus') }}
 ),
 
 wines as (
@@ -48,7 +48,7 @@ structured as (
             else 'unknown'
         end as structure_basis
     from wines as w
-    left join {{ staged('ontology_styles') }} as s
+    left join {{ ref('ontology_styles') }} as s
         on s.scope = 'grape' and s.scope_id = w.grape_id
         -- A rosé of a white grape or blend, such as a Champagne, has no style of its own: it keeps the white's.
         and s.colour = case when w.colour = 'rose' and w.grape_colour = 'white' then 'white' else w.colour end

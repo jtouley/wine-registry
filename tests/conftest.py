@@ -157,7 +157,6 @@ def rendered() -> Callable[[str], str]:
         "same_wine_without": settings.config("search")["same_wine_without"],
         "review_colours": settings.ontology("colour_words")["reviews"],
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
-        "sources": list(contracts.enum("raw_wine_records", "source")),
         "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
         "not_tastes": settings.ontology("tasting_taxonomy")["portrait"]["not_tastes"],
         "web_facts": settings.config("web_facts"),

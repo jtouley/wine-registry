@@ -33,7 +33,7 @@ with known as (
     inner join {{ ref('int_wine_styles') }} as s on s.wine_id = c.wine_id
     left join {{ ref('int_vivino_matches') }} as v on v.wine_id = c.wine_id
     left join {{ ref('int_published_windows') }} as p on p.wine_id = c.wine_id
-    left join {{ staged('vintage_shifts') }} as m
+    left join {{ ref('vintage_shifts') }} as m
         on m.appellation_id = t.appellation_id and m.colour = t.colour and m.vintage = c.vintage
 ),
 

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_wine_embeddings
 name: "Embeddings of tasting text"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,7 @@ schema:
     logicalType: object
     description: "One row per distinct text."
     dataGranularityDescription: "One row per text_sha."
-    customProperties: [{property: layer, value: mart}]
+    customProperties: [{property: layer, value: mart}, {property: source, value: embeddings}]
     properties:
       - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the text.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
       - name: embedding

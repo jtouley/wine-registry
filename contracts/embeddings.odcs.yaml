@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: embeddings
+name: Text vectors, as staged
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The vector of each text the build knows."
+  usage: "mart_wine_embeddings is this for readers. A view: the vectors are large and only pass through."
+  limitations: "Written at each build by enrichment/embeddings.py; a text without a known word has none."
+schema:
+  - name: embeddings
+    physicalName: embeddings
+    physicalType: table
+    logicalType: object
+    description: "One row per embedded text."
+    dataGranularityDescription: "One row per text_sha."
+    customProperties: [{property: stagedBy, value: embeddings}]
+    properties:
+      - {name: text_sha, logicalType: string, physicalType: VARCHAR, description: "SHA-256 of the text.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, logicalTypeOptions: {pattern: "^[a-f0-9]{64}$"}}
+      - name: embedding
+        logicalType: vector
+        physicalType: "FLOAT[256]"
+        required: true
+        description: "The vector, normalised to length 1."
+        logicalTypeOptions: {dimensions: 256, elementType: float32, distanceMetric: cosine, normalized: true, embeddingModel: minishlab/potion-base-8M, embeddingModelVersion: bf8b056651a2c21b8d2565580b8569da283cab23}
+      - {name: embedding_model, logicalType: string, physicalType: VARCHAR, required: true, description: "Model and revision, as '<model>@<revision>'."}

@@ -23,7 +23,7 @@ with placed as (
         case when c.soil is not null then [c.soil] else coalesce(n.soils, []) end as soils
     from {{ ref('int_wine_facts') }} as c
     left join {{ ref('int_wine_appellations') }} as r on r.wine_id = c.wine_id
-    left join {{ ref('dim_appellations') }} as n on n.appellation_id = r.appellation_id
+    left join {{ ref('ontology_appellations') }} as n on n.appellation_id = r.appellation_id
     left join {{ ref('int_wine_grapes') }} as g on g.wine_id = c.wine_id
 ),
 
@@ -40,7 +40,7 @@ told as (
     from placed as p
     inner join (
         select role, colour, ' ' || word || ' ' as word
-        from {{ staged('ontology_label_words') }}
+        from {{ ref('ontology_label_words') }}
         where role in ('colour', 'sparkling')
     ) as w on contains(p.label || p.cuvee, w.word)
     group by p.wine_id
@@ -49,7 +49,7 @@ told as (
 -- An appellation whose every style is that of a sparkling wine makes no other.
 sparkling_places as (
     select scope_id as appellation_id
-    from {{ staged('ontology_styles') }}
+    from {{ ref('ontology_styles') }}
     where scope = 'appellation'
     group by scope_id
     having bool_and(is_sparkling)
@@ -58,7 +58,7 @@ sparkling_places as (
 grape_colours as (
     select p.wine_id, any_value(g.colour) as colour
     from placed as p, unnest(p.stated_grapes) as s (grape_id)
-    inner join {{ staged('ontology_grapes') }} as g on g.grape_id = s.grape_id
+    inner join {{ ref('ontology_grapes') }} as g on g.grape_id = s.grape_id
     group by p.wine_id
     having count(distinct g.colour) = 1
 ),
@@ -100,7 +100,7 @@ evidence as (
     left join told as t on t.wine_id = p.wine_id
     left join sparkling_places as s on s.appellation_id = p.appellation_id
     left join grape_colours as g on g.wine_id = p.wine_id
-    left join {{ staged('ontology_rose_places') }} as r on r.appellation_id = p.appellation_id
+    left join {{ ref('ontology_rose_places') }} as r on r.appellation_id = p.appellation_id
 ),
 
 -- Not of a wine with grapes on record, a colour word in its cuvée, or bubbles: then more is known than a share can weigh.
@@ -136,12 +136,12 @@ label_blends as (
     from typed as t
     inner join {{ ref('int_wine_facts') }} as c on c.wine_id = t.wine_id
     cross join unnest([c.cuvee, c.classification]) as own (name)
-    inner join {{ staged('ontology_label_blends') }} as b
+    inner join {{ ref('ontology_label_blends') }} as b
         on contains(' ' || {{ normalise("own.name") }} || ' ', ' ' || b.name_norm || ' ')
     cross join (
-        select list(word) as words from {{ staged('ontology_label_words') }} where role = 'after_a_blend'
+        select list(word) as words from {{ ref('ontology_label_words') }} where role = 'after_a_blend'
     ) as may_follow
-    left join {{ staged('ontology_styles') }} as s
+    left join {{ ref('ontology_styles') }} as s
         on s.scope = 'grape' and s.scope_id = b.grape_id and s.colour = t.colour
     where
         t.stated_grapes = []
@@ -151,8 +151,8 @@ label_blends as (
         )
         and not exists (
             select *
-            from {{ staged('ontology_grape_names') }} as n
-            inner join {{ staged('ontology_grapes') }} as g on g.grape_id = n.grape_id
+            from {{ ref('ontology_grape_names') }} as n
+            inner join {{ ref('ontology_grapes') }} as g on g.grape_id = n.grape_id
             where not g.is_blend and contains(t.cuvee, ' ' || n.name_norm || ' ')
         )
     group by t.wine_id
@@ -162,7 +162,7 @@ label_blends as (
 own_colour as (
     select t.wine_id, list(a.grape_id order by a.place) as grape_ids
     from typed as t, unnest(t.node_grapes) with ordinality as a (grape_id, place)
-    inner join {{ staged('ontology_grapes') }} as g on g.grape_id = a.grape_id
+    inner join {{ ref('ontology_grapes') }} as g on g.grape_id = a.grape_id
     where not t.is_sparkling and t.colour <> 'rose' and g.colour = case t.colour when 'orange' then 'white' else t.colour end
     group by t.wine_id
 )

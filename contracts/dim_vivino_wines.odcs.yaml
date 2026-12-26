@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_vivino_wines
 name: "Wines as Vivino describes them"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,7 +16,7 @@ schema:
     logicalType: object
     description: "One row per Vivino wine and vintage seen in a lookup, from the richest and latest answer."
     dataGranularityDescription: "One row per vivino_key."
-    customProperties: [{property: layer, value: mart}]
+    customProperties: [{property: layer, value: mart}, {property: source, value: vivino_wines}]
     properties:
       - {name: vivino_key, logicalType: string, physicalType: VARCHAR, description: "'<Vivino wine id>:<vintage>', with 'all' for a wine across vintages.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: vivino_wine_id, logicalType: integer, physicalType: BIGINT, required: true, description: "Vivino's wine id.", logicalTypeOptions: {minimum: 1}}

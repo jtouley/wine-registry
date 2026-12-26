@@ -52,7 +52,7 @@ shared as (
             from wanted
             where grape_shares is not null
         ) as t
-        left join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("t.name") }}
+        left join {{ ref('ontology_grape_names') }} as g on g.name_norm = {{ normalise("t.name") }}
         group by t.wine_id
     )
 ),

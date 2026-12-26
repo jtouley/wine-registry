@@ -1,0 +1,21 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_rose_places
+name: Places that make rosé of red grapes
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Places where a red grape does not tell the colour, because they are known for their rosé."
+  usage: "Look a place up before its colour is taken from a red grape."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_rose_places
+    physicalName: ontology_rose_places
+    physicalType: table
+    logicalType: object
+    description: "One row per place."
+    dataGranularityDescription: "One row per appellation_id."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The place: a row of ontology_appellations."}

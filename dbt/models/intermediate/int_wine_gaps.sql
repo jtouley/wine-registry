@@ -28,7 +28,7 @@ with facts as (
         end as grape_question
     from {{ ref('int_wine_enriched') }} as w
     inner join {{ ref('int_drink_windows') }} as d on d.wine_id = w.wine_id
-    left join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
+    left join {{ ref('ontology_appellations') }} as n on n.appellation_id = w.appellation_id
 )
 
 select

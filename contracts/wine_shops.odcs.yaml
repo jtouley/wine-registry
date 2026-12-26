@@ -1,0 +1,36 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: wine_shops
+name: Places that may sell wine
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Places of a stored release, with what the listing says of each."
+  usage: "dim_wine_shops is the cleaned list. Nothing else reads this."
+  limitations: "Written at each build from the stored release of Overture Maps places, by the columns of config/shops.yaml. Data of others, as listed."
+schema:
+  - name: wine_shops
+    physicalName: wine_shops
+    physicalType: table
+    logicalType: object
+    description: "One row per place of the release."
+    dataGranularityDescription: "One row per shop_id."
+    customProperties: [{property: stagedBy, value: shops}]
+    properties:
+      - {name: shop_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "Overture's id of the place."}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "Name as listed."}
+      - {name: category, logicalType: string, physicalType: VARCHAR, description: "Overture's main category."}
+      - {name: other_categories, logicalType: array, physicalType: "VARCHAR[]", description: "Its other categories.", items: {logicalType: string}}
+      - {name: address, logicalType: string, physicalType: VARCHAR, description: "House number and street, as listed."}
+      - {name: town, logicalType: string, physicalType: VARCHAR, description: "Town, as listed."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "State, as listed: VT, or US-VT."}
+      - {name: postcode, logicalType: string, physicalType: VARCHAR, description: "ZIP code, as listed."}
+      - {name: latitude, logicalType: number, physicalType: DOUBLE, description: "Degrees north."}
+      - {name: longitude, logicalType: number, physicalType: DOUBLE, description: "Degrees east."}
+      - {name: phone, logicalType: string, physicalType: VARCHAR, description: "The first phone number listed."}
+      - {name: website, logicalType: string, physicalType: VARCHAR, description: "The first address listed that is the shop's own."}
+      - {name: operating_status, logicalType: string, physicalType: VARCHAR, description: "Whether it is open, when somebody states it."}
+      - {name: confidence, logicalType: number, physicalType: DOUBLE, description: "Overture's figure for how sure it is that the place exists."}
+      - {name: is_a_shop, logicalType: boolean, physicalType: BOOLEAN, description: "Whether config/shops.yaml takes it for a shop that sells wine."}
+      - {name: release, logicalType: string, physicalType: VARCHAR, required: true, description: "The release it is from."}

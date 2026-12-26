@@ -3,7 +3,7 @@
 {% set no_oak = "c.oak_regime in ('stainless_steel_only', 'unoaked')" %}
 
 with fillers as (
-    select list(word) as words from {{ staged('ontology_label_words') }} where role = 'grape_filler'
+    select list(word) as words from {{ ref('ontology_label_words') }} where role = 'grape_filler'
 ),
 
 claims as (
@@ -127,7 +127,7 @@ select
 from claims as c
 inner join {{ ref('int_wine_traits') }} as t on t.wine_id = c.wine_id
 inner join {{ ref('int_wine_styles') }} as s on s.wine_id = c.wine_id
-left join {{ ref('dim_appellations') }} as n on n.appellation_id = t.appellation_id
-left join {{ staged('ontology_names') }} as m on m.name_norm = {{ normalise("c.region_label") }}
-left join {{ ref('dim_appellations') }} as r on r.appellation_id = m.appellation_id
+left join {{ ref('ontology_appellations') }} as n on n.appellation_id = t.appellation_id
+left join {{ ref('ontology_names') }} as m on m.name_norm = {{ normalise("c.region_label") }}
+left join {{ ref('ontology_appellations') }} as r on r.appellation_id = m.appellation_id
 left join {{ ref('int_vivino_matches') }} as v on v.wine_id = c.wine_id

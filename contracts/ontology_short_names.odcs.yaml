@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_short_names
+name: Grapes a short name may mean
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "A grape whose name on a label may stand for another one, such as Pinot for Pinot Noir."
+  usage: "Before a grape is called against the rules of its place."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_short_names
+    physicalName: ontology_short_names
+    physicalType: table
+    logicalType: object
+    description: "One row per grape and the one it may mean."
+    dataGranularityDescription: "One row per grape_id and may_mean."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, description: "The grape or blend: a row of ontology_grapes."}
+      - {name: may_mean, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 2, required: true, description: "The other grape: a row of ontology_grapes."}

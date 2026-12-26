@@ -24,13 +24,13 @@ odd_grapes as (
     from wines as w
     inner join {{ ref('dim_appellations') }} as n on n.appellation_id = w.appellation_id
     cross join unnest(w.grapes) as s (grape_id)
-    inner join {{ staged('ontology_grapes') }} as o on o.grape_id = s.grape_id
+    inner join {{ ref('ontology_grapes') }} as o on o.grape_id = s.grape_id
     where
         w.grapes_basis = 'stated' and n.prescribed_is_complete and not o.is_blend
         and not list_contains(n.prescribed_grapes, s.grape_id)
         and not exists (
             select *
-            from {{ staged('ontology_short_names') }} as m
+            from {{ ref('ontology_short_names') }} as m
             where m.grape_id = s.grape_id and list_contains(n.prescribed_grapes, m.may_mean)
         )
 ),

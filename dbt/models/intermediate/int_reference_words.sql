@@ -6,12 +6,12 @@
 -- The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two.
 with terms as (
     select term, axis, effect, split_part(term, ' ', 1) as first_word, contains(term, ' ') as is_pair
-    from {{ staged('taxonomy_terms') }}
+    from {{ ref('taxonomy_terms') }}
 ),
 
-notes as ({{ review_words(ref('stg_reference_corpus'), staged('taxonomy_negation')) }}),
+notes as ({{ review_words(ref('corpus'), ref('taxonomy_negation')) }}),
 
-found as ({{ found_terms("notes", "terms", staged('taxonomy_negation')) }})
+found as ({{ found_terms("notes", "terms", ref('taxonomy_negation')) }})
 
 select f.reference_id, {% for axis in axes() %}
     coalesce(sum(t.effect * f.factor) filter (where t.axis = '{{ axis }}'), 0) as {{ axis }}{{ "," if not loop.last }}{% endfor %}
