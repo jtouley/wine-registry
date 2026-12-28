@@ -10,9 +10,10 @@ inner join {{ ref('int_taste_remarks') }} as old on v.first_content = old.first_
 where
     new.since > old.since
     and case
-        when len(new.subjects) > 0 and len(old.subjects) > 0 then list_has_any(new.subjects, old.subjects)
+        when new.is_of_something_on_record and old.is_of_something_on_record
+            then list_has_any(new.subjects, old.subjects)
         else
-            (len(new.subjects) > 0 or new.about_name is not null)
-            and (len(old.subjects) > 0 or old.about_name is not null)
+            (new.is_of_something_on_record or new.about_name is not null)
+            and (old.is_of_something_on_record or old.about_name is not null)
     end
 group by old.remark_id

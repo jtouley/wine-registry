@@ -5042,7 +5042,7 @@
   },
   {
    "id": "int_aspect_subjects",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_aspect_subjects.odcs.yaml",
    "name": "What a thing they said is about, by name",
    "description": {
@@ -5208,9 +5208,21 @@
        "custom": {}
       },
       {
+       "name": "is_of_one_wine",
+       "type": "BOOLEAN",
+       "description": "It is about one wine, and about no bottle whose wine is unknown.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "subject",
        "type": "VARCHAR",
-       "description": "What it is about, by name. Null for several wines, and for wine in general.",
+       "description": "What it is about, by name. Null for several wines, also when it is not known which one of them is, and for wine in general.",
        "required": false,
        "unique": false,
        "references": [],
@@ -27266,7 +27278,7 @@
   },
   {
    "id": "int_remark_subjects",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_remark_subjects.odcs.yaml",
    "name": "What each remark is about, one by one",
    "description": {
@@ -27365,6 +27377,30 @@
        "type": "VARCHAR",
        "description": "The wine that the bottle holds, or held.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "noted_bottle",
+       "type": "VARCHAR",
+       "description": "The bottle, when there is any line on it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "holds_an_unknown_wine",
+       "type": "BOOLEAN",
+       "description": "It is a bottle, and no line says of which wine.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -30983,7 +31019,7 @@
   },
   {
    "id": "int_taste_remarks",
-   "version": "0.3.0",
+   "version": "0.4.0",
    "path": "contracts/int_taste_remarks.odcs.yaml",
    "name": "Remarks on taste that stand",
    "description": {
@@ -31277,6 +31313,30 @@
        "classification": null,
        "only_warns": [],
        "custom": {}
+      },
+      {
+       "name": "has_an_unknown_wine",
+       "type": "BOOLEAN",
+       "description": "It is also about a bottle of which no line says what wine it holds.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_something_on_record",
+       "type": "BOOLEAN",
+       "description": "It is about a wine, a winery or a bottle on record, also when no line says what wine the bottle holds.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
       }
      ]
     }
@@ -31284,7 +31344,7 @@
   },
   {
    "id": "int_taste_said",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_taste_said.odcs.yaml",
    "name": "Remarks that were not taken back",
    "description": {
@@ -31612,6 +31672,18 @@
        "custom": {}
       },
       {
+       "name": "has_an_unknown_wine",
+       "type": "BOOLEAN",
+       "description": "It is also about a bottle of which no line says what wine it holds.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "may_count",
        "type": "BOOLEAN",
        "description": "It is the owner's own, or none of their own goes back to the same words.",
@@ -31706,7 +31778,7 @@
   },
   {
    "id": "int_taste_wines",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_taste_wines.odcs.yaml",
    "name": "The wines that a remark is about",
    "description": {
@@ -31745,6 +31817,18 @@
        "name": "wine_ids",
        "type": "VARCHAR[]",
        "description": "The wines, each once.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_an_unknown_wine",
+       "type": "BOOLEAN",
+       "description": "It is also about a bottle of which no line says what wine it holds, so these are not all.",
        "required": true,
        "unique": false,
        "references": [],

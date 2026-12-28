@@ -896,15 +896,55 @@ def test_a_remark_about_a_bottle_whose_wine_is_unknown_names_no_wine(lake: Lake,
                 for key, bottles in about.items()
             ],
             remarks.READINGS: [
-                READING | at | aspect("word", "nice", "crisp") | {"aspect_id": key, "remark_id": key}
+                READING
+                | at
+                | aspect("word", "nice", "crisp")
+                | dict.fromkeys(("aspect_id", "reading_id", "remark_id"), key)
                 for key in about
             ],
         }
     )
     warehouse.build(lake)
     with warehouse.connect(lake) as con:
-        found = dict(con.execute("SELECT remark_id, wine_ids FROM fct_taste_aspects").fetchall())
-    assert found == {"of-it": [], "of-both": [change.bottles(lake)[bottle_id]["wine_id"]]}
+        found = con.execute(
+            "SELECT remark_id, wine_ids, subject FROM fct_taste_aspects ORDER BY ALL"
+        ).fetchall()
+    known = change.bottles(lake)[bottle_id]["wine_id"]
+    assert found == [("of-both", [known], None), ("of-it", [], None)]
+
+
+@pytest.mark.usefixtures("no_text_model")
+def test_a_reason_put_right_counts_also_when_the_wine_of_the_bottle_is_unknown(lake: Lake, bottle_id: str):
+    """A bottle whose wine nobody has said yet is on record: not the wine on record that a later reason is about, but maybe the
+    one it calls by a name."""
+    first, later = settings.utcnow() - timedelta(hours=1), settings.utcnow()
+    unknown = "00000000-0000-4000-9000-000000000001"
+    moved = {"event_id": "moved", "bottle_id": unknown, "event_type": "moved", "rack_slot": "A1"}
+    lake.append("raw_bottle_events", [moved | {"recorded_at": first, "occurred_at": first}])
+    of_it = {"about_kind": "bottle", "about": [unknown], "recorded_at": first}
+    named = {"about_name": "Mas Nou", "recorded_at": later}
+    known = {"about_kind": "bottle", "about": [bottle_id], "recorded_at": later}
+    lake.append_together(
+        {
+            remarks.REMARKS: [
+                REMARK | of_it | {"remark_id": "by-name", "words": "nice"},
+                REMARK | of_it | {"remark_id": "by-another", "words": "nice one"},
+                REMARK | named | {"remark_id": "n", "words": "no, so crisp", "corrects": ["by-name"]},
+                REMARK | known | {"remark_id": "k", "words": "no, crisp", "corrects": ["by-another"]},
+            ],
+            remarks.READINGS: [
+                READING
+                | aspect("word", "nice", "crisp")
+                | {"recorded_at": first}
+                | dict.fromkeys(("aspect_id", "reading_id", "remark_id"), key)
+                for key in ("by-name", "by-another")
+            ],
+        }
+    )
+    warehouse.build(lake)
+    with warehouse.connect(lake) as con:
+        found = dict(con.execute("SELECT remark_id, corrected_by FROM fct_taste_aspects").fetchall())
+    assert found == {"by-name": "n", "by-another": None}
 
 
 BAROLO = "that barrel oh was a treat, and the shabli too"

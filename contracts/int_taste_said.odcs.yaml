@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_taste_said
 name: "Remarks that were not taken back"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -60,6 +60,12 @@ schema:
         description: "The wines on record it is about."
         items: {logicalType: string}
         customProperties: [{property: from, value: wines.wine_ids}, {property: default, value: []}]
+      - name: has_an_unknown_wine
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is also about a bottle of which no line says what wine it holds."
+        customProperties: [{property: from, value: wines.has_an_unknown_wine}, {property: default, value: false}]
       - name: may_count
         logicalType: boolean
         physicalType: BOOLEAN

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_aspect_subjects
 name: "What a thing they said is about, by name"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -19,7 +19,7 @@ schema:
     customProperties:
       - {property: layer, value: intermediate}
       - {property: source, value: int_taste_aspects}
-      - {property: joins, value: {wine: {model: int_wine_enriched, "on": {wine_id: named_wine_id}}, makers: {model: int_aspect_wineries, "on": {aspect_id: aspect_id}}}}
+      - {property: joins, value: {wine: {model: int_wine_enriched, "on": {wine_id: named_wine_id}}, makers: {model: int_aspect_wineries, "on": {aspect_id: aspect_id}}, of_remark: {model: int_taste_wines, "on": {remark_id: remark_id}}}}
     properties:
       - {name: aspect_id, required: true, description: "The aspect.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: term, description: "The thing itself."}
@@ -37,11 +37,17 @@ schema:
         description: "The makers of its wines."
         items: {logicalType: string}
         customProperties: [{property: from, value: makers.wineries}, {property: default, value: []}]
+      - name: is_of_one_wine
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is about one wine, and about no bottle whose wine is unknown."
+        customProperties: [{property: expression, value: "len(wine_ids) = 1 and not of_remark.has_an_unknown_wine"}, {property: default, value: false}]
       - name: subject
         logicalType: string
         physicalType: VARCHAR
-        description: "What it is about, by name. Null for several wines, and for wine in general."
-        customProperties: [{property: expression, value: "case when is_of_another then term when about_kind = 'winery' then about[1] when about_kind is null then about_name when any_vintage and len(about) = 1 then coalesce(full_name, about[1]) when len(wine_ids) = 1 then coalesce(display_name, wine_ids[1]) end"}]
+        description: "What it is about, by name. Null for several wines, also when it is not known which one of them is, and for wine in general."
+        customProperties: [{property: expression, value: "case when is_of_another then term when about_kind = 'winery' then about[1] when about_kind is null then about_name when any_vintage and len(about) = 1 then coalesce(full_name, about[1]) when is_of_one_wine then coalesce(display_name, wine_ids[1]) end"}]
       - name: wineries
         logicalType: array
         physicalType: "VARCHAR[]"

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_taste_wines
 name: "The wines that a remark is about"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -29,3 +29,4 @@ schema:
         description: "The wines, each once."
         items: {logicalType: string}
         customProperties: [{property: expression, value: "list_sort(list_distinct(flatten(list(wine_ids order by place))))"}]
+      - {name: has_an_unknown_wine, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is also about a bottle of which no line says what wine it holds, so these are not all.", customProperties: [{property: measure, value: {any: holds_an_unknown_wine}}]}

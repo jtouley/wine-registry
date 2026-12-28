@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_taste_remarks
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   columns:
   - name: remark_id
     data_type: varchar
@@ -72,6 +72,13 @@ models:
   - name: subjects
     data_type: varchar[]
     description: 'What it is about: those wines, or the winery.'
+  - name: has_an_unknown_wine
+    data_type: boolean
+    description: It is also about a bottle of which no line says what wine it holds.
+  - name: is_of_something_on_record
+    data_type: boolean
+    description: It is about a wine, a winery or a bottle on record, also when no line says what wine
+      the bottle holds.
   data_tests:
   - odcs_checks:
       name: odcs__int_taste_remarks
@@ -125,6 +132,14 @@ models:
           select 'not_null_wine_ids' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "wine_ids" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_ids)') else not (value = 0.0) end
+          union all
+          select 'not_null_has_an_unknown_wine' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "has_an_unknown_wine" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_has_an_unknown_wine)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_of_something_on_record' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "is_of_something_on_record" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_of_something_on_record)') else not (value = 0.0) end
           union all
           select 'enum_said_by' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "said_by" IS NOT NULL AND "said_by" NOT IN ('another_assistant', 'another_person')) from {object})) as measured(value)

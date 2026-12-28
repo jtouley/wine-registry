@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_aspect_subjects
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: aspect_id
     data_type: varchar
@@ -46,9 +46,13 @@ models:
   - name: makers
     data_type: varchar[]
     description: The makers of its wines.
+  - name: is_of_one_wine
+    data_type: boolean
+    description: It is about one wine, and about no bottle whose wine is unknown.
   - name: subject
     data_type: varchar
-    description: What it is about, by name. Null for several wines, and for wine in general.
+    description: What it is about, by name. Null for several wines, also when it is not known which one
+      of them is, and for wine in general.
   - name: wineries
     data_type: varchar[]
     description: The makers of those wines, or the one that the remark is about, normalised.
@@ -65,6 +69,10 @@ models:
           select 'not_null_aspect_id' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "aspect_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_aspect_id)') else not (value = 0.0) end
+          union all
+          select 'not_null_is_of_one_wine' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "is_of_one_wine" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_is_of_one_wine)') else not (value = 0.0) end
           union all
           select 'not_null_wineries' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "wineries" is null) from {object})) as measured(value)

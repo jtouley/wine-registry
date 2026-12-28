@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_taste_said
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: remark_id
     data_type: varchar
@@ -88,6 +88,9 @@ models:
   - name: wine_ids
     data_type: varchar[]
     description: The wines on record it is about.
+  - name: has_an_unknown_wine
+    data_type: boolean
+    description: It is also about a bottle of which no line says what wine it holds.
   - name: may_count
     data_type: boolean
     description: It is the owner's own, or none of their own goes back to the same words.
@@ -124,6 +127,10 @@ models:
           select 'not_null_wine_ids' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "wine_ids" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_ids)') else not (value = 0.0) end
+          union all
+          select 'not_null_has_an_unknown_wine' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "has_an_unknown_wine" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_has_an_unknown_wine)') else not (value = 0.0) end
           union all
           select 'not_null_may_count' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "may_count" is null) from {object})) as measured(value)

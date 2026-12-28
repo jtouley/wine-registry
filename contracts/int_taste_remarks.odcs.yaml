@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_taste_remarks
 name: "Remarks on taste that stand"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -49,3 +49,10 @@ schema:
         description: "What it is about: those wines, or the winery."
         items: {logicalType: string}
         customProperties: [{property: expression, value: "case when about_kind = 'winery' then about else wine_ids end"}]
+      - {name: has_an_unknown_wine, required: true}
+      - name: is_of_something_on_record
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is about a wine, a winery or a bottle on record, also when no line says what wine the bottle holds."
+        customProperties: [{property: expression, value: "coalesce(len(subjects) > 0, false) or has_an_unknown_wine"}]

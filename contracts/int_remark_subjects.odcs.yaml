@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_remark_subjects
 name: "What each remark is about, one by one"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -32,6 +32,8 @@ schema:
         physicalType: VARCHAR
         description: "The wine that the bottle holds, or held."
         customProperties: [{property: from, value: bottle.wine_id}, {property: default, value: {from: before.wine_id}}]
+      - {name: noted_bottle, description: "The bottle, when there is any line on it.", customProperties: [{property: from, value: before.bottle_id}]}
+      - {name: holds_an_unknown_wine, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is a bottle, and no line says of which wine.", customProperties: [{property: expression, value: "coalesce(about_kind = 'bottle', false) and noted_bottle is not null and wine_of_the_bottle is null"}]}
       - {name: vintages, customProperties: [{property: from, value: years.vintages}]}
       - name: wine_ids
         logicalType: array

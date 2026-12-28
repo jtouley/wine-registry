@@ -21,9 +21,10 @@ select
     cast(j1."__j1_said_before" as struct(said_on date, words varchar)[]) as "said_before_it",
     cast((list_filter(said_before_it, lambda one: one.words <> words)) as struct(said_on date, words varchar)[]) as "said_before",
     coalesce(cast(j2."__j2_wine_ids" as varchar[]), cast([] as varchar[])) as "wine_ids",
+    coalesce(cast(j2."__j2_has_an_unknown_wine" as boolean), false) as "has_an_unknown_wine",
     cast((is_own or not bool_or(is_own) over (partition by first_content)) as boolean) as "may_count"
 from {{ ref('int_taste_lines') }} as src
 left join (select "remark_id" as "__key1", "first_content" as "__j1_first_content", "since" as "__j1_since", "said_before" as "__j1_said_before" from {{ ref('int_taste_versions') }}) as j1 on src."remark_id" = j1."__key1"
-left join (select "remark_id" as "__key1", "wine_ids" as "__j2_wine_ids" from {{ ref('int_taste_wines') }}) as j2 on src."remark_id" = j2."__key1"
+left join (select "remark_id" as "__key1", "wine_ids" as "__j2_wine_ids", "has_an_unknown_wine" as "__j2_has_an_unknown_wine" from {{ ref('int_taste_wines') }}) as j2 on src."remark_id" = j2."__key1"
 where not is_gone
 qualify "may_count"

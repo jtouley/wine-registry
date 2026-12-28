@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_remark_subjects
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: remark_id
     data_type: varchar
@@ -29,6 +29,12 @@ models:
   - name: wine_of_the_bottle
     data_type: varchar
     description: The wine that the bottle holds, or held.
+  - name: noted_bottle
+    data_type: varchar
+    description: The bottle, when there is any line on it.
+  - name: holds_an_unknown_wine
+    data_type: boolean
+    description: It is a bottle, and no line says of which wine.
   - name: vintages
     data_type: varchar[]
     description: The wine in all its years.
@@ -41,6 +47,10 @@ models:
       description: 'int_remark_subjects keeps its contract: every rule below.'
       arguments:
         sql: |
+          select 'not_null_holds_an_unknown_wine' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "holds_an_unknown_wine" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_holds_an_unknown_wine)') else not (value = 0.0) end
+          union all
           select 'enum_about_kind' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "about_kind" IS NOT NULL AND "about_kind" NOT IN ('bottle', 'wine', 'winery')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_about_kind)') else not (value = 0.0) end

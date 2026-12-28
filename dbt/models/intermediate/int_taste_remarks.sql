@@ -18,7 +18,9 @@ select
     cast(src."first_content" as varchar) as "first_content",
     cast(src."since" as timestamp) as "since",
     cast(src."wine_ids" as varchar[]) as "wine_ids",
-    cast((case when about_kind = 'winery' then about else wine_ids end) as varchar[]) as "subjects"
+    cast((case when about_kind = 'winery' then about else wine_ids end) as varchar[]) as "subjects",
+    cast(src."has_an_unknown_wine" as boolean) as "has_an_unknown_wine",
+    cast((coalesce(len(subjects) > 0, false) or has_an_unknown_wine) as boolean) as "is_of_something_on_record"
 from {{ ref('int_taste_said') }} as src
 where not exists (select 1 from {{ ref('int_taste_said') }} as m1 where m1."replaces" = src."remark_id")
 qualify
