@@ -8,5 +8,5 @@ select
     cast(src."colours" as varchar[]) as "colours",
     cast((row_number() over (partition by name_norm order by appellation_id, place) = 1) as boolean) as "is_first"
 from {{ ref('int_countries') }} as src
-cross join unnest(src."called") with ordinality as item (__element, __place)
+cross join (select unnest(src."called") as __element, generate_subscripts(src."called", 1) as __place) as item
 qualify "is_first"

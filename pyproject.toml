@@ -57,7 +57,7 @@ build-constraint-dependencies = [
 
 [tool.uv.sources]
 # A commit between v0.4.0 and v0.5.0. The tag of v0.5.0 once it is there.
-odcs-covenant = { git = "https://github.com/jtouley/covenant", rev = "73169a912cc2409179c506fa951b9d37b9c0f97a" }
+odcs-covenant = { git = "https://github.com/jtouley/covenant", rev = "1edc00587af17248701e304259433439968ad3e9" }
 
 [build-system]
 requires = ["hatchling"]

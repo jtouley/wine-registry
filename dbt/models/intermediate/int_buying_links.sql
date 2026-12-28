@@ -3,5 +3,5 @@ select
     cast(src."statement_id" as varchar) as "later",
     cast(item.__element as varchar) as "earlier"
 from {{ ref('int_buying_statements') }} as src
-cross join unnest(src."replaces") with ordinality as item (__element, __place)
+cross join (select unnest(src."replaces") as __element, generate_subscripts(src."replaces", 1) as __place) as item
 where counts

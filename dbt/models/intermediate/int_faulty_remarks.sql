@@ -9,6 +9,6 @@ select
     cast(j1."__j1_found_on" as date) as "found_on",
     cast(({{ said_of_the_fault("noted_at", "fault_noted_at", "opened_on", "found_on") }}) as boolean) as "is_of_the_fault"
 from {{ ref('int_taste_remarks') }} as src
-cross join unnest(src."about") with ordinality as item (__element, __place)
+cross join (select unnest(src."about") as __element, generate_subscripts(src."about", 1) as __place) as item
 left join (select "bottle_id" as "__key1", "noted_at" as "__j1_noted_at", "opened_on" as "__j1_opened_on", "found_on" as "__j1_found_on" from {{ ref('int_faulty_bottles') }}) as j1 on item.__element = j1."__key1"
 where (about_kind = 'bottle') and "is_of_the_fault"

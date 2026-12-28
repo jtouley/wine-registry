@@ -5,5 +5,5 @@ select
     cast(j1."__j1_producer" as varchar) as "producer",
     cast(({{ normalise("producer") }}) as varchar) as "winery"
 from {{ ref('int_taste_aspects') }} as src
-cross join unnest(src."wine_ids") with ordinality as item (__element, __place)
+cross join (select unnest(src."wine_ids") as __element, generate_subscripts(src."wine_ids", 1) as __place) as item
 left join (select "wine_id" as "__key1", "producer" as "__j1_producer" from {{ ref('int_wine_enriched') }}) as j1 on item.__element = j1."__key1"

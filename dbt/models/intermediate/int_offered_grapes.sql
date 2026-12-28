@@ -11,5 +11,5 @@ select
     coalesce(cast((share = list_max(map_values(shares))) as boolean), false) as "is_the_largest",
     cast((len(map_keys(shares))) as bigint) as "grapes_of_the_page"
 from {{ ref('int_page_share_offers') }} as src
-cross join unnest(src."takers") with ordinality as item (__element, __place)
+cross join (select unnest(src."takers") as __element, generate_subscripts(src."takers", 1) as __place) as item
 left join (select "name" as "__key1", "key" as "__j1_key" from {{ ref('int_grape_spellings') }}) as j1 on item.__element = j1."__key1"

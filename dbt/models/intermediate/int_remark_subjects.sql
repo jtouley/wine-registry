@@ -9,7 +9,7 @@ select
     cast(j3."__j3_vintages" as varchar[]) as "vintages",
     cast((list_concat(case about_kind when 'bottle' then [wine_of_the_bottle] when 'wine' then [subject] else [] end, case when any_vintage then vintages else [] end)) as varchar[]) as "wine_ids"
 from {{ ref('int_taste_lines') }} as src
-cross join unnest(src."about") with ordinality as item (__element, __place)
+cross join (select unnest(src."about") as __element, generate_subscripts(src."about", 1) as __place) as item
 left join (select "bottle_id" as "__key1", "wine_id" as "__j1_wine_id" from {{ ref('int_bottles') }}) as j1 on item.__element = j1."__key1"
 left join (select "bottle_id" as "__key1", "wine_id" as "__j2_wine_id" from {{ ref('int_bottle_last_wines') }}) as j2 on item.__element = j2."__key1"
 left join (select "wine_id" as "__key1", "vintages" as "__j3_vintages" from {{ ref('int_wine_vintages') }}) as j3 on item.__element = j3."__key1"

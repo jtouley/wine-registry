@@ -6,5 +6,5 @@ select
     cast(item.__element as varchar) as "grape_id",
     cast(item.__place as bigint) as "place"
 from {{ ref('int_grape_hints') }} as src
-cross join unnest(src."grapes") with ordinality as item (__element, __place)
+cross join (select unnest(src."grapes") as __element, generate_subscripts(src."grapes", 1) as __place) as item
 where grapes_basis = 'stated'

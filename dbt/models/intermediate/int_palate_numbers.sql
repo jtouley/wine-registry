@@ -7,4 +7,4 @@ select
     cast(src."weight" as double) as "weight",
     cast(item.__element as float) as "value"
 from {{ ref('int_palate_vectors') }} as src
-cross join unnest(src."numbers") with ordinality as item (__element, __place)
+cross join (select unnest(src."numbers") as __element, generate_subscripts(src."numbers", 1) as __place) as item

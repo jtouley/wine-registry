@@ -7,5 +7,5 @@ select
     cast(src."shares" as map(varchar, double)) as "shares",
     cast((map_extract_value(shares, grape)) as double) as "share"
 from {{ ref('int_page_statements') }} as src
-cross join unnest(src."keys") with ordinality as item (__element, __place)
+cross join (select unnest(src."keys") as __element, generate_subscripts(src."keys", 1) as __place) as item
 where fact = 'grape_shares'

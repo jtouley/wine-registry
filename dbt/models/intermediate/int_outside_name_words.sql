@@ -4,4 +4,4 @@ select
     cast(src."maker" as varchar) as "maker",
     cast(item.__element as varchar) as "word"
 from {{ ref('int_outside_names') }} as src
-cross join unnest(src."all_words") with ordinality as item (__element, __place)
+cross join (select unnest(src."all_words") as __element, generate_subscripts(src."all_words", 1) as __place) as item

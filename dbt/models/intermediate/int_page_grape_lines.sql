@@ -10,5 +10,5 @@ select
     cast(({{ clean("stated_name") }}) as varchar) as "clean_name",
     cast((grape_id is not null) as boolean) as "is_a_known_one"
 from {{ ref('int_page_readings') }} as src
-cross join unnest(src."grapes") with ordinality as item (__element, __place)
+cross join (select unnest(src."grapes") as __element, generate_subscripts(src."grapes", 1) as __place) as item
 left join (select "name" as "__key1", "key" as "__j1_key", "grape_id" as "__j1_grape_id" from {{ ref('int_grape_spellings') }}) as j1 on item.__element = j1."__key1"

@@ -8,5 +8,5 @@ select
     cast((grape_shares[place]) as double) as "share",
     cast(j1."__j1_key" as varchar) as "grape"
 from {{ ref('int_wine_statements') }} as src
-cross join unnest(src."grapes") with ordinality as item (__element, __place)
+cross join (select unnest(src."grapes") as __element, generate_subscripts(src."grapes", 1) as __place) as item
 left join (select "name" as "__key1", "key" as "__j1_key" from {{ ref('int_grape_spellings') }}) as j1 on item.__element = j1."__key1"

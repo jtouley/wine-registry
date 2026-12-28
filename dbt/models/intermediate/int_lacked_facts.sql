@@ -3,4 +3,4 @@ select
     cast(src."wine_id" as varchar) as "wine_id",
     cast(item.__element as varchar) as "fact"
 from {{ ref('int_asked_wines') }} as src
-cross join unnest(src."lacked_facts") with ordinality as item (__element, __place)
+cross join (select unnest(src."lacked_facts") as __element, generate_subscripts(src."lacked_facts", 1) as __place) as item

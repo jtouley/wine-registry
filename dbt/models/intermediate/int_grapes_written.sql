@@ -2,4 +2,4 @@
 select
     cast(item.__element as varchar) as "name"
 from {{ ref('int_grape_lists') }} as src
-cross join unnest(src."grapes") with ordinality as item (__element, __place)
+cross join (select unnest(src."grapes") as __element, generate_subscripts(src."grapes", 1) as __place) as item

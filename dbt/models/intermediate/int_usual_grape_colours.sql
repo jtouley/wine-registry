@@ -9,6 +9,6 @@ select
     cast((not is_sparkling and colour <> 'rose' and grape_colour = ({{ made_of("colour") }})) as boolean) as "is_of_the_colour"
 from {{ ref('int_wine_labels') }} as src
 left join (select "wine_id" as "__key1", "colour" as "__j1_colour", "is_sparkling" as "__j1_is_sparkling" from {{ ref('int_wine_colours') }}) as j1 on src."wine_id" = j1."__key1"
-cross join unnest(src."place_grapes") with ordinality as item (__element, __place)
+cross join (select unnest(src."place_grapes") as __element, generate_subscripts(src."place_grapes", 1) as __place) as item
 left join (select "grape_id" as "__key1", "colour" as "__j2_colour" from {{ ref('ontology_grapes') }}) as j2 on item.__element = j2."__key1"
 where "is_of_the_colour"

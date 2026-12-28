@@ -8,5 +8,5 @@ select
     cast((array_to_string(otherwise, ' and ') || ', so nothing of it is used') as varchar) as "in_words"
 from {{ ref('int_page_fit') }} as src
 left join (select "wine_id" as "__key1", "is_here" as "__j1_is_here" from {{ ref('int_asked_wines') }}) as j1 on src."wine_id" = j1."__key1"
-cross join unnest(src."pages") with ordinality as item (__element, __place)
+cross join (select unnest(src."pages") as __element, generate_subscripts(src."pages", 1) as __place) as item
 where (not fits) and "is_here"
