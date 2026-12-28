@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_wines
 name: Wines, enriched from the ontology
-version: 0.8.0
+version: 0.8.1
 status: draft
 domain: wine
 description:
@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_wine_enriched}
       - {property: filter, value: appellation_id is not null}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Slug of producer, cuvée, appellation, classification and vintage.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Slug of producer, cuvée, appellation, classification and vintage.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it."}
       - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "Producer.", customProperties: [{property: default, value: Unknown producer}]}
       - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée, vineyard or climat."}
