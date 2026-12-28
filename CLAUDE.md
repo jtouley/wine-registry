@@ -1,5 +1,7 @@
 # Working in this repo
 
+@AGENTS.md
+
 One person's wine cellar: contracts and code here, in public; the cellar itself in a private Hugging Face dataset.
 How it fits together is in `docs/ARCHITECTURE.md`; where outside data comes from, and its licences, in
 `docs/DATA_SOURCES.md`.
