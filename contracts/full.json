@@ -11350,6 +11350,59 @@
    ]
   },
   {
+   "id": "int_grape_words",
+   "version": "0.1.0",
+   "path": "contracts/int_grape_words.odcs.yaml",
+   "name": "The words of each grape's names",
+   "description": {
+    "purpose": "The words of all names of a grape, which say nothing of what a wine of it is called.",
+    "usage": "int_portrait_names takes them out of the name of a wine.",
+    "limitations": "Names that nobody wrote into the ontology are missing."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_grape_words",
+     "model": "int_grape_words",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per grape.",
+     "key": [
+      "grape_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "The grape or blend: a row of ontology_grapes.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "words",
+       "type": "VARCHAR[]",
+       "description": "Its words, in the order of the alphabet.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_grapes_written",
    "version": "0.1.0",
    "path": "contracts/int_grapes_written.odcs.yaml",
@@ -11378,6 +11431,47 @@
        "description": "The name.",
        "required": false,
        "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_kind_grapes",
+   "version": "0.1.0",
+   "path": "contracts/int_kind_grapes.odcs.yaml",
+   "name": "The grapes that a kind of wine goes by",
+   "description": {
+    "purpose": "The kind of a wine is its grape at its place. A blend is no kind of its own, since each maker's is another.",
+    "usage": "int_portrait_subjects looks up the main grape of a wine here.",
+    "limitations": "Grapes that the ontology lacks are missing."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_kind_grapes",
+     "model": "int_kind_grapes",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per grape that is no blend.",
+     "key": [
+      "grape_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "Its id in ontology/grapes.yaml.",
+       "required": true,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,
@@ -15514,7 +15608,7 @@
   },
   {
    "id": "int_outside_titles",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_outside_titles.odcs.yaml",
    "name": "The words of each outside wine",
    "description": {
@@ -15757,6 +15851,18 @@
        "name": "called",
        "type": "VARCHAR[]",
        "description": "The words of its name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "house_words",
+       "type": "VARCHAR[]",
+       "description": "The words of the producer as spelled, in their order.",
        "required": true,
        "unique": false,
        "references": [],
@@ -22733,6 +22839,3185 @@
    ]
   },
   {
+   "id": "int_portrait_apart",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_apart.odcs.yaml",
+   "name": "What sets each wine apart from its kind",
+   "description": {
+    "purpose": "The words that set the wine apart, as one list.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_apart",
+     "model": "int_portrait_apart",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine with such words.",
+     "key": [
+      "subject_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "sets_apart",
+       "type": "VARCHAR[]",
+       "description": "Those words, the most said first.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_apart_codes",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_apart_codes.odcs.yaml",
+   "name": "The words of those reviews",
+   "description": {
+    "purpose": "The words of each review of the two sides.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_apart_codes",
+     "model": "int_portrait_apart_codes",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine, review and word.",
+     "key": [
+      "subject_id",
+      "source_id",
+      "code"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "source_id",
+       "type": "VARCHAR",
+       "description": "The review or the page.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "code",
+       "type": "VARCHAR",
+       "description": "The code.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_kind",
+       "type": "BOOLEAN",
+       "description": "It is of the kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_a_word",
+       "type": "BOOLEAN",
+       "description": "It is a word of taste, sweetness or making, and no axis.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_apart_counts",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_apart_counts.odcs.yaml",
+   "name": "How often each word is said on each side",
+   "description": {
+    "purpose": "How many reviews of each side say a word.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_apart_counts",
+     "model": "int_portrait_apart_counts",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and word.",
+     "key": [
+      "subject_id",
+      "code"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "code",
+       "type": "VARCHAR",
+       "description": "The code.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "of_kind",
+       "type": "INTEGER",
+       "description": "Of the kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "of_wine",
+       "type": "INTEGER",
+       "description": "Of the wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_apart_levels",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_apart_levels.odcs.yaml",
+   "name": "What sets each wine apart rests on",
+   "description": {
+    "purpose": "Whether there are enough reviews to set the wine apart, and of which years.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_apart_levels",
+     "model": "int_portrait_apart_levels",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine with enough of them.",
+     "key": [
+      "subject_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "The wine in other years, or the maker's other wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "wine"
+        },
+        {
+         "value": "maker"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reviews",
+       "type": "INTEGER",
+       "description": "How many reviews.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "year_from",
+       "type": "INTEGER",
+       "description": "First year of them.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "year_to",
+       "type": "INTEGER",
+       "description": "Last year of them.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_enough",
+       "type": "BOOLEAN",
+       "description": "They are as many as `apart.at_least` asks for.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_apart_marks",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_apart_marks.odcs.yaml",
+   "name": "The words that are clearly more said of the wine",
+   "description": {
+    "purpose": "The words that are said of the wine clearly more often than of its kind.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_apart_marks",
+     "model": "int_portrait_apart_marks",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and word.",
+     "key": [
+      "subject_id",
+      "code"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "code",
+       "type": "VARCHAR",
+       "description": "The code.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "of_wine",
+       "type": "INTEGER",
+       "description": "Of the wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "kind_rate",
+       "type": "DOUBLE",
+       "description": "The share of the kind's reviews that say it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "rate",
+       "type": "DOUBLE",
+       "description": "The share of the wine's, with some reviews of the kind's rate added, so that a rare word doesn't win by chance.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_apart",
+       "type": "BOOLEAN",
+       "description": "It is said of the wine clearly more often than of its kind.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_apart_offers",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_apart_offers.odcs.yaml",
+   "name": "The reviews that may set a wine apart from its kind",
+   "description": {
+    "purpose": "The reviews of the wine's other years, or of its maker's other wines, beside those of its kind.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_apart_offers",
+     "model": "int_portrait_apart_offers",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and review or page. A page sets nothing apart, but where there is one the maker's other wines don't speak.",
+     "key": [
+      "subject_id",
+      "source_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "source_id",
+       "type": "VARCHAR",
+       "description": "The review or the page.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "What it speaks of: the wine in this year, in others, the maker's other wines, or its kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "year"
+        },
+        {
+         "value": "wine"
+        },
+        {
+         "value": "maker"
+        },
+        {
+         "value": "kind"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Its year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "codes",
+       "type": "VARCHAR[]",
+       "description": "What it says, as codes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_kind",
+       "type": "BOOLEAN",
+       "description": "It is of the kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_its_own",
+       "type": "BOOLEAN",
+       "description": "Some review or page is of the wine itself.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "may_set_apart",
+       "type": "BOOLEAN",
+       "description": "It is of the wine in another year, or of the maker's other wines where nothing is stored of the wine itself.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_apart_sides",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_apart_sides.odcs.yaml",
+   "name": "Those reviews beside the ones of the kind",
+   "description": {
+    "purpose": "The two sides that are compared.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_apart_sides",
+     "model": "int_portrait_apart_sides",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and review.",
+     "key": [
+      "subject_id",
+      "source_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "source_id",
+       "type": "VARCHAR",
+       "description": "The review or the page.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_kind",
+       "type": "BOOLEAN",
+       "description": "It is of the kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "codes",
+       "type": "VARCHAR[]",
+       "description": "What it says, as codes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_apart_sizes",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_apart_sizes.odcs.yaml",
+   "name": "How many reviews are on each side",
+   "description": {
+    "purpose": "How many reviews are compared.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_apart_sizes",
+     "model": "int_portrait_apart_sizes",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "subject_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "of_kind",
+       "type": "INTEGER",
+       "description": "Of the kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "of_wine",
+       "type": "INTEGER",
+       "description": "Of the wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_evidence",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_evidence.odcs.yaml",
+   "name": "What each review and each page can say of a wine",
+   "description": {
+    "purpose": "What speaks of the wine itself, of its maker and of its kind, side by side.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_evidence",
+     "model": "int_portrait_evidence",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and review or page.",
+     "key": [
+      "subject_id",
+      "source_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "source_id",
+       "type": "VARCHAR",
+       "description": "The review or the page.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "What it speaks of: the wine in this year, in others, the maker's other wines, or its kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "year"
+        },
+        {
+         "value": "wine"
+        },
+        {
+         "value": "maker"
+        },
+        {
+         "value": "kind"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Its year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "codes",
+       "type": "VARCHAR[]",
+       "description": "What it says, as codes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_page",
+       "type": "BOOLEAN",
+       "description": "It is a page of the web.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_house",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_house.odcs.yaml",
+   "name": "Those in the wine's colour",
+   "description": {
+    "purpose": "A maker may sell one name in two colours: only the wine's own counts, and none when that is not known and they differ.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_house",
+     "model": "int_portrait_house",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and review.",
+     "key": [
+      "subject_id",
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Year of the wine, when the source gives one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_text",
+       "type": "BOOLEAN",
+       "description": "Whether the source has a review of it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "codes",
+       "type": "VARCHAR[]",
+       "description": "What the review says: an axis with + or -, taste:, sweet: and made: words. May be empty.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "Its one main grape; null for a blend or an unknown one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_within",
+       "type": "BOOLEAN",
+       "description": "It is from the wine's place.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_year",
+       "type": "BOOLEAN",
+       "description": "It is of the year asked for, or neither has one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_kind_grape",
+       "type": "BOOLEAN",
+       "description": "It is of the grape that the wine's kind goes by, where one is known.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_named_so",
+       "type": "BOOLEAN",
+       "description": "It has the wine's name. A premier or grand cru is not the wine of the village, whichever of the two says so.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_fits",
+       "type": "BOOLEAN",
+       "description": "Whether its grape lets it be the wine. A name of maker and place alone is the wine only with its one stated grape; empty where that isn't stated, and all of the maker's wines there have to agree.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "any_colour",
+       "type": "VARCHAR",
+       "description": "Its colour, or a question mark.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_its_colour",
+       "type": "BOOLEAN",
+       "description": "It is in the wine's colour; where that is not known, the reviews of its maker know only one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_house_reviews",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_house_reviews.odcs.yaml",
+   "name": "The reviews of each wine's maker, and whether they fit it",
+   "description": {
+    "purpose": "The reviews of a wine's maker from its place, from one around it or without one, compared with the wine.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_house_reviews",
+     "model": "int_portrait_house_reviews",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and review.",
+     "key": [
+      "subject_id",
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Year of the wine, when the source gives one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_text",
+       "type": "BOOLEAN",
+       "description": "Whether the source has a review of it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "codes",
+       "type": "VARCHAR[]",
+       "description": "What the review says: an axis with + or -, taste:, sweet: and made: words. May be empty.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wanted_colour",
+       "type": "VARCHAR",
+       "description": "The colour of the wine asked for.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "colour",
+       "type": "VARCHAR",
+       "description": "Colour, as in dim_reference_wines.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "Its one main grape; null for a blend or an unknown one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_within",
+       "type": "BOOLEAN",
+       "description": "It is from the wine's place.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_near",
+       "type": "BOOLEAN",
+       "description": "It is from there, from a place around it, or from none that is named.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_house",
+       "type": "BOOLEAN",
+       "description": "Its house may be another spelling of the wine's: one only leaves out what the other says (\"Chateau X\", \"X\").",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_spelled",
+       "type": "BOOLEAN",
+       "description": "Its house is spelled as the wine's.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "spelling",
+       "type": "VARCHAR",
+       "description": "How its house is spelled.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_year",
+       "type": "BOOLEAN",
+       "description": "It is of the year asked for, or neither has one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_kind_grape",
+       "type": "BOOLEAN",
+       "description": "It is of the grape that the wine's kind goes by, where one is known.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_named_so",
+       "type": "BOOLEAN",
+       "description": "It has the wine's name. A premier or grand cru is not the wine of the village, whichever of the two says so.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_its_grape",
+       "type": "BOOLEAN",
+       "description": "Its grape is one of the wine's.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_fits",
+       "type": "BOOLEAN",
+       "description": "Whether its grape lets it be the wine. A name of maker and place alone is the wine only with its one stated grape; empty where that isn't stated, and all of the maker's wines there have to agree.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_house_spelled",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_house_spelled.odcs.yaml",
+   "name": "Those of one house",
+   "description": {
+    "purpose": "Houses of one name are not one house: the wine's own spelling goes first, else the one other that may be it.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_house_spelled",
+     "model": "int_portrait_house_spelled",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and review.",
+     "key": [
+      "subject_id",
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Year of the wine, when the source gives one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_text",
+       "type": "BOOLEAN",
+       "description": "Whether the source has a review of it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "codes",
+       "type": "VARCHAR[]",
+       "description": "What the review says: an axis with + or -, taste:, sweet: and made: words. May be empty.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wanted_colour",
+       "type": "VARCHAR",
+       "description": "The colour of the wine asked for.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "colour",
+       "type": "VARCHAR",
+       "description": "Colour, as in dim_reference_wines.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "Its one main grape; null for a blend or an unknown one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_within",
+       "type": "BOOLEAN",
+       "description": "It is from the wine's place.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_year",
+       "type": "BOOLEAN",
+       "description": "It is of the year asked for, or neither has one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_kind_grape",
+       "type": "BOOLEAN",
+       "description": "It is of the grape that the wine's kind goes by, where one is known.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_named_so",
+       "type": "BOOLEAN",
+       "description": "It has the wine's name. A premier or grand cru is not the wine of the village, whichever of the two says so.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_fits",
+       "type": "BOOLEAN",
+       "description": "Whether its grape lets it be the wine. A name of maker and place alone is the wine only with its one stated grape; empty where that isn't stated, and all of the maker's wines there have to agree.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_its_spelling",
+       "type": "BOOLEAN",
+       "description": "Its house is the wine's: by the wine's own spelling where there is one, else by the one other that may be it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_kind_reviews",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_kind_reviews.odcs.yaml",
+   "name": "The reviews of each wine's kind",
+   "description": {
+    "purpose": "The reviews of the same grape and colour from the same place, by other makers.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_kind_reviews",
+     "model": "int_portrait_kind_reviews",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and review.",
+     "key": [
+      "subject_id",
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Year of the wine, when the source gives one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "codes",
+       "type": "VARCHAR[]",
+       "description": "What the review says: an axis with + or -, taste:, sweet: and made: words. May be empty.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_levels",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_levels.odcs.yaml",
+   "name": "The level that each portrait rests on",
+   "description": {
+    "purpose": "The closest level that has enough. It is used alone: levels are never mixed.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_levels",
+     "model": "int_portrait_levels",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine with one.",
+     "key": [
+      "subject_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "What it speaks of: the wine in this year, in others, the maker's other wines, or its kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "year"
+        },
+        {
+         "value": "wine"
+        },
+        {
+         "value": "maker"
+        },
+        {
+         "value": "kind"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "speak",
+       "type": "INTEGER",
+       "description": "Reviews and pages.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reviews",
+       "type": "INTEGER",
+       "description": "Reviews of outside sources.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "pages",
+       "type": "INTEGER",
+       "description": "Pages of the web.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "pages_without_year",
+       "type": "INTEGER",
+       "description": "Of the pages, those that name no year.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "year_from",
+       "type": "INTEGER",
+       "description": "First year that they are of.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "year_to",
+       "type": "INTEGER",
+       "description": "Last year that they are of.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_enough",
+       "type": "BOOLEAN",
+       "description": "So many speak there as `enough` of config/search.yaml asks for. A level without a number is not in use.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_levels_heard",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_levels_heard.odcs.yaml",
+   "name": "How many speak at each level",
+   "description": {
+    "purpose": "How many reviews and pages speak at each level, and of which years.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_levels_heard",
+     "model": "int_portrait_levels_heard",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and level.",
+     "key": [
+      "subject_id",
+      "level"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "What it speaks of: the wine in this year, in others, the maker's other wines, or its kind.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "year"
+        },
+        {
+         "value": "wine"
+        },
+        {
+         "value": "maker"
+        },
+        {
+         "value": "kind"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "speak",
+       "type": "INTEGER",
+       "description": "Reviews and pages.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reviews",
+       "type": "INTEGER",
+       "description": "Reviews of outside sources.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "pages",
+       "type": "INTEGER",
+       "description": "Pages of the web.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "pages_with_year",
+       "type": "INTEGER",
+       "description": "Of the pages, those that name a year.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "year_from",
+       "type": "INTEGER",
+       "description": "First year that they are of.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "year_to",
+       "type": "INTEGER",
+       "description": "Last year that they are of.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_names",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_names.odcs.yaml",
+   "name": "The words of each wine on record",
+   "description": {
+    "purpose": "What each wine, here, on order or gone, is called and where it is from, in words.",
+    "usage": "int_portrait_subjects makes the keys of them.",
+    "limitations": "It names wines of the owner's. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_names",
+     "model": "int_portrait_names",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "subject_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "producer",
+       "type": "VARCHAR",
+       "description": "Producer. Null when nobody stated one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Vintage year; null for a non-vintage wine and when it is not known.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "colour",
+       "type": "VARCHAR",
+       "description": "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grapes",
+       "type": "VARCHAR[]",
+       "description": "Ids of the stated grapes, main one first: by their shares as far as these tell it, else as stated. Empty when nobody stated one the ontology knows: never filled from the place.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "main_grape",
+       "type": "VARCHAR",
+       "description": "What its kind goes by: its main grape, else the only one that is usual there.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "first_grape",
+       "type": "VARCHAR",
+       "description": "Its main grape, as stated.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name_words",
+       "type": "VARCHAR[]",
+       "description": "The words of its name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_words",
+       "type": "VARCHAR[]",
+       "description": "Those of its place.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "producer_words",
+       "type": "VARCHAR[]",
+       "description": "Those of its producer.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "house_words",
+       "type": "VARCHAR[]",
+       "description": "Those of its producer as spelled, in their order.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_key",
+       "type": "VARCHAR",
+       "description": "The place as in dim_appellations.hierarchy, else its normalised name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "base_hierarchy",
+       "type": "VARCHAR",
+       "description": "Where that lies.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "at_country",
+       "type": "BOOLEAN",
+       "description": "Nothing finer than its country is known of its place.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_own_reviews",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_own_reviews.odcs.yaml",
+   "name": "Which of them speak of the wine itself",
+   "description": {
+    "purpose": "Which of the maker's reviews are of the wine, and which of the others.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_own_reviews",
+     "model": "int_portrait_own_reviews",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and review.",
+     "key": [
+      "subject_id",
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Year of the wine, when the source gives one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_text",
+       "type": "BOOLEAN",
+       "description": "Whether the source has a review of it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "codes",
+       "type": "VARCHAR[]",
+       "description": "What the review says: an axis with + or -, taste:, sweet: and made: words. May be empty.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_within",
+       "type": "BOOLEAN",
+       "description": "It is from the wine's place.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_kind_grape",
+       "type": "BOOLEAN",
+       "description": "It is of the grape that the wine's kind goes by, where one is known.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_year",
+       "type": "BOOLEAN",
+       "description": "It is of the year asked for, or neither has one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_named_so",
+       "type": "BOOLEAN",
+       "description": "It has the wine's name. A premier or grand cru is not the wine of the village, whichever of the two says so.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_fits",
+       "type": "BOOLEAN",
+       "description": "Whether its grape lets it be the wine. A name of maker and place alone is the wine only with its one stated grape; empty where that isn't stated, and all of the maker's wines there have to agree.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "any_grape",
+       "type": "VARCHAR",
+       "description": "Its grape, or a question mark.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_one_grape",
+       "type": "BOOLEAN",
+       "description": "All of them are of one grape that is known.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_same",
+       "type": "BOOLEAN",
+       "description": "It is of this very wine, whatever the year.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "What it speaks of: this very wine and year, its other years, or the maker's other wines. Without a year, the reviews that name none are this very wine's.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "year"
+        },
+        {
+         "value": "wine"
+        },
+        {
+         "value": "maker"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_said",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_said.odcs.yaml",
+   "name": "What is typical there",
+   "description": {
+    "purpose": "What is typical of the wine at the chosen level, and what they disagree on.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_said",
+     "model": "int_portrait_said",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine of which something is said.",
+     "key": [
+      "subject_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "said",
+       "type": "VARCHAR[]",
+       "description": "\"code number\": what is said and by how many, the most said first.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "disagrees",
+       "type": "VARCHAR[]",
+       "description": "Axes of which they say both more and less.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_said_codes",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_said_codes.odcs.yaml",
+   "name": "What each one says there",
+   "description": {
+    "purpose": "What every review and page of the chosen level says.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_said_codes",
+     "model": "int_portrait_said_codes",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine, review or page, and code.",
+     "key": [
+      "subject_id",
+      "source_id",
+      "code"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "source_id",
+       "type": "VARCHAR",
+       "description": "The review or the page.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "code",
+       "type": "VARCHAR",
+       "description": "The code.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "speak",
+       "type": "INTEGER",
+       "description": "How many reviews and pages speak there.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_asked",
+       "type": "BOOLEAN",
+       "description": "Nobody asks a white for its tannin: words like \"structured\" are not meant so there.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_axis",
+       "type": "BOOLEAN",
+       "description": "It is an end of an axis.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "axis",
+       "type": "VARCHAR",
+       "description": "The axis, or the code itself.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_said_counts",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_said_counts.odcs.yaml",
+   "name": "How often each code is said there",
+   "description": {
+    "purpose": "How many reviews and pages say each code.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_said_counts",
+     "model": "int_portrait_said_counts",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and code.",
+     "key": [
+      "subject_id",
+      "code"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "code",
+       "type": "VARCHAR",
+       "description": "The code.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "axis",
+       "type": "VARCHAR",
+       "description": "The axis, or the code itself.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_axis",
+       "type": "BOOLEAN",
+       "description": "It is an end of an axis.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "speak",
+       "type": "INTEGER",
+       "description": "How many reviews and pages speak there.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "times",
+       "type": "INTEGER",
+       "description": "How many of them say it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_said_marks",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_said_marks.odcs.yaml",
+   "name": "Whether a code is typical, or they disagree",
+   "description": {
+    "purpose": "Whether each code is said often enough, and where both ends of an axis are.",
+    "usage": "A step of a portrait. int_portraits has the whole.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_said_marks",
+     "model": "int_portrait_said_marks",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and code.",
+     "key": [
+      "subject_id",
+      "code"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "code",
+       "type": "VARCHAR",
+       "description": "The code.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "axis",
+       "type": "VARCHAR",
+       "description": "The axis, or the code itself.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "times",
+       "type": "INTEGER",
+       "description": "How many of them say it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_axis",
+       "type": "BOOLEAN",
+       "description": "It is an end of an axis.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "speak",
+       "type": "INTEGER",
+       "description": "How many reviews and pages speak there.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "speakers",
+       "type": "DOUBLE",
+       "description": "How many speak of the axis.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "fewer",
+       "type": "INTEGER",
+       "description": "How many say its rarer end.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ends",
+       "type": "INTEGER",
+       "description": "How many of its ends are said.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_split",
+       "type": "BOOLEAN",
+       "description": "They disagree on it: each end has so much of all, and the smaller so much of those that speak of it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_said",
+       "type": "BOOLEAN",
+       "description": "It is said often enough to be typical.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portrait_subjects",
+   "version": "0.1.0",
+   "path": "contracts/int_portrait_subjects.odcs.yaml",
+   "name": "Whose portrait is made, and the keys that find its reviews",
+   "description": {
+    "purpose": "Each wine whose portrait is made, with the keys by which its reviews are found.",
+    "usage": "At a build these are the wines on record. wine_registry.portrait gives the ones that look_up_wine found, in the same columns (covenant.yaml, queries).",
+    "limitations": "It names wines of the owner's. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portrait_subjects",
+     "model": "int_portrait_subjects",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine that is asked about.",
+     "key": [
+      "subject_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Its year, or the one that is asked for.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "colour",
+       "type": "VARCHAR",
+       "description": "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grapes",
+       "type": "VARCHAR[]",
+       "description": "Its grapes, the main one first. Empty when nobody stated one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "kind_grape",
+       "type": "VARCHAR",
+       "description": "The grape that its kind goes by.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "maker_key",
+       "type": "VARCHAR",
+       "description": "Words of the producer that tell it from others.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "house_name",
+       "type": "VARCHAR",
+       "description": "The producer's own words as spelled, in order, without those many producers have.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "house_kind",
+       "type": "VARCHAR[]",
+       "description": "The words many producers have (Domaine, Maison, Chateau), which tell two houses of one name apart.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name",
+       "type": "VARCHAR[]",
+       "description": "What it is called, without its maker, grape and place. May be empty.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "core",
+       "type": "VARCHAR[]",
+       "description": "The same with its place.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_words",
+       "type": "VARCHAR[]",
+       "description": "Those of its place.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_key",
+       "type": "VARCHAR",
+       "description": "The place as in dim_appellations.hierarchy, else its normalised name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "at_place",
+       "type": "VARCHAR",
+       "description": "The appellation a vineyard or a cru lies in: the sources name no finer place, so maker and kind go by it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "at_country",
+       "type": "BOOLEAN",
+       "description": "Nothing finer than its country is known of its place.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_portraits",
+   "version": "0.1.0",
+   "path": "contracts/int_portraits.odcs.yaml",
+   "name": "The portrait of each wine that is asked about",
+   "description": {
+    "purpose": "What stored reviews and pages say of a wine, counted and put together.",
+    "usage": "mart_wine_summaries has it for the wines on record. For a wine that look_up_wine found, wine_registry.portrait runs the same models over other subjects (covenant.yaml, queries).",
+    "limitations": "Counts of words, no text of anyone's. Reviewers' scores and prices are left out on purpose. A wine with level null has no review that could be used."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_portraits",
+     "model": "int_portraits",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine that is asked about, also of one that nothing is stored of.",
+     "key": [
+      "subject_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "subject_id",
+       "type": "VARCHAR",
+       "description": "The wine.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Its year, or the one that is asked for.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "The closest level in use that had enough; null when none had. wine and maker are not in use (config/search.yaml).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "year"
+        },
+        {
+         "value": "wine"
+        },
+        {
+         "value": "maker"
+        },
+        {
+         "value": "kind"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reviews",
+       "type": "INTEGER",
+       "description": "Reviews of outside sources it rests on.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "pages",
+       "type": "INTEGER",
+       "description": "Pages of the web it rests on.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "pages_without_year",
+       "type": "INTEGER",
+       "description": "Of the pages, those that name no year.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "year_from",
+       "type": "INTEGER",
+       "description": "First year of what it rests on.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "year_to",
+       "type": "INTEGER",
+       "description": "Last year of what it rests on.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "said",
+       "type": "VARCHAR[]",
+       "description": "\"code number\": what is said and by how many, the most said first; rare single mentions are left out.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "disagrees",
+       "type": "VARCHAR[]",
+       "description": "Axes of which they say both more and less.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "apart_level",
+       "type": "VARCHAR",
+       "description": "What sets_apart rests on: the same wine in other years, or the maker's other wines at the place.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "wine"
+        },
+        {
+         "value": "maker"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "apart_reviews",
+       "type": "INTEGER",
+       "description": "Reviews it rests on.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "apart_year_from",
+       "type": "INTEGER",
+       "description": "First year of them.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "apart_year_to",
+       "type": "INTEGER",
+       "description": "Last year of them.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "sets_apart",
+       "type": "VARCHAR[]",
+       "description": "taste:, sweet: and made: words that those reviews say clearly more often than reviews of the kind. A report about those years.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_published_once",
    "version": "0.1.0",
    "path": "contracts/int_published_once.odcs.yaml",
@@ -24709,7 +27994,7 @@
   },
   {
    "id": "int_review_words",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_review_words.odcs.yaml",
    "name": "What outside reviews say, in words that can be counted",
    "description": {
@@ -24738,30 +28023,6 @@
        "description": "Row of dim_reference_wines.",
        "required": true,
        "unique": true,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "house_words",
-       "type": "VARCHAR[]",
-       "description": "The words of the producer as spelled, in their order.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "of_grape",
-       "type": "VARCHAR",
-       "description": "Its grape or kind of blend.",
-       "required": false,
-       "unique": false,
        "references": [],
        "enum": [],
        "classification": null,
@@ -40628,12 +43889,12 @@
   },
   {
    "id": "mart_review_words",
-   "version": "0.2.0",
+   "version": "0.2.1",
    "path": "contracts/mart_review_words.odcs.yaml",
    "name": "What outside reviews say, in words that can be counted",
    "description": {
     "purpose": "Each outside wine of a known producer with what its review says, as codes, and the keys by which the portrait of a wine finds it.",
-    "usage": "Put together with macros/portrait.sql, which mart_wine_summaries and wine_registry.portrait both run. Not meant to be read row by row.",
+    "usage": "The int_portrait_* models put it together, for mart_wine_summaries and, over another wine, for wine_registry.portrait. Not meant to be read row by row.",
     "limitations": "Codes come from a word list (ontology/tasting_taxonomy.yaml): what is said otherwise is missed. A wine of a source without review texts has a row without codes. Third-party data under each corpus's own licence (docs/DATA_SOURCES.md): private use."
    },
    "tags": [],
@@ -41197,7 +44458,7 @@
   },
   {
    "id": "mart_wine_summaries",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/mart_wine_summaries.odcs.yaml",
    "name": "A portrait of each wine on record",
    "description": {

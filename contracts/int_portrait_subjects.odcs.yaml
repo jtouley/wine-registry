@@ -1,0 +1,68 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_subjects
+name: "Whose portrait is made, and the keys that find its reviews"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine whose portrait is made, with the keys by which its reviews are found."
+  usage: "At a build these are the wines on record. wine_registry.portrait gives the ones that look_up_wine found, in the same columns (covenant.yaml, queries)."
+  limitations: "It names wines of the owner's. Not exported."
+schema:
+  - name: int_portrait_subjects
+    physicalName: int_portrait_subjects
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that is asked about."
+    dataGranularityDescription: "One row per subject_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_names}
+      - {property: joins, value: {kind: {model: int_kind_grapes, "on": {grape_id: main_grape}}, grape: {model: int_grape_words, "on": {grape_id: first_grape}}}}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: vintage, description: "Its year, or the one that is asked for."}
+      - {name: colour}
+      - {name: grapes, required: true, description: "Its grapes, the main one first. Empty when nobody stated one."}
+      - {name: kind_grape, description: "The grape that its kind goes by.", customProperties: [{property: from, value: kind.grape_id}]}
+      - name: maker_key
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Words of the producer that tell it from others."
+        customProperties: [{property: expression, value: "maker_key(producer_words, coalesce(producer, ''))"}]
+      - name: house_name
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The producer's own words as spelled, in order, without those many producers have."
+        customProperties: [{property: expression, value: "house_name(house_words)"}]
+      - name: house_kind
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words many producers have (Domaine, Maison, Chateau), which tell two houses of one name apart."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "house_kind(house_words)"}]
+      - name: name
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "What it is called, without its maker, grape and place. May be empty."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "designation(name_words, list_concat(producer_words, coalesce(grape.words, [])))"}]
+      - name: core
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The same with its place."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "designation(list_concat(name_words, place_words), list_concat(producer_words, coalesce(grape.words, [])))"}]
+      - {name: place_words, required: true}
+      - {name: place_key}
+      - name: at_place
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The appellation a vineyard or a cru lies in: the sources name no finer place, so maker and kind go by it."
+        customProperties: [{property: sourceField, value: base_hierarchy}, {property: default, value: {column: place_key}}]
+      - {name: at_country, required: true}

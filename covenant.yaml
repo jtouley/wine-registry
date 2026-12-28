@@ -28,8 +28,20 @@ sql_functions: [array_cosine_similarity, array_extract, array_to_string, concat_
 # What a contract may name with a $: a variable that the build gets from config/, ontology/ or the clock.
 settings:
   abv_may_differ: {type: DOUBLE, var: web_facts.abv_may_differ}
+  apart_above: {type: DOUBLE, var: portrait.apart.above}
+  apart_at_least: {type: INTEGER, var: portrait.apart.at_least}
+  apart_prior: {type: INTEGER, var: portrait.apart.prior}
+  apart_times: {type: DOUBLE, var: portrait.apart.times}
   as_of: {type: DATE}
+  axis_of_all: {type: DOUBLE, var: portrait.said.axis_of_all}
+  axis_of_speakers: {type: DOUBLE, var: portrait.said.axis_of_speakers}
   default_storage_temp_c: {type: DOUBLE}
+  disagree_of_all: {type: DOUBLE, var: portrait.disagree.side_of_all}
+  disagree_of_speakers: {type: DOUBLE, var: portrait.disagree.smaller_of_speakers}
+  enough_of_kind: {type: INTEGER, var: portrait.enough.kind}
+  enough_of_maker: {type: INTEGER, var: portrait.enough.maker, may_be_empty: true}
+  enough_of_wine: {type: INTEGER, var: portrait.enough.wine, may_be_empty: true}
+  enough_of_year: {type: INTEGER, var: portrait.enough.year}
   likely_colour_share: {type: DOUBLE, var: recommendations.likely_colour.share}
   likely_colour_wines: {type: INTEGER, var: recommendations.likely_colour.min_wines}
   liking_threshold: {type: DOUBLE, var: recommendations.liking_threshold}
@@ -40,11 +52,14 @@ settings:
   shares_may_differ: {type: DOUBLE, var: web_facts.shares_may_differ}
   shortlist: {type: INTEGER, var: recommendations.shortlist}
   structure_weight: {type: DOUBLE, var: recommendations.weights.structure}
+  word_at_least: {type: INTEGER, var: portrait.said.other_at_least}
+  word_of_all: {type: DOUBLE, var: portrait.said.other_share}
 # What contracts call by name, worked out by one macro each.
 rules:
   alike_in_bubbles: {arguments: [BOOLEAN, BOOLEAN], returns: BOOLEAN, macro: alike_in_bubbles, description: "Whether a style and a wine are both still or both sparkling, as far as that is known"}
   clean: {arguments: [VARCHAR], returns: VARCHAR, macro: clean, description: "A text without control and invisible characters; null when nothing is left"}
   colour_in_title: {arguments: [VARCHAR, VARCHAR], returns: VARCHAR, macro: colour_in_title, variables: [title_colours], description: "The colour that a title plainly states"}
+  cru_of: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: cru_of, description: "What of the words of a wine says which cru it is"}
   day_begins: {arguments: [DATE], returns: TIMESTAMP, macro: day_begins, variables: [time_zone], description: "The time in UTC at which a day begins on the clock of the owner's computer"}
   designation: {arguments: ["VARCHAR[]", "VARCHAR[]"], returns: "VARCHAR[]", macro: designation, variables: [same_wine_without, portrait], description: "What a wine is called, without the words of others"}
   house: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: house, variables: [name_steps], description: "The words of a producer as spelled, in their order"}
@@ -76,6 +91,14 @@ rules:
   whole_share: {arguments: [DOUBLE], returns: DOUBLE, macro: whole_share, description: "The share of a grape that was named more than once"}
   without_other_words: {arguments: [VARCHAR], returns: VARCHAR, macro: without_other_words, variables: [not_tastes], description: "A text without what only looks like a taste word"}
   words_of: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: words_of, variables: [name_steps], description: "The words of a name"}
+# What the app asks with the SQL of a build, over rows that are in no table (src/wine_registry/portrait.py).
+queries:
+  wine_portrait:
+    model: int_portraits
+    inputs:
+      int_portrait_subjects: given
+      int_review_words: {served: mart_review_words}
+      int_page_evidence: empty  # a page is read about a wine on record
 # What is no table that a contract could say, but a way to work something out. The other models by hand become contracts.
 sql:
   exceptions:

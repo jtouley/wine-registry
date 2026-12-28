@@ -1,0 +1,38 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_said
+name: "What is typical there"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What is typical of the wine at the chosen level, and what they disagree on."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_said
+    physicalName: int_portrait_said
+    physicalType: table
+    logicalType: object
+    description: "One row per wine of which something is said."
+    dataGranularityDescription: "One row per subject_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_said_marks}
+      - {property: grain, value: [subject_id]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: said
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "\"code number\": what is said and by how many, the most said first."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "coalesce(list(code || ' ' || times order by times desc, code asc) filter (where is_said), [])"}]
+      - name: disagrees
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Axes of which they say both more and less."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "coalesce(list(distinct axis order by axis) filter (where is_split), [])"}]

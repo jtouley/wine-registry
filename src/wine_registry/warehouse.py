@@ -2,8 +2,8 @@
 
     <lake>/.build/staged/*.parquet      what dbt reads
     <lake>/.build/registry.duckdb       where dbt builds and tests
-    <lake>/warehouse/*.parquet          the marts readers open, replaced only when every contract holds
-    <lake>/manifest.json                what they were built from, their row counts and hashes
+    <lake>/.build/builds/<id>/          one build whose every contract holds (builds.py): the marts readers open, the
+                                        queries that the app asks, and what they were built from, with rows and hashes
 
 A model whose files, settings and models are what they were in the last good build is left out with its tests
 (covenant.build.unchanged). A new bottle changes about half of them and a new day a few, and somebody waits for either.
@@ -14,12 +14,15 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import time
+import uuid
 import warnings
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+import weakref
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -28,19 +31,22 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+from covenant.build import questions
 from covenant.build.unchanged import Unchanged
 
-from . import contracts, ontology, settings
+from . import builds, codegen, contracts, ontology, settings
 from .enrichment import SnapshotWarning, corpora, embeddings, outside, shops, vivino
-from .lake import Lake, LakeError, fingerprint_of
+from .lake import MANIFEST, Lake, LakeError, fingerprint_of
+from .waiting import in_the_background
 
 LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
+QUERIES = "build_queries"
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
 # What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
 SETTINGS = ("corpora", "recommendations", "search", "shops", "vivino", "web_facts")
 MODULES = (
-    *("codegen", "contracts", "lake", "ontology", "settings", "warehouse"),
+    *("builds", "codegen", "contracts", "lake", "ontology", "settings", "waiting", "warehouse"),
     *(f"enrichment/{name}" for name in ("__init__", "corpora", "embeddings", "outside", "shops", "vivino")),
 )
 NO_VECTORS = "new tasting texts have no vector"
@@ -95,27 +101,48 @@ def ensure_fresh(lake: Lake) -> None:
             _build(lake, as_of, lock)
 
 
+def go_back(lake: Lake) -> str:
+    """Put the build before this one in use again; returns when it was made. The next build goes on from today's lines.
+
+    Raises WarehouseError when there is none. Going back twice is where it was.
+    """
+    with _lock(lake):
+        if (build := builds.the_one_before(lake)) is None:
+            raise WarehouseError("there is no build before the one in use")
+        builds.put_in_use(lake, build.folder, made_now=False)
+    return str(build.manifest["built_at"])
+
+
 def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
-    """An in-memory database with one view per exported mart, typed as its contract says.
+    """An in-memory database with one view per mart of the build in use, typed as its contract says.
 
     Raises WarehouseError when the tables are missing or lack a column. After `ensure_fresh` they do neither.
     """
-    con = duckdb.connect()
+    con, held = duckdb.connect(), builds.hold(lake)
     try:
+        if held is None:
+            raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
+        build, handle = held
+        weakref.finalize(con, os.close, handle)  # no build clears these tables while the connection is there
         for name in contracts.names("mart"):
-            path = _exported(lake, name)
-            if not path.exists():
-                raise WarehouseError(
-                    "the tables have not been built yet, or another version of wine-registry built them: run `wine-registry build`"
-                )
-            if not add_view(con, name, path):
+            if not (path := build.table(name)).exists() or not add_view(con, name, path):
                 raise WarehouseError(
                     "the tables were built by another version of wine-registry: run `wine-registry build` to rebuild them"
                 )
+        add_queries(con, dict.fromkeys(build.queries, build.folder))
     except WarehouseError:
         con.close()
         raise
     return con
+
+
+def add_queries(con: duckdb.DuckDBPyConnection, folders: Mapping[str, Path]) -> None:
+    """A table that names the queries of the build whose tables the connection has, each with the folder it is in."""
+    rows = ", ".join(f"({contracts.literal(name)}, {_literal(folder)})" for name, folder in folders.items())
+    con.execute(
+        f"CREATE VIEW {QUERIES} AS SELECT * FROM (VALUES {rows or '(NULL, NULL)'}) AS q (name, folder)"  # noqa: S608
+        " WHERE name IS NOT NULL"
+    )
 
 
 def add_view(con: duckdb.DuckDBPyConnection, name: str, path: Path) -> bool:
@@ -187,12 +214,14 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         came_from = {s: p for s in outside.sources() if (p := outside.provenance(lake, s))}
     except (ValueError, OSError, LakeError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
-    files = {f"{staged.name}/{path.name}": path for path in staged.glob("*.parquet")}
+    before = builds.made_last(lake)
+    if before is None:
+        memory.unlink(missing_ok=True)  # what is left out is taken from that build, so everything runs
     run = Unchanged(
         memory,
         database,
         settings.DBT,
-        files,
+        {f"{staged.name}/{path.name}": path for path in staged.glob("*.parquet")},
         variables,
         environment=_environment(database),
         also=inputs["definitions_sha256"],
@@ -200,12 +229,19 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     if not run.left_out:
         for leftover in (database, database.with_suffix(".duckdb.wal")):
             leftover.unlink(missing_ok=True)
+    known = in_the_background(codegen.tables, "contracts")  # seconds of work, while dbt runs
     _run_dbt(folder, database, variables, run.flags(), lock)
-    kept = _still_there(lake, {uid.rpartition(".")[2] for uid in run.left_out})
-    tables = _export(lake, database, staged, folder / "export", kept)
-    # After the export, so that no mart left out later is taken from a file that was not replaced.
-    run.remember(folder / "target")
     built_at = settings.utcnow()
+    new = builds.folder_of(lake) / f"{built_at:%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}"
+    new.mkdir()
+    tables = _export(database, staged, new, _still_there(before, run.left_out))
+    try:
+        asked = questions.write(
+            *(codegen.project(), known.result(), database, folder / "target", new, new.name),
+            before=before.folder if before else None,
+        )
+    except ValueError as e:  # a contract that doesn't hold together, or SQL that no app can ask
+        raise WarehouseError(f"the queries of this build could not be written: {e}") from e
     combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
     manifest = {
         "as_of": as_of.isoformat(),
@@ -221,8 +257,11 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "outside": came_from,
         "warnings": left_out,
         "tables": tables,
+        "outputs": {builds.QUERIES: asked},
     }
-    _write_json(folder / "manifest.json", manifest).replace(_manifest(lake))
+    (new / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    builds.put_in_use(lake, new, made_now=True)
+    run.remember(folder / "target")
     rows = {name: t["rows"] for name, t in tables.items()}
     return BuildResult(as_of, built_at, rows, sources, left_out, combined, time.monotonic() - started)
 
@@ -262,17 +301,15 @@ def _left_out(lake: Lake) -> list[str]:
     return [str(w.message) for w in caught]
 
 
-def _still_there(lake: Lake, models: Collection[str]) -> dict[str, dict[str, Any]]:
-    """The exported marts of the last good build that are what these models would give again, with their rows and hash."""
-    try:
-        last = json.loads(_manifest(lake).read_text(encoding="utf-8"))["tables"]
-    except (FileNotFoundError, ValueError):
+def _still_there(
+    before: builds.Build | None, left_out: Iterable[str]
+) -> dict[str, tuple[Path, dict[str, Any]]]:
+    """The marts of the last build that these models would give again, by dbt's ids, each with its rows and hash."""
+    if before is None:
         return {}
-    return {
-        mart: table
-        for mart, table in last.items()
-        if mart in models and (at := _exported(lake, mart)).exists() and file_sha256(at) == table["sha256"]
-    }
+    said, models = before.manifest["tables"], {node.rpartition(".")[2] for node in left_out}
+    found = {name: (before.table(name), table) for name, table in said.items() if name in models}
+    return {n: (at, t) for n, (at, t) in found.items() if at.exists() and file_sha256(at) == t["sha256"]}
 
 
 def _variables(lake: Lake, as_of: date) -> dict[str, Any]:
@@ -397,18 +434,17 @@ def _unknown_values(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> li
 
 
 def _export(
-    lake: Lake, database: Path, staged: Path, aside: Path, kept: Mapping[str, dict[str, Any]]
+    database: Path, staged: Path, new: Path, kept: Mapping[str, tuple[Path, dict[str, Any]]]
 ) -> dict[str, dict[str, Any]]:
-    """Write the marts aside, then move them into place; returns the rows and hash of each."""
-    shutil.rmtree(aside, ignore_errors=True)
-    aside.mkdir()
+    """Write the marts into the folder of this build; returns the rows and hash of each."""
     tables = {}
     with duckdb.connect(str(database), read_only=True) as con:
         for name in contracts.names("mart"):
+            path = new / f"{name}.parquet"
             if name in kept:
-                tables[name] = kept[name]
+                there, tables[name] = kept[name]
+                builds.link(there, path)
                 continue
-            path = aside / f"{name}.parquet"
             if name == EMBEDDINGS:
                 shutil.copyfile(staged / "embeddings.parquet", path)
             else:
@@ -418,15 +454,6 @@ def _export(
                 )
             count = con.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()
             tables[name] = {"rows": count[0] if count else 0, "sha256": file_sha256(path)}
-    # Without a manifest a reader rebuilds, so a move that is cut short is not taken for a finished one.
-    _manifest(lake).unlink(missing_ok=True)
-    warehouse = lake.root / "warehouse"
-    warehouse.mkdir(exist_ok=True)
-    for path in aside.glob("*.parquet"):
-        path.replace(_exported(lake, path.stem))
-    for path in warehouse.glob("*.parquet"):
-        if path.stem not in tables:
-            path.unlink()
     return tables
 
 
@@ -437,7 +464,8 @@ def definitions(lake: Lake) -> str:
     """One hash of everything besides the raw files that shapes the tables: the models, contracts and ontology, the
     settings the build reads, and its own code. What only asks or records is left out, so changing that makes no table
     look outdated."""
-    files = [lake.root / "profile.yaml", *(settings.CONFIG / f"{name}.yaml" for name in SETTINGS)]
+    files = [lake.root / "profile.yaml", settings.ROOT / "covenant.yaml"]  # which says what the app asks with
+    files += [settings.CONFIG / f"{name}.yaml" for name in SETTINGS]
     for folder in (settings.CATALOG, settings.CONTRACTS, settings.ONTOLOGY, settings.DBT):
         files += [p for p in sorted(folder.rglob("*")) if p.suffix in (".yaml", ".yml", ".sql")]
     files += [Path(__file__).parent / f"{name}.py" for name in MODULES]
@@ -472,19 +500,16 @@ def _key(start: str, files: Iterable[Path]) -> str:
 
 
 def _is_fresh(lake: Lake, as_of: date) -> bool:
-    try:
-        manifest = json.loads(_manifest(lake).read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
-        return False
+    with builds.in_use(lake) as build:
+        manifest = dict(build.manifest) if build else {}
     wanted = {
         "as_of": as_of.isoformat(),
         "time_zone": _time_zone(),  # the tables say of some days which they were
         "raw_sha256": lake.fingerprint(),
         "definitions_sha256": definitions(lake),
     }
-    return all(manifest.get(k) == v for k, v in wanted.items()) and all(
-        _exported(lake, name).exists() for name in contracts.names("mart")
-    )
+    same = all(manifest.get(k) == v for k, v in wanted.items())
+    return same and {*manifest["tables"]} == {*contracts.names("mart")} and builds.is_whole(lake)
 
 
 def _lock(lake: Lake) -> AbstractContextManager[int]:
@@ -513,19 +538,6 @@ def _folder(lake: Lake) -> Path:
     folder = lake.root / ".build"
     folder.mkdir(parents=True, exist_ok=True)
     return folder
-
-
-def _exported(lake: Lake, name: str) -> Path:
-    return lake.root / "warehouse" / f"{name}.parquet"
-
-
-def _manifest(lake: Lake) -> Path:
-    return lake.root / "manifest.json"
-
-
-def _write_json(path: Path, value: Any) -> Path:
-    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
-    return path
 
 
 def _literal(path: Path) -> str:

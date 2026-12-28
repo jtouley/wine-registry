@@ -154,6 +154,15 @@ def _build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _build_or_back(args: argparse.Namespace) -> int:
+    from . import warehouse
+
+    if not args.back:
+        return _build(args)
+    print(f"in use again: the tables built at {warehouse.go_back(Lake())}")
+    return 0
+
+
 def _sync(args: argparse.Namespace) -> int:
     lake = Lake()
     if args.pull:
@@ -383,7 +392,12 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--prompt-version", help="the version of the prompt that the reading answers, if one was used"
     )
-    command("build", _build, "Rebuild the tables with dbt and export them when every contract holds.")
+    p = command(
+        "build", _build_or_back, "Rebuild the tables with dbt, and use them when every contract holds."
+    )
+    p.add_argument(
+        "--back", action="store_true", help="use the tables of the build before again; the next build goes on"
+    )
     p = command("sync", _sync, "Send new files to the private dataset, or fetch them with --pull.")
     p.add_argument("--pull", action="store_true")
     p.add_argument("--message", default="Sync")

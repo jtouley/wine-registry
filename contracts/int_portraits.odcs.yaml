@@ -1,0 +1,90 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portraits
+name: "The portrait of each wine that is asked about"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What stored reviews and pages say of a wine, counted and put together."
+  usage: "mart_wine_summaries has it for the wines on record. For a wine that look_up_wine found, wine_registry.portrait runs the same models over other subjects (covenant.yaml, queries)."
+  limitations: "Counts of words, no text of anyone's. Reviewers' scores and prices are left out on purpose. A wine with level null has no review that could be used."
+schema:
+  - name: int_portraits
+    physicalName: int_portraits
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that is asked about, also of one that nothing is stored of."
+    dataGranularityDescription: "One row per subject_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_subjects}
+      - {property: joins, value: {chosen: {model: int_portrait_levels, "on": {subject_id: subject_id}}, heard: {model: int_portrait_said, "on": {subject_id: subject_id}}, nearest: {model: int_portrait_apart_levels, "on": {subject_id: subject_id}}, apart: {model: int_portrait_apart, "on": {subject_id: subject_id}}}}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: vintage}
+      - name: level
+        description: "The closest level in use that had enough; null when none had. wine and maker are not in use (config/search.yaml)."
+        customProperties: [{property: from, value: chosen.level}]
+      - name: reviews
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Reviews of outside sources it rests on."
+        customProperties: [{property: from, value: chosen.reviews}, {property: default, value: 0}]
+      - name: pages
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Pages of the web it rests on."
+        customProperties: [{property: from, value: chosen.pages}, {property: default, value: 0}]
+      - name: pages_without_year
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Of the pages, those that name no year."
+        customProperties: [{property: from, value: chosen.pages_without_year}, {property: default, value: 0}]
+      - {name: year_from, description: "First year of what it rests on.", customProperties: [{property: from, value: chosen.year_from}]}
+      - {name: year_to, description: "Last year of what it rests on.", customProperties: [{property: from, value: chosen.year_to}]}
+      - name: said
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "\"code number\": what is said and by how many, the most said first; rare single mentions are left out."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: heard.said}, {property: default, value: []}]
+      - name: disagrees
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Axes of which they say both more and less."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: heard.disagrees}, {property: default, value: []}]
+      - name: apart_level
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What sets_apart rests on: the same wine in other years, or the maker's other wines at the place."
+        enum: [{value: wine}, {value: maker}]
+        customProperties: [{property: expression, value: "case when apart.sets_apart is not null then nearest.level end"}]
+      - name: apart_reviews
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Reviews it rests on."
+        customProperties: [{property: expression, value: "case when apart.sets_apart is not null then nearest.reviews end"}]
+      - name: apart_year_from
+        logicalType: integer
+        physicalType: INTEGER
+        description: "First year of them."
+        customProperties: [{property: expression, value: "case when apart.sets_apart is not null then nearest.year_from end"}]
+      - name: apart_year_to
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Last year of them."
+        customProperties: [{property: expression, value: "case when apart.sets_apart is not null then nearest.year_to end"}]
+      - name: sets_apart
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "taste:, sweet: and made: words that those reviews say clearly more often than reviews of the kind. A report about those years."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: apart.sets_apart}, {property: default, value: []}]

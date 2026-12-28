@@ -2,19 +2,34 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import pytest
-from conftest import made
+from conftest import FakeHub, Tables, made
+from covenant.ask import Query
 
-from wine_registry import contracts, mcp_server, ontology, portrait, queries, search, settings, warehouse
+from wine_registry import (
+    builds,
+    contracts,
+    finished,
+    mcp_server,
+    ontology,
+    portrait,
+    queries,
+    search,
+    settings,
+    warehouse,
+)
 from wine_registry.enrichment import corpora, embeddings
-from wine_registry.lake import Lake
+from wine_registry.lake import HubError, Lake
 
 Row = dict[str, Any]
 HOUSE, CHABLIS = "Domaine Quillon", "France → Burgundy → Chablis"
@@ -173,7 +188,75 @@ def test_many_wines_are_listed_without_portraits(on_record: duckdb.DuckDBPyConne
     assert not any("portrait" in e for a in answers for e in a["in_the_cellar"])
 
 
-# --- the macro, over rows as mart_review_words holds them -----------------------------------------------------------
+@pytest.fixture
+def elsewhere(portrait_lake: Lake, hub: FakeHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
+    """A computer that has the address of the dataset and the installed program, and no dbt files."""
+    lakes = [Lake(tmp_path / name) for name in ("home", "elsewhere")]
+    shutil.copytree(portrait_lake.root, lakes[0].root)
+    lakes[1].root.mkdir()
+    for lake in lakes:
+        (lake.root / ".remote.json").write_text('{"dataset": "someone/cellar"}')
+    lakes[0].push("Sync")
+    monkeypatch.setattr(settings, "DBT", tmp_path / "nowhere")
+    monkeypatch.setattr(finished, "LOOK_AGAIN_AFTER", -1.0)
+    return lakes[1]
+
+
+def _of_the_found(lake: Lake) -> Row | None:
+    with finished.tables(lake) as reading:
+        portrait_of_it: Row | None = search.find(reading.con, f"{HOUSE} Chablis 2019")["wines"][0].get(
+            "portrait"
+        )
+    return portrait_of_it
+
+
+@pytest.mark.usefixtures("no_text_model")
+def test_a_computer_that_only_asks_gets_the_query_with_the_tables(elsewhere: Lake, hub: FakeHub):
+    said = _of_the_found(elsewhere)
+    assert said and said["of"] == "reviews of this very wine, of this year"
+    name = f"warehouse/queries/{portrait.QUERY}.json"
+    assert name in hub.asked
+    hub.asked.clear()
+    assert _of_the_found(elsewhere) == said and name not in hub.asked, "it is kept"
+    shutil.rmtree(elsewhere.root / ".build")
+    hub.at(hub.sha)[name] = hub.files[name] + b" "
+    with pytest.raises(HubError, match="did not arrive as the dataset's manifest"):
+        _of_the_found(elsewhere)
+
+
+@pytest.mark.usefixtures("no_text_model")
+def test_a_dataset_of_the_version_before_answers_without_the_portrait_of_a_found_wine(
+    elsewhere: Lake, hub: FakeHub
+):
+    manifest = json.loads(hub.files["manifest.json"])
+    del manifest["outputs"]
+    hub.at(hub.sha)["manifest.json"] = json.dumps(manifest).encode()
+    assert _of_the_found(elsewhere) is None
+    with finished.tables(elsewhere) as reading:
+        assert portrait.of_wines(reading.con, ["of-the-year"])["of-the-year"]["reviews"] == 1
+
+
+def test_tables_that_do_not_fit_the_query_give_no_portrait_and_say_so(
+    asked: Query, tables: Tables, caplog: pytest.LogCaptureFixture
+):
+    con = tables(mart_review_words=[_review(1, ["body+"])])
+    assert asked.folder
+    warehouse.add_queries(con, {portrait.QUERY: asked.folder})
+    found = [(["winemag:1"], 2020)]
+    assert portrait.of_found(con, found) == [
+        {
+            "of": "reviews of this very wine, of this year",
+            "reviews": 1,
+            "they_say": "full body",
+            "years": "2020",
+        }
+    ]
+    con.execute("ALTER TABLE mart_review_words ALTER vintage TYPE BIGINT")
+    assert portrait.of_found(con, found) == [None]
+    assert "They are of two builds" in caplog.text
+
+
+# --- the build's own query, over rows as mart_review_words holds them ------------------------------------------------
 
 
 def _review(n: int, codes: list[str], **more: Any) -> Row:
@@ -191,66 +274,91 @@ def _review(n: int, codes: list[str], **more: Any) -> Row:
 
 
 def _subject(**more: Any) -> Row:
-    subject = {"subject_id": 1, "maker_key": "quillon", "name": [], "core": ["vale"], "place_words": ["vale"]}
-    subject |= {"place_key": "Vale", "at_place": "Vale", "at_country": False, "colour": "white"}
-    subject |= {"house_name": "quillon", "house_kind": []}
+    subject = {"subject_id": "1", "maker_key": "quillon", "name": [], "core": ["vale"]}
+    subject |= {"place_words": ["vale"], "place_key": "Vale", "at_place": "Vale", "at_country": False}
+    subject |= {"colour": "white", "house_name": "quillon", "house_kind": []}
     return subject | {"grapes": ["chardonnay"], "kind_grape": "chardonnay", "vintage": 2020} | more
 
 
-def _portraits(reviews: list[Row], subject: Row, **enough: int) -> Row:
-    rules = settings.config("search")["portrait"]
-    if enough:
-        rules = rules | {"enough": enough}
-    types = contracts.load("mart_review_words").columns
-    with duckdb.connect() as con:
-        con.execute(f"CREATE TABLE reviews ({', '.join(f'{c} {t}' for c, t in types.items())})")
-        for row in reviews:
-            con.execute(
-                f"INSERT INTO reviews ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-                list(row.values()),
-            )
-        con.execute(
-            "CREATE TABLE subjects (subject_id INTEGER, maker_key VARCHAR, name VARCHAR[], core VARCHAR[],"
-            " place_words VARCHAR[], place_key VARCHAR, at_place VARCHAR, at_country BOOLEAN, colour VARCHAR,"
-            " grapes VARCHAR[], kind_grape VARCHAR, vintage INTEGER, house_name VARCHAR, house_kind VARCHAR[])"
-        )
-        con.execute(
-            f"INSERT INTO subjects ({', '.join(subject)}) VALUES ({', '.join('?' * len(subject))})",
-            list(subject.values()),
-        )
-        [row] = queries.rows(con, portrait.sql("reviews", "subjects", rules))
-    return row
+def _fill(con: duckdb.DuckDBPyConnection, table: str, types: Mapping[str, str], rows: list[Row]) -> None:
+    con.execute(f"CREATE TABLE {table} ({', '.join(f'{c} {t}' for c, t in types.items())})")
+    for row in rows:
+        marks = ", ".join("?" * len(row))
+        con.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({marks})", list(row.values()))
 
 
-def test_a_name_of_maker_and_place_alone_is_the_wine_only_with_its_grape():
+@pytest.fixture
+def asked(portrait_lake: Lake) -> Query:
+    """The query as the build wrote it, which the app asks with."""
+    with builds.in_use(portrait_lake) as build:
+        assert build
+        return Query.open(build.folder, portrait.QUERY)
+
+
+type Portraits = Callable[[list[Row], Row], Row]
+
+
+@pytest.fixture
+def portraits(asked: Query) -> Portraits:
+    """The portrait of a wine, from these reviews alone."""
+
+    def ask(reviews: list[Row], subject: Row) -> Row:
+        with duckdb.connect() as con:
+            _fill(con, "mart_review_words", contracts.load("mart_review_words").columns, reviews)
+            [row] = asked.ask({portrait.SUBJECTS: [subject]}, con=con, relations=portrait.relations(asked))
+        return row
+
+    return ask
+
+
+@pytest.fixture
+def by_the_models(asked: Query, rendered: Callable[..., str]) -> Callable[..., Row]:
+    """The same from the models that the query is made of, for what it can't be asked: pages, and other settings."""
+
+    def ask(reviews: list[Row], subject: Row, pages: Sequence[Row] = (), **others: Any) -> Row:
+        rows = {portrait.SUBJECTS: [subject], "int_review_words": reviews, "int_page_evidence": [*pages]}
+        with duckdb.connect() as con:
+            for name, one in asked.inputs.items():
+                _fill(con, name, one.columns, rows[name])
+            settled = partial(rendered, portrait=settings.config("search")["portrait"] | others)
+            [row] = made(con, settled, *asked.steps)
+        return row
+
+    return ask
+
+
+def test_a_name_of_maker_and_place_alone_is_the_wine_only_with_its_grape(portraits: Portraits):
     named_after_the_place = [_review(1, ["acidity+"], grape_id="pinot_noir")]
-    assert _portraits(named_after_the_place, _subject())["level"] is None
-    assert _portraits([_review(1, ["acidity+"])], _subject())["level"] == "year"
+    assert portraits(named_after_the_place, _subject())["level"] is None
+    assert portraits([_review(1, ["acidity+"])], _subject())["level"] == "year"
     # Nobody stated the grape: then all of the maker's wines there have to agree.
     mixed = [_review(1, ["acidity+"]), _review(2, ["acidity-"], grape_id="pinot_noir", vintage=2018)]
     unsaid = _subject(grapes=[], kind_grape=None)
-    assert _portraits(mixed, unsaid)["level"] is None
-    assert _portraits(mixed[:1], unsaid)["level"] == "year"
+    assert portraits(mixed, unsaid)["level"] is None
+    assert portraits(mixed[:1], unsaid)["level"] == "year"
 
 
-def test_of_a_maker_with_two_colours_only_the_wines_own_counts_and_none_when_it_is_not_known():
+def test_of_a_maker_with_two_colours_only_the_wines_own_counts_and_none_when_it_is_not_known(
+    portraits: Portraits,
+):
     both = [_review(1, ["acidity+"]), _review(2, ["tannin+"], colour="red")]
-    assert _portraits(both, _subject())["said"] == ["acidity+ 1"]
-    assert _portraits(both, _subject(colour=None))["level"] is None
+    assert portraits(both, _subject())["said"] == ["acidity+ 1"]
+    assert portraits(both, _subject(colour=None))["level"] is None
 
 
-def test_the_closest_level_with_enough_is_used_alone():
+def test_the_closest_level_with_enough_is_used_alone(portraits: Portraits, by_the_models: Callable[..., Row]):
     reviews = [_review(1, ["body+"])]
     others = [_review(n, ["body-"], maker_key="brevet", vintage=2018) for n in range(2, 7)]
-    assert _portraits(reviews + others, _subject())["said"] == ["body+ 1"]
-    later = _portraits(reviews + others, _subject(vintage=2022))
+    assert portraits(reviews + others, _subject())["said"] == ["body+ 1"]
+    later = portraits(reviews + others, _subject(vintage=2022))
     assert (later["level"], later["reviews"], later["said"]) == ("kind", 5, ["body- 5"])
-    assert _portraits(reviews + others, _subject(vintage=2022), wine=2, kind=99)["level"] is None
+    enough = {"year": 1, "wine": 2, "maker": None, "kind": 99}
+    assert by_the_models(reviews + others, _subject(vintage=2022), enough=enough)["level"] is None
 
 
-def test_what_reviews_disagree_on_is_named():
+def test_what_reviews_disagree_on_is_named(portraits: Portraits):
     reviews = [_review(n, ["body+"]) for n in range(3)] + [_review(n, ["body-"]) for n in range(3, 5)]
-    row = _portraits(reviews, _subject())
+    row = portraits(reviews, _subject())
     assert row["disagrees"] == ["body"]
     assert row["said"] == []  # neither end is typical of what they disagree on
     assert portrait.worded(row, 2020) == {
@@ -261,12 +369,10 @@ def test_what_reviews_disagree_on_is_named():
     }
 
 
-def test_a_white_is_not_asked_for_its_tannin():
+def test_a_white_is_not_asked_for_its_tannin(portraits: Portraits):
     reviews = [_review(1, ["tannin+", "acidity+"])]
-    assert _portraits(reviews, _subject())["said"] == ["acidity+ 1"]
-    assert _portraits([_review(1, ["tannin+"], colour="red")], _subject(colour="red"))["said"] == [
-        "tannin+ 1"
-    ]
+    assert portraits(reviews, _subject())["said"] == ["acidity+ 1"]
+    assert portraits([_review(1, ["tannin+"], colour="red")], _subject(colour="red"))["said"] == ["tannin+ 1"]
 
 
 def _years_and_kind(taste_of_the_wine: list[str], **more: Any) -> list[Row]:
@@ -277,8 +383,8 @@ def _years_and_kind(taste_of_the_wine: list[str], **more: Any) -> list[Row]:
     return own + others
 
 
-def test_what_other_years_said_more_than_their_kind_sets_the_wine_apart():
-    row = _portraits(_years_and_kind(["taste:peach", "made:lees"]), _subject(vintage=2022))
+def test_what_other_years_said_more_than_their_kind_sets_the_wine_apart(portraits: Portraits):
+    row = portraits(_years_and_kind(["taste:peach", "made:lees"]), _subject(vintage=2022))
     assert (row["level"], row["apart_level"], row["apart_reviews"]) == ("kind", "wine", 2)
     assert (row["apart_year_from"], row["apart_year_to"]) == (2014, 2015)
     assert row["sets_apart"] == ["made:lees", "taste:peach"]
@@ -292,20 +398,27 @@ def test_what_other_years_said_more_than_their_kind_sets_the_wine_apart():
     }
     # What the kind says as often is no mark of the wine, and one review is too few.
     alike = [r | {"codes": ["acidity+"]} for r in _years_and_kind([])]
-    assert _portraits(alike, _subject(vintage=2022))["sets_apart"] == []
-    assert _portraits(_years_and_kind(["made:lees"])[1:], _subject(vintage=2022))["apart_level"] is None
+    assert portraits(alike, _subject(vintage=2022))["sets_apart"] == []
+    assert portraits(_years_and_kind(["made:lees"])[1:], _subject(vintage=2022))["apart_level"] is None
 
 
-def test_the_makers_other_wines_speak_only_where_nothing_is_stored_of_the_wine():
+def test_the_makers_other_wines_speak_only_where_nothing_is_stored_of_the_wine(
+    portraits: Portraits, by_the_models: Callable[..., Row]
+):
     others = _years_and_kind(["made:lees"], core=["vigne"])
-    row = _portraits(others, _subject(vintage=2022))
+    row = portraits(others, _subject(vintage=2022))
     assert (row["apart_level"], row["sets_apart"]) == ("maker", ["made:lees"])
     said = portrait.worded(row, 2022)
     assert (
         said is not None
         and said["sets_it_apart"]["of"] == "reviews of the maker's other wines there, not of this wine"
     )
-    assert _portraits([*others, _review(20, [], vintage=2015)], _subject(vintage=2022))["apart_level"] is None
+    assert portraits([*others, _review(20, [], vintage=2015)], _subject(vintage=2022))["apart_level"] is None
+    # Nor where a page is, though a page sets no wine apart itself.
+    page = {"subject_id": "1", "source_id": "p", "level": "year", "vintage": 2022, "codes": ["made:lees"]}
+    assert by_the_models(others, _subject(vintage=2022))["apart_level"] == "maker"
+    told = by_the_models(others, _subject(vintage=2022), [page])
+    assert (told["level"], told["pages"], told["apart_level"]) == ("year", 1, None)
 
 
 def _many(*sets: tuple[int, list[str]], **more: Any) -> list[Row]:
@@ -314,103 +427,105 @@ def _many(*sets: tuple[int, list[str]], **more: Any) -> list[Row]:
     return [_review(n, c, **more) for n, c in enumerate(codes)]
 
 
-def test_typical_is_often_said():
+def test_typical_is_often_said(portraits: Portraits):
     # An end of an axis: a third of all, and two thirds of those that speak of it.
-    third = _portraits(_many((3, ["body+"]), (6, [])), _subject())
+    third = portraits(_many((3, ["body+"]), (6, [])), _subject())
     assert third["said"] == ["body+ 3"]
-    assert _portraits(_many((2, ["body+"]), (7, [])), _subject())["said"] == []
+    assert portraits(_many((2, ["body+"]), (7, [])), _subject())["said"] == []
     # Speakers: 6 of 10 say one end; the other end is too rare among all reviews for them to disagree.
-    torn = _portraits(_many((6, ["body+"]), (3, ["body-"]), (31, [])), _subject())
+    torn = portraits(_many((6, ["body+"]), (3, ["body-"]), (31, [])), _subject())
     assert (torn["said"], torn["disagrees"]) == ([], [])
     # A word: a tenth of all reviews, and two.
-    words = _portraits(_many((2, ["taste:lemon"]), (18, [])), _subject())
+    words = portraits(_many((2, ["taste:lemon"]), (18, [])), _subject())
     assert words["said"] == ["taste:lemon 2"]
-    assert _portraits(_many((2, ["taste:lemon"]), (19, [])), _subject())["said"] == []
-    assert _portraits(_many((1, ["taste:lemon"]), (4, [])), _subject())["said"] == []
-    assert _portraits(_many((1, ["taste:lemon", "body+"])), _subject())["said"] == [
+    assert portraits(_many((2, ["taste:lemon"]), (19, [])), _subject())["said"] == []
+    assert portraits(_many((1, ["taste:lemon"]), (4, [])), _subject())["said"] == []
+    assert portraits(_many((1, ["taste:lemon", "body+"])), _subject())["said"] == [
         "body+ 1",
         "taste:lemon 1",
     ]
 
 
-def test_they_disagree_only_when_both_ends_are_heard():
-    split = _portraits(_many((2, ["body+"]), (2, ["body-"]), (16, [])), _subject())
+def test_they_disagree_only_when_both_ends_are_heard(portraits: Portraits):
+    split = portraits(_many((2, ["body+"]), (2, ["body-"]), (16, [])), _subject())
     assert (split["said"], split["disagrees"]) == ([], ["body"])
-    assert _portraits(_many((2, ["body+"]), (2, ["body-"]), (17, [])), _subject())["disagrees"] == []
+    assert portraits(_many((2, ["body+"]), (2, ["body-"]), (17, [])), _subject())["disagrees"] == []
     # The smaller end is under a third of those that speak: the larger is typical, and nobody disagrees.
-    lopsided = _portraits(_many((7, ["body+"]), (3, ["body-"])), _subject())
+    lopsided = portraits(_many((7, ["body+"]), (3, ["body-"])), _subject())
     assert (lopsided["said"], lopsided["disagrees"]) == (["body+ 7"], [])
 
 
-def test_the_kind_is_of_other_makers_and_only_of_its_grape_colour_and_place():
+def test_the_kind_is_of_other_makers_and_only_of_its_grape_colour_and_place(portraits: Portraits):
     own = _many((5, ["body+"]), vintage=2015)
-    assert _portraits(own, _subject(vintage=2021))["level"] is None
+    assert portraits(own, _subject(vintage=2021))["level"] is None
     others = [_review(n, ["body-"], maker_key="brevet") for n in range(10, 15)]
-    assert _portraits(own + others, _subject(vintage=2021))["said"] == ["body- 5"]
+    assert portraits(own + others, _subject(vintage=2021))["said"] == ["body- 5"]
     for wrong in ({"colour": "red"}, {"grape_id": "aligote"}, {"place_key": "Elsewhere"}):
-        assert _portraits([r | wrong for r in others], _subject(vintage=2021))["level"] is None
+        assert portraits([r | wrong for r in others], _subject(vintage=2021))["level"] is None
 
 
-def test_a_cru_is_never_the_wine_of_the_village():
+def test_a_cru_is_never_the_wine_of_the_village(portraits: Portraits):
     cru = _review(1, ["acidity+"], core=["cru", "premier", "vale"])
     village = _review(2, ["acidity-"])
-    assert _portraits([cru], _subject())["level"] is None
-    assert _portraits([village], _subject(core=["cru", "premier", "vale"]))["level"] is None
-    assert _portraits([cru], _subject(core=["cru", "premier", "vale"]))["level"] == "year"
+    assert portraits([cru], _subject())["level"] is None
+    assert portraits([village], _subject(core=["cru", "premier", "vale"]))["level"] is None
+    assert portraits([cru], _subject(core=["cru", "premier", "vale"]))["level"] == "year"
     # The same when the wine has a name of its own, which one side writes without the cru.
     # The same when the wine has a name of its own and only the place says the cru.
     placed = _subject(name=["tests"], core=["cru", "premier", "tests", "vale"])
-    assert _portraits([_review(1, ["acidity+"], core=["tests", "vale"])], placed)["level"] is None
+    assert portraits([_review(1, ["acidity+"], core=["tests", "vale"])], placed)["level"] is None
     assert (
-        _portraits([_review(1, ["acidity+"], core=["cru", "premier", "tests", "vale"])], placed)["level"]
+        portraits([_review(1, ["acidity+"], core=["cru", "premier", "tests", "vale"])], placed)["level"]
         == "year"
     )
 
 
-def test_a_name_and_a_grape_guard_each_match():
+def test_a_name_and_a_grape_guard_each_match(portraits: Portraits):
     pinot = [_review(1, ["acidity+"], core=["tests", "vale"], grape_id="pinot_noir")]
     named = _subject(name=["tests"], core=["tests", "vale"])
-    assert _portraits(pinot, named)["level"] is None
+    assert portraits(pinot, named)["level"] is None
     # The name alone finds it, though the source puts it at another depth of the place.
     deeper = _review(1, ["acidity+"], core=["tests"])
-    assert _portraits([deeper], named)["level"] == "year"
-    assert _portraits([deeper | {"place_key": "Elsewhere"}], named)["level"] is None
-    assert _portraits([deeper | {"place_key": None}], named | {"at_place": "Vale"})["level"] == "year"
+    assert portraits([deeper], named)["level"] == "year"
+    assert portraits([deeper | {"place_key": "Elsewhere"}], named)["level"] is None
+    assert portraits([deeper | {"place_key": None}], named | {"at_place": "Vale"})["level"] == "year"
 
 
-def test_the_makers_other_wines_are_of_the_grape_and_the_apart_kind_is_without_the_maker():
+def test_the_makers_other_wines_are_of_the_grape_and_the_apart_kind_is_without_the_maker(
+    portraits: Portraits,
+):
     others = _years_and_kind(["made:lees"], core=["vigne"], grape_id="aligote")
-    assert _portraits(others, _subject(vintage=2022))["apart_level"] is None
+    assert portraits(others, _subject(vintage=2022))["apart_level"] is None
     # With the maker's own reviews in the kind, the word would be common there.
     own = _years_and_kind(["made:lees"]) + [_review(n, ["made:lees"], core=["vigne"]) for n in range(20, 40)]
-    assert _portraits(own, _subject(vintage=2022))["sets_apart"] == ["made:lees"]
+    assert portraits(own, _subject(vintage=2022))["sets_apart"] == ["made:lees"]
 
 
-def test_a_word_sets_a_wine_apart_only_when_clearly_more_said_than_by_the_kind():
+def test_a_word_sets_a_wine_apart_only_when_clearly_more_said_than_by_the_kind(portraits: Portraits):
     own = [_review(n, ["taste:lemon"], vintage=2014 + n) for n in range(2)]
     others = [_review(n, ["taste:lemon"] if n < 7 else [], maker_key="brevet") for n in range(2, 12)]
-    assert _portraits(own + others, _subject(vintage=2022))["sets_apart"] == []
+    assert portraits(own + others, _subject(vintage=2022))["sets_apart"] == []
 
 
-def test_another_house_of_one_name_is_not_the_house():
+def test_another_house_of_one_name_is_not_the_house(portraits: Portraits):
     maison = _review(1, ["acidity+"], house_kind=["maison"])
     chateau = _review(2, ["acidity-"], house_kind=["chateau"])
     domaine = _subject(house_kind=["domaine"])
-    assert _portraits([maison, chateau], domaine)["level"] is None
-    assert _portraits([maison], domaine)["level"] is None
-    assert _portraits([_review(1, ["acidity+"], house_name="michel jean")], domaine)["level"] is None
+    assert portraits([maison, chateau], domaine)["level"] is None
+    assert portraits([maison], domaine)["level"] is None
+    assert portraits([_review(1, ["acidity+"], house_name="michel jean")], domaine)["level"] is None
     # A source that leaves the word out means the same house; the wine's own spelling goes first.
     plain = _review(3, ["body+"])
-    assert _portraits([maison, plain], domaine)["said"] == ["body+ 1"]
+    assert portraits([maison, plain], domaine)["said"] == ["body+ 1"]
     own = _review(4, ["body-"], house_kind=["domaine"])
-    assert _portraits([plain, own], domaine)["said"] == ["body- 1"]
-    assert _portraits([maison, chateau, plain], _subject())["said"] == ["body+ 1"]
-    assert _portraits([maison, chateau], _subject())["level"] is None
+    assert portraits([plain, own], domaine)["said"] == ["body- 1"]
+    assert portraits([maison, chateau, plain], _subject())["said"] == ["body+ 1"]
+    assert portraits([maison, chateau], _subject())["level"] is None
 
 
-def test_a_wine_without_a_year_has_its_own_reviews_and_no_years():
+def test_a_wine_without_a_year_has_its_own_reviews_and_no_years(portraits: Portraits):
     own = _many((3, ["body+"]), vintage=None)
-    row = _portraits(own, _subject(vintage=None))
+    row = portraits(own, _subject(vintage=None))
     assert row["level"] == "year"
     assert portrait.worded(row, None) == {
         "of": "reviews of this wine that name no year",
@@ -418,7 +533,7 @@ def test_a_wine_without_a_year_has_its_own_reviews_and_no_years():
         "they_say": "full body",
     }
     dated = _years_and_kind(["made:lees"])
-    said = portrait.worded(_portraits(dated, _subject(vintage=None)), None)
+    said = portrait.worded(portraits(dated, _subject(vintage=None)), None)
     assert said is not None and said["sets_it_apart"]["of"] == "reviews of this wine, whatever the year"
 
 

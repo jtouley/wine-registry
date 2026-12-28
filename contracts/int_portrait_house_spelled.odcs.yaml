@@ -1,0 +1,41 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_house_spelled
+name: "Those of one house"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Houses of one name are not one house: the wine's own spelling goes first, else the one other that may be it."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_house_spelled
+    physicalName: int_portrait_house_spelled
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and review."
+    dataGranularityDescription: "One row per subject_id and reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_house_reviews}
+      - {property: keep, value: [is_its_spelling]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: vintage}
+      - {name: has_text, required: true}
+      - {name: codes, required: true}
+      - {name: wanted_colour}
+      - {name: colour}
+      - {name: grape_id}
+      - {name: is_within}
+      - {name: is_of_year, required: true}
+      - {name: is_of_kind_grape}
+      - {name: is_named_so}
+      - {name: grape_fits}
+      - name: is_its_spelling
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Its house is the wine's: by the wine's own spelling where there is one, else by the one other that may be it."
+        customProperties: [{property: expression, value: "case when bool_or(is_spelled) over (partition by subject_id) then is_spelled else min(spelling) over (partition by subject_id) = max(spelling) over (partition by subject_id) end"}]

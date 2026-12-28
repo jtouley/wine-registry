@@ -42,7 +42,7 @@ flowchart TD
 | `raw/outside/<sha256>` | Files of open datasets, as their publishers sent them; of a very large one a table made from it |
 | `raw/outside_files/` | Where each came from, when, and under which licence |
 | `raw/external_snapshots/` | Tables made of such files before those were stored |
-| `warehouse/`, `manifest.json` | The tables, rebuilt from the above, and their checksums |
+| `warehouse/`, `manifest.json` | The tables, rebuilt from the above, the SQL that the app asks with, and their checksums |
 
 Two processes can write at once, because each write is a new file. Changes to the cellar, paid Vivino calls and refreshes of
 outside data take turns all the same, since what they write follows from what they found: on one computer, with a lock file in
@@ -72,6 +72,17 @@ What two computers, or two versions, wrote may not go together. Whatever is refu
   where there is none, `sync --replace-tables` sends tables that lack something on purpose. The option also
   replaces those of a newer version, though never with tables that lack lines. The online server does so by itself when
   `WINE_REGISTRY_OWNS_TABLES` is `yes`, which is the way back to an older version of it.
+
+### A question reads one build
+
+Each build is a folder of its own under `.build/builds/`: the tables, the queries and the manifest. Which one is in use is one
+small file (`builds.py`), and a build writes it last, once every rule holds. A question holds its build until it is answered, so it
+never reads two. The build in use, the one before and any that a question still holds stay; the next build clears the rest away.
+`wine-registry build --back` puts the one before in use again, until the next build.
+
+`warehouse/` and `manifest.json` are second names of the same files, for the sync and for a program of an older version that is
+still running. When such a program has built, or a lake came as a copy without `.build/`, the next question takes the tables it
+finds there into a folder.
 
 ### Who only asks builds nothing
 
@@ -172,7 +183,9 @@ spelled otherwise. A long list ends after 200 lines and says how much it left ou
 ## What a wine is like
 
 `mart_wine_summaries` has one portrait for each wine on record, and `look_up_wine` makes the same for an outside wine it
-found, both with `dbt/macros/portrait.sql`. No review is quoted and no model asked: `mart_review_words` holds for each
+found, with the same SQL: `queries` in `covenant.yaml` has each build keep what dbt ran for the `int_portrait_*` models, beside its
+tables, and `portrait.py` asks that with the found wine. So both follow the rules of one build, and the app needs no dbt file.
+Tables from before that have no portrait of a found wine until the next build. No review is quoted and no model asked: `mart_review_words` holds for each
 stored review which axes it moves and which words of `ontology/tasting_taxonomy.yaml` it has, and the portrait counts them.
 Scores and prices are left out.
 

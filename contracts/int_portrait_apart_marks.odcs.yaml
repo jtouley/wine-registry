@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_apart_marks
+name: "The words that are clearly more said of the wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words that are said of the wine clearly more often than of its kind."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_apart_marks
+    physicalName: int_portrait_apart_marks
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and word."
+    dataGranularityDescription: "One row per subject_id and code."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_apart_counts}
+      - {property: joins, value: {side: {model: int_portrait_apart_sizes, "on": {subject_id: subject_id}}}}
+      - {property: keep, value: [is_apart]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: code, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: of_wine, required: true}
+      - name: kind_rate
+        logicalType: number
+        physicalType: DOUBLE
+        description: "The share of the kind's reviews that say it."
+        customProperties: [{property: expression, value: "of_kind / side.of_kind"}]
+      - name: rate
+        logicalType: number
+        physicalType: DOUBLE
+        description: "The share of the wine's, with some reviews of the kind's rate added, so that a rare word doesn't win by chance."
+        customProperties: [{property: expression, value: "(of_wine + $apart_prior * of_kind / side.of_kind) / (side.of_wine + $apart_prior)"}]
+      - name: is_apart
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It is said of the wine clearly more often than of its kind."
+        customProperties: [{property: expression, value: "side.of_kind >= $enough_of_kind and of_wine >= $apart_at_least and rate >= greatest($apart_times * of_kind / side.of_kind, kind_rate + $apart_above)"}]

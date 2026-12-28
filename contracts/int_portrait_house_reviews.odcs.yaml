@@ -1,0 +1,86 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_house_reviews
+name: "The reviews of each wine's maker, and whether they fit it"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The reviews of a wine's maker from its place, from one around it or without one, compared with the wine."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_house_reviews
+    physicalName: int_portrait_house_reviews
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and review."
+    dataGranularityDescription: "One row per subject_id and reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_subjects}
+      - {property: pairs, value: {review: {model: int_review_words, "on": {maker_key: maker_key}}}}
+      - {property: keep, value: [is_near, is_house]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 2, customProperties: [{property: from, value: review.reference_id}]}
+      - {name: vintage, customProperties: [{property: from, value: review.vintage}]}
+      - {name: has_text, required: true, customProperties: [{property: from, value: review.has_text}]}
+      - {name: codes, required: true, customProperties: [{property: from, value: review.codes}]}
+      - {name: wanted_colour, description: "The colour of the wine asked for.", customProperties: [{property: sourceField, value: colour}]}
+      - {name: colour, customProperties: [{property: from, value: review.colour}]}
+      - {name: grape_id, customProperties: [{property: from, value: review.grape_id}]}
+      - name: is_within
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It is from the wine's place."
+        customProperties: [{property: expression, value: "at_place is null or review.place_key = at_place or starts_with(review.place_key, at_place || ' → ')"}]
+      - name: is_near
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It is from there, from a place around it, or from none that is named."
+        customProperties: [{property: expression, value: "is_within or review.place_key is null or starts_with(src.place_key, review.place_key || ' → ')"}]
+      - name: is_house
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Its house may be another spelling of the wine's: one only leaves out what the other says (\"Chateau X\", \"X\")."
+        customProperties: [{property: expression, value: "review.house_name = src.house_name and (list_has_all(review.house_kind, src.house_kind) or list_has_all(src.house_kind, review.house_kind))"}]
+      - name: is_spelled
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its house is spelled as the wine's."
+        customProperties: [{property: default, value: false}, {property: expression, value: "review.house_kind = src.house_kind"}]
+      - name: spelling
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How its house is spelled."
+        customProperties: [{property: expression, value: "array_to_string(review.house_kind, ' ')"}]
+      - name: is_of_year
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is of the year asked for, or neither has one."
+        customProperties: [{property: expression, value: "review.vintage is not distinct from src.vintage"}]
+      - name: is_of_kind_grape
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It is of the grape that the wine's kind goes by, where one is known."
+        customProperties: [{property: expression, value: "kind_grape is null or review.grape_id = kind_grape"}]
+      - name: is_named_so
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It has the wine's name. A premier or grand cru is not the wine of the village, whichever of the two says so."
+        customProperties: [{property: expression, value: "(src.core = review.core or (len(name) > 0 and name = list_filter(review.core, lambda w: not list_contains(review.place_words, w)))) and cru_of(src.core) = cru_of(review.core)"}]
+      - name: has_its_grape
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its grape is one of the wine's."
+        customProperties: [{property: default, value: false}, {property: expression, value: "list_contains(grapes, review.grape_id)"}]
+      - name: grape_fits
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Whether its grape lets it be the wine. A name of maker and place alone is the wine only with its one stated grape; empty where that isn't stated, and all of the maker's wines there have to agree."
+        customProperties: [{property: expression, value: "case when len(list_filter(name, lambda w: not list_contains(src.place_words, w))) > 0 then len(grapes) = 0 or review.grape_id is null or has_its_grape when len(grapes) > 0 then len(grapes) = 1 and has_its_grape end"}]

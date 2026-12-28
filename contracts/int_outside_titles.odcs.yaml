@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_outside_titles
 name: "The words of each outside wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -58,6 +58,13 @@ schema:
         description: "The words of its name."
         items: {logicalType: string}
         customProperties: [{property: expression, value: "words_of(coalesce(wine_name, ''))"}]
+      - name: house_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of the producer as spelled, in their order."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "house(producer)"}]
       - name: described
         logicalType: array
         physicalType: "VARCHAR[]"

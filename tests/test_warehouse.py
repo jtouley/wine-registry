@@ -26,7 +26,7 @@ import pytest
 from conftest import made, store_shops
 from PIL import Image
 
-from wine_registry import contracts, ontology, settings, warehouse
+from wine_registry import builds, contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
 from wine_registry.enrichment import outside as stored
 from wine_registry.ingest import cellar, change, mistakes, units, wines
@@ -667,7 +667,7 @@ CRITICS_PAGE = {
 
 def exported(lake: Lake) -> dict[str, bytes]:
     return {
-        p.name: p.read_bytes() for p in [*(lake.root / "warehouse").iterdir(), lake.root / "manifest.json"]
+        p.name: p.read_bytes() for p in [*(lake.root / "warehouse").rglob("*.*"), lake.root / "manifest.json"]
     }
 
 
@@ -2571,22 +2571,25 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
 def test_tables_that_were_moved_halfway_are_not_taken_for_a_finished_build(
     built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    lake, place = Lake(tmp_path / "lake"), warehouse._exported
+    lake, link = Lake(tmp_path / "lake"), builds.link
     shutil.copytree(built_cellar.copy.root, lake.root)
     assert warehouse._is_fresh(lake, LATER)
 
-    def full(lake: Lake, name: str) -> Path:
-        if name == "mart_palate":
+    def full(there: Path, name: Path) -> None:
+        if name == lake.root / "warehouse/mart_palate.parquet":
             raise OSError("no space left")
-        return place(lake, name)
+        link(there, name)
 
     with monkeypatch.context() as patch:
         patch.setattr(warehouse, "_run_dbt", lambda *_: None)
-        patch.setattr(warehouse, "_still_there", lambda *_: {})  # so that every mart is moved
-        patch.setattr(warehouse, "_exported", full)
+        patch.setattr(builds, "link", full)
         with pytest.raises(OSError, match="no space left"):
             warehouse.build(lake, LATER)
     assert not warehouse._is_fresh(lake, LATER)
+    with warehouse.connect(lake) as con:  # and whoever asks reads the build, which is whole
+        assert con.table("mart_palate").count("*").fetchall() == [
+            (built_cellar.second.result.rows["mart_palate"],)
+        ]
 
 
 @dbt
@@ -2950,9 +2953,9 @@ def test_a_reader_without_tables_is_told_what_to_run(lake: Lake):
 
 @pytest.fixture
 def outdated(built_cellar: BuiltCellar, tmp_path: Path) -> Lake:
-    """A lake whose tables were built before the contract had one of its columns."""
+    """A lake whose tables were built before the contract had one of its columns, and before a build had a folder."""
     lake = Lake(tmp_path / "lake")
-    shutil.copytree(built_cellar.copy.root, lake.root)
+    shutil.copytree(built_cellar.copy.root, lake.root, ignore=shutil.ignore_patterns("builds"))
     table, whole = lake.root / "warehouse/mart_cellar_current.parquet", tmp_path / "whole.parquet"
     table.rename(whole)
     lacking = f"SELECT * EXCLUDE (drink_by_is_estimate) FROM read_parquet('{whole}')"
@@ -2975,8 +2978,13 @@ def test_tables_of_another_version_are_rebuilt_before_they_are_read(
     with (newer / "mart_cellar_current.odcs.yaml").open("a") as contract:
         contract.write("# a new column\n")
     monkeypatch.setattr(settings, "CONTRACTS", newer)
-    table = outdated.root / "warehouse/mart_cellar_current.parquet"
-    monkeypatch.setattr(warehouse, "_build", lambda *_: shutil.copyfile(tmp_path / "whole.parquet", table))
+
+    def build(*_: object) -> None:
+        with builds.in_use(outdated) as there:
+            assert there
+            shutil.copyfile(tmp_path / "whole.parquet", there.table("mart_cellar_current"))
+
+    monkeypatch.setattr(warehouse, "_build", build)
     warehouse.ensure_fresh(outdated)
     with warehouse.connect(outdated) as con:
         assert con.execute("SELECT count(drink_by_is_estimate) FROM mart_cellar_current").fetchone() != (0,)

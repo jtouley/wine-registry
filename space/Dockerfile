@@ -31,6 +31,7 @@ COPY --from=source /source/ontology ./ontology
 COPY --from=source /source/config ./config
 COPY --from=source /source/catalog ./catalog
 COPY --from=source /source/dbt ./dbt
+COPY --from=source /source/covenant.yaml ./covenant.yaml
 # covenant comes from its public repository, at the commit uv.lock names. Git is here for that alone, and leaves with this layer.
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 uv sync --frozen --no-dev --no-cache \

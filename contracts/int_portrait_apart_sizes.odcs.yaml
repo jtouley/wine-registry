@@ -1,0 +1,36 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_apart_sizes
+name: "How many reviews are on each side"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "How many reviews are compared."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_apart_sizes
+    physicalName: int_portrait_apart_sizes
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per subject_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_apart_sides}
+      - {property: grain, value: [subject_id]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: of_kind
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Of the kind."
+        customProperties: [{property: measure, value: {count: rows, where: [is_kind]}}]
+      - name: of_wine
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Of the wine."
+        customProperties: [{property: measure, value: {count: rows, where: [not is_kind]}}]

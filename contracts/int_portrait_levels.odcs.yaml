@@ -1,0 +1,42 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_levels
+name: "The level that each portrait rests on"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The closest level that has enough. It is used alone: levels are never mixed."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_levels
+    physicalName: int_portrait_levels
+    physicalType: table
+    logicalType: object
+    description: "One row per wine with one."
+    dataGranularityDescription: "One row per subject_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_levels_heard}
+      - {property: keep, value: [is_enough]}
+      - {property: latest, value: {key: [subject_id], order: [{column: level, ranking: [year, wine, maker, kind]}, level]}}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: level, required: true}
+      - {name: speak, required: true}
+      - {name: reviews, required: true}
+      - {name: pages, required: true}
+      - name: pages_without_year
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Of the pages, those that name no year."
+        customProperties: [{property: expression, value: "pages - pages_with_year"}]
+      - {name: year_from}
+      - {name: year_to}
+      - name: is_enough
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "So many speak there as `enough` of config/search.yaml asks for. A level without a number is not in use."
+        customProperties: [{property: expression, value: "speak >= case level when 'year' then $enough_of_year when 'wine' then $enough_of_wine when 'maker' then $enough_of_maker when 'kind' then $enough_of_kind end"}]

@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_review_words
 name: "What outside reviews say, in words that can be counted"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: wine
 description:
   purpose: "Each outside wine of a known producer with what its review says, as codes, and the keys by which the portrait of a wine finds it."
-  usage: "Put together with macros/portrait.sql, which mart_wine_summaries and wine_registry.portrait both run. Not meant to be read row by row."
+  usage: "The int_portrait_* models put it together, for mart_wine_summaries and, over another wine, for wine_registry.portrait. Not meant to be read row by row."
   limitations: "Codes come from a word list (ontology/tasting_taxonomy.yaml): what is said otherwise is missed. A wine of a source without review texts has a row without codes. Third-party data under each corpus's own licence (docs/DATA_SOURCES.md): private use."
 schema:
   - name: mart_review_words

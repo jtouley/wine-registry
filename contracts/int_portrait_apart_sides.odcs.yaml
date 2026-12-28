@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_apart_sides
+name: "Those reviews beside the ones of the kind"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The two sides that are compared."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_apart_sides
+    physicalName: int_portrait_apart_sides
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and review."
+    dataGranularityDescription: "One row per subject_id and source_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_apart_offers}
+      - {property: matching, value: [{model: int_portrait_apart_levels, "on": {subject_id: subject_id}, rows: keep}]}
+      - {property: filter, value: may_set_apart or is_kind}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: source_id, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: is_kind, required: true}
+      - {name: codes, required: true}

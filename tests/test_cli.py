@@ -6,6 +6,7 @@ from conftest import export
 from PIL import Image
 
 from wine_registry import cli, contracts, settings, warehouse
+from wine_registry.builds import in_use
 from wine_registry.enrichment import embeddings, outside, vivino
 from wine_registry.ingest import api_reader, cellar, extract, wines
 from wine_registry.lake import Lake, Pull, Sync
@@ -252,6 +253,17 @@ def test_a_pull_rebuilds_the_tables_and_passes_on_what_to_know(lake, builds, mon
     assert "2 new raw files" in said.out and said.err == "someone/cellar is public\n"
 
 
+def test_a_build_can_be_taken_back(lake, tables, capsys):
+    for bottle in ("one", "two"):
+        export(lake, tables, bottle, built_at=bottle)
+        with warehouse.connect(lake):
+            pass
+    assert cli.main(["build", "--back"]) == 0
+    assert capsys.readouterr().out == "in use again: the tables built at one\n"
+    with warehouse.connect(lake) as con:
+        assert con.execute("SELECT bottle_id FROM mart_cellar_current").fetchall() == [("one",)]
+
+
 def test_a_build_names_what_blocks_something_or_looks_wrong(lake, builds, monkeypatch, capsys, tables):
     def item(kind, severity, detail, n):
         return {"item_id": f"{kind}-{n:02}", "kind": kind, "severity": severity, "detail": detail}
@@ -373,7 +385,8 @@ def test_the_tables_of_a_lake_are_checked_once_there_are_any(lake, no_text_model
     capsys.readouterr()
     assert cli.main(["validate"]) == 0
     assert "the lake's tables" in capsys.readouterr().out
-    bottles = lake.root / "warehouse" / "fct_cellar_inventory.parquet"
+    with in_use(lake) as build:
+        bottles = build.table("fct_cellar_inventory")
     with duckdb.connect() as con:
         con.read_parquet(str(bottles)).project("* REPLACE ('elsewhere' AS wine_id)").create("changed")
         con.table("changed").write_parquet(str(bottles))

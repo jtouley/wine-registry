@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_outside_titles
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reference_id
     data_type: varchar
@@ -67,6 +67,9 @@ models:
   - name: called
     data_type: varchar[]
     description: The words of its name.
+  - name: house_words
+    data_type: varchar[]
+    description: The words of the producer as spelled, in their order.
   - name: described
     data_type: varchar[]
     description: Those of its grape and its place, with what that lies in, because a label may name the
@@ -115,6 +118,10 @@ models:
           select 'not_null_called' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "called" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_called)') else not (value = 0.0) end
+          union all
+          select 'not_null_house_words' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "house_words" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_house_words)') else not (value = 0.0) end
           union all
           select 'not_null_described' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "described" is null) from {object})) as measured(value)

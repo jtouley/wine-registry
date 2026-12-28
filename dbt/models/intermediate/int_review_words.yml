@@ -8,17 +8,11 @@ models:
       enforced: true
   meta:
     contract: int_review_words
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: reference_id
     data_type: varchar
     description: Row of dim_reference_wines.
-  - name: house_words
-    data_type: varchar[]
-    description: The words of the producer as spelled, in their order.
-  - name: of_grape
-    data_type: varchar
-    description: Its grape or kind of blend.
   - name: place_words
     data_type: varchar[]
     description: Words of the place the source names. May be empty.
@@ -66,10 +60,6 @@ models:
           select 'not_null_reference_id' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "reference_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_reference_id)') else not (value = 0.0) end
-          union all
-          select 'not_null_house_words' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "house_words" is null) from {object})) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (not_null_house_words)') else not (value = 0.0) end
           union all
           select 'not_null_place_words' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "place_words" is null) from {object})) as measured(value)

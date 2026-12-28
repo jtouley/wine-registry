@@ -1,0 +1,57 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_own_reviews
+name: "Which of them speak of the wine itself"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Which of the maker's reviews are of the wine, and which of the others."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_own_reviews
+    physicalName: int_portrait_own_reviews
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and review."
+    dataGranularityDescription: "One row per subject_id and reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_house}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: vintage}
+      - {name: has_text, required: true}
+      - {name: codes, required: true}
+      - {name: is_within}
+      - {name: is_of_kind_grape}
+      - {name: is_of_year, required: true}
+      - {name: is_named_so}
+      - {name: grape_fits}
+      - name: any_grape
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Its grape, or a question mark."
+        customProperties: [{property: sourceField, value: grape_id}, {property: default, value: "?"}]
+      - name: is_one_grape
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "All of them are of one grape that is known."
+        customProperties: [{property: expression, value: "grape_id is not null and min(any_grape) over (partition by subject_id) = max(any_grape) over (partition by subject_id)"}]
+      - name: is_same
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is of this very wine, whatever the year."
+        customProperties: [{property: default, value: false}, {property: expression, value: "is_named_so and coalesce(grape_fits, is_one_grape)"}]
+      - name: level
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What it speaks of: this very wine and year, its other years, or the maker's other wines. Without a year, the reviews that name none are this very wine's."
+        enum: [{value: year}, {value: wine}, {value: maker}]
+        customProperties: [{property: expression, value: "case when not is_same then 'maker' when is_of_year then 'year' else 'wine' end"}]

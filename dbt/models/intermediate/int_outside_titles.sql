@@ -19,6 +19,7 @@ select
     cast(j3."__j3_is_blend" as boolean) as "is_blend",
     coalesce(cast(j3."__j3_words" as varchar[]), cast([] as varchar[])) as "grape_words",
     cast(({{ words_of("coalesce(wine_name, '')") }}) as varchar[]) as "called",
+    cast(({{ house("producer") }}) as varchar[]) as "house_words",
     cast(({{ words_of("concat_ws(' ', variety, appellation_label, region, country, hierarchy)") }}) as varchar[]) as "described",
     cast((array_to_string(list_sort({{ telling_words("called") }}), ' ') || ({{ other_letters("coalesce(wine_name, '')") }})) as varchar) as "name_key",
     cast((array_to_string(list_sort(made_by), ' ') || ({{ other_letters("producer") }})) as varchar) as "producer_key"
