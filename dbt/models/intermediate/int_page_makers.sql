@@ -26,6 +26,7 @@ select
     cast(src."theirs" as varchar[]) as "theirs",
     cast(src."ours" as varchar[]) as "ours",
     coalesce(cast(j1."__j1_are_two" as boolean), false) as "makers_differ",
-    cast((theirs <> [] and case when ours <> [] then not list_has_any(theirs, ours) else makers_differ end) as boolean) as "is_of_another"
+    cast((theirs <> [] and case when ours <> [] then not list_has_any(theirs, ours) else makers_differ end) as boolean) as "is_of_another",
+    cast((list_sort(list_distinct(list(({{ clean("publisher") }}) || ', ' || url) over (partition by finding_id)))) as varchar[]) as "pages"
 from {{ ref('int_pages_of_wines') }} as src
 left join (select "wine_id" as "__key1", "are_two" as "__j1_are_two" from {{ ref('int_makers_on_pages') }}) as j1 on src."wine_id" = j1."__key1"

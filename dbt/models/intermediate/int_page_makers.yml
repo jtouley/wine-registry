@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_page_makers
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reading_id
     data_type: varchar
@@ -93,6 +93,10 @@ models:
   - name: is_of_another
     data_type: boolean
     description: It is of another producer's wine.
+  - name: pages
+    data_type: varchar[]
+    description: 'The page, as it is named to the owner: once for each way in which its readings write
+      who publishes it.'
   data_tests:
   - odcs_checks:
       name: odcs__int_page_makers
@@ -138,6 +142,10 @@ models:
           select 'not_null_is_of_another' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "is_of_another" is null)) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_of_another)') else not (value = 0.0) end
+          union all
+          select 'not_null_pages' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "pages" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_pages)') else not (value = 0.0) end
           union all
           select 'enum_publisher_kind' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "publisher_kind" IS NOT NULL AND "publisher_kind" NOT IN ('producer', 'other')) from {object})) as measured(value)

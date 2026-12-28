@@ -2,13 +2,13 @@
 version: 2
 models:
 - name: int_pages_unused
-  description: One row per page.
+  description: One row per page, for each way in which its readings write who publishes it.
   config:
     contract:
       enforced: true
   meta:
     contract: int_pages_unused
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: finding_id
     data_type: varchar
@@ -35,7 +35,7 @@ models:
       arguments:
         sql: |
           select 'unique_key' as rule, cast(value as double) as value
-          from (select (select count(*) from (select 1 from {object} group by "finding_id" having count(*) > 1))) as measured(value)
+          from (select (select count(*) from (select 1 from {object} group by "finding_id", "page" having count(*) > 1))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_finding_id' as rule, cast(value as double) as value
@@ -45,6 +45,10 @@ models:
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
           from (select (select count(*) from {object} as child where child."wine_id" is not null and not exists (select 1 from {int_wine_claims} as parent where parent."wine_id" = child."wine_id"))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
+          union all
+          select 'not_null_page' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "page" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_page)') else not (value = 0.0) end
           union all
           select 'not_null_is_here' as rule, cast(value as double) as value
           from (select (select count(*) from {object} where "is_here" is null)) as measured(value)

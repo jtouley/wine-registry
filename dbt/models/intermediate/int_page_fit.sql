@@ -2,7 +2,7 @@
 select
     cast(src."finding_id" as varchar) as "finding_id",
     cast(src."wine_id" as varchar) as "wine_id",
-    cast(src."page" as varchar) as "page",
+    cast(src."pages" as varchar[]) as "pages",
     cast(src."said_place" as varchar) as "said_place",
     cast(src."said_colour" as varchar) as "said_colour",
     cast(j1."__j1_hierarchy" as varchar) as "said_path",

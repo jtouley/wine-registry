@@ -2,10 +2,11 @@
 select
     cast(src."finding_id" as varchar) as "finding_id",
     cast(src."wine_id" as varchar) as "wine_id",
-    cast(src."page" as varchar) as "page",
+    cast(item.__element as varchar) as "page",
     cast(src."otherwise" as varchar[]) as "otherwise",
     coalesce(cast(j1."__j1_is_here" as boolean), false) as "is_here",
     cast((array_to_string(otherwise, ' and ') || ', so nothing of it is used') as varchar) as "in_words"
 from {{ ref('int_page_fit') }} as src
 left join (select "wine_id" as "__key1", "is_here" as "__j1_is_here" from {{ ref('int_asked_wines') }}) as j1 on src."wine_id" = j1."__key1"
+cross join unnest(src."pages") with ordinality as item (__element, __place)
 where (not fits) and "is_here"

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_makers
 name: "Whose wine a page speaks of"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -57,3 +57,10 @@ schema:
         required: true
         description: "It is of another producer's wine."
         customProperties: [{property: expression, value: "theirs <> [] and case when ours <> [] then not list_has_any(theirs, ours) else makers_differ end"}]
+      - name: pages
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The page, as it is named to the owner: once for each way in which its readings write who publishes it."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(list_distinct(list(clean(publisher) || ', ' || url) over (partition by finding_id)))"}]
