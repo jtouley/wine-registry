@@ -4,7 +4,7 @@ select
     cast(min(src."wine_id") as varchar) as "wine_id",
     cast(((list(({{ clean("appellation_label") }}) order by recorded_at desc, reading_id desc) filter (where ({{ clean("appellation_label") }}) is not null))[1]) as varchar) as "said_place",
     cast(((list(colour order by recorded_at desc, reading_id desc) filter (where colour is not null))[1]) as varchar) as "said_colour",
-    cast((min(pages)) as varchar[]) as "pages",
+    cast(min(src."pages") as varchar[]) as "pages",
     cast(({{ normalise("said_place") }}) as varchar) as "place_norm"
 from {{ ref('int_page_makers') }} as src
 where wine_id is not null and not is_of_another
