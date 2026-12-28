@@ -23,24 +23,15 @@ schema:
       - {property: joins, value: {passed: {model: int_word_lists, "on": {role: {value: passed_over}}}}}
     properties:
       - name: reference_id
-        logicalType: string
-        physicalType: VARCHAR
         required: true
-        description: "The page, the wine and the year."
         primaryKey: true
         primaryKeyPosition: 1
         unique: true
         customProperties: [{property: sourceField, value: finding_id}]
       - name: words_on_the_taste
-        logicalType: string
-        physicalType: VARCHAR
-        description: "The exact words of the page on its taste. Null when it has none."
         customProperties: [{property: sourceField, value: taste_words}]
       - name: passed_over
-        logicalType: array
-        physicalType: "VARCHAR[]"
         description: "Words that only stand between a negating word and a term."
-        items: {logicalType: string}
         customProperties: [{property: from, value: passed.words}]
       - name: taste_words
         logicalType: array

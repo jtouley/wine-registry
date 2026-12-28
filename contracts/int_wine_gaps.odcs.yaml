@@ -20,23 +20,14 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: int_wine_enriched}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - name: window_source
-        logicalType: string
-        physicalType: VARCHAR
         required: true
-        description: "Where the window comes from."
-        enum: [{value: owner_override, description: "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."}, {value: published, description: "Windows that critics, shops or the producer published for this wine and vintage, from pages that were read: from the earliest first year to the latest last one, with the years they all share as the peak. window_note names each. Where two share no year, or one page has two of the same voice, none is used, and window_note says so."}, {value: appellation, description: "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."}, {value: vivino, description: "Vivino's drinking window for this wine and vintage."}, {value: grape, description: "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}, {value: label, description: "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}, {value: colour, description: "Vintage plus the ageing curve of every rosé or orange wine, where no stated grape and no named blend has one."}, {value: none, description: "No vintage, no colour or no curve; the window is null."}]
         customProperties: [{property: from, value: int_drink_windows.window_source}]
       - name: missing_peak_year
-        logicalType: string
-        physicalType: VARCHAR
         description: "The one peak year still to be asked for."
-        enum: [{value: first}, {value: last}]
         customProperties: [{property: from, value: int_drink_windows.missing_peak_year}]
       - name: lacks_a_curve
-        logicalType: boolean
-        physicalType: BOOLEAN
         required: true
         description: "Place, colour and vintage are known, and still no curve covers it."
         customProperties: [{property: from, value: int_drink_windows.lacks_a_curve}]

@@ -115,11 +115,11 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_aspect_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "aspect_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "aspect_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_aspect_id)') else not (value = 0.0) end
           union all
           select 'not_null_remark_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "remark_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "remark_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_remark_id)') else not (value = 0.0) end
           union all
           select 'remark_id_in_raw_taste_remarks' as rule, cast(value as double) as value
@@ -127,59 +127,59 @@ models:
           where case when value is null or not isfinite(value) then error('no number (remark_id_in_raw_taste_remarks)') else not (value = 0.0) end
           union all
           select 'not_null_noted_at' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "noted_at" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "noted_at" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_noted_at)') else not (value = 0.0) end
           union all
           select 'not_null_words' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "words" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "words" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_words)') else not (value = 0.0) end
           union all
           select 'not_null_said_before' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "said_before" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "said_before" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_said_before)') else not (value = 0.0) end
           union all
           select 'not_null_is_own' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_own" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_own" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_own)') else not (value = 0.0) end
           union all
           select 'not_null_kind' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "kind" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "kind" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_kind)') else not (value = 0.0) end
           union all
           select 'not_null_meant_for' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "meant_for" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "meant_for" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_meant_for)') else not (value = 0.0) end
           union all
           select 'not_null_wineries' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wineries" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wineries" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wineries)') else not (value = 0.0) end
           union all
           select 'not_null_wine_ids' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_ids" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_ids" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_ids)') else not (value = 0.0) end
           union all
           select 'not_null_aspect_kind' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "aspect_kind" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "aspect_kind" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_aspect_kind)') else not (value = 0.0) end
           union all
           select 'not_null_feeling' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "feeling" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "feeling" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_feeling)') else not (value = 0.0) end
           union all
           select 'not_null_strength' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "strength" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "strength" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_strength)') else not (value = 0.0) end
           union all
           select 'not_null_sureness' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "sureness" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "sureness" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_sureness)') else not (value = 0.0) end
           union all
           select 'not_null_quote' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "quote" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "quote" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_quote)') else not (value = 0.0) end
           union all
           select 'not_null_is_faulty' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_faulty" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_faulty" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_faulty)') else not (value = 0.0) end
           union all
           select 'wines_on_record' as rule, cast(value as double) as value

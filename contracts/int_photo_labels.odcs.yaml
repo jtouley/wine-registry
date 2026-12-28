@@ -21,7 +21,7 @@ schema:
       - {property: source, value: stg_extractions}
       - {property: grain, value: [photo_sha256]}
     properties:
-      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, required: true, description: "The photo.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: photo_sha256, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: labels
         logicalType: string
         physicalType: VARCHAR

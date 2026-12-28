@@ -21,18 +21,15 @@ schema:
       - {property: source, value: int_wine_statement_grapes}
       - {property: keep, value: [is_taken]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1}
-      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The grape as it is written."}
-      - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent."}
-      - {name: grape, logicalType: string, physicalType: VARCHAR, description: "The grape."}
-      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place in that line.", primaryKey: true, primaryKeyPosition: 2}
-      - {name: strength, logicalType: integer, physicalType: BIGINT, description: "The line."}
-      - {name: taken_strength, logicalType: integer, physicalType: BIGINT, description: "The line that is taken.", customProperties: [{property: from, value: int_wine_blend_choices.strength}]}
+      - {name: wine_id, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: name}
+      - {name: share}
+      - {name: grape, description: "The grape."}
+      - {name: place, required: true, description: "Its place in that line.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: strength, description: "The line."}
+      - {name: taken_strength, customProperties: [{property: from, value: int_wine_blend_choices.strength}]}
       - name: in_the_order_of
-        logicalType: array
-        physicalType: "VARCHAR[]"
         description: "The order of the strongest line."
-        items: {logicalType: string}
         customProperties: [{property: from, value: int_wine_blend_choices.in_the_order_of}]
       - name: place_in_the_strongest
         logicalType: integer

@@ -21,11 +21,11 @@ schema:
       - {property: source, value: ontology_grape_names}
       - {property: joins, value: {grape: {model: ontology_grapes, "on": {grape_id: grape_id}}}}
     properties:
-      - {name: name_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The name, normalised.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape."}
+      - {name: name_norm, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, description: "The grape."}
       - name: grape_colour
         logicalType: string
         physicalType: VARCHAR
         description: "The colour of a wine of it, in reviews if nowhere else."
         customProperties: [{property: from, value: grape.colour}, {property: default, value: {from: grape.colour_in_reviews}}]
-      - {name: is_blend, logicalType: boolean, physicalType: BOOLEAN, description: "It is a kind of blend.", customProperties: [{property: from, value: grape.is_blend}]}
+      - {name: is_blend, description: "It is a kind of blend.", customProperties: [{property: from, value: grape.is_blend}]}

@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_events_in_order}
       - {property: grain, value: [bottle_id]}
     properties:
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: was_ordered, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It was ordered.", customProperties: [{property: expression, value: "bool_or(event_type = 'ordered')"}]}
       - {name: was_acquired, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It arrived.", customProperties: [{property: expression, value: "bool_or(event_type = 'acquired')"}]}
       - name: ordered_at

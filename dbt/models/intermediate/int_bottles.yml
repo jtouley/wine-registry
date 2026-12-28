@@ -91,11 +91,11 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_bottle_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "bottle_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "bottle_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_bottle_id)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
@@ -107,19 +107,19 @@ models:
           where case when value is null or not isfinite(value) then error('no number (photo_sha256_in_raw_bottle_photos)') else not (value = 0.0) end
           union all
           select 'not_null_status' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "status" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "status" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_status)') else not (value = 0.0) end
           union all
           select 'not_null_is_here' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_here" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_here" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_here)') else not (value = 0.0) end
           union all
           select 'not_null_came_to_nothing' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "came_to_nothing" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "came_to_nothing" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_came_to_nothing)') else not (value = 0.0) end
           union all
           select 'not_null_never_here' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "never_here" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "never_here" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_never_here)') else not (value = 0.0) end
           union all
           select 'enum_storage_unit' as rule, cast(value as double) as value

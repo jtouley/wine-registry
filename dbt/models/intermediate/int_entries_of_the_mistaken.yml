@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_entries_of_the_mistaken
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: entry_id
     data_type: varchar
@@ -42,20 +42,24 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_entry_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "entry_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "entry_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_entry_id)') else not (value = 0.0) end
           union all
           select 'not_null_bottle_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "bottle_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "bottle_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_bottle_id)') else not (value = 0.0) end
           union all
           select 'not_null_what' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "what" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "what" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_what)') else not (value = 0.0) end
           union all
           select 'not_null_recorded_at' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "recorded_at" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "recorded_at" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_recorded_at)') else not (value = 0.0) end
+          union all
+          select 'enum_what' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "what" IS NOT NULL AND "what" NOT IN ('acquired', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'a tasting')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_what)') else not (value = 0.0) end
       config:
         severity: error
         meta:

@@ -34,19 +34,19 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_producer_norm' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "producer_norm" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "producer_norm" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_producer_norm)') else not (value = 0.0) end
           union all
           select 'not_null_grapes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "grapes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "grapes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_grapes)') else not (value = 0.0) end
           union all
           select 'not_null_colours_without_a_grape' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "colours_without_a_grape" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "colours_without_a_grape" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_colours_without_a_grape)') else not (value = 0.0) end
           union all
           select 'not_null_colours_of_blends' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "colours_of_blends" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "colours_of_blends" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_colours_of_blends)') else not (value = 0.0) end
       config:
         severity: error

@@ -21,5 +21,5 @@ schema:
       - {property: source, value: int_tasting_notes}
       - {property: filter, value: own_bottle}
     properties:
-      - {name: note_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: note_id, required: true, description: "The tasting.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}

@@ -22,18 +22,11 @@ schema:
       - {property: filter, value: "told_by = 'grape'"}
       - {property: keep, value: [is_to_be_said]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - name: colour
-        logicalType: string
-        physicalType: VARCHAR
-        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
-        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
-      - {name: told_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "The same, null when nothing tells it."}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape that speaks."}
+      - {name: told_sparkling}
+      - {name: grape_id, required: true, description: "The grape that speaks."}
       - name: stated
-        logicalType: array
-        physicalType: "STRUCT(grape_id VARCHAR, \"name\" VARCHAR, \"share\" DOUBLE, place BIGINT)[]"
-        description: "All of them, known or not, with the name, the share and the place they were stated in."
         customProperties: [{property: from, value: int_wine_grapes.stated}]
       - name: kind
         logicalType: string

@@ -20,12 +20,12 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: int_reference_terms}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "The outside wine."}
-      - {name: vocabulary, logicalType: string, physicalType: VARCHAR, description: "axis: what a review says of the structure."}
-      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The term (int_tasting_terms)."}
-      - {name: factor, logicalType: number, physicalType: DOUBLE, description: "1 as it stands, less or below 0 behind a word that denies it."}
-      - {name: axis, logicalType: string, physicalType: VARCHAR, description: "The axis it moves.", customProperties: [{property: from, value: int_tasting_terms.axis}]}
-      - {name: effect, logicalType: number, physicalType: DOUBLE, description: "How far it moves it, as it stands.", customProperties: [{property: from, value: int_tasting_terms.effect}]}
+      - {name: reference_id}
+      - {name: vocabulary}
+      - {name: term}
+      - {name: factor}
+      - {name: axis, description: "The axis it moves.", customProperties: [{property: from, value: int_tasting_terms.axis}]}
+      - {name: effect, description: "How far it moves it, as it stands.", customProperties: [{property: from, value: int_tasting_terms.effect}]}
       - name: moves
         logicalType: number
         physicalType: DOUBLE

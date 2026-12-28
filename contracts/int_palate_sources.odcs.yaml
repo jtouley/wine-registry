@@ -28,15 +28,15 @@ schema:
         primaryKey: true
         primaryKeyPosition: 1
         enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
-      - {name: taste_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting, or the wine.", primaryKey: true, primaryKeyPosition: 2}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts."}
-      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
-      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
-      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
-      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
-      - {name: oak_level, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
-      - {name: fruit_ripeness, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
-      - {name: aromatic_spice, logicalType: number, physicalType: DOUBLE, description: "0 to 5."}
-      - {name: style_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text on the style of the wine (embeddings)."}
-      - {name: note_text_sha, logicalType: string, physicalType: VARCHAR, description: "The text of the tasting."}
+      - {name: taste_id, required: true, description: "The tasting, or the wine.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: wine_id, required: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: weight, required: true}
+      - {name: acidity, description: "0 to 5."}
+      - {name: minerality, description: "0 to 5."}
+      - {name: body, description: "0 to 5."}
+      - {name: tannin, description: "0 to 5."}
+      - {name: oak_level, description: "0 to 5."}
+      - {name: fruit_ripeness, description: "0 to 5."}
+      - {name: aromatic_spice, description: "0 to 5."}
+      - {name: style_text_sha}
+      - {name: note_text_sha}

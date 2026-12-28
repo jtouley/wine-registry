@@ -33,9 +33,9 @@ schema:
         unique: true
         customProperties: [{property: expression, value: "normalise(spelling)"}]
       - {name: place, logicalType: integer, physicalType: BIGINT, description: "Its place among the names of the country."}
-      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, description: "The country."}
-      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Its path."}
-      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}}
+      - {name: appellation_id}
+      - {name: hierarchy}
+      - {name: colours}
       - name: is_first
         logicalType: boolean
         physicalType: BOOLEAN

@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: "is_a_shop and coalesce(operating_status, 'open') = 'open' and coalesce(confidence, 1) > 0"}
       - {property: keep, value: [can_be_found]}
     properties:
-      - {name: shop_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Overture's id of the place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: shop_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: known_as, logicalType: string, physicalType: VARCHAR, description: "Name as listed.", customProperties: [{property: expression, value: "clean(name)"}]}
       - name: listed_as
         logicalType: string
@@ -42,10 +42,10 @@ schema:
         physicalType: VARCHAR
         description: "The first five digits of its ZIP code."
         customProperties: [{property: expression, value: "nullif(regexp_extract(trim(postcode), '^([0-9]{5})(-?[0-9]{4})?$', 1), '')"}]
-      - {name: latitude, logicalType: number, physicalType: DOUBLE, description: "Degrees north."}
-      - {name: longitude, logicalType: number, physicalType: DOUBLE, description: "Degrees east."}
-      - {name: confidence, logicalType: number, physicalType: DOUBLE, description: "Overture's figure for how sure it is that the place exists."}
-      - {name: release, logicalType: string, physicalType: VARCHAR, description: "The release it is from."}
+      - {name: latitude}
+      - {name: longitude}
+      - {name: confidence}
+      - {name: release}
       - {name: telephone, logicalType: string, physicalType: VARCHAR, description: "The first phone number listed.", customProperties: [{property: expression, value: "clean(phone)"}]}
       - name: site
         logicalType: string

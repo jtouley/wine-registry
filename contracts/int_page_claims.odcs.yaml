@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: wine_id is not null and not is_of_another}
       - {property: grain, value: [finding_id]}
     properties:
-      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: finding_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: wine_id
         logicalType: string
         physicalType: VARCHAR

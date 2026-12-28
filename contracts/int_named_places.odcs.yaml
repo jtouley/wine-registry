@@ -21,8 +21,8 @@ schema:
       - {property: source, value: ontology_names}
       - {property: joins, value: {place: {model: ontology_appellations, "on": {appellation_id: appellation_id}}, base: {model: int_appellation_bases, "on": {appellation_id: appellation_id}}}}
     properties:
-      - {name: name_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The name, normalised.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Its country, in English.", customProperties: [{property: from, value: place.country}]}
-      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Its path from the country down.", customProperties: [{property: from, value: place.hierarchy}]}
-      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}, customProperties: [{property: from, value: place.colours}]}
-      - {name: base_id, logicalType: string, physicalType: VARCHAR, description: "The appellation that it lies in, or itself.", customProperties: [{property: from, value: base.base_id}]}
+      - {name: name_norm, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: country, description: "Its country, in English.", customProperties: [{property: from, value: place.country}]}
+      - {name: hierarchy, description: "Its path from the country down.", customProperties: [{property: from, value: place.hierarchy}]}
+      - {name: colours, description: "The colours that it makes.", customProperties: [{property: from, value: place.colours}]}
+      - {name: base_id, customProperties: [{property: from, value: base.base_id}]}

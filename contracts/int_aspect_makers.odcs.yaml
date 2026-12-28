@@ -22,7 +22,7 @@ schema:
       - {property: elements, value: {of: wine_ids, element: wine_id}}
       - {property: joins, value: {wine: {model: int_wine_enriched, "on": {wine_id: wine_id}}}}
     properties:
-      - {name: aspect_id, logicalType: string, physicalType: VARCHAR, description: "The aspect."}
+      - {name: aspect_id, description: "The aspect."}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine."}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its maker.", customProperties: [{property: from, value: wine.producer}]}
+      - {name: producer, description: "Its maker.", customProperties: [{property: from, value: wine.producer}]}
       - {name: winery, logicalType: string, physicalType: VARCHAR, description: "The maker in the form names are matched in.", customProperties: [{property: expression, value: "normalise(producer)"}]}

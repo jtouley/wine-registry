@@ -20,4 +20,4 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: [{model: raw_wine_records}, {model: raw_web_facts}]}
     properties:
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", description: "The names of the grapes.", items: {logicalType: string}}
+      - {name: grapes, description: "The names of the grapes."}

@@ -22,14 +22,10 @@ schema:
       - {property: grain, value: [basis]}
     properties:
       - name: basis
-        logicalType: string
-        physicalType: VARCHAR
         required: true
-        description: "What the profile is worked out from."
         primaryKey: true
         primaryKeyPosition: 1
         unique: true
-        enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
       - name: note_vector
         logicalType: array
         physicalType: "FLOAT[256]"

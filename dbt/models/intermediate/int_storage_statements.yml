@@ -38,16 +38,20 @@ models:
       arguments:
         sql: |
           select 'not_null_record_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "record_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "record_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_record_id)') else not (value = 0.0) end
           union all
           select 'not_null_storage_unit' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "storage_unit" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "storage_unit" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_storage_unit)') else not (value = 0.0) end
           union all
           select 'not_null_recorded_at' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "recorded_at" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "recorded_at" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_recorded_at)') else not (value = 0.0) end
+          union all
+          select 'enum_storage_unit' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "storage_unit" IS NOT NULL AND "storage_unit" NOT IN ('upstairs_pantry_fridge', 'basement_fridge_1', 'basement_fridge_2', 'walk_in_cellar', 'kitchen_fridge')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_storage_unit)') else not (value = 0.0) end
       config:
         severity: error
         meta:

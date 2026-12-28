@@ -22,13 +22,10 @@ schema:
       - {property: filter, value: note_text is not null}
       - {property: joins, value: {passed: {model: int_word_lists, "on": {role: {value: passed_over}}}}}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Review or flavour words."}
+      - {name: reference_id, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: note_text}
       - name: passed_over
-        logicalType: array
-        physicalType: "VARCHAR[]"
         description: "Words that only stand between a negating word and a term."
-        items: {logicalType: string}
         customProperties: [{property: from, value: passed.words}]
       - {name: words, logicalType: array, physicalType: "VARCHAR[]", description: "Its words.", items: {logicalType: string}, customProperties: [{property: expression, value: "taste_words(note_text, passed_over)"}]}
       - name: taste_words

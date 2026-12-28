@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_buying_standing
 name: "Statements on buying that hold"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -19,8 +19,8 @@ schema:
     customProperties:
       - {property: layer, value: intermediate}
       - {property: source, value: int_buying_families}
-      - {property: matching, value: [{model: int_buying_links, "on": {statement_id: earlier}, rows: drop}]}
+      - {property: matching, value: [{model: int_buying_links, "on": {earlier: statement_id}, rows: drop}]}
       - {property: latest, value: {key: [family], order: [recorded_at desc, statement_id desc]}}
     properties:
-      - {name: statement_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The statement.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: family, logicalType: string, physicalType: VARCHAR, required: true, description: "What it and those it replaced have in common.", unique: true}
+      - {name: statement_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: family, required: true, description: "What it and those it replaced have in common.", unique: true}

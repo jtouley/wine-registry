@@ -31,3 +31,16 @@ models:
   - name: moves
     data_type: double
     description: 'How far it moves it here. A denied term counts the other way: "not crisp".'
+  data_tests:
+  - odcs_checks:
+      name: odcs__int_reference_moves
+      description: 'int_reference_moves keeps its contract: every rule below.'
+      arguments:
+        sql: |
+          select 'enum_axis' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "axis" IS NOT NULL AND "axis" NOT IN ('acidity', 'minerality', 'body', 'tannin', 'oak_level', 'fruit_ripeness', 'aromatic_spice')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_axis)') else not (value = 0.0) end
+      config:
+        severity: error
+        meta:
+          contract: int_reference_moves

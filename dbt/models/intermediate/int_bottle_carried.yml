@@ -100,31 +100,31 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_event_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "event_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "event_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_event_id)') else not (value = 0.0) end
           union all
           select 'not_null_bottle_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "bottle_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "bottle_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_bottle_id)') else not (value = 0.0) end
           union all
           select 'not_null_event_seq' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "event_seq" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "event_seq" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_event_seq)') else not (value = 0.0) end
           union all
           select 'not_null_event_type' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "event_type" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "event_type" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_event_type)') else not (value = 0.0) end
           union all
           select 'not_null_status' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "status" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "status" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_status)') else not (value = 0.0) end
           union all
           select 'not_null_changes_place' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "changes_place" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "changes_place" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_changes_place)') else not (value = 0.0) end
           union all
           select 'not_null_is_current' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_current" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_current" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_current)') else not (value = 0.0) end
           union all
           select 'enum_event_type' as rule, cast(value as double) as value

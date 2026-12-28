@@ -22,26 +22,26 @@ schema:
       - {property: filter, value: wine_id is not null}
       - {property: joins, value: {blend: {model: int_page_blends, "on": {reading_id: reading_id}}, place: {model: ontology_names, "on": {name_norm: appellation_norm}}}}
     properties:
-      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year."}
-      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the reading was written, UTC."}
-      - {name: publisher, logicalType: string, physicalType: VARCHAR, description: "Who publishes it."}
-      - {name: url, logicalType: string, physicalType: VARCHAR, description: "Vivino page."}
-      - {name: publisher_kind, logicalType: string, physicalType: VARCHAR, description: "Whose word it is.", enum: [{value: producer}, {value: other}]}
-      - {name: is_of_its_year, logicalType: boolean, physicalType: BOOLEAN, description: "It speaks of the wine in the year on record."}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer, as the page has it."}
-      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation, as the page has it."}
-      - {name: names_the_place, logicalType: boolean, physicalType: BOOLEAN, description: "It names the place itself, and not only one around it."}
-      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour, as the page has it.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
-      - {name: abv, logicalType: number, physicalType: DOUBLE, description: "Alcohol, percent, as the page has it."}
-      - {name: appellation_norm, logicalType: string, physicalType: VARCHAR, description: "The appellation, normalised."}
-      - {name: names, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes it names, in its order.", items: {logicalType: string}, customProperties: [{property: from, value: blend.names}]}
-      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, percent, by its key.", customProperties: [{property: from, value: blend.shares}]}
-      - {name: keys, logicalType: array, physicalType: "VARCHAR[]", description: "The grapes, by their keys.", items: {logicalType: string}, customProperties: [{property: from, value: blend.keys}]}
-      - {name: knows_all_grapes, logicalType: boolean, physicalType: BOOLEAN, description: "The ontology knows each grape it names.", customProperties: [{property: from, value: blend.knows_all_grapes}]}
-      - {name: has_shares, logicalType: boolean, physicalType: BOOLEAN, description: "The page gives a share for one of them.", customProperties: [{property: from, value: blend.has_shares}]}
-      - {name: blend, logicalType: string, physicalType: VARCHAR, description: "The grapes with their shares, in words.", customProperties: [{property: from, value: blend.said}]}
+      - {name: reading_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: finding_id, required: true}
+      - {name: recorded_at, required: true, description: "When the reading was written, UTC."}
+      - {name: publisher}
+      - {name: url}
+      - {name: publisher_kind}
+      - {name: is_of_its_year}
+      - {name: producer}
+      - {name: appellation_label}
+      - {name: names_the_place}
+      - {name: colour}
+      - {name: abv}
+      - {name: appellation_norm}
+      - {name: names, description: "The grapes it names, in its order.", customProperties: [{property: from, value: blend.names}]}
+      - {name: shares, description: "Share of each grape, percent, by its key.", customProperties: [{property: from, value: blend.shares}]}
+      - {name: keys, customProperties: [{property: from, value: blend.keys}]}
+      - {name: knows_all_grapes, description: "The ontology knows each grape it names.", customProperties: [{property: from, value: blend.knows_all_grapes}]}
+      - {name: has_shares, customProperties: [{property: from, value: blend.has_shares}]}
+      - {name: blend, customProperties: [{property: from, value: blend.said}]}
       - {name: page, logicalType: string, physicalType: VARCHAR, description: "The page, as it is named to the owner.", customProperties: [{property: expression, value: "clean(publisher) || ', ' || url"}]}
       - name: place_in_line
         logicalType: integer

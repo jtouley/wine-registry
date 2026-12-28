@@ -21,4 +21,4 @@ schema:
       - {property: source, value: int_wine_lines}
       - {property: grain, value: [wine_id]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine."}
+      - {name: wine_id}

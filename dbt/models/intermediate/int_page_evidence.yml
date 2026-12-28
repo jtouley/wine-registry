@@ -36,19 +36,19 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_source_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "source_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "source_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_source_id)') else not (value = 0.0) end
           union all
           select 'not_null_subject_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "subject_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "subject_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_subject_id)') else not (value = 0.0) end
           union all
           select 'not_null_level' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "level" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "level" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_level)') else not (value = 0.0) end
           union all
           select 'not_null_codes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "codes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "codes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_codes)') else not (value = 0.0) end
           union all
           select 'enum_level' as rule, cast(value as double) as value

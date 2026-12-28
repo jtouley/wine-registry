@@ -20,4 +20,4 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: [{model: int_wine_statements}, {model: int_bottle_events, filter: wine_id is not null}]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine."}
+      - {name: wine_id, description: "The wine."}

@@ -21,17 +21,17 @@ schema:
       - {property: source, value: corpus}
       - {property: joins, value: {variety: {model: int_variety_grapes, "on": {variety: variety}}, review: {model: int_review_colours, "on": {reference_id: reference_id}}}}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend.", customProperties: [{property: from, value: variety.grape_id}]}
-      - {name: source_colour, logicalType: string, physicalType: VARCHAR, description: "The colour that the source gives.", customProperties: [{property: sourceField, value: colour}]}
+      - {name: reference_id, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, description: "Its grape or kind of blend.", customProperties: [{property: from, value: variety.grape_id}]}
+      - {name: source_colour, description: "The colour that the source gives.", customProperties: [{property: sourceField, value: colour}]}
       - name: spaced_variety
         logicalType: string
         physicalType: VARCHAR
         required: true
         description: "Its variety, to look for in the title."
         customProperties: [{property: from, value: variety.spaced}, {property: default, value: ""}]
-      - {name: review_colour, logicalType: string, physicalType: VARCHAR, description: "The colour that its review says.", customProperties: [{property: from, value: review.colour}]}
-      - {name: grape_colour, logicalType: string, physicalType: VARCHAR, description: "The colour of a wine of its grape.", customProperties: [{property: from, value: variety.grape_colour}]}
+      - {name: review_colour, description: "The colour that its review says.", customProperties: [{property: from, value: review.colour}]}
+      - {name: grape_colour, description: "The colour of a wine of its grape.", customProperties: [{property: from, value: variety.grape_colour}]}
       - name: title_words
         logicalType: string
         physicalType: VARCHAR

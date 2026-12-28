@@ -21,11 +21,11 @@ schema:
       - {property: source, value: int_label_readings}
       - {property: joins, value: {added: {model: int_word_lists, "on": {role: {value: added}}}}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: tier, logicalType: string, physicalType: VARCHAR, required: true, description: "The tier that the cuvée states.", primaryKey: true, primaryKeyPosition: 3}
-      - {name: preference, logicalType: integer, physicalType: INTEGER, required: true, description: "The order in which they are tried.", primaryKey: true, primaryKeyPosition: 2}
-      - {name: name, logicalType: string, physicalType: VARCHAR, description: "What it reads."}
-      - {name: added_words, logicalType: array, physicalType: "VARCHAR[]", description: "Words on ageing and sweetness.", items: {logicalType: string}, customProperties: [{property: from, value: added.words}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: tier, required: true, description: "The tier that the cuvée states.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: preference, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: name}
+      - {name: added_words, description: "Words on ageing and sweetness.", customProperties: [{property: from, value: added.words}]}
       - name: bare_name
         logicalType: string
         physicalType: VARCHAR

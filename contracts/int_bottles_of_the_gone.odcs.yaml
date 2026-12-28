@@ -21,8 +21,8 @@ schema:
       - {property: source, value: int_bottles}
       - {property: keep, value: [is_gone]}
     properties:
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle."}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "Its wine.", relationships: [{to: int_bought_wines.wine_id}]}
+      - {name: bottle_id, description: "The bottle."}
+      - {name: wine_id, description: "Its wine.", relationships: [{to: int_bought_wines.wine_id}]}
       - name: wine_is_here
         logicalType: boolean
         physicalType: BOOLEAN

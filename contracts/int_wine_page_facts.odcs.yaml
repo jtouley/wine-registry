@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_newest_page_facts}
       - {property: grain, value: [wine_id]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its producer.", customProperties: [{property: expression, value: "min(said) filter (where fact = 'producer')"}]}
       - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Its appellation.", customProperties: [{property: expression, value: "min(said) filter (where fact = 'appellation_label')"}]}
       - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour.", customProperties: [{property: expression, value: "min(said) filter (where fact = 'colour')"}]}

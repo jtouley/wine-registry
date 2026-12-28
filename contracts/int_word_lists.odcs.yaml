@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_word_lists
 name: "Lists of words"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_listed_words}
       - {property: grain, value: [role]}
     properties:
-      - {name: role, logicalType: string, physicalType: VARCHAR, required: true, description: "What the words do.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: role, required: true, description: "What the words do.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: words
         logicalType: array
         physicalType: "VARCHAR[]"

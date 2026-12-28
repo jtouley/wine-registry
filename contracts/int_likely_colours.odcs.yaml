@@ -22,8 +22,8 @@ schema:
       - {property: filter, value: "is_of_the_place and not has_two_colours and (is_the_wines or (share >= $likely_colour_share and outside_wines >= $likely_colour_wines))"}
       - {property: latest, value: {key: [wine_id], order: [is_the_wines desc, share desc, colour]}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: colour, logicalType: string, physicalType: VARCHAR, required: true, description: "The colour.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
-      - {name: basis, logicalType: string, physicalType: VARCHAR, required: true, description: "Which outside wines speak.", enum: [{value: wine}, {value: place}]}
-      - {name: share, logicalType: number, physicalType: DOUBLE, required: true, description: "The share of them that has it."}
-      - {name: outside_wines, logicalType: integer, physicalType: BIGINT, required: true, description: "How many outside wines speak."}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: colour, required: true, description: "The colour."}
+      - {name: basis, required: true}
+      - {name: share, required: true, description: "The share of them that has it."}
+      - {name: outside_wines, required: true}

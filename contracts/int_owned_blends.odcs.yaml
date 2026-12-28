@@ -21,10 +21,10 @@ schema:
       - {property: source, value: int_owned_wines}
       - {property: joins, value: {grape: {model: ontology_grapes, "on": {grape_id: main_grape}}}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: producer_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "Its producer, normalised."}
-      - {name: known_colour, logicalType: string, physicalType: VARCHAR, description: "Its colour."}
-      - {name: known_grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Its grapes.", items: {logicalType: string}}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: producer_norm, required: true}
+      - {name: known_colour, description: "Its colour."}
+      - {name: known_grapes, description: "Its grapes."}
       - name: is_a_kind_of_blend
         logicalType: boolean
         physicalType: BOOLEAN

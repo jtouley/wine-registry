@@ -21,5 +21,5 @@ schema:
       - {property: source, value: int_label_blend_styles}
       - {property: latest, value: {key: [wine_id], order: [is_made_so desc, grape_id]}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The kind of blend: a row of ontology_grapes."}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: grape_id, required: true}

@@ -70,31 +70,31 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_photo_sha256' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "photo_sha256" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "photo_sha256" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_photo_sha256)') else not (value = 0.0) end
           union all
           select 'not_null_shows_no_wine' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "shows_no_wine" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "shows_no_wine" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_shows_no_wine)') else not (value = 0.0) end
           union all
           select 'not_null_is_of_a_drink' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_of_a_drink" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_of_a_drink" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_of_a_drink)') else not (value = 0.0) end
           union all
           select 'not_null_is_of_no_bottle' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_of_no_bottle" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_of_no_bottle" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_of_no_bottle)') else not (value = 0.0) end
           union all
           select 'not_null_is_of_the_gone' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_of_the_gone" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_of_the_gone" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_of_the_gone)') else not (value = 0.0) end
           union all
           select 'not_null_is_like_the_gone' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_like_the_gone" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_like_the_gone" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_like_the_gone)') else not (value = 0.0) end
           union all
           select 'not_null_is_like_no_bottle' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_like_no_bottle" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_like_no_bottle" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_like_no_bottle)') else not (value = 0.0) end
           union all
           select 'enum_photo_role' as rule, cast(value as double) as value

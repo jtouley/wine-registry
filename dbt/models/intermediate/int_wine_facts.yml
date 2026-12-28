@@ -181,7 +181,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
@@ -189,39 +189,39 @@ models:
           where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
           union all
           select 'not_null_vintage_status' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "vintage_status" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "vintage_status" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_vintage_status)') else not (value = 0.0) end
           union all
           select 'not_null_has_grapes_of_a_page' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "has_grapes_of_a_page" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "has_grapes_of_a_page" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_has_grapes_of_a_page)') else not (value = 0.0) end
           union all
           select 'not_null_takes_these_shares' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "takes_these_shares" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "takes_these_shares" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_takes_these_shares)') else not (value = 0.0) end
           union all
           select 'not_null_shares_are_anothers' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "shares_are_anothers" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "shares_are_anothers" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_shares_are_anothers)') else not (value = 0.0) end
           union all
           select 'not_null_facts_from_the_web' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "facts_from_the_web" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "facts_from_the_web" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_facts_from_the_web)') else not (value = 0.0) end
           union all
           select 'not_null_has_no_oak' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "has_no_oak" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "has_no_oak" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_has_no_oak)') else not (value = 0.0) end
           union all
           select 'not_null_has_stated_axes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "has_stated_axes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "has_stated_axes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_has_stated_axes)') else not (value = 0.0) end
           union all
           select 'not_null_stated_axes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "stated_axes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "stated_axes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_stated_axes)') else not (value = 0.0) end
           union all
           select 'not_null_decant_is_stated' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "decant_is_stated" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "decant_is_stated" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_decant_is_stated)') else not (value = 0.0) end
           union all
           select 'enum_sweetness' as rule, cast(value as double) as value

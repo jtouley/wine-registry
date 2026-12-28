@@ -62,15 +62,15 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_basis' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "basis" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "basis" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_basis)') else not (value = 0.0) end
           union all
           select 'not_null_taste_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "taste_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "taste_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_taste_id)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
@@ -78,7 +78,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
           union all
           select 'not_null_weight' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "weight" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "weight" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_weight)') else not (value = 0.0) end
           union all
           select 'enum_basis' as rule, cast(value as double) as value

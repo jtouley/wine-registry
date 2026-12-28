@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_page_grapes}
       - {property: grain, value: [reading_id]}
     properties:
-      - {name: reading_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: reading_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: names
         logicalType: array
         physicalType: "VARCHAR[]"

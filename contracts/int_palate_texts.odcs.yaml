@@ -20,13 +20,9 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: [{model: int_palate_tastes, filter: note_text_sha is not null, columns: {text_sha: note_text_sha}, values: {part: note}}, {model: int_palate_tastes, filter: style_text_sha is not null, columns: {text_sha: style_text_sha}, values: {part: style}}]}
     properties:
-      - {name: taste_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting, or the wine.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: taste_id, required: true, primaryKey: true, primaryKeyPosition: 1}
       - {name: part, logicalType: string, physicalType: VARCHAR, required: true, description: "The note, or the text on the style.", primaryKey: true, primaryKeyPosition: 2}
       - name: basis
-        logicalType: string
-        physicalType: VARCHAR
         required: true
-        description: "What the profile is worked out from."
-        enum: [{value: scored_tastings, description: "Tastings scored above the liking threshold, weighted by score."}, {value: cold_start, description: "No liked tasting yet: every wine that ever was in the cellar, with equal weight. One that is only on order does not count."}]
-      - {name: weight, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts."}
-      - {name: text_sha, logicalType: string, physicalType: VARCHAR, required: true, description: "SHA-256 of the text."}
+      - {name: weight, required: true}
+      - {name: text_sha, required: true, description: "SHA-256 of the text."}

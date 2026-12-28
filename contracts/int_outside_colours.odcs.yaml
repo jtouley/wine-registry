@@ -22,11 +22,9 @@ schema:
       - {property: keep, value: [is_there]}
       - {property: joins, value: {peers: {model: int_place_colours, "on": {base_id: base_id, wine_colour: colour}}, maker: {model: int_maker_titles, "on": {base_id: base_id, wine_colour: colour, maker: maker}}}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: place_colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The colours that its place makes.", items: {logicalType: string}}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: place_colours, required: true}
       - name: colour
-        logicalType: string
-        physicalType: VARCHAR
         required: true
         description: "A colour of those outside wines."
         primaryKey: true
@@ -34,7 +32,7 @@ schema:
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
       - {name: is_of_the_place, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "The place makes that colour, or nobody knows which it makes.", customProperties: [{property: expression, value: "makes_colour(place_colours, colour)"}]}
       - {name: of_the_place, logicalType: integer, physicalType: BIGINT, required: true, description: "How many of its place have it.", customProperties: [{property: from, value: peers.outside_wines}, {property: default, value: 0}]}
-      - {name: name_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words of its name. A wine needs one beyond the maker and the place to be the same: else the maker's other wine of the place would answer.", items: {logicalType: string}}
+      - {name: name_words, required: true, description: "The words of its name. A wine needs one beyond the maker and the place to be the same: else the maker's other wine of the place would answer."}
       - name: titles
         logicalType: array
         physicalType: "VARCHAR[][]"

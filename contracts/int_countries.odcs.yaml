@@ -21,9 +21,9 @@ schema:
       - {property: source, value: ontology_appellations}
       - {property: filter, value: "level = 'country'"}
     properties:
-      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The country.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: aliases, logicalType: array, physicalType: "VARCHAR[]", description: "Its other names.", items: {logicalType: string}}
-      - {name: name, logicalType: string, physicalType: VARCHAR, description: "Its name."}
-      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, description: "Its path."}
-      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}}
+      - {name: appellation_id, required: true, description: "The country.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: aliases, description: "Its other names."}
+      - {name: name, description: "Its name."}
+      - {name: hierarchy, description: "Its path."}
+      - {name: colours, description: "The colours that it makes."}
       - {name: called, logicalType: array, physicalType: "VARCHAR[]", description: "All its names.", items: {logicalType: string}, customProperties: [{property: expression, value: "list_append(aliases, name)"}]}

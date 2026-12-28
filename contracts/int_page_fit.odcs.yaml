@@ -21,17 +21,17 @@ schema:
       - {property: source, value: int_page_claims}
       - {property: joins, value: {place: {model: int_place_names, "on": {name_norm: place_norm}}}}
     properties:
-      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: pages, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The page, as it is named to the owner: once for each way in which its readings write who publishes it.", items: {logicalType: string}}
-      - {name: said_place, logicalType: string, physicalType: VARCHAR, description: "The place that it says."}
-      - {name: said_colour, logicalType: string, physicalType: VARCHAR, description: "The colour that it says."}
-      - {name: said_path, logicalType: string, physicalType: VARCHAR, description: "Where that place lies.", customProperties: [{property: from, value: place.hierarchy}]}
-      - {name: colours_there, logicalType: array, physicalType: "VARCHAR[]", description: "The colours that it makes.", items: {logicalType: string}, customProperties: [{property: from, value: place.colours}]}
-      - {name: is_country, logicalType: boolean, physicalType: BOOLEAN, description: "It is a country.", customProperties: [{property: from, value: place.is_country}]}
-      - {name: own_place, logicalType: string, physicalType: VARCHAR, description: "The place on record.", customProperties: [{property: from, value: int_wine_places.place}]}
-      - {name: own_places, logicalType: array, physicalType: "VARCHAR[]", description: "Where that lies.", items: {logicalType: string}, customProperties: [{property: from, value: int_wine_places.places}]}
-      - {name: own_colour, logicalType: string, physicalType: VARCHAR, description: "The colour on record.", customProperties: [{property: from, value: int_wine_places.colour}]}
+      - {name: finding_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, required: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: pages, required: true}
+      - {name: said_place, description: "The place that it says."}
+      - {name: said_colour, description: "The colour that it says."}
+      - {name: said_path, description: "Where that place lies.", customProperties: [{property: from, value: place.hierarchy}]}
+      - {name: colours_there, customProperties: [{property: from, value: place.colours}]}
+      - {name: is_country, customProperties: [{property: from, value: place.is_country}]}
+      - {name: own_place, description: "The place on record.", customProperties: [{property: from, value: int_wine_places.place}]}
+      - {name: own_places, description: "Where that lies.", customProperties: [{property: from, value: int_wine_places.places}]}
+      - {name: own_colour, description: "The colour on record.", customProperties: [{property: from, value: int_wine_places.colour}]}
       - name: names_the_place
         logicalType: boolean
         physicalType: BOOLEAN

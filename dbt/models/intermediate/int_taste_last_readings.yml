@@ -27,7 +27,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_remark_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "remark_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "remark_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_remark_id)') else not (value = 0.0) end
           union all
           select 'remark_id_in_raw_taste_remarks' as rule, cast(value as double) as value
@@ -35,7 +35,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (remark_id_in_raw_taste_remarks)') else not (value = 0.0) end
           union all
           select 'not_null_reading_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "reading_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "reading_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_reading_id)') else not (value = 0.0) end
         reads:
           '{raw_taste_remarks}': raw_taste_remarks

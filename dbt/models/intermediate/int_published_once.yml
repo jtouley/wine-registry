@@ -60,7 +60,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
@@ -68,35 +68,35 @@ models:
           where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
           union all
           select 'not_null_who' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "who" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "who" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_who)') else not (value = 0.0) end
           union all
           select 'not_null_first_year' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "first_year" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "first_year" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_first_year)') else not (value = 0.0) end
           union all
           select 'not_null_last_year' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "last_year" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "last_year" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_last_year)') else not (value = 0.0) end
           union all
           select 'not_null_url' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "url" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "url" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_url)') else not (value = 0.0) end
           union all
           select 'not_null_stated_by' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "stated_by" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "stated_by" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_stated_by)') else not (value = 0.0) end
           union all
           select 'not_null_is_counted' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_counted" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_counted" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_counted)') else not (value = 0.0) end
           union all
           select 'not_null_is_one_of_two' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_one_of_two" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_one_of_two" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_one_of_two)') else not (value = 0.0) end
           union all
           select 'not_null_in_words' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "in_words" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "in_words" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_in_words)') else not (value = 0.0) end
         reads:
           '{int_wine_claims}': int_wine_claims

@@ -69,31 +69,31 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_event_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "event_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "event_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_event_id)') else not (value = 0.0) end
           union all
           select 'not_null_bottle_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "bottle_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "bottle_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_bottle_id)') else not (value = 0.0) end
           union all
           select 'not_null_place' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "place" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "place" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place)') else not (value = 0.0) end
           union all
           select 'not_null_contradiction' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "contradiction" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "contradiction" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_contradiction)') else not (value = 0.0) end
           union all
           select 'not_null_is_possible' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_possible" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_possible" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_possible)') else not (value = 0.0) end
           union all
           select 'not_null_other_day_is_named' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "other_day_is_named" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "other_day_is_named" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_other_day_is_named)') else not (value = 0.0) end
           union all
           select 'not_null_said' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "said" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "said" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_said)') else not (value = 0.0) end
           union all
           select 'enum_contradiction' as rule, cast(value as double) as value

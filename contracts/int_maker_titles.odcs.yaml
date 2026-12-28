@@ -23,9 +23,9 @@ schema:
       - {property: matching, value: [{model: int_wines_by_name, "on": {base_id: base_id, maker: maker}, rows: keep}]}
       - {property: grain, value: [base_id, wine_colour, maker]}
     properties:
-      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation.", primaryKey: true, primaryKeyPosition: 1}
-      - {name: wine_colour, logicalType: string, physicalType: VARCHAR, required: true, description: "The colour.", primaryKey: true, primaryKeyPosition: 2}
-      - {name: maker, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of the maker.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: base_id, required: true, description: "The appellation.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: wine_colour, required: true, description: "The colour.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: maker, required: true, description: "The words of the maker.", primaryKey: true, primaryKeyPosition: 3}
       - name: titles
         logicalType: array
         physicalType: "VARCHAR[][]"

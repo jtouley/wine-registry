@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_outside_name_words
 name: "Each word of each outside wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -21,6 +21,6 @@ schema:
       - {property: source, value: int_outside_names}
       - {property: elements, value: {of: all_words, element: word}}
     properties:
-      - {name: wine_number, logicalType: integer, physicalType: INTEGER, description: "The wine (mart_wine_names)."}
-      - {name: maker, logicalType: string, physicalType: VARCHAR, description: "Its producer, by the words of its name."}
+      - {name: wine_number, description: "The wine (mart_wine_names)."}
+      - {name: maker, description: "Its producer, by the words of its name."}
       - {name: word, logicalType: string, physicalType: VARCHAR, description: "The word, normalised as in ontology/name_normalisation.yaml."}

@@ -23,9 +23,9 @@ schema:
       - {property: keep, value: [is_told]}
       - {property: joins, value: {label: {model: int_label_bases, "on": {appellation_label: appellation_label}}, maker: {model: int_corpus_makers, "on": {producer: producer}}, wine: {model: int_outside_wines, "on": {reference_id: reference_id}}}}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: base_id, logicalType: string, physicalType: VARCHAR, description: "The appellation it is from.", customProperties: [{property: from, value: label.base_id}]}
-      - {name: wine_colour, logicalType: string, physicalType: VARCHAR, description: "Its colour, as near as anybody tells it.", customProperties: [{property: from, value: wine.wine_colour}]}
+      - {name: reference_id, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: base_id, description: "The appellation it is from.", customProperties: [{property: from, value: label.base_id}]}
+      - {name: wine_colour, customProperties: [{property: from, value: wine.wine_colour}]}
       - {name: maker, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of its maker.", customProperties: [{property: from, value: maker.maker}, {property: default, value: ""}]}
-      - {name: title, logicalType: string, physicalType: VARCHAR, description: "Its title."}
+      - {name: title, description: "Its title."}
       - {name: is_told, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Both are known.", customProperties: [{property: expression, value: base_id is not null and wine_colour is not null}]}

@@ -21,7 +21,7 @@ schema:
       - {property: source, value: raw_bottle_events}
       - {property: grain, value: [bottle_id]}
     properties:
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: wine_id
         logicalType: string
         physicalType: VARCHAR

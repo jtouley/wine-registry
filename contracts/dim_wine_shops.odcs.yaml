@@ -21,25 +21,23 @@ schema:
       - {property: source, value: int_listed_shops}
       - {property: latest, value: {key: [name_key, street_key, area], order: [confidence desc nulls last, shop_id asc]}}
     properties:
-      - {name: shop_id, logicalType: string, physicalType: VARCHAR, description: "Overture's id of the place.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: name, logicalType: string, physicalType: VARCHAR, required: true, description: "Name as listed.", customProperties: [{property: sourceField, value: known_as}]}
+      - {name: shop_id, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: name, required: true, customProperties: [{property: sourceField, value: known_as}]}
       - name: listed_as
-        logicalType: string
-        physicalType: VARCHAR
         required: true
         description: "Why it is taken for a shop that sells wine."
         enum:
           - {value: beer_wine_spirits_store, description: "Overture's category for shops with beer, wine and spirits."}
           - {value: liquor_store, description: "Overture's category for liquor stores."}
           - {value: name, description: "Listed as another shop, a bar or a restaurant, or as nothing, but its name says wine shop."}
-      - {name: address, logicalType: string, physicalType: VARCHAR, description: "House number and street, as listed.", customProperties: [{property: sourceField, value: street}]}
-      - {name: town, logicalType: string, physicalType: VARCHAR, description: "Town of its address, as listed.", customProperties: [{property: sourceField, value: place}]}
+      - {name: address, customProperties: [{property: sourceField, value: street}]}
+      - {name: town, customProperties: [{property: sourceField, value: place}]}
       - {name: state, logicalType: string, physicalType: VARCHAR, description: "Two letters, such as VT.", logicalTypeOptions: {pattern: "^[A-Z]{2}$"}}
-      - {name: zip, logicalType: string, physicalType: VARCHAR, description: "The first five digits of its ZIP code.", logicalTypeOptions: {pattern: "^[0-9]{5}$"}}
-      - {name: latitude, logicalType: number, physicalType: DOUBLE, required: true, description: "Degrees north.", logicalTypeOptions: {minimum: -90, maximum: 90}}
+      - {name: zip, logicalType: string, physicalType: VARCHAR, logicalTypeOptions: {pattern: "^[0-9]{5}$"}}
+      - {name: latitude, logicalType: number, physicalType: DOUBLE, required: true, logicalTypeOptions: {minimum: -90, maximum: 90}}
       - {name: longitude, logicalType: number, physicalType: DOUBLE, required: true, description: "Degrees east; negative in the US.", logicalTypeOptions: {minimum: -180, maximum: 180}}
-      - {name: phone, logicalType: string, physicalType: VARCHAR, description: "The first phone number listed.", customProperties: [{property: sourceField, value: telephone}]}
-      - {name: website, logicalType: string, physicalType: VARCHAR, description: "The first address listed. Data of others: shown, never opened by this program.", customProperties: [{property: sourceField, value: site}]}
+      - {name: phone, customProperties: [{property: sourceField, value: telephone}]}
+      - {name: website, description: "The first address listed. Data of others: shown, never opened by this program.", customProperties: [{property: sourceField, value: site}]}
       - name: is_open_stated
         logicalType: boolean
         physicalType: BOOLEAN

@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_remark_subjects}
       - {property: grain, value: [remark_id]}
     properties:
-      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: remark_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: wine_ids
         logicalType: array
         physicalType: "VARCHAR[]"

@@ -22,5 +22,5 @@ schema:
       - {property: filter, value: name is not null}
       - {property: grain, value: [name]}
     properties:
-      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The name."}
+      - {name: name}
       - {name: name_norm, logicalType: string, physicalType: VARCHAR, description: "The name in the form names are matched in.", customProperties: [{property: expression, value: "normalise(name)"}]}

@@ -20,45 +20,30 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: int_wine_enriched}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: stated_start, logicalType: integer, physicalType: INTEGER, description: "The owner's first peak year.", customProperties: [{property: from, value: int_wine_facts.peak_start}]}
-      - {name: stated_end, logicalType: integer, physicalType: INTEGER, description: "The owner's last peak year.", customProperties: [{property: from, value: int_wine_facts.peak_end}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: stated_start, description: "The owner's first peak year.", customProperties: [{property: from, value: int_wine_facts.peak_start}]}
+      - {name: stated_end, description: "The owner's last peak year.", customProperties: [{property: from, value: int_wine_facts.peak_end}]}
       - name: window_override_reason
-        logicalType: string
-        physicalType: VARCHAR
-        description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."
         customProperties: [{property: from, value: int_wine_facts.window_override_reason}]
       - name: published_span
-        logicalType: array
-        physicalType: "INTEGER[]"
         description: "The windows that others published: earliest and latest first year, earliest and latest last year."
-        items: {logicalType: integer}
         customProperties: [{property: from, value: int_published_windows.span}]
-      - {name: why_unused, logicalType: string, physicalType: VARCHAR, description: "Why none of them is used. Null when they are.", customProperties: [{property: from, value: int_published_windows.why_unused}]}
-      - {name: published_by, logicalType: string, physicalType: VARCHAR, description: "Who published them.", customProperties: [{property: from, value: int_published_windows.published_by}]}
-      - {name: published_as, logicalType: string, physicalType: VARCHAR, description: "Each of them with who said it, when and where.", customProperties: [{property: from, value: int_published_windows.said}]}
-      - {name: vivino_start, logicalType: integer, physicalType: INTEGER, description: "First year of Vivino's window for this vintage.", customProperties: [{property: from, value: int_vivino_matches.window_start}]}
-      - {name: vivino_end, logicalType: integer, physicalType: INTEGER, description: "Last year of it.", customProperties: [{property: from, value: int_vivino_matches.window_end}]}
+      - {name: why_unused, customProperties: [{property: from, value: int_published_windows.why_unused}]}
+      - {name: published_by, customProperties: [{property: from, value: int_published_windows.published_by}]}
+      - {name: published_as, description: "Each of them with who said it, when and where.", customProperties: [{property: from, value: int_published_windows.said}]}
+      - {name: vivino_start, customProperties: [{property: from, value: int_vivino_matches.window_start}]}
+      - {name: vivino_end, customProperties: [{property: from, value: int_vivino_matches.window_end}]}
       - name: place_has_a_curve
-        logicalType: boolean
-        physicalType: BOOLEAN
         required: true
-        description: "Its place has an ageing curve for its colour."
         customProperties: [{property: from, value: int_wine_styles.place_has_a_curve}]
-      - {name: style_curve_source, logicalType: string, physicalType: VARCHAR, description: "Whose ageing curve its style has.", customProperties: [{property: from, value: int_wine_styles.curve_source}]}
+      - {name: style_curve_source, description: "Whose ageing curve its style has.", customProperties: [{property: from, value: int_wine_styles.curve_source}]}
       - name: curve
-        logicalType: array
-        physicalType: "INTEGER[]"
-        description: "Years after the vintage: ready, peak starts, peak ends, drink by."
-        items: {logicalType: integer}
         customProperties: [{property: from, value: int_wine_styles.curve}]
       - name: whose_years
-        logicalType: string
-        physicalType: VARCHAR
         description: "The stated grape whose curve it is, where that is not plain."
         customProperties: [{property: from, value: int_wine_styles.whose_years}]
-      - {name: chart_years, logicalType: integer, physicalType: INTEGER, description: "Years the vintage chart moves a curve.", customProperties: [{property: from, value: vintage_shifts.shift_years}]}
-      - {name: chart_note, logicalType: string, physicalType: VARCHAR, description: "What the chart says of the year.", customProperties: [{property: from, value: vintage_shifts.note}]}
+      - {name: chart_years, description: "Years the vintage chart moves a curve.", customProperties: [{property: from, value: vintage_shifts.shift_years}]}
+      - {name: chart_note, description: "What the chart says of the year.", customProperties: [{property: from, value: vintage_shifts.note}]}
       - name: published_window
         logicalType: array
         physicalType: "INTEGER[]"

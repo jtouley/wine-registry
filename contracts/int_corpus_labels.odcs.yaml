@@ -22,5 +22,5 @@ schema:
       - {property: filter, value: appellation_label is not null}
       - {property: grain, value: [appellation_label]}
     properties:
-      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation as it is written.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: appellation_label, required: true, description: "The appellation as it is written.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: name_norm, logicalType: string, physicalType: VARCHAR, description: "The same, normalised.", customProperties: [{property: expression, value: "normalise(appellation_label)"}]}

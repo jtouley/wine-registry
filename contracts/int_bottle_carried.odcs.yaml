@@ -21,8 +21,8 @@ schema:
       - {property: source, value: int_bottle_events}
       - {property: filter, value: is_possible}
     properties:
-      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle."}
+      - {name: event_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, required: true}
       - name: event_seq
         logicalType: integer
         physicalType: INTEGER
@@ -30,14 +30,10 @@ schema:
         description: "1 for the bottle's first event, which is ordered or acquired even when another one has an earlier date. Of a bottle that was ordered, what became of the order comes second."
         customProperties: [{property: expression, value: "row_number() over (partition by bottle_id order by place, event_id)"}]
       - name: event_type
-        logicalType: string
-        physicalType: VARCHAR
         required: true
-        description: "What happened."
-        enum: [{value: acquired}, {value: moved}, {value: corrected}, {value: opened}, {value: consumed}, {value: gifted}, {value: corked}, {value: flawed_premox}, {value: flawed_other}, {value: entered_by_mistake, description: "Not in this table: such a bottle is left out of it."}, {value: ordered}, {value: cancelled}, {value: arrived_broken}]
-      - {name: occurred_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived; of acquired without a purchase date or an order it is the time that was recorded."}
-      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "Temperature it is kept at, as the event says it, °C."}
-      - {name: rack_slot, logicalType: string, physicalType: VARCHAR, description: "Place inside the unit, as the event says it."}
+      - {name: occurred_at, description: "When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered or arrived; of acquired without a purchase date or an order it is the time that was recorded."}
+      - {name: storage_temp_c}
+      - {name: rack_slot}
       - name: wine_id
         logicalType: string
         physicalType: VARCHAR

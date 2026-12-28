@@ -21,9 +21,9 @@ schema:
       - {property: source, value: int_stated_grapes}
       - {property: grain, value: [wine_id, known_as, unknown_name]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: known_as, logicalType: string, physicalType: VARCHAR, description: "The grape, when the ontology knows it."}
-      - {name: unknown_name, logicalType: string, physicalType: VARCHAR, description: "The name of one that it does not know."}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: known_as}
+      - {name: unknown_name}
       - name: place
         logicalType: integer
         physicalType: BIGINT

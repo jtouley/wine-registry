@@ -75,31 +75,31 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_shop_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "shop_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "shop_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_shop_id)') else not (value = 0.0) end
           union all
           select 'not_null_listed_as' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "listed_as" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "listed_as" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_listed_as)') else not (value = 0.0) end
           union all
           select 'not_null_is_said_open' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_said_open" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_said_open" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_said_open)') else not (value = 0.0) end
           union all
           select 'not_null_name_key' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "name_key" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "name_key" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_name_key)') else not (value = 0.0) end
           union all
           select 'not_null_street_key' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "street_key" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "street_key" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_street_key)') else not (value = 0.0) end
           union all
           select 'not_null_area' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "area" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "area" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_area)') else not (value = 0.0) end
           union all
           select 'not_null_can_be_found' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "can_be_found" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "can_be_found" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_can_be_found)') else not (value = 0.0) end
       config:
         severity: error

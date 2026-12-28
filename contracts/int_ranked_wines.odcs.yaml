@@ -20,11 +20,11 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: int_best_of_grape}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend."}
-      - {name: score, logicalType: number, physicalType: DOUBLE, required: true, description: "The score."}
-      - {name: structure_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the structure vectors, -1 to 1."}
-      - {name: note_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the note embeddings, -1 to 1; null when either has no text."}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id}
+      - {name: score, required: true}
+      - {name: structure_similarity}
+      - {name: note_similarity}
       - name: rank
         logicalType: integer
         physicalType: BIGINT

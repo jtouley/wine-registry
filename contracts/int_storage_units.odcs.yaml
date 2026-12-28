@@ -21,15 +21,11 @@ schema:
       - {property: source, value: int_storage_names}
     properties:
       - name: storage_unit
-        logicalType: string
-        physicalType: VARCHAR
         required: true
-        description: "The storage unit."
         primaryKey: true
         primaryKeyPosition: 1
         unique: true
-        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
-      - {name: stated_name, logicalType: string, physicalType: VARCHAR, description: "What the owner called it last."}
+      - {name: stated_name}
       - name: holder
         logicalType: string
         physicalType: VARCHAR
@@ -46,4 +42,4 @@ schema:
         physicalType: VARCHAR
         description: "The unit that has its name now."
         customProperties: [{property: expression, value: "case when stated_name is not null and storage_unit <> holder then holder end"}]
-      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "How cold the owner said it is there."}
+      - {name: storage_temp_c, description: "How cold the owner said it is there."}

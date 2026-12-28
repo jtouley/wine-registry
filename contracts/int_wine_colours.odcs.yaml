@@ -21,20 +21,17 @@ schema:
       - {property: source, value: int_wine_labels}
       - {property: joins, value: {sparkling: {model: int_sparkling_places, "on": {scope_id: appellation_id}}, rose: {model: ontology_rose_places, "on": {appellation_id: appellation_id}}}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: stated_colour, logicalType: string, physicalType: VARCHAR, description: "Its colour, as stated."}
-      - {name: stated_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Whether it sparkles, as stated."}
-      - {name: colour_on_a_page, logicalType: string, physicalType: VARCHAR, description: "Its colour, as a page has it."}
-      - {name: has_grapes_of_a_page, logicalType: boolean, physicalType: BOOLEAN, description: "Its grapes are from a page."}
-      - {name: title, logicalType: string, physicalType: VARCHAR, description: "All words of the label, accents kept."}
-      - {name: place_colours, logicalType: array, physicalType: "VARCHAR[]", description: "Colours that its place makes. Empty when not known.", items: {logicalType: string}}
-      - {name: stated_grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Ids of the stated grapes, main one first.", items: {logicalType: string}}
-      - {name: unknown_grapes, logicalType: array, physicalType: "VARCHAR[]", description: "Stated grapes that the ontology does not know, as stated.", items: {logicalType: string}}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: stated_colour}
+      - {name: stated_sparkling}
+      - {name: colour_on_a_page}
+      - {name: has_grapes_of_a_page}
+      - {name: title}
+      - {name: place_colours}
+      - {name: stated_grapes}
+      - {name: unknown_grapes}
       - name: colours_in_label
-        logicalType: array
-        physicalType: "VARCHAR[]"
         description: "Colours that a word of the label names."
-        items: {logicalType: string}
         customProperties: [{property: from, value: int_wine_label_words.label_colours}]
       - name: colours_in_cuvee
         logicalType: array
@@ -43,12 +40,12 @@ schema:
         description: "Colours that a word of the cuvée may mean."
         items: {logicalType: string}
         customProperties: [{property: from, value: int_wine_label_words.cuvee_colours}, {property: default, value: []}]
-      - {name: label_says_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "A word of the label says that it sparkles.", customProperties: [{property: from, value: int_wine_label_words.is_sparkling}]}
-      - {name: colour_of_the_grapes, logicalType: string, physicalType: VARCHAR, description: "The colour of its grapes, when they share one.", customProperties: [{property: from, value: int_wine_grapes.only_colour}]}
-      - {name: place_is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Its place makes only sparkling wine.", customProperties: [{property: from, value: sparkling.is_always_sparkling}]}
-      - {name: place_of_rose, logicalType: string, physicalType: VARCHAR, description: "Its place, when that makes rosé of black grapes.", customProperties: [{property: from, value: rose.appellation_id}]}
-      - {name: colour_of_others, logicalType: string, physicalType: VARCHAR, description: "The colour that outside wines make likely.", customProperties: [{property: from, value: int_likely_colours.colour}]}
-      - {name: basis_of_others, logicalType: string, physicalType: VARCHAR, description: "Which outside wines.", customProperties: [{property: from, value: int_likely_colours.basis}]}
+      - {name: label_says_sparkling, description: "A word of the label says that it sparkles.", customProperties: [{property: from, value: int_wine_label_words.is_sparkling}]}
+      - {name: colour_of_the_grapes, description: "The colour of its grapes, when they share one.", customProperties: [{property: from, value: int_wine_grapes.only_colour}]}
+      - {name: place_is_sparkling, description: "Its place makes only sparkling wine.", customProperties: [{property: from, value: sparkling.is_always_sparkling}]}
+      - {name: place_of_rose, description: "Its place, when that makes rosé of black grapes.", customProperties: [{property: from, value: rose.appellation_id}]}
+      - {name: colour_of_others, description: "The colour that outside wines make likely.", customProperties: [{property: from, value: int_likely_colours.colour}]}
+      - {name: basis_of_others, description: "Which outside wines.", customProperties: [{property: from, value: int_likely_colours.basis}]}
       - name: told_sparkling
         logicalType: boolean
         physicalType: BOOLEAN

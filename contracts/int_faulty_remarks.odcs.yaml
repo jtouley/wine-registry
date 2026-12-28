@@ -24,13 +24,13 @@ schema:
       - {property: joins, value: {fault: {model: int_faulty_bottles, "on": {bottle_id: bottle_id}}}}
       - {property: keep, value: [is_of_the_fault]}
     properties:
-      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: remark_id, required: true, primaryKey: true, primaryKeyPosition: 1}
       - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "The place of the bottle in the remark.", primaryKey: true, primaryKeyPosition: 2}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle."}
-      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first written, UTC."}
-      - {name: fault_noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the fault was noted, UTC.", customProperties: [{property: from, value: fault.noted_at}]}
-      - {name: opened_on, logicalType: date, physicalType: DATE, description: "The day on which it was opened.", customProperties: [{property: from, value: fault.opened_on}]}
-      - {name: found_on, logicalType: date, physicalType: DATE, description: "The day on which it was found faulty.", customProperties: [{property: from, value: fault.found_on}]}
+      - {name: noted_at, description: "When it was first written, UTC."}
+      - {name: fault_noted_at, description: "When the fault was noted, UTC.", customProperties: [{property: from, value: fault.noted_at}]}
+      - {name: opened_on, description: "The day on which it was opened.", customProperties: [{property: from, value: fault.opened_on}]}
+      - {name: found_on, description: "The day on which it was found faulty.", customProperties: [{property: from, value: fault.found_on}]}
       - name: is_of_the_fault
         logicalType: boolean
         physicalType: BOOLEAN

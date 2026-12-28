@@ -22,8 +22,8 @@ schema:
       - {property: filter, value: "event_type in ('corked', 'flawed_premox', 'flawed_other')"}
       - {property: joins, value: {first_line: {model: int_first_lines, "on": {kind: {value: event}, id: event_id}}}}
     properties:
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the event was first written, UTC.", customProperties: [{property: from, value: first_line.noted_at}]}
+      - {name: bottle_id, required: true, description: "The bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: noted_at, required: true, description: "When the event was first written, UTC.", customProperties: [{property: from, value: first_line.noted_at}]}
       - name: found_on
         logicalType: date
         physicalType: DATE

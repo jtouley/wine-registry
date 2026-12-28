@@ -22,6 +22,6 @@ schema:
       - {property: matching, value: [{model: int_wines_by_name, "on": {base_id: base_id}, rows: keep}]}
       - {property: grain, value: [base_id, wine_colour]}
     properties:
-      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation.", primaryKey: true, primaryKeyPosition: 1}
-      - {name: wine_colour, logicalType: string, physicalType: VARCHAR, required: true, description: "The colour.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: base_id, required: true, description: "The appellation.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: wine_colour, required: true, description: "The colour.", primaryKey: true, primaryKeyPosition: 2}
       - {name: outside_wines, logicalType: integer, physicalType: BIGINT, required: true, description: "How many.", customProperties: [{property: measure, value: {count: rows}}]}

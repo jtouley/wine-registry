@@ -20,10 +20,10 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: raw_storage_units}
     properties:
-      - {name: record_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The line."}
-      - {name: storage_unit, logicalType: string, physicalType: VARCHAR, required: true, description: "The storage unit."}
-      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was written, UTC."}
+      - {name: record_id, required: true, description: "The line."}
+      - {name: storage_unit, required: true, description: "The storage unit."}
+      - {name: recorded_at, required: true, description: "When it was written, UTC."}
       - {name: stated_name, logicalType: string, physicalType: VARCHAR, description: "What it calls the unit.", customProperties: [{property: expression, value: "clean(storage_name)"}]}
-      - {name: storage_temp_c, logicalType: number, physicalType: DOUBLE, description: "How cold it says it is there."}
+      - {name: storage_temp_c, description: "How cold it says it is there."}
       - {name: names_it, logicalType: boolean, physicalType: BOOLEAN, description: "It gives the unit a name.", customProperties: [{property: expression, value: stated_name is not null}]}
       - {name: says_how_cold, logicalType: boolean, physicalType: BOOLEAN, description: "It gives the unit a temperature.", customProperties: [{property: expression, value: storage_temp_c is not null}]}

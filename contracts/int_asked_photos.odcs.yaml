@@ -22,22 +22,14 @@ schema:
       - {property: keep, value: [not is_of_no_bottle]}
       - {property: joins, value: {use: {model: int_photo_uses, "on": {photo_sha256: photo_sha256}}, like_it: {model: int_photo_uses, "on": {photo_sha256: near_duplicate_of}}, read: {model: int_photo_labels, "on": {photo_sha256: photo_sha256}}}}
     properties:
-      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, required: true, description: "The photo.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: photo_sha256, required: true, description: "The photo.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: photo_role
-        logicalType: string
-        physicalType: VARCHAR
-        description: "What the photo shows."
-        enum: [{value: front_label, description: "The front label of one bottle."}, {value: back_label, description: "The back label of one bottle: importer, barcode, blend."}, {value: shelf_scan, description: "A shop shelf. Its bottles are not owned."}, {value: haul_group, description: "Several bottles of the owner's in one photo: just bought, in a fridge or on a counter."}, {value: close_up, description: "The neck label, capsule or cork of one bottle, close up. Often it holds no more than the year."}, {value: pour_color, description: "Wine in a glass, for its colour."}]
       - name: extraction_status
-        logicalType: string
-        physicalType: VARCHAR
-        description: "How the reading ended."
-        enum: [{value: read, description: "The photo was read and the reading validated."}, {value: illegible, description: "The photo was looked at, and nothing on it could be read."}, {value: refused, description: "The model declined."}, {value: failed, description: "The call or its validation failed; the photo can be read again."}, {value: skipped, description: "No reading was handed in or asked for, or no credential was available."}]
-      - {name: unread_bottles, logicalType: integer, physicalType: INTEGER, description: "How many bottles on it nobody could read."}
-      - {name: near_duplicate_of, logicalType: string, physicalType: VARCHAR, description: "Another photo that it is almost the same as."}
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle it belongs to, when it is only one.", customProperties: [{property: from, value: use.bottle_id}]}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine of that bottle.", customProperties: [{property: from, value: use.wine_id}]}
-      - {name: labels, logicalType: string, physicalType: VARCHAR, description: "The wine labels that were read on it.", customProperties: [{property: from, value: read.labels}]}
+      - {name: unread_bottles, description: "How many bottles on it nobody could read."}
+      - {name: near_duplicate_of, description: "Another photo that it is almost the same as."}
+      - {name: bottle_id, customProperties: [{property: from, value: use.bottle_id}]}
+      - {name: wine_id, customProperties: [{property: from, value: use.wine_id}]}
+      - {name: labels, description: "The wine labels that were read on it.", customProperties: [{property: from, value: read.labels}]}
       - name: shows_no_wine
         logicalType: boolean
         physicalType: BOOLEAN

@@ -27,23 +27,30 @@ models:
     data_type: varchar
     description: 'Who put it in these words, when they pass on what somebody else wrote or said of their
       taste, as in "you avoid oaky wine". It counts for less than their own words, and never against them.
-      Null: the owner. Never a name.'
+      Null: the owner. Never a name. Values: another_assistant = Another assistant or program.; another_person
+      = Somebody they know, a shop, a critic..'
   - name: is_own
     data_type: boolean
     description: The owner said it, or said that it is so.
   - name: kind
     data_type: varchar
-    description: What sort of remark it is. An opinion says the most about their taste.
+    description: 'What sort of remark it is. An opinion says the most about their taste. Values: opinion
+      = What they think of a wine, or of wine in general.; request = What they asked for: a wish, not
+      yet an opinion.; choice = They took a wine that was suggested, or picked it out themselves.; refusal
+      = They turned a suggested wine down..'
   - name: meant_for
     data_type: varchar
-    description: Whose taste it speaks of. Only `themselves` counts for the profile.
+    description: 'Whose taste it speaks of. Only `themselves` counts for the profile. Values: themselves
+      = Their own taste.; someone_else = A guest, a gift: somebody else''s taste.; dish = What a dish
+      or an occasion calls for, whatever they like otherwise..'
   - name: occasion
     data_type: varchar
     description: When, where or with what they had it, in their words.
   - name: about_kind
     data_type: varchar
-    description: What the entries of `about` are. Null when the talk was of no wine in particular, or
-      of one that is not on record.
+    description: 'What the entries of `about` are. Null when the talk was of no wine in particular, or
+      of one that is not on record. Values: bottle = Bottles of the cellar, by bottle_id.; wine = Wines
+      on record, by wine_id.; winery = Producers and all they make, by name..'
   - name: about
     data_type: varchar[]
     description: The bottles, wines or wineries the words are about.
@@ -95,32 +102,48 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_remark_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "remark_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "remark_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_remark_id)') else not (value = 0.0) end
           union all
           select 'not_null_first_content' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "first_content" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "first_content" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_first_content)') else not (value = 0.0) end
           union all
           select 'not_null_since' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "since" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "since" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_since)') else not (value = 0.0) end
           union all
           select 'not_null_said_before_it' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "said_before_it" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "said_before_it" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_said_before_it)') else not (value = 0.0) end
           union all
           select 'not_null_said_before' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "said_before" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "said_before" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_said_before)') else not (value = 0.0) end
           union all
           select 'not_null_wine_ids' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_ids" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_ids" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_ids)') else not (value = 0.0) end
           union all
           select 'not_null_may_count' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "may_count" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "may_count" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_may_count)') else not (value = 0.0) end
+          union all
+          select 'enum_said_by' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "said_by" IS NOT NULL AND "said_by" NOT IN ('another_assistant', 'another_person')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_said_by)') else not (value = 0.0) end
+          union all
+          select 'enum_kind' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "kind" IS NOT NULL AND "kind" NOT IN ('opinion', 'request', 'choice', 'refusal')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_kind)') else not (value = 0.0) end
+          union all
+          select 'enum_meant_for' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "meant_for" IS NOT NULL AND "meant_for" NOT IN ('themselves', 'someone_else', 'dish')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_meant_for)') else not (value = 0.0) end
+          union all
+          select 'enum_about_kind' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "about_kind" IS NOT NULL AND "about_kind" NOT IN ('bottle', 'wine', 'winery')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_about_kind)') else not (value = 0.0) end
       config:
         severity: error
         meta:

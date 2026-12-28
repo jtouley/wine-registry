@@ -46,35 +46,35 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_reference_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "reference_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "reference_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_reference_id)') else not (value = 0.0) end
           union all
           select 'not_null_acidity' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "acidity" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "acidity" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_acidity)') else not (value = 0.0) end
           union all
           select 'not_null_minerality' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "minerality" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "minerality" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_minerality)') else not (value = 0.0) end
           union all
           select 'not_null_body' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "body" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "body" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_body)') else not (value = 0.0) end
           union all
           select 'not_null_tannin' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "tannin" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "tannin" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_tannin)') else not (value = 0.0) end
           union all
           select 'not_null_oak_level' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "oak_level" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "oak_level" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_oak_level)') else not (value = 0.0) end
           union all
           select 'not_null_fruit_ripeness' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "fruit_ripeness" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "fruit_ripeness" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_fruit_ripeness)') else not (value = 0.0) end
           union all
           select 'not_null_aromatic_spice' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "aromatic_spice" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "aromatic_spice" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_aromatic_spice)') else not (value = 0.0) end
       config:
         severity: error

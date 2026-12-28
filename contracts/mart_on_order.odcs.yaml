@@ -21,35 +21,32 @@ schema:
       - {property: source, value: int_bottles}
       - {property: filter, value: "status = 'on_order'"}
     properties:
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the bottle, which it keeps when it arrives.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: order_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The order it is to come with, an id of our own."}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine."}
-      - {name: display_name, logicalType: string, physicalType: VARCHAR, required: true, description: "Vintage, producer, appellation and cuvée, as far as the order says.", customProperties: [{property: from, value: int_wine_enriched.display_name}]}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer.", customProperties: [{property: from, value: int_wine_enriched.producer}]}
-      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Cuvée.", customProperties: [{property: from, value: int_wine_enriched.cuvee}]}
-      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Vintage. Null when the order names none, or the wine has none.", customProperties: [{property: from, value: int_wine_enriched.vintage}]}
-      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Colour; null when nothing tells it.", customProperties: [{property: from, value: int_wine_enriched.colour}]}
-      - {name: colour_basis, logicalType: string, physicalType: VARCHAR, description: "Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said so.", customProperties: [{property: from, value: int_wine_enriched.colour_basis}]}
-      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country.", customProperties: [{property: from, value: int_wine_enriched.country}]}
-      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region.", customProperties: [{property: from, value: int_wine_enriched.region}]}
+      - {name: bottle_id, description: "UUID of the bottle, which it keeps when it arrives.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: order_id, required: true, description: "The order it is to come with, an id of our own."}
+      - {name: wine_id, required: true, description: "The wine."}
+      - {name: display_name, required: true, description: "Vintage, producer, appellation and cuvée, as far as the order says.", customProperties: [{property: from, value: int_wine_enriched.display_name}]}
+      - {name: producer, description: "Producer.", customProperties: [{property: from, value: int_wine_enriched.producer}]}
+      - {name: cuvee, description: "Cuvée.", customProperties: [{property: from, value: int_wine_enriched.cuvee}]}
+      - {name: vintage, description: "Vintage. Null when the order names none, or the wine has none.", customProperties: [{property: from, value: int_wine_enriched.vintage}]}
+      - {name: colour, description: "Colour; null when nothing tells it.", customProperties: [{property: from, value: int_wine_enriched.colour}]}
+      - {name: colour_basis, description: "Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said so.", customProperties: [{property: from, value: int_wine_enriched.colour_basis}]}
+      - {name: country, description: "Country.", customProperties: [{property: from, value: int_wine_enriched.country}]}
+      - {name: region, description: "Region.", customProperties: [{property: from, value: int_wine_enriched.region}]}
       - name: appellation
         logicalType: string
         physicalType: VARCHAR
         description: "Resolved appellation name, else as stated."
         customProperties: [{property: from, value: int_wine_enriched.appellation_name}, {property: default, value: {from: int_wine_enriched.appellation_label}}]
       - name: grapes
-        logicalType: array
-        physicalType: "VARCHAR[]"
         required: true
         description: "Ids of the stated grapes. Empty when nobody stated one the ontology knows."
-        items: {logicalType: string}
         customProperties: [{property: from, value: int_wine_enriched.grapes}]
-      - {name: merchant, logicalType: string, physicalType: VARCHAR, description: "Shop it was ordered from."}
-      - {name: ordered_on, logicalType: date, physicalType: DATE, description: "Since when it is on order. Null when nobody said.", customProperties: [{property: sourceField, value: purchase_date}]}
-      - {name: expected_arrival, logicalType: string, physicalType: VARCHAR, description: "When it is to arrive, as it was said: a year, a month or a day. Null when nobody said."}
-      - {name: purchase_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price of this bottle, US dollars, without shipping and duties."}
-      - {name: shipping_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of the shipping, US dollars."}
-      - {name: duties_usd, logicalType: number, physicalType: DOUBLE, description: "This bottle's share of duties and taxes, US dollars."}
+      - {name: merchant, description: "Shop it was ordered from."}
+      - {name: ordered_on, description: "Since when it is on order. Null when nobody said.", customProperties: [{property: sourceField, value: purchase_date}]}
+      - {name: expected_arrival, description: "When it is to arrive, as it was said: a year, a month or a day. Null when nobody said."}
+      - {name: purchase_price_usd, description: "Price of this bottle, US dollars, without shipping and duties."}
+      - {name: shipping_usd, description: "This bottle's share of the shipping, US dollars."}
+      - {name: duties_usd, description: "This bottle's share of duties and taxes, US dollars."}
       - {name: as_of, logicalType: date, physicalType: DATE, required: true, description: "The day the tables were built for.", customProperties: [{property: expression, value: $as_of}]}
     quality:
       - id: every_bottle_on_order_is_listed

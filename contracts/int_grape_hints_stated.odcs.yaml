@@ -22,12 +22,8 @@ schema:
       - {property: filter, value: "grapes_basis = 'stated'"}
       - {property: elements, value: {of: grapes, element: grape_id, position: place}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
       - name: colour
-        logicalType: string
-        physicalType: VARCHAR
-        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
-        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
-      - {name: told_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "The same, null when nothing tells it."}
+      - {name: told_sparkling}
       - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape."}
       - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them.", primaryKey: true, primaryKeyPosition: 2}

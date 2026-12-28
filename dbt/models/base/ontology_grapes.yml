@@ -37,15 +37,15 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_grape_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "grape_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "grape_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_grape_id)') else not (value = 0.0) end
           union all
           select 'not_null_name' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "name" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "name" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_name)') else not (value = 0.0) end
           union all
           select 'not_null_is_blend' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_blend" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_blend" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_blend)') else not (value = 0.0) end
           union all
           select 'enum_colour' as rule, cast(value as double) as value

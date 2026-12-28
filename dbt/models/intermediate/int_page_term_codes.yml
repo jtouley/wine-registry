@@ -45,7 +45,7 @@ models:
       arguments:
         sql: |
           select 'not_null_factor' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "factor" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "factor" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_factor)') else not (value = 0.0) end
           union all
           select 'enum_vocabulary' as rule, cast(value as double) as value

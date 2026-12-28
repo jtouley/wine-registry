@@ -22,11 +22,11 @@ schema:
       - {property: filter, value: contradiction is not null}
       - {property: joins, value: {bottle: {model: int_bottles, "on": {bottle_id: bottle_id}}}}
     properties:
-      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The bottle."}
-      - {name: place, logicalType: integer, physicalType: INTEGER, required: true, description: "Its place in the log of the bottle."}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine that it names."}
-      - {name: wine_of_the_bottle, logicalType: string, physicalType: VARCHAR, description: "The wine that the bottle is known to hold.", customProperties: [{property: from, value: bottle.wine_id}]}
+      - {name: event_id, required: true, description: "The event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, required: true, description: "The bottle."}
+      - {name: place, required: true, description: "Its place in the log of the bottle."}
+      - {name: wine_id, description: "The wine that it names."}
+      - {name: wine_of_the_bottle, description: "The wine that the bottle is known to hold.", customProperties: [{property: from, value: bottle.wine_id}]}
       - name: wine_named_first
         logicalType: string
         physicalType: VARCHAR
@@ -34,13 +34,10 @@ schema:
         customProperties: [{property: expression, value: "first_value(wine_id ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and unbounded following)"}]
       - {name: held_wine, logicalType: string, physicalType: VARCHAR, description: "The wine to ask about.", customProperties: [{property: expression, value: "coalesce(wine_of_the_bottle, wine_named_first)"}]}
       - name: contradiction
-        logicalType: string
-        physicalType: VARCHAR
         required: true
         description: "What is wrong with it."
-        enum: [{value: never_acquired}, {value: ordered_again}, {value: acquired_again}, {value: never_ordered}, {value: settled_otherwise}, {value: before_it_arrived}, {value: after_the_end}, {value: before_it_was_ordered}, {value: before_it_was_acquired}]
-      - {name: is_possible, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It counts all the same."}
-      - {name: settled_type, logicalType: string, physicalType: VARCHAR, description: "What became of the order."}
+      - {name: is_possible, required: true, description: "It counts all the same."}
+      - {name: settled_type, description: "What became of the order."}
       - name: is_settled_otherwise
         logicalType: boolean
         physicalType: BOOLEAN

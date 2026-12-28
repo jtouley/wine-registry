@@ -22,14 +22,10 @@ schema:
       - {property: grain, value: [storage_unit]}
     properties:
       - name: storage_unit
-        logicalType: string
-        physicalType: VARCHAR
         required: true
-        description: "The storage unit."
         primaryKey: true
         primaryKeyPosition: 1
         unique: true
-        enum: [{value: upstairs_pantry_fridge}, {value: basement_fridge_1}, {value: basement_fridge_2}, {value: walk_in_cellar}, {value: kitchen_fridge}]
       - name: stated_name
         logicalType: string
         physicalType: VARCHAR

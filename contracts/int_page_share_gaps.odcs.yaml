@@ -22,9 +22,9 @@ schema:
       - {property: grain, value: [wine_id, place_in_line, grape]}
       - {property: keep, value: [is_too_far]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: place_in_line, logicalType: integer, physicalType: INTEGER, required: true, description: "How strong the page is, from 0.", primaryKey: true, primaryKeyPosition: 2}
-      - {name: grape, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: place_in_line, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: grape, required: true, primaryKey: true, primaryKeyPosition: 3}
       - name: is_too_far
         logicalType: boolean
         physicalType: BOOLEAN

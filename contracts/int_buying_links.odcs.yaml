@@ -23,8 +23,6 @@ schema:
       - {property: elements, value: {of: replaces, element: earlier}}
     properties:
       - name: later
-        logicalType: string
-        physicalType: VARCHAR
         required: true
         description: "The statement that took its place."
         primaryKey: true

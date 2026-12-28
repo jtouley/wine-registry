@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_wine_blend_lines}
       - {property: grain, value: [wine_id]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: strongest, logicalType: integer, physicalType: BIGINT, required: true, description: "The strongest line that names a grape.", customProperties: [{property: measure, value: {min: strength}}]}
       - name: lender
         logicalType: integer

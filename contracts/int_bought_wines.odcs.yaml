@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: wine_id is not null}
       - {property: grain, value: [wine_id]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - name: is_here
         logicalType: boolean
         physicalType: BOOLEAN

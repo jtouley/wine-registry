@@ -21,5 +21,5 @@ schema:
       - {property: source, value: int_corpus_labels}
       - {property: joins, value: {place: {model: int_named_places, "on": {name_norm: name_norm}}}}
     properties:
-      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation as it is written.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: base_id, logicalType: string, physicalType: VARCHAR, description: "The appellation that it lies in, or itself.", customProperties: [{property: from, value: place.base_id}]}
+      - {name: appellation_label, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: base_id, customProperties: [{property: from, value: place.base_id}]}

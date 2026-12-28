@@ -21,27 +21,21 @@ schema:
       - {property: source, value: int_wine_facts}
       - {property: joins, value: {fillers: {model: int_word_lists, "on": {role: {value: grape_filler}}}}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its maker."}
-      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Its place, as the label has it."}
-      - {name: classification, logicalType: string, physicalType: VARCHAR, description: "Its classification."}
-      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Its cuvée."}
-      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Its year."}
-      - {name: vintage_status, logicalType: string, physicalType: VARCHAR, description: "What is known of its year."}
-      - {name: has_grapes_of_a_page, logicalType: boolean, physicalType: BOOLEAN, description: "Its grapes are from a page."}
-      - {name: only_name, logicalType: string, physicalType: VARCHAR, description: "The grape, when it was the only one.", customProperties: [{property: from, value: int_wine_grapes.only_name}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: producer, description: "Its maker."}
+      - {name: appellation_label, description: "Its place, as the label has it."}
+      - {name: classification, description: "Its classification."}
+      - {name: cuvee, description: "Its cuvée."}
+      - {name: vintage, description: "Its year."}
+      - {name: vintage_status, description: "What is known of its year."}
+      - {name: has_grapes_of_a_page}
+      - {name: only_name, description: "The grape, when it was the only one.", customProperties: [{property: from, value: int_wine_grapes.only_name}]}
       - name: unknown_names
-        logicalType: array
-        physicalType: "VARCHAR[]"
         description: "Grapes that the ontology does not know. A page can write anything there, and a name is no place for it."
-        items: {logicalType: string}
         customProperties: [{property: from, value: int_wine_grapes.unknown_names}]
-      - {name: place_name, logicalType: string, physicalType: VARCHAR, description: "The place that the label names.", customProperties: [{property: from, value: int_wine_known_places.name}]}
+      - {name: place_name, description: "The place that the label names.", customProperties: [{property: from, value: int_wine_known_places.name}]}
       - name: fillers
-        logicalType: array
-        physicalType: "VARCHAR[]"
         description: "Colours and other words that many grapes share: they tell none."
-        items: {logicalType: string}
         customProperties: [{property: from, value: fillers.words}]
       - name: grape
         logicalType: string

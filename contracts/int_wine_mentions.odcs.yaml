@@ -20,5 +20,5 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: [{model: raw_bottle_events, matching: [{model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: drop}], values: {is_mistaken: false}}, {model: raw_bottle_events, matching: [{model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: keep}], values: {is_mistaken: true}}, {model: raw_tasting_notes, values: {is_mistaken: {expression: "coalesce(taken_back, false)"}}}]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine that it names."}
+      - {name: wine_id, description: "The wine that it names."}
       - {name: is_mistaken, logicalType: boolean, physicalType: BOOLEAN, description: "Its bottle was entered by mistake, or the tasting was taken back."}

@@ -22,7 +22,9 @@ models:
       an earlier date. Of a bottle that was ordered, what became of the order comes second.
   - name: event_type
     data_type: varchar
-    description: What happened.
+    description: 'What happened. Values: acquired; moved; corrected; opened; consumed; gifted; corked;
+      flawed_premox; flawed_other; entered_by_mistake = Not in this table: such a bottle is left out of
+      it.; ordered; cancelled; arrived_broken.'
   - name: occurred_at
     data_type: timestamp
     description: When it happened, UTC. Null when nobody said when the bottle was opened or gone, ordered
@@ -95,8 +97,28 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_event_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "event_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "event_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_event_id)') else not (value = 0.0) end
+          union all
+          select 'enum_event_type' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "event_type" IS NOT NULL AND "event_type" NOT IN ('acquired', 'moved', 'corrected', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'entered_by_mistake', 'ordered', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_event_type)') else not (value = 0.0) end
+          union all
+          select 'enum_storage_unit' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "storage_unit" IS NOT NULL AND "storage_unit" NOT IN ('upstairs_pantry_fridge', 'basement_fridge_1', 'basement_fridge_2', 'walk_in_cellar', 'kitchen_fridge')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_storage_unit)') else not (value = 0.0) end
+          union all
+          select 'enum_provenance_risk' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "provenance_risk" IS NOT NULL AND "provenance_risk" NOT IN ('none', 'retail_warm_shelf')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_provenance_risk)') else not (value = 0.0) end
+          union all
+          select 'enum_prior_status' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "prior_status" IS NOT NULL AND "prior_status" NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'on_order', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_prior_status)') else not (value = 0.0) end
+          union all
+          select 'enum_status' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "status" IS NOT NULL AND "status" NOT IN ('in_cellar', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other', 'on_order', 'cancelled', 'arrived_broken')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_status)') else not (value = 0.0) end
       config:
         severity: error
         meta:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_recommendations
 name: "Wines like the ones you like"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -20,16 +20,15 @@ schema:
       - {property: layer, value: mart}
       - {property: source, value: int_ranked_wines}
       - {property: filter, value: "rank <= $shortlist"}
-      - {property: joins, value: {wine: {model: dim_reference_wines, "on": {reference_id: reference_id}}}}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "The recommended wine.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: dim_reference_wines.reference_id}]}
-      - {name: rank, logicalType: integer, physicalType: BIGINT, required: true, description: "1 is the closest.", logicalTypeOptions: {minimum: 1}}
-      - {name: title, logicalType: string, physicalType: VARCHAR, required: true, description: "Name.", customProperties: [{property: from, value: wine.title}]}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Producer.", customProperties: [{property: from, value: wine.producer}]}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Main grape."}
-      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Appellation as the source writes it.", customProperties: [{property: from, value: wine.appellation_label}]}
-      - {name: country, logicalType: string, physicalType: VARCHAR, description: "Country.", customProperties: [{property: from, value: wine.country}]}
-      - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Price in the source, US dollars.", customProperties: [{property: from, value: wine.price_usd}]}
-      - {name: score, logicalType: number, physicalType: DOUBLE, required: true, description: "Weighted sum of the two similarities (config/recommendations.yaml)."}
-      - {name: structure_similarity, logicalType: number, physicalType: DOUBLE, required: true, description: "Cosine of the structure vectors, -1 to 1."}
-      - {name: note_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the note embeddings, -1 to 1; null when either has no text."}
+      - {name: reference_id, description: "The recommended wine.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, relationships: [{to: dim_reference_wines.reference_id}]}
+      - {name: rank, logicalType: integer, physicalType: BIGINT, required: true, logicalTypeOptions: {minimum: 1}}
+      - {name: title, required: true, description: "Name.", customProperties: [{property: from, value: dim_reference_wines.title}]}
+      - {name: producer, customProperties: [{property: from, value: dim_reference_wines.producer}]}
+      - {name: grape_id, description: "Main grape."}
+      - {name: appellation_label, customProperties: [{property: from, value: dim_reference_wines.appellation_label}]}
+      - {name: country, description: "Country.", customProperties: [{property: from, value: dim_reference_wines.country}]}
+      - {name: price_usd, customProperties: [{property: from, value: dim_reference_wines.price_usd}]}
+      - {name: score, required: true, description: "Weighted sum of the two similarities (config/recommendations.yaml)."}
+      - {name: structure_similarity, required: true}
+      - {name: note_similarity}

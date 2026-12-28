@@ -39,7 +39,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_variety' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "variety" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "variety" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_variety)') else not (value = 0.0) end
       config:
         severity: error

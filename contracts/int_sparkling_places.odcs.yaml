@@ -22,5 +22,5 @@ schema:
       - {property: filter, value: "scope = 'appellation'"}
       - {property: grain, value: [scope_id]}
     properties:
-      - {name: scope_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: scope_id, required: true, description: "The place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: is_always_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "Each of its styles sparkles.", customProperties: [{property: measure, value: {every: is_sparkling}}]}

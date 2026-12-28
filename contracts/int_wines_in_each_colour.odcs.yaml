@@ -20,9 +20,9 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: [{model: int_wines_by_name, values: {colour: white}}, {model: int_wines_by_name, values: {colour: red}}, {model: int_wines_by_name, values: {colour: rose}}, {model: int_wines_by_name, values: {colour: orange}}]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation it is from."}
-      - {name: place_colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The colours that its place makes.", items: {logicalType: string}}
-      - {name: maker, logicalType: string, physicalType: VARCHAR, required: true, description: "The words of its maker."}
-      - {name: name_words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words of its name, beyond the maker and the place.", items: {logicalType: string}}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: base_id, required: true}
+      - {name: place_colours, required: true}
+      - {name: maker, required: true, description: "The words of its maker."}
+      - {name: name_words, required: true}
       - {name: colour, logicalType: string, physicalType: VARCHAR, required: true, description: "The colour.", primaryKey: true, primaryKeyPosition: 2}

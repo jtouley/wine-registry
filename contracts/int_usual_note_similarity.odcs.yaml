@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: note_similarity is not null}
       - {property: grain, value: [palate_id]}
     properties:
-      - {name: palate_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The palate.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: palate_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: average
         logicalType: number
         physicalType: DOUBLE

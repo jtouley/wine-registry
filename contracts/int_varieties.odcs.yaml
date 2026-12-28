@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: variety is not null}
       - {property: grain, value: [variety]}
     properties:
-      - {name: variety, logicalType: string, physicalType: VARCHAR, required: true, description: "The variety, as a source writes it.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: variety, required: true, description: "The variety, as a source writes it.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: name_norm, logicalType: string, physicalType: VARCHAR, description: "The same, normalised.", customProperties: [{property: expression, value: "normalise(variety)"}]}
       - {name: spaced, logicalType: string, physicalType: VARCHAR, description: "The same, to look for in a title.", customProperties: [{property: expression, value: "spaced_words(variety)"}]}
       - {name: words, logicalType: array, physicalType: "VARCHAR[]", description: "Its words.", items: {logicalType: string}, customProperties: [{property: expression, value: "words_of(variety)"}]}

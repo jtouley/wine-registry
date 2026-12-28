@@ -23,10 +23,10 @@ schema:
       - {property: filter, value: not fits}
       - {property: keep, value: [is_here]}
     properties:
-      - {name: finding_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, the wine and the year.", primaryKey: true, primaryKeyPosition: 1}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: finding_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: wine_id, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: page, logicalType: string, physicalType: VARCHAR, required: true, description: "The page, as it is named to the owner.", primaryKey: true, primaryKeyPosition: 2}
-      - {name: otherwise, logicalType: array, physicalType: "VARCHAR[]", description: "What it says otherwise.", items: {logicalType: string}}
+      - {name: otherwise, description: "What it says otherwise."}
       - name: is_here
         logicalType: boolean
         physicalType: BOOLEAN

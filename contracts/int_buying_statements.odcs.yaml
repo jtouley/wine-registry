@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: not taken_back}
       - {property: grain, value: [statement_id]}
     properties:
-      - {name: statement_id, logicalType: string, physicalType: VARCHAR, description: "The statement.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: statement_id, description: "The statement.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - name: recorded_at
         logicalType: timestamp
         physicalType: TIMESTAMP

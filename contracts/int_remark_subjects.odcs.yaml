@@ -22,9 +22,9 @@ schema:
       - {property: elements, value: {of: about, element: subject, position: place}}
       - {property: joins, value: {bottle: {model: int_bottles, "on": {bottle_id: subject}}, before: {model: int_bottle_last_wines, "on": {bottle_id: subject}}, years: {model: int_wine_vintages, "on": {wine_id: subject}}}}
     properties:
-      - {name: remark_id, logicalType: string, physicalType: VARCHAR, description: "The remark."}
-      - {name: about_kind, logicalType: string, physicalType: VARCHAR, description: "What it is about, when that is on record."}
-      - {name: any_vintage, logicalType: boolean, physicalType: BOOLEAN, description: "It speaks of the wine whatever the year."}
+      - {name: remark_id, description: "The remark."}
+      - {name: about_kind, description: "What it is about, when that is on record."}
+      - {name: any_vintage, description: "It speaks of the wine whatever the year."}
       - {name: subject, logicalType: string, physicalType: VARCHAR, description: "A bottle, a wine or a winery."}
       - {name: place, logicalType: integer, physicalType: BIGINT, description: "Its place in the remark."}
       - name: wine_of_the_bottle
@@ -32,7 +32,7 @@ schema:
         physicalType: VARCHAR
         description: "The wine that the bottle holds, or held."
         customProperties: [{property: from, value: bottle.wine_id}, {property: default, value: {from: before.wine_id}}]
-      - {name: vintages, logicalType: array, physicalType: "VARCHAR[]", description: "The wine in all its years.", items: {logicalType: string}, customProperties: [{property: from, value: years.vintages}]}
+      - {name: vintages, customProperties: [{property: from, value: years.vintages}]}
       - name: wine_ids
         logicalType: array
         physicalType: "VARCHAR[]"

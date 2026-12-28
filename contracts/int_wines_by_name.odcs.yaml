@@ -22,8 +22,8 @@ schema:
       - {property: keep, value: [not names_a_grape]}
       - {property: joins, value: {place: {model: int_place_own_words, "on": {appellation_id: appellation_id}}, above: {model: int_place_own_words, "on": {appellation_id: base_id}}, grapes: {model: int_word_lists, "on": {role: {value: grape_name}}}}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation it is from."}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: base_id, required: true, description: "The appellation it is from."}
       - name: place_colours
         logicalType: array
         physicalType: "VARCHAR[]"
@@ -31,9 +31,9 @@ schema:
         description: "The colours that its place makes."
         items: {logicalType: string}
         customProperties: [{property: sourceField, value: colours}, {property: default, value: []}]
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its producer.", customProperties: [{property: from, value: int_wine_facts.producer}]}
-      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "Its cuvée.", customProperties: [{property: from, value: int_wine_facts.cuvee}]}
-      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Its appellation.", customProperties: [{property: from, value: int_wine_facts.appellation_label}]}
+      - {name: producer, description: "Its producer.", customProperties: [{property: from, value: int_wine_facts.producer}]}
+      - {name: cuvee, description: "Its cuvée.", customProperties: [{property: from, value: int_wine_facts.cuvee}]}
+      - {name: appellation_label, description: "Its appellation.", customProperties: [{property: from, value: int_wine_facts.appellation_label}]}
       - name: place_words
         logicalType: array
         physicalType: "VARCHAR[]"
@@ -48,7 +48,7 @@ schema:
         description: "Those of the appellation that lies in."
         items: {logicalType: string}
         customProperties: [{property: from, value: above.words}, {property: default, value: []}]
-      - {name: grape_names, logicalType: array, physicalType: "VARCHAR[]", description: "The names of all grapes.", items: {logicalType: string}, customProperties: [{property: from, value: grapes.words}]}
+      - {name: grape_names, description: "The names of all grapes.", customProperties: [{property: from, value: grapes.words}]}
       - name: label
         logicalType: string
         physicalType: VARCHAR

@@ -21,9 +21,9 @@ schema:
       - {property: source, value: int_grape_names}
       - {property: joins, value: {whole: {model: ontology_grape_names, "on": {name_norm: name_norm}}, cut: {model: ontology_cut_grape_names, "on": {name_norm: name_norm}}}}
     properties:
-      - {name: name, logicalType: string, physicalType: VARCHAR, required: true, description: "The name.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape: a row of ontology_grapes.", customProperties: [{property: from, value: whole.grape_id}]}
-      - {name: grape_of_the_part, logicalType: string, physicalType: VARCHAR, description: "The grape that begins so.", customProperties: [{property: from, value: cut.grape_id}]}
+      - {name: name, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, description: "The grape: a row of ontology_grapes.", customProperties: [{property: from, value: whole.grape_id}]}
+      - {name: grape_of_the_part, description: "The grape that begins so.", customProperties: [{property: from, value: cut.grape_id}]}
       - name: cut_grape_id
         logicalType: string
         physicalType: VARCHAR

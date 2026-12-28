@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_owned_blends}
       - {property: grain, value: [producer_norm]}
     properties:
-      - {name: producer_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The producer, normalised.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer_norm, required: true, description: "The producer, normalised.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: grapes
         logicalType: array
         physicalType: "VARCHAR[]"

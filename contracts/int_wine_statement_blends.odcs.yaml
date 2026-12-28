@@ -21,9 +21,9 @@ schema:
       - {property: source, value: int_wine_statement_grapes}
       - {property: grain, value: [wine_id, strength, recorded_at]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: strength, logicalType: integer, physicalType: BIGINT, required: true, description: "The line, 1 for the strongest of its wine.", primaryKey: true, primaryKeyPosition: 2}
-      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: strength, required: true, description: "The line, 1 for the strongest of its wine.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: recorded_at, required: true}
       - name: named
         logicalType: array
         physicalType: "VARCHAR[]"

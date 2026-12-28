@@ -18,7 +18,10 @@ models:
     description: It sparkles.
   - name: grapes_basis
     data_type: varchar
-    description: What tells its grapes.
+    description: 'What tells its grapes. Values: stated = By the owner, the label or a page that was read
+      (facts_from_the_web).; appellation = Nobody stated them. The rules of the place name grapes, and
+      usual_grapes has those usual there.; unknown = Nobody stated them and the place has no such rules,
+      or what was stated is not in the ontology..'
   - name: is_unlike_grape
     data_type: boolean
     description: Its place makes another kind of wine than its grapes suggest.
@@ -137,7 +140,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
@@ -145,28 +148,32 @@ models:
           where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
           union all
           select 'not_null_is_sparkling' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_sparkling" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_sparkling" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_sparkling)') else not (value = 0.0) end
           union all
           select 'not_null_grapes_basis' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "grapes_basis" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "grapes_basis" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_grapes_basis)') else not (value = 0.0) end
           union all
           select 'not_null_is_unlike_grape' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_unlike_grape" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_unlike_grape" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_unlike_grape)') else not (value = 0.0) end
           union all
           select 'not_null_place_has_a_curve' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "place_has_a_curve" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "place_has_a_curve" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place_has_a_curve)') else not (value = 0.0) end
           union all
           select 'not_null_is_usual' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_usual" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_usual" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_usual)') else not (value = 0.0) end
           union all
           select 'not_null_lacks_grape' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "lacks_grape" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "lacks_grape" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_lacks_grape)') else not (value = 0.0) end
+          union all
+          select 'enum_grapes_basis' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "grapes_basis" IS NOT NULL AND "grapes_basis" NOT IN ('stated', 'appellation', 'unknown')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_grapes_basis)') else not (value = 0.0) end
           union all
           select 'enum_glass' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "glass" IS NOT NULL AND "glass" NOT IN ('burgundy_bowl', 'ap_white', 'bordeaux', 'universal', 'tulip', 'dessert')) from {object})) as measured(value)

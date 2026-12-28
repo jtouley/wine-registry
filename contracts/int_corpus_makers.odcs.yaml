@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: producer is not null}
       - {property: grain, value: [producer]}
     properties:
-      - {name: producer, logicalType: string, physicalType: VARCHAR, required: true, description: "The producer as it is written.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer, required: true, description: "The producer as it is written.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: producer_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "The same, normalised.", customProperties: [{property: expression, value: "normalise(producer)"}]}
       - name: maker
         logicalType: string

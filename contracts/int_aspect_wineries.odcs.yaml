@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_aspect_makers}
       - {property: grain, value: [aspect_id]}
     properties:
-      - {name: aspect_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The aspect.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: aspect_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: wineries
         logicalType: array
         physicalType: "VARCHAR[]"

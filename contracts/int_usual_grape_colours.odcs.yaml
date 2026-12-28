@@ -23,12 +23,12 @@ schema:
       - {property: joins, value: {kind: {model: ontology_grapes, "on": {grape_id: grape_id}}}}
       - {property: keep, value: [is_of_the_colour]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape."}
       - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them.", primaryKey: true, primaryKeyPosition: 2}
-      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "The colour of the wine.", customProperties: [{property: from, value: int_wine_colours.colour}]}
-      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, description: "The wine sparkles.", customProperties: [{property: from, value: int_wine_colours.is_sparkling}]}
-      - {name: grape_colour, logicalType: string, physicalType: VARCHAR, description: "The colour of a still wine of the grape.", customProperties: [{property: from, value: kind.colour}]}
+      - {name: colour, description: "The colour of the wine.", customProperties: [{property: from, value: int_wine_colours.colour}]}
+      - {name: is_sparkling, description: "The wine sparkles.", customProperties: [{property: from, value: int_wine_colours.is_sparkling}]}
+      - {name: grape_colour, description: "The colour of a still wine of the grape.", customProperties: [{property: from, value: kind.colour}]}
       - name: is_of_the_colour
         logicalType: boolean
         physicalType: BOOLEAN

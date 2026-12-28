@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_review_sayings}
       - {property: grain, value: [reference_id]}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The text.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: codes
         logicalType: array
         physicalType: "VARCHAR[]"

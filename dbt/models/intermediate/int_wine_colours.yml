@@ -111,7 +111,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
@@ -119,16 +119,28 @@ models:
           where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
           union all
           select 'not_null_colours_in_cuvee' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "colours_in_cuvee" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "colours_in_cuvee" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_colours_in_cuvee)') else not (value = 0.0) end
           union all
           select 'not_null_is_sparkling' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_sparkling" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_sparkling" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_sparkling)') else not (value = 0.0) end
           union all
           select 'not_null_colour_basis' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "colour_basis" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "colour_basis" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_colour_basis)') else not (value = 0.0) end
+          union all
+          select 'enum_stated_colour' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "stated_colour" IS NOT NULL AND "stated_colour" NOT IN ('white', 'red', 'rose', 'orange')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_stated_colour)') else not (value = 0.0) end
+          union all
+          select 'enum_colour_of_others' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "colour_of_others" IS NOT NULL AND "colour_of_others" NOT IN ('white', 'red', 'rose', 'orange')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_colour_of_others)') else not (value = 0.0) end
+          union all
+          select 'enum_basis_of_others' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "basis_of_others" IS NOT NULL AND "basis_of_others" NOT IN ('wine', 'place')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_basis_of_others)') else not (value = 0.0) end
         reads:
           '{int_wine_claims}': int_wine_claims
       config:

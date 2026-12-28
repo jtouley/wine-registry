@@ -36,19 +36,19 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_appellation_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "appellation_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "appellation_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_appellation_id)') else not (value = 0.0) end
           union all
           select 'not_null_colour' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "colour" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "colour" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_colour)') else not (value = 0.0) end
           union all
           select 'not_null_vintage' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "vintage" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "vintage" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_vintage)') else not (value = 0.0) end
           union all
           select 'not_null_shift_years' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "shift_years" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "shift_years" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_shift_years)') else not (value = 0.0) end
           union all
           select 'enum_colour' as rule, cast(value as double) as value

@@ -23,8 +23,8 @@ schema:
       - {property: keep, value: [is_on_record]}
       - {property: joins, value: {bottle: {model: int_bottles, "on": {bottle_id: bottle_id}}, first_line: {model: int_first_lines, "on": {kind: {value: tasting}, id: note_id}}, fault: {model: int_faulty_bottles, "on": {bottle_id: bottle_id}}}}
     properties:
-      - {name: note_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the note.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "The bottle tasted. Null for a wine that was never in the cellar."}
+      - {name: note_id, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: bottle_id}
       - name: knows_the_bottle
         logicalType: boolean
         physicalType: BOOLEAN
@@ -37,37 +37,31 @@ schema:
         required: true
         description: "The wine tasted. A row of dim_wines only when its appellation resolved."
         customProperties: [{property: from, value: bottle.wine_id}, {property: default, value: {column: wine_id}}]
-      - {name: opened_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was opened, else when it was finished or drunk elsewhere, UTC. Null when nobody said."}
-      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, description: "Photo of the wine in the glass, or the one a wine that was never in the cellar was read from.", relationships: [{to: raw_bottle_photos.photo_sha256}]}
-      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Perceived, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
-      - {name: oak_perception, logicalType: number, physicalType: DOUBLE, description: "Perceived oak, 0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: opened_at}
+      - {name: photo_sha256, relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: minerality, logicalType: number, physicalType: DOUBLE, logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, logicalTypeOptions: {minimum: 0, maximum: 5}}
+      - {name: oak_perception, logicalType: number, physicalType: DOUBLE, logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: finish_length, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}}
       - {name: personal_score_10, logicalType: number, physicalType: DOUBLE, description: "Score out of 10.", logicalTypeOptions: {minimum: 0, maximum: 10}}
-      - {name: note_text, logicalType: string, physicalType: VARCHAR, description: "Free-text note."}
-      - {name: would_rebuy, logicalType: boolean, physicalType: BOOLEAN, description: "Would the owner buy it again."}
-      - {name: paired_dish, logicalType: string, physicalType: VARCHAR, description: "What it was drunk with."}
-      - {name: own_bottle, logicalType: boolean, physicalType: BOOLEAN, description: "Of a wine that was never in the cellar: true when the bottle was the owner's all the same, false when it was served to them elsewhere. Null when bottle_id says it, or nobody did."}
-      - {name: venue, logicalType: string, physicalType: VARCHAR, description: "Where a wine was drunk that did not come from the cellar: a restaurant, a bar, a friend's. Private, like a shop."}
-      - {name: menu_price_usd, logicalType: number, physicalType: DOUBLE, description: "Price asked there, US dollars. Not a shop's price, and never compared with one.", logicalTypeOptions: {minimum: 0}}
+      - {name: note_text}
+      - {name: would_rebuy}
+      - {name: paired_dish}
+      - {name: own_bottle}
+      - {name: venue}
+      - {name: menu_price_usd, logicalType: number, physicalType: DOUBLE, logicalTypeOptions: {minimum: 0}}
       - name: menu_price_for
-        logicalType: string
-        physicalType: VARCHAR
-        description: "What that price buys. Null when nobody said."
-        enum:
-          - {value: glass}
-          - {value: bottle}
       - name: is_on_record
         logicalType: boolean
         physicalType: BOOLEAN
         required: true
         description: "It is of a wine that was never in the cellar, or of a bottle on record."
         customProperties: [{property: expression, value: bottle_id is null or knows_the_bottle}]
-      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was first written, UTC.", customProperties: [{property: from, value: first_line.noted_at}]}
-      - {name: fault_noted_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When a fault of the bottle was first written, UTC.", customProperties: [{property: from, value: fault.noted_at}]}
-      - {name: fault_opened_on, logicalType: date, physicalType: DATE, description: "The day a faulty bottle was first opened.", customProperties: [{property: from, value: fault.opened_on}]}
-      - {name: fault_found_on, logicalType: date, physicalType: DATE, description: "The day the bottle was found faulty.", customProperties: [{property: from, value: fault.found_on}]}
+      - {name: noted_at, customProperties: [{property: from, value: first_line.noted_at}]}
+      - {name: fault_noted_at, description: "When a fault of the bottle was first written, UTC.", customProperties: [{property: from, value: fault.noted_at}]}
+      - {name: fault_opened_on, description: "The day a faulty bottle was first opened.", customProperties: [{property: from, value: fault.opened_on}]}
+      - {name: fault_found_on, description: "The day the bottle was found faulty.", customProperties: [{property: from, value: fault.found_on}]}
       - name: is_faulty
         logicalType: boolean
         physicalType: BOOLEAN

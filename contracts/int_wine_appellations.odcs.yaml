@@ -22,5 +22,5 @@ schema:
       - {property: filter, value: appellation_id is not null}
       - {property: latest, value: {key: [wine_id], order: [depth desc, preference, tier]}}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place.", relationships: [{to: ontology_appellations.appellation_id}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: appellation_id, required: true, description: "The place.", relationships: [{to: ontology_appellations.appellation_id}]}

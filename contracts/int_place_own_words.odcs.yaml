@@ -21,7 +21,7 @@ schema:
       - {property: source, value: ontology_names}
       - {property: grain, value: [appellation_id]}
     properties:
-      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: appellation_id, required: true, description: "The place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - name: words
         logicalType: array
         physicalType: "VARCHAR[]"

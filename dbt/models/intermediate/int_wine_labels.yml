@@ -78,7 +78,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
@@ -90,44 +90,52 @@ models:
           where case when value is null or not isfinite(value) then error('no number (appellation_id_in_ontology_appellations)') else not (value = 0.0) end
           union all
           select 'not_null_has_grapes_of_a_page' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "has_grapes_of_a_page" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "has_grapes_of_a_page" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_has_grapes_of_a_page)') else not (value = 0.0) end
           union all
           select 'not_null_label' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "label" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "label" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_label)') else not (value = 0.0) end
           union all
           select 'not_null_cuvee' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "cuvee" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "cuvee" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_cuvee)') else not (value = 0.0) end
           union all
           select 'not_null_title' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "title" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "title" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_title)') else not (value = 0.0) end
           union all
           select 'not_null_place_colours' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "place_colours" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "place_colours" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place_colours)') else not (value = 0.0) end
           union all
           select 'not_null_stated_grapes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "stated_grapes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "stated_grapes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_stated_grapes)') else not (value = 0.0) end
           union all
           select 'not_null_unknown_grapes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "unknown_grapes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "unknown_grapes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_unknown_grapes)') else not (value = 0.0) end
           union all
           select 'not_null_place_grapes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "place_grapes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "place_grapes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place_grapes)') else not (value = 0.0) end
           union all
           select 'not_null_place_soils' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "place_soils" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "place_soils" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_place_soils)') else not (value = 0.0) end
           union all
           select 'not_null_soils' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "soils" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "soils" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_soils)') else not (value = 0.0) end
+          union all
+          select 'enum_stated_colour' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "stated_colour" IS NOT NULL AND "stated_colour" NOT IN ('white', 'red', 'rose', 'orange')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_stated_colour)') else not (value = 0.0) end
+          union all
+          select 'enum_soil' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "soil" IS NOT NULL AND "soil" NOT IN ('kimmeridgian_limestone', 'portlandian_limestone', 'clay_limestone', 'fissured_limestone', 'gravel', 'gravel_limestone', 'sand', 'clay', 'granite', 'pink_granite', 'schist', 'slate', 'volcanic', 'chalk', 'calcareous_marl', 'sandstone', 'loess', 'alluvial', 'galets_roules', 'flint')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_soil)') else not (value = 0.0) end
         reads:
           '{int_wine_claims}': int_wine_claims
           '{ontology_appellations}': ontology_appellations

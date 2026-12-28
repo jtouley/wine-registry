@@ -23,5 +23,5 @@ schema:
       - {property: grain, value: [wine_id]}
       - {property: keep, value: [is_mistaken]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: is_mistaken, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Nothing else names it.", customProperties: [{property: measure, value: {every: is_mistaken}}]}

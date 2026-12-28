@@ -22,7 +22,7 @@ schema:
       - {property: grain, value: [bottle_id]}
       - {property: keep, value: [was_taken_back]}
     properties:
-      - {name: bottle_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the physical bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: wine_id, logicalType: string, physicalType: VARCHAR, description: "The wine that was to be in it.", customProperties: [{property: measure, value: {max: wine_id}}]}
       - name: taken_back_at
         logicalType: timestamp

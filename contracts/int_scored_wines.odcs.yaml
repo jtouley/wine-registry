@@ -21,17 +21,13 @@ schema:
       - {property: source, value: int_outside_scores}
       - {property: joins, value: {maker: {model: int_corpus_makers, "on": {producer: producer}}, grape: {model: ontology_grapes, "on": {grape_id: grape_id}}}}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "Its grape or kind of blend."}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id}
       - name: colour
-        logicalType: string
-        physicalType: VARCHAR
-        description: "Colour, as the source states it, else as the title plainly states it, else as the review does, else from the grape."
-        enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
-      - {name: structure_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the structure vectors, -1 to 1."}
-      - {name: note_similarity, logicalType: number, physicalType: DOUBLE, description: "Cosine of the note embeddings, -1 to 1; null when either has no text."}
-      - {name: score, logicalType: number, physicalType: DOUBLE, required: true, description: "The score."}
-      - {name: producer_norm, logicalType: string, physicalType: VARCHAR, description: "Its producer, normalised.", customProperties: [{property: from, value: maker.producer_norm}]}
+      - {name: structure_similarity}
+      - {name: note_similarity}
+      - {name: score, required: true}
+      - {name: producer_norm, description: "Its producer, normalised.", customProperties: [{property: from, value: maker.producer_norm}]}
       - name: is_blend
         logicalType: boolean
         physicalType: BOOLEAN

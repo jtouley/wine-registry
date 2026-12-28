@@ -22,7 +22,7 @@ schema:
       - {property: filter, value: producer is not null}
       - {property: keep, value: [is_owned]}
     properties:
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
       - {name: producer_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "Its producer, normalised.", customProperties: [{property: expression, value: "normalise(producer)"}]}
       - name: is_bought
         logicalType: boolean

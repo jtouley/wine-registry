@@ -21,9 +21,9 @@ schema:
       - {property: source, value: int_varieties}
       - {property: joins, value: {grape: {model: int_named_grapes, "on": {name_norm: name_norm}}}}
     properties:
-      - {name: variety, logicalType: string, physicalType: VARCHAR, required: true, description: "The variety, as a source writes it.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: spaced, logicalType: string, physicalType: VARCHAR, description: "The same, to look for in a title."}
-      - {name: words, logicalType: array, physicalType: "VARCHAR[]", description: "Its words.", items: {logicalType: string}}
-      - {name: grape_id, logicalType: string, physicalType: VARCHAR, description: "The grape.", customProperties: [{property: from, value: grape.grape_id}]}
-      - {name: grape_colour, logicalType: string, physicalType: VARCHAR, description: "The colour of a wine of it.", customProperties: [{property: from, value: grape.grape_colour}]}
-      - {name: is_blend, logicalType: boolean, physicalType: BOOLEAN, description: "It is a kind of blend.", customProperties: [{property: from, value: grape.is_blend}]}
+      - {name: variety, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: spaced}
+      - {name: words}
+      - {name: grape_id, customProperties: [{property: from, value: grape.grape_id}]}
+      - {name: grape_colour, description: "The colour of a wine of it.", customProperties: [{property: from, value: grape.grape_colour}]}
+      - {name: is_blend, customProperties: [{property: from, value: grape.is_blend}]}

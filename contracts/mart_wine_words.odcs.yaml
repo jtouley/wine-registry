@@ -21,7 +21,7 @@ schema:
       - {property: source, value: int_outside_name_words}
       - {property: grain, value: [word]}
     properties:
-      - {name: word, logicalType: string, physicalType: VARCHAR, description: "The word, of two characters or more.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: word, description: "The word, of two characters or more.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: producers, logicalType: integer, physicalType: INTEGER, required: true, description: "How many producers have a wine with it.", logicalTypeOptions: {minimum: 1}, customProperties: [{property: measure, value: {count_distinct: maker}}]}
       - name: wine_numbers
         logicalType: array

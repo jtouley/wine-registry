@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_vivino_vintages
 name: "Vivino's pages of a wine, closest first"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -20,14 +20,13 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: vivino_wines}
       - {property: keep, value: [is_of_the_wine]}
-      - {property: joins, value: {wine: {model: int_wine_claims, "on": {wine_id: wine_id}}}}
     properties:
-      - {name: vivino_key, logicalType: string, physicalType: VARCHAR, required: true, description: "The page.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "Its vintage. Null across vintages."}
-      - {name: fetched_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was looked up, UTC."}
-      - {name: wine_on_record, logicalType: string, physicalType: VARCHAR, description: "The wine, when it is on record.", customProperties: [{property: from, value: wine.wine_id}]}
-      - {name: wine_vintage, logicalType: integer, physicalType: INTEGER, description: "The vintage of the wine.", customProperties: [{property: from, value: wine.vintage}]}
+      - {name: vivino_key, required: true, description: "The page.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: vintage, description: "Its vintage. Null across vintages."}
+      - {name: fetched_at}
+      - {name: wine_on_record, description: "The wine, when it is on record.", customProperties: [{property: from, value: int_wine_claims.wine_id}]}
+      - {name: wine_vintage, description: "The vintage of the wine.", customProperties: [{property: from, value: int_wine_claims.vintage}]}
       - name: is_of_the_wine
         logicalType: boolean
         physicalType: BOOLEAN
@@ -39,19 +38,19 @@ schema:
         required: true
         description: "It is of its very vintage."
         customProperties: [{property: expression, value: vintage is not distinct from wine_vintage}]
-      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "Community taste profile, 0 to 5."}
-      - {name: body, logicalType: number, physicalType: DOUBLE, description: "Community taste profile (Vivino's intensity, light to bold), 0 to 5."}
-      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "Community taste profile, 0 to 5."}
-      - {name: price_usd, logicalType: number, physicalType: DOUBLE, description: "Cheapest US offer for a 75 cl bottle, or of unstated size, on the day of the lookup; null when there was none or the currency was not US dollars."}
-      - {name: rating, logicalType: number, physicalType: DOUBLE, description: "Average user rating, 1 to 5."}
+      - {name: acidity}
+      - {name: body}
+      - {name: tannin}
+      - {name: price_usd}
+      - {name: rating}
       - name: tells_the_taste
         logicalType: boolean
         physicalType: BOOLEAN
         required: true
         description: "It has one of the axes."
         customProperties: [{property: expression, value: "coalesce(acidity, body, tannin) is not null"}]
-      - {name: window_opens, logicalType: integer, physicalType: INTEGER, description: "First year of its window.", customProperties: [{property: sourceField, value: window_start}]}
-      - {name: window_closes, logicalType: integer, physicalType: INTEGER, description: "Last year of it.", customProperties: [{property: sourceField, value: window_end}]}
+      - {name: window_opens, description: "First year of its window.", customProperties: [{property: sourceField, value: window_start}]}
+      - {name: window_closes, description: "Last year of it.", customProperties: [{property: sourceField, value: window_end}]}
       - name: has_a_window
         logicalType: boolean
         physicalType: BOOLEAN
