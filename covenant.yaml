@@ -51,6 +51,7 @@ rules:
   is_meant: {arguments: [VARCHAR, DOUBLE], returns: BOOLEAN, macro: is_meant, description: "Whether a term counts for a portrait"}
   local: {arguments: [TIMESTAMP], returns: TIMESTAMP, macro: local, variables: [time_zone], description: "A time of the lake on the clock of the owner's computer"}
   made_of: {arguments: [VARCHAR], returns: VARCHAR, macro: made_of, description: "The colour of the grapes that a wine of this colour is made of"}
+  maker_in_order: {arguments: [VARCHAR], returns: VARCHAR, macro: maker_in_order, variables: [name_steps, recommendations], description: "The words that tell one producer from another, sorted, as one text"}
   maker_key: {arguments: ["VARCHAR[]", VARCHAR], returns: VARCHAR, macro: maker_key, variables: [recommendations], description: "What one maker of two sources has in common"}
   maker_words: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: maker_words, variables: [name_steps, recommendations], description: "The words that tell one producer from another"}
   makes_colour: {arguments: ["VARCHAR[]", VARCHAR], returns: BOOLEAN, macro: makes_colour, description: "Whether a place makes wine of a colour"}

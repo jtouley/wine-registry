@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_words
 name: "What each reading says, in words"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: wine
 description:
@@ -65,7 +65,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "The producer, to compare."
-        customProperties: [{property: expression, value: "coalesce(nullif(array_to_string(list_sort(maker_words(producer)), ' '), ''), name_key(producer))"}]
+        customProperties: [{property: expression, value: "coalesce(nullif(maker_in_order(producer), ''), name_key(producer))"}]
       - name: said_appellation_label
         logicalType: string
         physicalType: VARCHAR

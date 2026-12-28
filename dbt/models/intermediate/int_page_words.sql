@@ -25,7 +25,7 @@ select
     cast((case when is_of_its_year then page else page || ', names no year' end) as varchar) as "page_of_grapes",
     cast((case when is_of_its_year then place_in_line else place_in_line + 2 end) as integer) as "place_of_grapes",
     cast(({{ clean("producer") }}) as varchar) as "said_producer",
-    cast((coalesce(nullif(array_to_string(list_sort({{ maker_words("producer") }}), ' '), ''), {{ name_key("producer") }})) as varchar) as "alike_producer",
+    cast((coalesce(nullif({{ maker_in_order("producer") }}, ''), {{ name_key("producer") }})) as varchar) as "alike_producer",
     cast((case when names_the_place then ({{ clean("appellation_label") }}) end) as varchar) as "said_appellation_label",
     coalesce(cast(j2."__j2_appellation_id" as varchar), cast(src."appellation_norm" as varchar)) as "alike_appellation_label",
     cast((case when is_of_its_year then cast(abv as varchar) end) as varchar) as "said_abv",

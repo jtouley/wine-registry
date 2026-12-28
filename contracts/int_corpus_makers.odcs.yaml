@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_corpus_makers
 name: "Producers of the outside wines"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: wine
 description:
@@ -29,4 +29,4 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "The words that tell it from another."
-        customProperties: [{property: expression, value: "array_to_string(list_sort(maker_words(producer)), ' ')"}]
+        customProperties: [{property: expression, value: "maker_in_order(producer)"}]

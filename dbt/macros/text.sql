@@ -19,9 +19,7 @@
 {% macro words_of(text) -%}
     {%- set apart = "regexp_replace(" ~ text ~ ", '(^|[^\\p{L}\\p{N}])\\p{L}[''’`´]|[''’`´]\\p{L}([^\\p{L}\\p{N}]|$)', ' ', 'g')" -%}
     {%- set joined = "regexp_replace(" ~ text ~ ", '[''’`´]', '', 'g')" -%}
-    list_distinct(list_filter(
-        string_split({{ normalise("concat_ws(' ', " ~ apart ~ ", " ~ joined ~ ")") }}, ' '), lambda w: w <> ''
-    ))
+    list_distinct({{ house("concat_ws(' ', " ~ apart ~ ", " ~ joined ~ ")") }})
 {%- endmacro %}
 
 {#- The words of a list of config/ or ontology/, to look a word up in. -#}
@@ -39,6 +37,11 @@
     coalesce(list_filter(
         string_split({{ normalise(name) }}, ' '), lambda w: w <> '' and w not in ({{ generic_words() }})
     ), [])
+{%- endmacro %}
+
+{#- The same as one text, whatever their order: "Quillo & Marn" and "Marn Quillo" are one. -#}
+{% macro maker_in_order(name) -%}
+    array_to_string(list_sort({{ maker_words(name) }}), ' ')
 {%- endmacro %}
 
 {#- The words of a wine's name that tell it from another, or all of them when it is made of nothing but the others. -#}
