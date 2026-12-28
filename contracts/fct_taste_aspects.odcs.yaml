@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_taste_aspects
 name: What was said about taste
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: wine
 description:
@@ -63,7 +63,7 @@ schema:
         items: {logicalType: string}
         description: "The wineries of those wines, or the one the remark is about, normalised. May be empty."
         customProperties: [{property: from, value: told.wineries}]
-      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."}
+      - {name: wine_ids, logicalType: array, physicalType: "VARCHAR[]", required: true, items: {logicalType: string}, description: "The wines on record it is about, with all vintages when they meant any. With several, a word can be about only one of them: which one isn't kept. Empty for a winery as such, for a wine that is not on record, for a bottle of which nobody has said the wine, and when they spoke of wine in general. dim_wines lacks those whose appellation is not known."}
       - name: aspect_kind
         logicalType: string
         physicalType: VARCHAR

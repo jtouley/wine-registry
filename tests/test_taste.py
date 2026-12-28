@@ -880,6 +880,33 @@ def test_a_new_conversation_finds_what_was_said(lake: Lake, tmp_path: Path):
     assert "noted_at_a_tasting" not in of_one
 
 
+@pytest.mark.dbt
+@pytest.mark.usefixtures("no_text_model")
+def test_a_remark_about_a_bottle_whose_wine_is_unknown_names_no_wine(lake: Lake, bottle_id: str):
+    """The line that says what is in a bottle can be missing, as when another computer has not sent it yet."""
+    at = {"recorded_at": settings.utcnow()}
+    unknown = "00000000-0000-4000-9000-000000000001"
+    moved = {"event_id": "moved", "bottle_id": unknown, "event_type": "moved", "rack_slot": "A1"}
+    lake.append("raw_bottle_events", [moved | at | {"occurred_at": at["recorded_at"]}])
+    about = {"of-it": [unknown], "of-both": [unknown, bottle_id]}
+    lake.append_together(
+        {
+            remarks.REMARKS: [
+                REMARK | at | {"remark_id": key, "about_kind": "bottle", "about": bottles}
+                for key, bottles in about.items()
+            ],
+            remarks.READINGS: [
+                READING | at | aspect("word", "nice", "crisp") | {"aspect_id": key, "remark_id": key}
+                for key in about
+            ],
+        }
+    )
+    warehouse.build(lake)
+    with warehouse.connect(lake) as con:
+        found = dict(con.execute("SELECT remark_id, wine_ids FROM fct_taste_aspects").fetchall())
+    assert found == {"of-it": [], "of-both": [change.bottles(lake)[bottle_id]["wine_id"]]}
+
+
 BAROLO = "that barrel oh was a treat, and the shabli too"
 MISHEARD = [
     aspect("place", "a treat", "Barolo", heard="barrel oh"),
