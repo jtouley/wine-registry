@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_evidence
 name: "What pages say of the taste of a wine"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -37,7 +37,7 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "What it speaks of."
-        enum: [{value: country}, {value: region}, {value: subregion}, {value: appellation}, {value: cru_tier}, {value: climat}]
+        enum: [{value: year}]
         customProperties: [{property: expression, value: "'year'"}]
       - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "The year that it names.", customProperties: [{property: sourceField, value: page_vintage}]}
       - name: codes

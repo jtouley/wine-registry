@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_page_evidence
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: source_id
     data_type: varchar
@@ -52,7 +52,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (not_null_codes)') else not (value = 0.0) end
           union all
           select 'enum_level' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "level" IS NOT NULL AND "level" NOT IN ('country', 'region', 'subregion', 'appellation', 'cru_tier', 'climat')) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE "level" IS NOT NULL AND "level" NOT IN ('year')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_level)') else not (value = 0.0) end
       config:
         severity: error
