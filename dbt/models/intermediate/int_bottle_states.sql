@@ -12,7 +12,7 @@ select
     cast((came_to_nothing or status = 'on_order') as boolean) as "never_here",
     cast(j1."__j1_storage_name" as varchar) as "unit_name",
     cast(j1."__j1_storage_temp_c" as double) as "unit_temp_c",
-    cast((last_value(storage_temp_c ignore nulls) over (partition by bottle_id, stay order by event_seq, event_id rows between unbounded preceding and current row)) as double) as "stated_temp_c",
+    cast((last_value(src.storage_temp_c ignore nulls) over (partition by bottle_id, stay order by event_seq, event_id rows between unbounded preceding and current row)) as double) as "stated_temp_c",
     cast((case when not never_here then storage_unit end) as varchar) as "storage_unit",
     cast((case when not never_here then unit_name end) as varchar) as "storage_name",
     cast((case when not never_here then coalesce(stated_temp_c, unit_temp_c, {{ covenant_setting(var("default_storage_temp_c"), "default_storage_temp_c", "DOUBLE") }}) end) as double) as "storage_temp_c",

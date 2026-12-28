@@ -3,7 +3,7 @@ select
     cast(src."base_id" as varchar) as "base_id",
     cast(src."wine_colour" as varchar) as "wine_colour",
     cast(src."maker" as varchar) as "maker",
-    cast((list(string_split({{ normalise("title") }}, ' '))) as varchar[][]) as "titles"
+    cast((list(string_split({{ normalise("title") }}, ' ') order by reference_id)) as varchar[][]) as "titles"
 from {{ ref('int_outside_peers') }} as src
 where (maker <> '') and exists (select 1 from {{ ref('int_wines_by_name') }} as m1 where m1."base_id" = src."base_id" and m1."maker" = src."maker")
 group by

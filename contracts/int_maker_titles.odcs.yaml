@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_maker_titles
 name: "Outside wines of a maker in a place"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: wine
 description:
@@ -32,4 +32,4 @@ schema:
         required: true
         description: "The words of each title."
         items: {logicalType: array}
-        customProperties: [{property: expression, value: "list(string_split(normalise(title), ' '))"}]
+        customProperties: [{property: expression, value: "list(string_split(normalise(title), ' ') order by reference_id)"}]

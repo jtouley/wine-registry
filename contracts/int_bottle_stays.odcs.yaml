@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_stays
 name: "Which stay an event belongs to"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
   purpose: "Which stay in a storage unit each event of a bottle belongs to."
   usage: "What was said of a slot or a temperature holds for that stay."
-  limitations: "Private: it names the owner's wines. Not exported. No rule is checked here: int_bottle_carried is checked, and int_bottle_states."
+  limitations: "Private: it names the owner's wines. Not exported."
 schema:
   - name: int_bottle_stays
     physicalName: int_bottle_stays
@@ -20,7 +20,7 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: int_bottle_carried}
     properties:
-      - {name: event_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the event."}
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "UUID of the event.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: bottle_id, logicalType: string, physicalType: VARCHAR, description: "UUID of the physical bottle."}
       - {name: event_seq, logicalType: integer, physicalType: INTEGER, description: "1 for the bottle's first event, which is ordered or acquired even when another one has an earlier date. Of a bottle that was ordered, what became of the order comes second."}
       - {name: event_type, logicalType: string, physicalType: VARCHAR, description: "What happened."}

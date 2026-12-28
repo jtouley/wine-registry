@@ -23,7 +23,7 @@ select
     cast(made."__made_event_status" as varchar) as "event_status",
     cast((last_value(event_status ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and current row)) as varchar) as "status",
     cast((last_value(event_status ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)) as varchar) as "prior_status",
-    cast((storage_unit is not null and storage_unit is distinct from last_value(storage_unit ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)) as boolean) as "changes_place",
+    cast((src.storage_unit is not null and src.storage_unit is distinct from last_value(src.storage_unit ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)) as boolean) as "changes_place",
     cast((lead(event_id) over (partition by bottle_id order by place, event_id) is null) as boolean) as "is_current"
 from {{ ref('int_bottle_events') }} as src
 cross join (

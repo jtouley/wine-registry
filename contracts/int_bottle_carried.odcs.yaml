@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_carried
 name: "Bottles after each of their events"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: wine
 description:
@@ -128,7 +128,7 @@ schema:
         physicalType: BOOLEAN
         required: true
         description: "The event puts the bottle somewhere else than it was, or somewhere for the first time."
-        customProperties: [{property: expression, value: "storage_unit is not null and storage_unit is distinct from last_value(storage_unit ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)"}]
+        customProperties: [{property: expression, value: "src.storage_unit is not null and src.storage_unit is distinct from last_value(src.storage_unit ignore nulls) over (partition by bottle_id order by place, event_id rows between unbounded preceding and 1 preceding)"}]
       - name: is_current
         logicalType: boolean
         physicalType: BOOLEAN

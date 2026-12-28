@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_labels
 name: "What the label of each wine says"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: wine
 description:
@@ -40,7 +40,7 @@ schema:
         required: true
         description: "The words of its cuvée and classification, with a space around them."
         customProperties: [{property: expression, value: "concat(' ', normalise(concat_ws(' ', cuvee, classification)), ' ')"}]
-      - {name: title, logicalType: string, physicalType: VARCHAR, required: true, description: "All words of the label, accents kept.", customProperties: [{property: expression, value: "spaced_words(concat_ws(' ', appellation_label, cuvee, classification))"}]}
+      - {name: title, logicalType: string, physicalType: VARCHAR, required: true, description: "All words of the label, accents kept.", customProperties: [{property: expression, value: "spaced_words(concat_ws(' ', appellation_label, src.cuvee, classification))"}]}
       - name: place_colours
         logicalType: array
         physicalType: "VARCHAR[]"

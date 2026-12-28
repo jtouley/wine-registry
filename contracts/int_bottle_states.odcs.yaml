@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_states
 name: "The log of the bottles, replayed"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: wine
 description:
@@ -52,7 +52,7 @@ schema:
         logicalType: number
         physicalType: DOUBLE
         description: "Temperature that was stated of the bottle for this stay."
-        customProperties: [{property: expression, value: "last_value(storage_temp_c ignore nulls) over (partition by bottle_id, stay order by event_seq, event_id rows between unbounded preceding and current row)"}]
+        customProperties: [{property: expression, value: "last_value(src.storage_temp_c ignore nulls) over (partition by bottle_id, stay order by event_seq, event_id rows between unbounded preceding and current row)"}]
       - name: storage_unit
         logicalType: string
         physicalType: VARCHAR

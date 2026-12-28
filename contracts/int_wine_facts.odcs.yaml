@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wine_facts
 name: "What is on record about each wine"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: wine
 description:
@@ -129,7 +129,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "What a page says of its grapes against what is on record, for mart_review_queue."
-        customProperties: [{property: expression, value: "case when shares_are_anothers then 'the grapes ' || shares_on_a_page || ', on record ' || array_to_string(grapes, ', ') end"}]
+        customProperties: [{property: expression, value: "case when shares_are_anothers then 'the grapes ' || shares_on_a_page || ', on record ' || array_to_string(src.grapes, ', ') end"}]
       - {name: contradicting_page, logicalType: string, physicalType: VARCHAR, description: "The page that gives the shares.", customProperties: [{property: from, value: int_wine_page_facts.page_of_grape_shares}]}
       - name: told_by_pages
         logicalType: array

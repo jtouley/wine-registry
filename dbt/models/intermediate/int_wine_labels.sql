@@ -9,7 +9,7 @@ select
     cast(src."is_sparkling" as boolean) as "stated_sparkling",
     cast((concat(' ', {{ normalise("appellation_label") }}, ' ')) as varchar) as "label",
     cast((concat(' ', {{ normalise("concat_ws(' ', cuvee, classification)") }}, ' ')) as varchar) as "cuvee",
-    cast(({{ spaced_words("concat_ws(' ', appellation_label, cuvee, classification)") }}) as varchar) as "title",
+    cast(({{ spaced_words("concat_ws(' ', appellation_label, src.cuvee, classification)") }}) as varchar) as "title",
     coalesce(cast(j3."__j3_colours" as varchar[]), cast([] as varchar[])) as "place_colours",
     coalesce(cast(j4."__j4_grape_ids" as varchar[]), cast([] as varchar[])) as "stated_grapes",
     coalesce(cast(j4."__j4_unknown_names" as varchar[]), cast([] as varchar[])) as "unknown_grapes",

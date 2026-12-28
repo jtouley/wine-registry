@@ -41,7 +41,7 @@ select
     cast((case when takes_these_shares then shares_of_a_page else grape_shares end) as double[]) as "grape_shares",
     cast(j1."__j1_grape_shares" as varchar) as "shares_on_a_page",
     coalesce(cast(j2."__j2_are_anothers" as boolean), false) as "shares_are_anothers",
-    cast((case when shares_are_anothers then 'the grapes ' || shares_on_a_page || ', on record ' || array_to_string(grapes, ', ') end) as varchar) as "contradicted_by_page",
+    cast((case when shares_are_anothers then 'the grapes ' || shares_on_a_page || ', on record ' || array_to_string(src.grapes, ', ') end) as varchar) as "contradicted_by_page",
     cast(j1."__j1_page_of_grape_shares" as varchar) as "contradicting_page",
     cast(j1."__j1_told" as varchar[]) as "told_by_pages",
     cast(j1."__j1_told_of_shares" as varchar) as "shares_told",

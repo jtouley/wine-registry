@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_bottle_stays
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: event_id
     data_type: varchar
@@ -84,3 +84,20 @@ models:
   - name: stay
     data_type: bigint
     description: Which of its stays it is, 0 before the first.
+  data_tests:
+  - odcs_checks:
+      name: odcs__int_bottle_stays
+      description: 'int_bottle_stays keeps its contract: every rule below.'
+      arguments:
+        sql: |
+          select 'unique_key' as rule, cast(value as double) as value
+          from (select (select count(*) from (select 1 from {object} group by "event_id" having count(*) > 1))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
+          union all
+          select 'not_null_event_id' as rule, cast(value as double) as value
+          from (select (select count(*) from {object} where "event_id" is null)) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_event_id)') else not (value = 0.0) end
+      config:
+        severity: error
+        meta:
+          contract: int_bottle_stays

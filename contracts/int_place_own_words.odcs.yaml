@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_place_own_words
 name: "The words of each place"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: wine
 description:
@@ -27,4 +27,4 @@ schema:
         physicalType: "VARCHAR[]"
         description: "The words."
         items: {logicalType: string}
-        customProperties: [{property: expression, value: "list_distinct(flatten(list(string_split(name_norm, ' '))))"}]
+        customProperties: [{property: expression, value: "list_distinct(flatten(list(string_split(name_norm, ' ') order by name_norm)))"}]

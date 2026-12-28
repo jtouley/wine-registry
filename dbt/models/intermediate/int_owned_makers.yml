@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: int_owned_makers
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   columns:
   - name: producer_norm
     data_type: varchar

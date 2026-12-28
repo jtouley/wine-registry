@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_wine_labels
-    contract_version: 0.3.0
+    contract_version: 0.3.1
   columns:
   - name: wine_id
     data_type: varchar

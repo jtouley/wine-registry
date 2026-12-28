@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: int_maker_titles
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   columns:
   - name: base_id
     data_type: varchar

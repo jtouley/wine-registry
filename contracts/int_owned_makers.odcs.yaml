@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_owned_makers
 name: "What the owner has of each maker"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: wine
 description:
@@ -28,7 +28,7 @@ schema:
         required: true
         description: "The grapes of their wines."
         items: {logicalType: string}
-        customProperties: [{property: expression, value: "list_distinct(flatten(list(known_grapes)))"}]
+        customProperties: [{property: expression, value: "list_distinct(flatten(list(known_grapes order by wine_id)))"}]
       - name: colours_without_a_grape
         logicalType: array
         physicalType: "VARCHAR[]"
