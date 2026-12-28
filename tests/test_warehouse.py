@@ -3253,8 +3253,12 @@ def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(
         {"wine_id": "cask", "appellation_id": "tl-cask"} | stated,
     )
     assert (found["plain"]["structure_basis"], found["plain"]["curve"]) == ("grape", [1, 2, 3, 5])
+    # What is told of a wine, without the columns that lead there.
+    told = ("wine_id", *AXES, "decant_minutes", "glass", "text_sha", "structure_basis")
+    told += ("place_has_a_curve", "curve_source", "curve", "whose_years", "lacks_grape")
+    told += ("serve_temp_min_c", "serve_temp_max_c", "serve_temp_basis")
     # Not even the serving temperature of its colour, and no grape is asked for: it would not help.
-    assert {k: v for k, v in found["cask"].items() if v is not None} == {
+    assert {k: v for k in told if (v := found["cask"][k]) is not None} == {
         "wine_id": "cask",
         "place_has_a_curve": False,
         "lacks_grape": False,
