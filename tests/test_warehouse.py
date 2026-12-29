@@ -6,6 +6,7 @@ import io
 import itertools
 import json
 import os
+import pickle
 import re
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -639,6 +641,34 @@ def build(lake: Lake, as_of: date) -> Built:
     return Built(result, tables, {r["unique_id"].split(".")[2] for r in results})
 
 
+def made_once[Cellar](factory: pytest.TempPathFactory, name: str, make: Callable[[Path], Cellar]) -> Cellar:
+    """What `make` gives over an empty folder. With pytest-xdist one process makes it while the others wait, as its
+    documentation shows. Each then has a copy of its own, so that a test may write in it."""
+    own = factory.mktemp(name)
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        return make(own)
+    shared = factory.getbasetemp().parent / name
+    done = shared.with_suffix(".pickle")
+    with warehouse.locked(shared.with_suffix(".lock"), 900, f"another process has been making {name}"):
+        if not done.exists():
+            shared.mkdir()  # fails after a process that could not make it: that one says why
+            with done.with_suffix(".new").open("wb") as handle:
+                pickler = pickle.Pickler(handle)
+                # A path in the folder is kept as one in any copy of it.
+                pickler.persistent_id = lambda it: (  # type: ignore[method-assign]
+                    str(it.relative_to(shared))
+                    if isinstance(it, Path) and it.is_relative_to(shared)
+                    else None
+                )
+                pickler.dump(make(shared))
+            done.with_suffix(".new").rename(done)
+    shutil.copytree(shared, own, dirs_exist_ok=True)
+    with done.open("rb") as handle:
+        unpickler = pickle.Unpickler(handle)
+        unpickler.persistent_load = own.joinpath  # type: ignore[method-assign]
+        return unpickler.load()
+
+
 def write_unchecked(lake: Lake, table: str, row: Row) -> None:
     """Write a line straight to its file. Lake.append may refuse one that breaks a rule, but the build has to stop
     such a line too: files also come from other computers and from older versions of this package."""
@@ -741,7 +771,10 @@ LISTED = [
 
 @pytest.fixture(scope="module")
 def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> BuiltCellar:
-    root = tmp_path_factory.mktemp("warehouse")
+    return made_once(tmp_path_factory, "warehouse", partial(make_built_cellar, patched))
+
+
+def make_built_cellar(patched: pytest.MonkeyPatch, root: Path) -> BuiltCellar:
     lake = Lake(root / "lake")
     lake.root.mkdir()
     (lake.root / "profile.yaml").write_text("diversity: {per_grape: 3}\n")
@@ -1428,8 +1461,11 @@ class OddCellar:
 
 @pytest.fixture(scope="module")
 def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> OddCellar:
+    return made_once(tmp_path_factory, "odd", make_odd_cellar)
+
+
+def make_odd_cellar(root: Path) -> OddCellar:
     """Built twice, and moved in between to a folder with an apostrophe in its name."""
-    root = tmp_path_factory.mktemp("odd")
     first = Lake(root / "lake")
     first.root.mkdir()
     for row in odd_photos():
