@@ -771,7 +771,10 @@ LISTED = [
 
 @pytest.fixture(scope="module")
 def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> BuiltCellar:
-    return made_once(tmp_path_factory, "warehouse", partial(make_built_cellar, patched))
+    cellar = made_once(tmp_path_factory, "warehouse", partial(make_built_cellar, patched))
+    # The catalog with the invented shops (store_shops), also for a process that did not make the cellar itself.
+    patched.setattr(settings, "CATALOG", cellar.lake.root.parent / "catalog")
+    return cellar
 
 
 def make_built_cellar(patched: pytest.MonkeyPatch, root: Path) -> BuiltCellar:
