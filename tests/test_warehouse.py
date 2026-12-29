@@ -1714,7 +1714,11 @@ def test_what_belongs_to_no_bottle_is_in_no_table_but_asked_about(odd_cellar: Od
     assert odd_cellar.built.all("fct_cellar_inventory", bottle_id=bottle("never-acquired")) == []
     item = odd_cellar.built.one("mart_review_queue", item_id=f"{CONTRADICTORY}:{bottle('never-acquired')}")
     assert "It was never acquired" in item["detail"]
-    assert [n["bottle_id"] for n in odd_cellar.built.tables["fct_tasting_notes"]] == [bottle("drunk-twice")]
+    notes = {n["note_id"]: n["bottle_id"] for n in odd_cellar.built.tables["fct_tasting_notes"]}
+    assert notes.pop(bottle("note of no record")) is None, (
+        "a tasting without a bottle, which is no bottle that is lost"
+    )
+    assert list(notes.values()) == [bottle("drunk-twice")]
     lost = odd_cellar.built.one("mart_review_queue", item_id=f"note_without_bottle:{bottle('nowhere')}")
     assert bottle("note lost") in lost["detail"]
 
