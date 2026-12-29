@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import itertools
 import json
+import re
 import shutil
 import socket
 import threading
@@ -179,6 +180,7 @@ def rendered() -> Callable[..., str]:
                 "portrait",
                 "covenant/setting",
                 "covenant/setting_or_null",
+                "covenant/setting_list",
             )
         )
         # An HTML file would be escaped. This is SQL from a string, in which a < has to stay one.
@@ -193,10 +195,26 @@ def rendered() -> Callable[..., str]:
 def made(
     con: duckdb.DuckDBPyConnection, rendered: Callable[[str], str], *models: str
 ) -> list[dict[str, Any]]:
-    """The rows of the last of these models, each built on the ones before it."""
+    """The rows of the last of these models, each built on the ones before it. A model between them that the test
+    neither names nor gives is built too."""
+    paths = {path.stem: path for path in (settings.DBT / "models").rglob("*.sql")}
+    held = (
+        "SELECT table_name, comment FROM duckdb_tables() UNION ALL SELECT view_name, NULL FROM duckdb_views()"
+    )
+    given = {name for name, comment in con.execute(held).fetchall() if comment is None}
+    done = set()
+
+    def build(model: str) -> None:
+        sql = paths[model].read_text()
+        for below in re.findall(r"ref\('(\w+)'\)", sql):
+            if below not in given | done | {*models}:
+                build(below)
+        con.execute(f"CREATE OR REPLACE TABLE {model} AS {rendered(sql)}")
+        con.execute(f"COMMENT ON TABLE {model} IS 'made'")
+        done.add(model)
+
     for model in models:
-        [path] = (settings.DBT / "models").rglob(f"{model}.sql")
-        con.execute(f"CREATE OR REPLACE TABLE {model} AS {rendered(path.read_text())}")
+        build(model)
     return con.table(models[-1]).to_arrow_table().to_pylist()
 
 
