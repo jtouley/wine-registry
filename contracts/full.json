@@ -4294,7 +4294,7 @@
   },
   {
    "id": "int_asked_photos",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_asked_photos.odcs.yaml",
    "name": "Photos that may be asked about",
    "description": {
@@ -5042,7 +5042,7 @@
   },
   {
    "id": "int_aspect_subjects",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_aspect_subjects.odcs.yaml",
    "name": "What a thing they said is about, by name",
    "description": {
@@ -5403,7 +5403,7 @@
   },
   {
    "id": "int_best_of_producer",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_best_of_producer.odcs.yaml",
    "name": "The best wines of each producer",
    "description": {
@@ -8741,7 +8741,7 @@
   },
   {
    "id": "int_contradictions",
-   "version": "0.3.0",
+   "version": "0.4.0",
    "path": "contracts/int_contradictions.odcs.yaml",
    "name": "Events that contradict others",
    "description": {
@@ -9322,13 +9322,13 @@
   },
   {
    "id": "int_drink_windows",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_drink_windows.odcs.yaml",
-   "name": "The drinking window of every wine",
+   "name": "The drinking window of every wine, in words too",
    "description": {
-    "purpose": "Ready, peak starts, peak ends, drink by: the owner's peak years first, then what others published for this wine and vintage, then the window computed here.",
-    "usage": "dim_wines has it for readers. The columns before window_source say how it came about.",
-    "limitations": "Computed from the ageing curve of its appellation, else Vivino's window for the same vintage, else the curve of its style. Nothing is computed for a wine whose colour is not known: every curve is that of a colour. Private: it names the owner's wines. Not exported."
+    "purpose": "The years of int_window_years, with what there is to say of them.",
+    "usage": "dim_wines has it for readers.",
+    "limitations": "Private: it names the owner's wines. Not exported."
    },
    "tags": [],
    "tables": [
@@ -9360,45 +9360,9 @@
        "custom": {}
       },
       {
-       "name": "stated_start",
-       "type": "INTEGER",
-       "description": "The owner's first peak year.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "stated_end",
-       "type": "INTEGER",
-       "description": "The owner's last peak year.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
        "name": "window_override_reason",
        "type": "VARCHAR",
        "description": "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "published_span",
-       "type": "INTEGER[]",
-       "description": "The windows that others published: earliest and latest first year, earliest and latest last year.",
        "required": false,
        "unique": false,
        "references": [],
@@ -9444,94 +9408,9 @@
        "custom": {}
       },
       {
-       "name": "vivino_start",
-       "type": "INTEGER",
-       "description": "First year of Vivino's window for this vintage.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "vivino_end",
-       "type": "INTEGER",
-       "description": "Last year of it.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "place_has_a_curve",
-       "type": "BOOLEAN",
-       "description": "Its place has an ageing curve for its colour.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "style_curve_source",
-       "type": "VARCHAR",
-       "description": "Whose ageing curve its style has.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [
-        {
-         "value": "appellation"
-        },
-        {
-         "value": "grape"
-        },
-        {
-         "value": "label"
-        },
-        {
-         "value": "colour"
-        }
-       ],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "curve",
-       "type": "INTEGER[]",
-       "description": "Years after the vintage: ready, peak starts, peak ends, drink by.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
        "name": "whose_years",
        "type": "VARCHAR",
        "description": "The stated grape whose curve it is, where that is not plain.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "chart_years",
-       "type": "INTEGER",
-       "description": "Years the vintage chart moves a curve.",
        "required": false,
        "unique": false,
        "references": [],
@@ -9623,18 +9502,6 @@
        "name": "computed_window",
        "type": "INTEGER[]",
        "description": "The window worked out here: a curve is moved by the vintage chart, but never to before the vintage.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "next_best",
-       "type": "INTEGER[]",
-       "description": "The window without the owner's years.",
        "required": false,
        "unique": false,
        "references": [],
@@ -9845,6 +9712,37 @@
        "custom": {}
       },
       {
+       "name": "missing_peak_year",
+       "type": "VARCHAR",
+       "description": "The one peak year still to be asked for, when the owner gave the other and nothing else tells it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "first"
+        },
+        {
+         "value": "last"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "lacks_a_curve",
+       "type": "BOOLEAN",
+       "description": "Place, colour and vintage are known, and still nothing covers it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "such_years",
        "type": "VARCHAR",
        "description": "How a sentence on these years begins.",
@@ -9927,37 +9825,6 @@
        "classification": null,
        "only_warns": [],
        "custom": {}
-      },
-      {
-       "name": "missing_peak_year",
-       "type": "VARCHAR",
-       "description": "The one peak year still to be asked for, when the owner gave the other and nothing else tells it.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [
-        {
-         "value": "first"
-        },
-        {
-         "value": "last"
-        }
-       ],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "lacks_a_curve",
-       "type": "BOOLEAN",
-       "description": "Place, colour and vintage are known, and still nothing covers it.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
       }
      ]
     }
@@ -9965,7 +9832,7 @@
   },
   {
    "id": "int_entries_of_the_mistaken",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_entries_of_the_mistaken.odcs.yaml",
    "name": "What was written of a bottle that was taken back",
    "description": {
@@ -10496,7 +10363,7 @@
   },
   {
    "id": "int_faulty_bottles",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_faulty_bottles.odcs.yaml",
    "name": "Bottles that were found faulty",
    "description": {
@@ -10573,7 +10440,7 @@
   },
   {
    "id": "int_faulty_remarks",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_faulty_remarks.odcs.yaml",
    "name": "What was said of faulty bottles",
    "description": {
@@ -11274,7 +11141,7 @@
   },
   {
    "id": "int_grape_spellings",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_grape_spellings.odcs.yaml",
    "name": "What grape each name means",
    "description": {
@@ -12295,7 +12162,7 @@
   },
   {
    "id": "int_likely_colours",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_likely_colours.odcs.yaml",
    "name": "The colour a wine most likely is",
    "description": {
@@ -13237,7 +13104,7 @@
   },
   {
    "id": "int_newest_page_facts",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_newest_page_facts.odcs.yaml",
    "name": "What a page adds to a wine",
    "description": {
@@ -13529,7 +13396,7 @@
   },
   {
    "id": "int_news_to_the_owner",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_news_to_the_owner.odcs.yaml",
    "name": "Scored wines the owner does not know",
    "description": {
@@ -13867,7 +13734,7 @@
   },
   {
    "id": "int_outside_colour_shares",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_outside_colour_shares.odcs.yaml",
    "name": "How often the outside wines have a colour",
    "description": {
@@ -14799,7 +14666,7 @@
   },
   {
    "id": "int_outside_scores",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_outside_scores.odcs.yaml",
    "name": "How close each outside wine is to the palate",
    "description": {
@@ -14949,7 +14816,7 @@
   },
   {
    "id": "int_outside_similarities",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_outside_similarities.odcs.yaml",
    "name": "How like the palate each outside wine is",
    "description": {
@@ -15029,54 +14896,6 @@
          "value": "orange"
         }
        ],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "structure_vector",
-       "type": "FLOAT[7]",
-       "description": "The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness, aromatic_spice, each less 2.5 so that the cosine compares shape around the middle of the scale.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "palate_structure",
-       "type": "FLOAT[7]",
-       "description": "The structure of the palate.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "palate_note",
-       "type": "FLOAT[256]",
-       "description": "The centre of what was written on its wines.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "embedding",
-       "type": "FLOAT[256]",
-       "description": "The vector, normalised to length 1.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -16857,7 +16676,7 @@
   },
   {
    "id": "int_page_contradictions",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_page_contradictions.odcs.yaml",
    "name": "Where pages contradict the label",
    "description": {
@@ -17009,7 +16828,7 @@
   },
   {
    "id": "int_page_evidence",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_page_evidence.odcs.yaml",
    "name": "What pages say of the taste of a wine",
    "description": {
@@ -17358,7 +17177,7 @@
   },
   {
    "id": "int_page_facts_otherwise",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_page_facts_otherwise.odcs.yaml",
    "name": "Facts of a page against those on record",
    "description": {
@@ -18195,7 +18014,7 @@
   },
   {
    "id": "int_page_lines",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_page_lines.odcs.yaml",
    "name": "What each reading says, one fact below the other",
    "description": {
@@ -19716,7 +19535,7 @@
   },
   {
    "id": "int_page_statements",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_page_statements.odcs.yaml",
    "name": "What each page says of its wine",
    "description": {
@@ -20101,7 +19920,7 @@
   },
   {
    "id": "int_page_terms",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_page_terms.odcs.yaml",
    "name": "The terms that stand in each page",
    "description": {
@@ -20267,7 +20086,7 @@
   },
   {
    "id": "int_page_words",
-   "version": "0.1.1",
+   "version": "0.2.0",
    "path": "contracts/int_page_words.odcs.yaml",
    "name": "What each reading says, in words",
    "description": {
@@ -22119,7 +21938,7 @@
   },
   {
    "id": "int_palate_vectors",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_palate_vectors.odcs.yaml",
    "name": "The embeddings of what was written on them",
    "description": {
@@ -23182,7 +23001,7 @@
   },
   {
    "id": "int_portrait_apart_marks",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_portrait_apart_marks.odcs.yaml",
    "name": "The words that are clearly more said of the wine",
    "description": {
@@ -23284,7 +23103,7 @@
   },
   {
    "id": "int_portrait_apart_offers",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_portrait_apart_offers.odcs.yaml",
    "name": "The reviews that may set a wine apart from its kind",
    "description": {
@@ -23681,7 +23500,7 @@
   },
   {
    "id": "int_portrait_house",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_portrait_house.odcs.yaml",
    "name": "Those in the wine's colour",
    "description": {
@@ -24139,7 +23958,7 @@
   },
   {
    "id": "int_portrait_house_spelled",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_portrait_house_spelled.odcs.yaml",
    "name": "Those of one house",
    "description": {
@@ -24441,7 +24260,7 @@
   },
   {
    "id": "int_portrait_levels",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_portrait_levels.odcs.yaml",
    "name": "The level that each portrait rests on",
    "description": {
@@ -25430,7 +25249,7 @@
   },
   {
    "id": "int_portrait_said_marks",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_portrait_said_marks.odcs.yaml",
    "name": "Whether a code is typical, or they disagree",
    "description": {
@@ -25802,7 +25621,7 @@
   },
   {
    "id": "int_portraits",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_portraits.odcs.yaml",
    "name": "The portrait of each wine that is asked about",
    "description": {
@@ -28216,7 +28035,7 @@
   },
   {
    "id": "int_scored_wines",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_scored_wines.odcs.yaml",
    "name": "Scored wines with their producer's name",
    "description": {
@@ -31344,7 +31163,7 @@
   },
   {
    "id": "int_taste_said",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_taste_said.odcs.yaml",
    "name": "Remarks that were not taken back",
    "description": {
@@ -33470,6 +33289,565 @@
          "description": "The same text stands under several vintages or wines, or the page does not say."
         }
        ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_window_years",
+   "version": "0.1.0",
+   "path": "contracts/int_window_years.odcs.yaml",
+   "name": "The years of the drinking window of every wine",
+   "description": {
+    "purpose": "Ready, peak starts, peak ends, drink by: the owner's peak years first, then what others published for this wine and vintage, then the window computed here.",
+    "usage": "int_drink_windows adds the sentences. The columns before window_source say how it came about.",
+    "limitations": "Computed from the ageing curve of its appellation, else Vivino's window for the same vintage, else the curve of its style. Nothing is computed for a wine whose colour is not known: every curve is that of a colour. Private: it names the owner's wines. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_window_years",
+     "model": "int_window_years",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "stated_start",
+       "type": "INTEGER",
+       "description": "The owner's first peak year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "stated_end",
+       "type": "INTEGER",
+       "description": "The owner's last peak year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "window_override_reason",
+       "type": "VARCHAR",
+       "description": "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "published_span",
+       "type": "INTEGER[]",
+       "description": "The windows that others published: earliest and latest first year, earliest and latest last year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "why_unused",
+       "type": "VARCHAR",
+       "description": "Why none of them is used. Null when they are.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "published_by",
+       "type": "VARCHAR",
+       "description": "Who published them.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "published_as",
+       "type": "VARCHAR",
+       "description": "Each of them with who said it, when and where.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vivino_start",
+       "type": "INTEGER",
+       "description": "First year of Vivino's window for this vintage.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vivino_end",
+       "type": "INTEGER",
+       "description": "Last year of it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_has_a_curve",
+       "type": "BOOLEAN",
+       "description": "Its place has an ageing curve for its colour.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "style_curve_source",
+       "type": "VARCHAR",
+       "description": "Whose ageing curve its style has.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "appellation"
+        },
+        {
+         "value": "grape"
+        },
+        {
+         "value": "label"
+        },
+        {
+         "value": "colour"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "curve",
+       "type": "INTEGER[]",
+       "description": "Years after the vintage: ready, peak starts, peak ends, drink by.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "whose_years",
+       "type": "VARCHAR",
+       "description": "The stated grape whose curve it is, where that is not plain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "chart_years",
+       "type": "INTEGER",
+       "description": "Years the vintage chart moves a curve.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "chart_note",
+       "type": "VARCHAR",
+       "description": "What the chart says of the year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "published_window",
+       "type": "INTEGER[]",
+       "description": "The published windows, where they count.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "computed_source",
+       "type": "VARCHAR",
+       "description": "Where a window worked out here comes from.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "none"
+        },
+        {
+         "value": "appellation"
+        },
+        {
+         "value": "vivino"
+        },
+        {
+         "value": "grape"
+        },
+        {
+         "value": "label"
+        },
+        {
+         "value": "colour"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_on_a_curve",
+       "type": "BOOLEAN",
+       "description": "It is worked out from an ageing curve.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage_shift_years",
+       "type": "INTEGER",
+       "description": "Years the vintage chart moves the computed window; 0 when it moves nothing, also where it has a note.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "computed_window",
+       "type": "INTEGER[]",
+       "description": "The window worked out here: a curve is moved by the vintage chart, but never to before the vintage.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "next_best",
+       "type": "INTEGER[]",
+       "description": "The window without the owner's years.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "a_stated_peak_year",
+       "type": "INTEGER",
+       "description": "A peak year that the owner stated, the first one if there are two.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_override",
+       "type": "BOOLEAN",
+       "description": "The owner's years count. One stated end is only usable next to another's other end.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_start",
+       "type": "INTEGER",
+       "description": "First peak year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_end",
+       "type": "INTEGER",
+       "description": "Last peak year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_from",
+       "type": "INTEGER",
+       "description": "First year it is ready to drink. Without another window the peak years are the window.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_by",
+       "type": "INTEGER",
+       "description": "Last year before it is probably past its peak.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "window_source",
+       "type": "VARCHAR",
+       "description": "Where the window comes from.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "owner_override",
+         "description": "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."
+        },
+        {
+         "value": "published",
+         "description": "Windows that critics, shops or the producer published for this wine and vintage, from pages that were read: from the earliest first year to the latest last one, with the years they all share as the peak. window_note names each. Where two share no year, or one page has two of the same voice, none is used, and window_note says so."
+        },
+        {
+         "value": "appellation",
+         "description": "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."
+        },
+        {
+         "value": "vivino",
+         "description": "Vivino's drinking window for this wine and vintage."
+        },
+        {
+         "value": "grape",
+         "description": "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."
+        },
+        {
+         "value": "label",
+         "description": "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."
+        },
+        {
+         "value": "colour",
+         "description": "Vintage plus the ageing curve of every rosé or orange wine, where no stated grape and no named blend has one."
+        },
+        {
+         "value": "none",
+         "description": "No vintage, no colour or no curve; the window is null."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "computed_peak_start",
+       "type": "INTEGER",
+       "description": "The peak worked out without the owner's years or a published window: from the curve and the vintage chart, or from Vivino. The same as peak_start when there is neither.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "computed_peak_end",
+       "type": "INTEGER",
+       "description": "The same for the last peak year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_from_is_estimate",
+       "type": "BOOLEAN",
+       "description": "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_start_is_estimate",
+       "type": "BOOLEAN",
+       "description": "The same for peak_start.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_end_is_estimate",
+       "type": "BOOLEAN",
+       "description": "The same for peak_end.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_by_is_estimate",
+       "type": "BOOLEAN",
+       "description": "The same for drink_by.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_estimates",
+       "type": "BOOLEAN",
+       "description": "One of the four years is not the owner's own. Null without a window.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "missing_peak_year",
+       "type": "VARCHAR",
+       "description": "The one peak year still to be asked for, when the owner gave the other and nothing else tells it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "first"
+        },
+        {
+         "value": "last"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "lacks_a_curve",
+       "type": "BOOLEAN",
+       "description": "Place, colour and vintage are known, and still nothing covers it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -37767,7 +38145,7 @@
   },
   {
    "id": "int_wine_label_blends",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_wine_label_blends.odcs.yaml",
    "name": "The blend that a label names",
    "description": {
@@ -39488,7 +39866,7 @@
   },
   {
    "id": "int_wine_statement_grapes",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_wine_statement_grapes.odcs.yaml",
    "name": "Grapes that a line names",
    "description": {
@@ -41160,7 +41538,7 @@
   },
   {
    "id": "int_wines_by_name",
-   "version": "0.1.0",
+   "version": "0.1.1",
    "path": "contracts/int_wines_by_name.odcs.yaml",
    "name": "Wines to find the like of",
    "description": {

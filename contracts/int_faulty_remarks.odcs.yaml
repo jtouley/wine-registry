@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_faulty_remarks
 name: "What was said of faulty bottles"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_faulty_remarks
     physicalName: int_faulty_remarks
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per remark and faulty bottle."
     dataGranularityDescription: "One row per remark_id, place."

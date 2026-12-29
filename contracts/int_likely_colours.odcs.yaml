@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_likely_colours
 name: "The colour a wine most likely is"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_likely_colours
     physicalName: int_likely_colours
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per wine with a likely colour."
     dataGranularityDescription: "One row per wine_id."

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_outside_similarities
 name: "How like the palate each outside wine is"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_outside_similarities
     physicalName: int_outside_similarities
-    physicalType: view
+    physicalType: table
     logicalType: object
     description: "One row per outside wine with a structure."
     dataGranularityDescription: "One row per reference_id."
@@ -26,27 +26,13 @@ schema:
       - {name: producer}
       - {name: grape_id, description: "Its grape or kind of blend."}
       - name: colour
-      - {name: structure_vector, logicalType: array, physicalType: "FLOAT[7]", items: {logicalType: number}}
-      - name: palate_structure
-        logicalType: array
-        physicalType: "FLOAT[7]"
-        description: "The structure of the palate."
-        items: {logicalType: number}
-        customProperties: [{property: from, value: palate.structure_vector}]
-      - name: palate_note
-        logicalType: array
-        physicalType: "FLOAT[256]"
-        description: "The centre of what was written on its wines."
-        items: {logicalType: number}
-        customProperties: [{property: from, value: palate.note_vector}]
-      - {name: embedding, logicalType: array, physicalType: "FLOAT[256]", items: {logicalType: number}, customProperties: [{property: from, value: text.embedding}]}
       - {name: palate_id, description: "The palate.", customProperties: [{property: from, value: palate.palate_id}]}
       - name: structure_cosine
         logicalType: number
         physicalType: DOUBLE
         description: "Cosine of the structures; no number when one is all zeros, which has no direction."
-        customProperties: [{property: expression, value: "array_cosine_similarity(structure_vector, palate_structure)"}]
-      - {name: note_cosine, logicalType: number, physicalType: DOUBLE, description: "The same of what was written.", customProperties: [{property: expression, value: "array_cosine_similarity(embedding, palate_note)"}]}
+        customProperties: [{property: expression, value: "array_cosine_similarity(structure_vector, palate.structure_vector)"}]
+      - {name: note_cosine, logicalType: number, physicalType: DOUBLE, description: "The same of what was written.", customProperties: [{property: expression, value: "array_cosine_similarity(text.embedding, palate.note_vector)"}]}
       - name: structure_similarity
         logicalType: number
         physicalType: DOUBLE

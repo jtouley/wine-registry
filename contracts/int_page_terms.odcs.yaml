@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_terms
 name: "The terms that stand in each page"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_page_terms
     physicalName: int_page_terms
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per page, term and factor."
     dataGranularityDescription: "One row per reference_id, vocabulary, term, factor."

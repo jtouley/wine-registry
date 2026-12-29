@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_entries_of_the_mistaken
 name: "What was written of a bottle that was taken back"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_entries_of_the_mistaken
     physicalName: int_entries_of_the_mistaken
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per event or tasting of such a bottle, written after it was taken back."
     dataGranularityDescription: "One row per entry_id."

@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_asked_photos
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: photo_sha256
     data_type: varchar

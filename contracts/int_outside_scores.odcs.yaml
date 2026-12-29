@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_outside_scores
 name: "How close each outside wine is to the palate"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_outside_scores
     physicalName: int_outside_scores
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per outside wine with a structure."
     dataGranularityDescription: "One row per reference_id."

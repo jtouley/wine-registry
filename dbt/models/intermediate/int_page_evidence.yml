@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_page_evidence
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: source_id
     data_type: varchar

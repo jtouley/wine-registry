@@ -10,7 +10,7 @@ select
     coalesce(cast(j3."__j3_words" as varchar[]), cast([] as varchar[])) as "words_above",
     cast(j4."__j4_words" as varchar[]) as "grape_names",
     cast((concat(' ', {{ normalise("concat_ws(' ', cuvee, appellation_label)") }}, ' ')) as varchar) as "label",
-    cast((len(list_filter(grape_names, lambda g: contains(label, concat(' ', g, ' ')))) > 0) as boolean) as "names_a_grape",
+    cast((list_has_any(grape_names, {{ runs_of("label") }})) as boolean) as "names_a_grape",
     cast((list_sort({{ maker_words("producer") }})) as varchar[]) as "maker_words",
     cast((array_to_string(maker_words, ' ')) as varchar) as "maker",
     cast((list_filter({{ maker_words("cuvee") }}, lambda w: not list_contains(maker_words, w) and not list_contains(place_words, w) and not list_contains(words_above, w) and w not in ('1er', 'grand', 'cru'))) as varchar[]) as "name_words"

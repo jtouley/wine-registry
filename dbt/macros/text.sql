@@ -22,6 +22,15 @@
     list_distinct({{ house("concat_ws(' ', " ~ apart ~ ", " ~ joined ~ ")") }})
 {%- endmacro %}
 
+{#- Every run of the words of a normalised name, "pinot", "noir" and "pinot noir": to look all names of a long list up in it
+    at once. Looking for each of them in the name takes ten times as long. -#}
+{% macro runs_of(name) -%}
+    {%- set words = "string_split(trim(" ~ name ~ "), ' ')" -%}
+    flatten(list_transform(range(1, len({{ words }}) + 1), lambda f: list_transform(
+        range(f, len({{ words }}) + 1), lambda t: array_to_string({{ words }}[f:t], ' ')
+    )))
+{%- endmacro %}
+
 {#- The words of a list of config/ or ontology/, to look a word up in. -#}
 {% macro listed(words) -%}
     {% for word in words %}{{ quoted(word) }}{{ ", " if not loop.last }}{% endfor %}

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_evidence
 name: "What pages say of the taste of a wine"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_page_evidence
     physicalName: int_page_evidence
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per page."
     dataGranularityDescription: "One row per source_id."

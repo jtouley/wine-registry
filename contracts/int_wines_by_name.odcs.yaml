@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_wines_by_name
 name: "Wines to find the like of"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: wine
 description:
@@ -59,7 +59,7 @@ schema:
         physicalType: BOOLEAN
         required: true
         description: "Its name has that of a grape."
-        customProperties: [{property: expression, value: "len(list_filter(grape_names, lambda g: contains(label, concat(' ', g, ' ')))) > 0"}]
+        customProperties: [{property: expression, value: "list_has_any(grape_names, runs_of(label))"}]
       - name: maker_words
         logicalType: array
         physicalType: "VARCHAR[]"

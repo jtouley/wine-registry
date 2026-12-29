@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_outside_similarities
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reference_id
     data_type: varchar
@@ -23,19 +23,6 @@ models:
     data_type: varchar
     description: Colour, as the source states it, else as the title plainly states it, else as the review
       does, else from the grape.
-  - name: structure_vector
-    data_type: float[7]
-    description: The seven axes in the order acidity, minerality, body, tannin, oak_level, fruit_ripeness,
-      aromatic_spice, each less 2.5 so that the cosine compares shape around the middle of the scale.
-  - name: palate_structure
-    data_type: float[7]
-    description: The structure of the palate.
-  - name: palate_note
-    data_type: float[256]
-    description: The centre of what was written on its wines.
-  - name: embedding
-    data_type: float[256]
-    description: The vector, normalised to length 1.
   - name: palate_id
     data_type: varchar
     description: The palate.

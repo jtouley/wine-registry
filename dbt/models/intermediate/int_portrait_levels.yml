@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_portrait_levels
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: subject_id
     data_type: varchar

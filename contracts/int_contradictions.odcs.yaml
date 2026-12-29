@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_contradictions
 name: "Events that contradict others"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_contradictions
     physicalName: int_contradictions
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per event."
     dataGranularityDescription: "One row per event_id."

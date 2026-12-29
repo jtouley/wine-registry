@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_lines
 name: "What each reading says, one fact below the other"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_page_lines
     physicalName: int_page_lines
-    physicalType: view
+    physicalType: table
     logicalType: object
     description: "One row per fact and reading."
     dataGranularityDescription: "One row per reading_id and fact."

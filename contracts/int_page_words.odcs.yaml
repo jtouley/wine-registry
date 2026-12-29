@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_words
 name: "What each reading says, in words"
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_page_words
     physicalName: int_page_words
-    physicalType: view
+    physicalType: table
     logicalType: object
     description: "One row per reading of a page of a wine on record."
     dataGranularityDescription: "One row per reading_id."

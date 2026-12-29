@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_facts_otherwise
 name: "Facts of a page against those on record"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_page_facts_otherwise
     physicalName: int_page_facts_otherwise
-    physicalType: view
+    physicalType: table
     logicalType: object
     description: "One row per wine, page and fact."
     dataGranularityDescription: "One row per wine_id, finding_id and fact."

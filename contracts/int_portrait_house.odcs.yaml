@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_portrait_house
 name: "Those in the wine's colour"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_portrait_house
     physicalName: int_portrait_house
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per wine and review."
     dataGranularityDescription: "One row per subject_id and reference_id."

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_portrait_levels
 name: "The level that each portrait rests on"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_portrait_levels
     physicalName: int_portrait_levels
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per wine with one."
     dataGranularityDescription: "One row per subject_id."

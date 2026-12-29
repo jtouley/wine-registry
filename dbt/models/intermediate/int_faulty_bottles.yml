@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_faulty_bottles
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: bottle_id
     data_type: varchar

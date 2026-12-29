@@ -23,7 +23,7 @@ layer_exceptions:
   int_outside_similarities: "reads the marts dim_reference_wines and mart_palate"
   int_first_lines: "reads every line of raw_bottle_events and raw_tasting_notes with staged(): the base models keep the last one, not when it was first said"
 sql_functions: [array_cosine_similarity, array_extract, array_to_string, concat_ws, flatten, format, list, list_append,
-  list_concat, list_position, list_where, map, map_contains, map_extract_value, map_keys, map_values, nfc_normalize,
+  list_concat, list_position, list_where, map, map_contains, map_extract_value, map_keys, map_values, nfc_normalize, range,
   regexp_extract_all, row, sha256, string_split, strip_accents, struct_pack, to_json]
 # What a contract may name with a $: a variable that the build gets from config/, ontology/ or the clock.
 settings:
@@ -79,6 +79,7 @@ rules:
   order_came_to: {arguments: [VARCHAR], returns: VARCHAR, macro: order_came_to, description: "What became of an order, in words"}
   other_letters: {arguments: [VARCHAR], returns: VARCHAR, macro: other_letters, description: "The letters of a name that are not Latin"}
   own_words: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: own_words, variables: [recommendations], description: "The words of a maker that other makers don't share, else all it has"}
+  runs_of: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: runs_of, description: "Every run of the words of a normalised name"}
   said_as: {arguments: [VARCHAR, VARCHAR, VARCHAR, DOUBLE], returns: VARCHAR, macro: said_as, description: "The code of what the terms of a text come to"}
   said_of_the_fault: {arguments: [TIMESTAMP, TIMESTAMP, DATE, DATE], returns: BOOLEAN, macro: said_of_the_fault, variables: [time_zone], description: "Whether something was said of a faulty bottle, and not of a good one"}
   shifted: {arguments: [DOUBLE, DOUBLE], returns: DOUBLE, macro: shifted, description: "An axis moved by the words of a text, kept on the 0 to 5 scale"}

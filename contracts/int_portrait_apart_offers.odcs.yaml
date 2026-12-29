@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_portrait_apart_offers
 name: "The reviews that may set a wine apart from its kind"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_portrait_apart_offers
     physicalName: int_portrait_apart_offers
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per wine and review or page. A page sets nothing apart, but where there is one the maker's other wines don't speak."
     dataGranularityDescription: "One row per subject_id and source_id."
