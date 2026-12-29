@@ -8,13 +8,13 @@ models:
       enforced: true
   meta:
     contract: stg_extractions
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: photo_sha256
     data_type: varchar
-    description: The photo.
+    description: SHA-256 of the raw image bytes, in lower-case hex.
   - name: label_number
-    data_type: bigint
+    data_type: integer
     description: Which label of the photo it is, from 1.
   - name: producer
     data_type: varchar

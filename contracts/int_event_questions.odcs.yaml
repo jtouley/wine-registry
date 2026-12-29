@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_event_questions
+name: "Bottles whose events contradict each other"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each bottle with events that contradict each other, and how to put that right."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_event_questions
+    physicalName: int_event_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per bottle."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_contradicted_bottles}
+      - {property: joins, value: {wine: {model: int_wine_enriched, "on": {wine_id: wine_id}}}}
+    properties:
+      - {name: bottle_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id}
+      - {name: came_to, logicalType: string, physicalType: VARCHAR, description: "What became of its order, where that is disputed.", customProperties: [{property: expression, value: "order_came_to(disputed)"}]}
+      - {name: what_to_do, logicalType: string, physicalType: VARCHAR, required: true, description: "What was left out, and what to add.", customProperties: [{property: expression, value: "case when was_never_acquired then 'It was never acquired, so it is left out of the cellar. Add its acquired event, or add these again with the right bottle_id' when disputed is not null then concat('Did the bottle come? Until somebody says otherwise it ', came_to, ', and the rest is left out. Add the wrong event again as corrected to take it back') when has_not_arrived then 'What happens to a bottle that is not here is left out. Record that it arrived, or add these again with the right bottle_id' when counts then 'It counts all the same, but one of the dates is wrong. Add that event again with the right one' else 'What cannot have happened is left out. Add the wrong event again as it should have been, or as corrected to take it back' end"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat(coalesce(wine.display_name, 'A bottle'), ' (bottle ', bottle_id, ') is recorded as ', said, '. ', what_to_do, ', under the same event_id: of two lines with one id the later counts.')"}]}

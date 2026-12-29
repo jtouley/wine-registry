@@ -13,7 +13,7 @@ models:
   columns:
   - name: photo_sha256
     data_type: varchar
-    description: The photo.
+    description: SHA-256 of the raw image bytes, in lower-case hex.
   - name: labels
     data_type: varchar
     description: Its wine labels, in their order.

@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_rule_questions
+name: "Wines with a grape that their place does not allow"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine in the cellar with a stated grape that is not on the list of its place."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_rule_questions
+    physicalName: int_rule_questions
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_compared_grapes}
+      - {property: matching, value: [{model: int_short_for_allowed, "on": {wine_id: wine_id, place: place}, rows: drop}]}
+      - {property: grain, value: [wine_id, display_name, place_name]}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: display_name, required: true}
+      - {name: place_name, required: true}
+      - {name: grapes, logicalType: string, physicalType: VARCHAR, required: true, description: "These grapes.", customProperties: [{property: expression, value: "string_agg(grape_name, ', ' order by grape_name)"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat(display_name, ': ', grapes, ' is not in the EU register''s list of grapes for ', place_name, '.')"}]}

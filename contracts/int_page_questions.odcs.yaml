@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_questions
+name: "Wines of which a page says otherwise"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine with pages that contradict the owner or the label."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_page_questions
+    physicalName: int_page_questions
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_contradictions}
+      - {property: joins, value: {wine: {model: int_asked_wines, "on": {wine_id: wine_id}}}}
+      - {property: filter, value: wine.display_name is not null}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: they_say, logicalType: string, physicalType: VARCHAR, required: true, description: "What the pages say.", customProperties: [{property: expression, value: "array_to_string(list_transform(list_sort(list(struct_pack(page := page, words := src.otherwise))), lambda one: concat(one.words, ' (', one.page, ')')), '; ')"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat('What is on record of ', min(wine.display_name), ' stands, but a page says otherwise: ', they_say, '. Look at the label.')"}]}

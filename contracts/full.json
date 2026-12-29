@@ -9555,6 +9555,237 @@
    ]
   },
   {
+   "id": "int_colour_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_colour_questions.odcs.yaml",
+   "name": "Wines whose colour is asked for",
+   "description": {
+    "purpose": "Each wine in the cellar whose colour is not on record, with what its place makes and what the wine goes without.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_colour_questions",
+     "model": "int_colour_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "either",
+       "type": "VARCHAR",
+       "description": "The colours of its place, one or the other.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "what_its_place_makes",
+       "type": "VARCHAR",
+       "description": "That in a sentence. Empty when they are not known.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "what_it_has",
+       "type": "VARCHAR",
+       "description": "What the wine has as long as its colour is not known.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "until_then",
+       "type": "VARCHAR",
+       "description": "What holds until somebody states it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_compared_grapes",
+   "version": "0.1.0",
+   "path": "contracts/int_compared_grapes.odcs.yaml",
+   "name": "Stated grapes beside the rules of their place",
+   "description": {
+    "purpose": "Each stated grape of a wine in the cellar whose place has a list of all the grapes that it allows.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "A list with gaps says nothing of a grape that is not in it, and an American viticultural area has none. Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_compared_grapes",
+     "model": "int_compared_grapes",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and grape.",
+     "key": [
+      "wine_id",
+      "place"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "The grape.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_name",
+       "type": "VARCHAR",
+       "description": "Name as commonly written.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "allowed",
+       "type": "VARCHAR[]",
+       "description": "Grapes the register names for the place.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_name",
+       "type": "VARCHAR",
+       "description": "Name as commonly written.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "display_name",
+       "type": "VARCHAR",
+       "description": "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_not_listed",
+       "type": "BOOLEAN",
+       "description": "The list of its place is whole, and it is not on it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_contradicted_bottles",
    "version": "0.1.0",
    "path": "contracts/int_contradicted_bottles.odcs.yaml",
@@ -10249,6 +10480,73 @@
    ]
   },
   {
+   "id": "int_dispute_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_dispute_questions.odcs.yaml",
+   "name": "Wines of which pages say different things",
+   "description": {
+    "purpose": "Each wine with facts of which pages of one kind say different things.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_dispute_questions",
+     "model": "int_dispute_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "disputed",
+       "type": "VARCHAR",
+       "description": "What the pages say of each fact.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_drink_windows",
    "version": "0.2.0",
    "path": "contracts/int_drink_windows.odcs.yaml",
@@ -10885,6 +11183,95 @@
        "type": "BOOLEAN",
        "description": "It was written after that.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_event_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_event_questions.odcs.yaml",
+   "name": "Bottles whose events contradict each other",
+   "description": {
+    "purpose": "Each bottle with events that contradict each other, and how to put that right.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_event_questions",
+     "model": "int_event_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per bottle.",
+     "key": [
+      "bottle_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "bottle_id",
+       "type": "VARCHAR",
+       "description": "The bottle.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine that the bottle holds. Of one whose log holds no event that can have happened, the wine that was named first.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "came_to",
+       "type": "VARCHAR",
+       "description": "What became of its order, where that is disputed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "what_to_do",
+       "type": "VARCHAR",
+       "description": "What was left out, and what to add.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -12068,6 +12455,109 @@
    ]
   },
   {
+   "id": "int_grape_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_grape_questions.odcs.yaml",
+   "name": "Wines with a grape that is not known",
+   "description": {
+    "purpose": "Each wine in the cellar with a stated grape that the ontology does not know.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_grape_questions",
+     "model": "int_grape_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_in_the_way",
+       "type": "BOOLEAN",
+       "description": "Something of the wine is missing because of it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "severity",
+       "type": "VARCHAR",
+       "description": "How much rests on it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "what_it_lacks",
+       "type": "VARCHAR",
+       "description": "What is missing, in words.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "another_way",
+       "type": "VARCHAR",
+       "description": "That a peak year would do as well.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_grape_spellings",
    "version": "0.2.0",
    "path": "contracts/int_grape_spellings.odcs.yaml",
@@ -12770,6 +13260,105 @@
        "type": "VARCHAR",
        "description": "What it reads.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_labels_settled",
+   "version": "0.1.0",
+   "path": "contracts/int_labels_settled.odcs.yaml",
+   "name": "Labels that are settled",
+   "description": {
+    "purpose": "Those that count: of a label by its number only what was said after the photo was last read, since an earlier reading had its own numbers.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_labels_settled",
+     "model": "int_labels_settled",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per line that names one.",
+     "key": [
+      "said_in",
+      "line_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "said_in",
+       "type": "VARCHAR",
+       "description": "Where it is said.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "event"
+        },
+        {
+         "value": "statement"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "line_id",
+       "type": "VARCHAR",
+       "description": "The line.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "photo_sha256",
+       "type": "VARCHAR",
+       "description": "The photo.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "raw_bottle_photos.photo_sha256"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "photo_label",
+       "type": "INTEGER",
+       "description": "The label's number on it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_the_whole_photo",
+       "type": "BOOLEAN",
+       "description": "It names no label: the photo was sent as one of a bottle, so all that is on it is of that bottle.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -13524,6 +14113,85 @@
    ]
   },
   {
+   "id": "int_maker_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_maker_questions.odcs.yaml",
+   "name": "Wines whose pages name another producer",
+   "description": {
+    "purpose": "Each wine in the cellar with pages of which nothing is used, because they name another producer.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_maker_questions",
+     "model": "int_maker_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine, when it is on record.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "named",
+       "type": "VARCHAR",
+       "description": "Who the pages name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "than_whom",
+       "type": "VARCHAR",
+       "description": "Which producers these are, beside the one on record.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_maker_titles",
    "version": "0.1.1",
    "path": "contracts/int_maker_titles.odcs.yaml",
@@ -13865,6 +14533,137 @@
    ]
   },
   {
+   "id": "int_named_bottles",
+   "version": "0.1.0",
+   "path": "contracts/int_named_bottles.odcs.yaml",
+   "name": "The bottles that are here, by name",
+   "description": {
+    "purpose": "Each bottle in the cellar or open with the name of its wine, for what may be missing of it.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_named_bottles",
+     "model": "int_named_bottles",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per bottle whose status is in_cellar or opened.",
+     "key": [
+      "bottle_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "bottle_id",
+       "type": "VARCHAR",
+       "description": "UUID of the physical bottle.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine in it, as last said.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "display_name",
+       "type": "VARCHAR",
+       "description": "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "storage_unit",
+       "type": "VARCHAR",
+       "description": "Where it is kept; null until it has been placed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "upstairs_pantry_fridge"
+        },
+        {
+         "value": "basement_fridge_1"
+        },
+        {
+         "value": "basement_fridge_2"
+        },
+        {
+         "value": "walk_in_cellar"
+        },
+        {
+         "value": "kitchen_fridge"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "purchase_price_usd",
+       "type": "DOUBLE",
+       "description": "Price paid, US dollars.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "merchant",
+       "type": "VARCHAR",
+       "description": "Shop it was bought from.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "photo_sha256",
+       "type": "VARCHAR",
+       "description": "Latest photo linked to the bottle.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_named_grapes",
    "version": "0.1.0",
    "path": "contracts/int_named_grapes.odcs.yaml",
@@ -13930,6 +14729,117 @@
        "type": "BOOLEAN",
        "description": "It is a kind of blend.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_named_labels",
+   "version": "0.1.0",
+   "path": "contracts/int_named_labels.odcs.yaml",
+   "name": "Labels that somebody spoke of",
+   "description": {
+    "purpose": "Each label of a photo that an event or a statement about a wine names since it was read.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_named_labels",
+     "model": "int_named_labels",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per line that names one.",
+     "key": [
+      "said_in",
+      "line_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "said_in",
+       "type": "VARCHAR",
+       "description": "Where it is said.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "event"
+        },
+        {
+         "value": "statement"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "line_id",
+       "type": "VARCHAR",
+       "description": "The line.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "photo_sha256",
+       "type": "VARCHAR",
+       "description": "The photo.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "raw_bottle_photos.photo_sha256"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "photo_label",
+       "type": "INTEGER",
+       "description": "The label's number on it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_the_whole_photo",
+       "type": "BOOLEAN",
+       "description": "It names no label: the photo was sent as one of a bottle, so all that is on it is of that bottle.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "recorded_at",
+       "type": "TIMESTAMP",
+       "description": "When the line was written, UTC.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -14509,6 +15419,71 @@
    ]
   },
   {
+   "id": "int_note_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_note_questions.odcs.yaml",
+   "name": "Tasting notes on bottles that are not on record",
+   "description": {
+    "purpose": "Each bottle that a tasting note names and no event does. One that was entered by mistake is not asked about.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_note_questions",
+     "model": "int_note_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per bottle.",
+     "key": [
+      "bottle_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "bottle_id",
+       "type": "VARCHAR",
+       "description": "The bottle tasted. Null for a wine that was never in the cellar.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "note_ids",
+       "type": "VARCHAR",
+       "description": "Its notes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_offered_grapes",
    "version": "0.1.0",
    "path": "contracts/int_offered_grapes.odcs.yaml",
@@ -14649,6 +15624,131 @@
        "type": "BIGINT",
        "description": "How many grapes the page names.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_order_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_order_questions.odcs.yaml",
+   "name": "Orders that should have come",
+   "description": {
+    "purpose": "Each order with bottles that should have arrived by now.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_order_questions",
+     "model": "int_order_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per order.",
+     "key": [
+      "order_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "order_id",
+       "type": "VARCHAR",
+       "description": "The order it came with, or is to come with; null for a bottle that was not ordered.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "bottles",
+       "type": "BIGINT",
+       "description": "How many are still on order.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "shop",
+       "type": "VARCHAR",
+       "description": "The shop.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ordered_on",
+       "type": "DATE",
+       "description": "The day it was ordered.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "due",
+       "type": "DATE",
+       "description": "The day by which all of it should have come. Null when nobody said.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wines",
+       "type": "VARCHAR",
+       "description": "What was ordered.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_overdue",
+       "type": "BOOLEAN",
+       "description": "That day is over.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -19547,6 +20647,73 @@
    ]
   },
   {
+   "id": "int_page_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_page_questions.odcs.yaml",
+   "name": "Wines of which a page says otherwise",
+   "description": {
+    "purpose": "Each wine with pages that contradict the owner or the label.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_page_questions",
+     "model": "int_page_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "they_say",
+       "type": "VARCHAR",
+       "description": "What the pages say.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_page_readings",
    "version": "0.3.0",
    "path": "contracts/int_page_readings.odcs.yaml",
@@ -22988,6 +24155,97 @@
    ]
   },
   {
+   "id": "int_peak_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_peak_questions.odcs.yaml",
+   "name": "Wines whose stated peak years contradict each other",
+   "description": {
+    "purpose": "Each wine in the cellar with stated peak years of which one or both were left out.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_peak_questions",
+     "model": "int_peak_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "contradicts",
+       "type": "VARCHAR",
+       "description": "What they contradict.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "stated",
+       "type": "VARCHAR",
+       "description": "The years as they were stated.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "left_out",
+       "type": "VARCHAR",
+       "description": "Those that do not count.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_photo_facts",
    "version": "0.1.0",
    "path": "contracts/int_photo_facts.odcs.yaml",
@@ -23152,7 +24410,7 @@
       {
        "name": "photo_sha256",
        "type": "VARCHAR",
-       "description": "The photo.",
+       "description": "SHA-256 of the raw image bytes, in lower-case hex.",
        "required": true,
        "unique": true,
        "references": [],
@@ -23289,6 +24547,95 @@
        "type": "VARCHAR",
        "description": "The wine of that bottle.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_photo_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_photo_questions.odcs.yaml",
+   "name": "Photos that were not read",
+   "description": {
+    "purpose": "Each photo of which nothing, or not everything, could be read.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "The bottles nobody could read are on no record, so they are asked about even when the others are gone. Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_photo_questions",
+     "model": "int_photo_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per photo.",
+     "key": [
+      "photo_sha256"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "photo_sha256",
+       "type": "VARCHAR",
+       "description": "The photo.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "bottle_id",
+       "type": "VARCHAR",
+       "description": "The bottle it belongs to, when it is only one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine of that bottle.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "severity",
+       "type": "VARCHAR",
+       "description": "How much rests on it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -26777,6 +28124,71 @@
    ]
   },
   {
+   "id": "int_producer_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_producer_questions.odcs.yaml",
+   "name": "Photos with a label without a producer",
+   "description": {
+    "purpose": "Each photo with a label without a producer, of a wine that the owner has, had or drank, as long as nobody said who made it.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_producer_questions",
+     "model": "int_producer_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per photo.",
+     "key": [
+      "photo_sha256"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "photo_sha256",
+       "type": "VARCHAR",
+       "description": "SHA-256 of the raw image bytes, in lower-case hex.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "labels",
+       "type": "VARCHAR",
+       "description": "What could be read of them.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_published_once",
    "version": "0.1.0",
    "path": "contracts/int_published_once.odcs.yaml",
@@ -27578,6 +28990,254 @@
        "type": "BOOLEAN",
        "description": "A window that opens before the vintage is of another wine, or misread.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_questions.odcs.yaml",
+   "name": "Every open question, whatever it is about",
+   "description": {
+    "purpose": "What somebody has to look at or say, one kind below the other.",
+    "usage": "mart_review_queue gives each its id.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_questions",
+     "model": "int_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per open question.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "kind",
+       "type": "VARCHAR",
+       "description": "What is open.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "unmatched_appellation",
+         "description": "The wine's appellation is not in dim_appellations. The wine is kept out of dim_wines until it is."
+        },
+        {
+         "value": "unknown_vintage",
+         "description": "Neither a vintage nor NV was stated."
+        },
+        {
+         "value": "unknown_colour",
+         "description": "Nobody stated the colour, and neither the label, the appellation nor the grape tells it. The wine has no structure and no computed window."
+        },
+        {
+         "value": "unknown_grape",
+         "description": "A stated grape is not in the ontology: a misread label, or a gap. The usual grapes of the place do not stand in for it, so without another stated grape the wine may have no structure and no window."
+        },
+        {
+         "value": "grape_not_stated",
+         "description": "Nobody stated the grape, and the place leaves too much open to take one for granted, so the wine has no structure, no window, or neither. One line for all of it."
+        },
+        {
+         "value": "no_ageing_curve",
+         "description": "Appellation, colour and vintage are known, but no ageing curve covers the wine, for example a sparkling wine from a place known for still ones. It has no drinking window until the owner states one."
+        },
+        {
+         "value": "missing_peak_year",
+         "description": "The owner stated only the first or only the last peak year, and no curve gives the other, so the wine has no drinking window."
+        },
+        {
+         "value": "contradictory_peak",
+         "description": "The peak years stated in several lines lie before the vintage or cross. The stronger one stands, the other was left out."
+        },
+        {
+         "value": "published_windows_disagree",
+         "description": "Published drinking windows share no year, or one page has two of the same voice, so none is used, or none of theirs meets the peak the owner stated, which stands."
+        },
+        {
+         "value": "page_of_another_producer",
+         "description": "A page names another producer than the one on record, or two pages name two while nobody stated one. Nothing of such a page is used."
+        },
+        {
+         "value": "pages_disagree",
+         "description": "Pages of one kind, the producer's own or all others, say different things about what nobody else states. None of it is used."
+        },
+        {
+         "value": "page_contradicts",
+         "description": "A page says something else than the owner or the label, whose word stands."
+        },
+        {
+         "value": "contradictory_event",
+         "description": "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, never acquired, both arrived and cancelled, or moved while it was on order. What cannot have happened was left out of its history."
+        },
+        {
+         "value": "mistake_in_doubt",
+         "description": "A bottle that was taken back as entered by mistake, and arrived, was opened, drunk or tasted by an entry written after that, on another computer. It stays out of the cellar until it is brought back."
+        },
+        {
+         "value": "note_without_bottle",
+         "description": "A tasting note about a bottle that is not on record. It was left out of fct_tasting_notes."
+        },
+        {
+         "value": "grape_not_authorised",
+         "description": "A stated grape is not in the EU register's list for the appellation: a misread label, or a gap in the ontology. The list is only compared where it is every grape the rules allow (dim_appellations.prescribed_is_complete)."
+        },
+        {
+         "value": "unplaced_bottle",
+         "description": "No storage unit recorded."
+        },
+        {
+         "value": "storage_name_taken",
+         "description": "Two storage units were given one name, each on another computer. The one that got it last has it; the other has none until it gets another."
+        },
+        {
+         "value": "missing_price"
+        },
+        {
+         "value": "missing_merchant"
+        },
+        {
+         "value": "no_photo",
+         "description": "No photo linked to the bottle."
+        },
+        {
+         "value": "near_duplicate_photo",
+         "description": "The photo looks like an earlier one: the same bottle twice?"
+        },
+        {
+         "value": "unread_photo",
+         "description": "The photo was refused, failed, illegible or not read."
+        },
+        {
+         "value": "missing_producer",
+         "description": "A label of a wine the owner has, had or drank names no producer, and nobody said who made it. No wine was recorded for it."
+        },
+        {
+         "value": "overdue_order",
+         "description": "What is still on order was to arrive by now, as it was said. An order of which nobody said when it is to arrive is not asked about."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "severity",
+       "type": "VARCHAR",
+       "description": "How much rests on it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "blocks_enrichment"
+        },
+        {
+         "value": "check"
+        },
+        {
+         "value": "missing_detail"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine concerned.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "bottle_id",
+       "type": "VARCHAR",
+       "description": "The bottle concerned.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "photo_sha256",
+       "type": "VARCHAR",
+       "description": "The photo concerned.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "order_id",
+       "type": "VARCHAR",
+       "description": "The order concerned.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "storage_unit",
+       "type": "VARCHAR",
+       "description": "The storage unit concerned.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "upstairs_pantry_fridge"
+        },
+        {
+         "value": "basement_fridge_1"
+        },
+        {
+         "value": "basement_fridge_2"
+        },
+        {
+         "value": "walk_in_cellar"
+        },
+        {
+         "value": "kitchen_fridge"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "What to look at, in words.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -28962,6 +30622,97 @@
    ]
   },
   {
+   "id": "int_rule_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_rule_questions.odcs.yaml",
+   "name": "Wines with a grape that their place does not allow",
+   "description": {
+    "purpose": "Each wine in the cellar with a stated grape that is not on the list of its place.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_rule_questions",
+     "model": "int_rule_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "display_name",
+       "type": "VARCHAR",
+       "description": "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_name",
+       "type": "VARCHAR",
+       "description": "Name as commonly written.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grapes",
+       "type": "VARCHAR",
+       "description": "These grapes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_scored_wines",
    "version": "0.2.0",
    "path": "contracts/int_scored_wines.odcs.yaml",
@@ -29087,6 +30838,88 @@
        "name": "is_blend",
        "type": "BOOLEAN",
        "description": "Its grape is a kind of blend.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_short_for_allowed",
+   "version": "0.1.0",
+   "path": "contracts/int_short_for_allowed.odcs.yaml",
+   "name": "Stated grapes that may be short for an allowed one",
+   "description": {
+    "purpose": "Each stated grape that the place does not list, and that can be the short name of one that it does.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_short_for_allowed",
+     "model": "int_short_for_allowed",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine, grape and what it may mean.",
+     "key": [
+      "wine_id",
+      "place",
+      "grape_id",
+      "may_mean"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "The grape or blend: a row of ontology_grapes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "may_mean",
+       "type": "VARCHAR",
+       "description": "The other grape: a row of ontology_grapes.",
        "required": true,
        "unique": false,
        "references": [],
@@ -34217,6 +36050,61 @@
          "description": "The same text stands under several vintages or wines, or the page does not say."
         }
        ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_window_questions",
+   "version": "0.1.0",
+   "path": "contracts/int_window_questions.odcs.yaml",
+   "name": "Wines whose published windows do not agree",
+   "description": {
+    "purpose": "Each wine in the cellar whose published drinking windows are not used, or none of which meets the peak that the owner stated.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_window_questions",
+     "model": "int_window_questions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "detail",
+       "type": "VARCHAR",
+       "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -45199,7 +47087,7 @@
   },
   {
    "id": "mart_review_queue",
-   "version": "0.4.0",
+   "version": "0.5.0",
    "path": "contracts/mart_review_queue.odcs.yaml",
    "name": "What needs a look",
    "description": {
@@ -51413,7 +53301,7 @@
   },
   {
    "id": "stg_extractions",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/stg_extractions.odcs.yaml",
    "name": "Labels that were read on a photo",
    "description": {
@@ -51440,7 +53328,7 @@
       {
        "name": "photo_sha256",
        "type": "VARCHAR",
-       "description": "The photo.",
+       "description": "SHA-256 of the raw image bytes, in lower-case hex.",
        "required": true,
        "unique": false,
        "references": [],
@@ -51451,7 +53339,7 @@
       },
       {
        "name": "label_number",
-       "type": "BIGINT",
+       "type": "INTEGER",
        "description": "Which label of the photo it is, from 1.",
        "required": true,
        "unique": false,
@@ -51687,6 +53575,59 @@
        "name": "closes_after",
        "type": "INTEGER",
        "description": "Years after the vintage at which it closes.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stg_photo_labels",
+   "version": "0.1.0",
+   "path": "contracts/stg_photo_labels.odcs.yaml",
+   "name": "The labels of a photo, as a list",
+   "description": {
+    "purpose": "What was read from each photo, taken out of its JSON as one list, in the order the labels stand in it.",
+    "usage": "stg_extractions has a row for each.",
+    "limitations": "A reading that holds no list is empty."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "stg_photo_labels",
+     "model": "stg_photo_labels",
+     "export_of": null,
+     "layer": "staging",
+     "description": "One row per photo that was read.",
+     "key": [
+      "photo_sha256"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "photo_sha256",
+       "type": "VARCHAR",
+       "description": "SHA-256 of the raw image bytes, in lower-case hex.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "labels",
+       "type": "STRUCT(producer VARCHAR, cuvee VARCHAR, vintage VARCHAR, appellation_label VARCHAR, not_wine VARCHAR)[]",
+       "description": "Each label as it was read.",
        "required": false,
        "unique": false,
        "references": [],

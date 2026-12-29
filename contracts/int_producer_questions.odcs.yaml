@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_producer_questions
+name: "Photos with a label without a producer"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each photo with a label without a producer, of a wine that the owner has, had or drank, as long as nobody said who made it."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_producer_questions
+    physicalName: int_producer_questions
+    physicalType: table
+    logicalType: object
+    description: "One row per photo."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: stg_extractions}
+      - {property: joins, value: {meant: {model: raw_label_purposes, "on": {photo_sha256: photo_sha256, photo_label: label_number}}}}
+      - {property: filter, value: "producer is null and not_wine is null and meant.purpose not in ('looking', 'ordered')"}
+      - {property: matching, value: [{model: int_labels_settled, "on": {photo_sha256: photo_sha256, photo_label: label_number}, rows: drop}, {model: int_labels_settled, "on": {photo_sha256: photo_sha256}, where: [is_of_the_whole_photo], rows: drop}]}
+      - {property: grain, value: [photo_sha256]}
+    properties:
+      - {name: photo_sha256, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: labels, logicalType: string, physicalType: VARCHAR, description: "What could be read of them.", customProperties: [{property: expression, value: "string_agg(nullif(concat_ws(' ', vintage, appellation_label, cuvee), ''), '; ' order by label_number)"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat('No producer could be read on the label of ', coalesce(labels, 'a wine'), ', so no wine was recorded. Who made it? Send the photo again with the producer.')"}]}

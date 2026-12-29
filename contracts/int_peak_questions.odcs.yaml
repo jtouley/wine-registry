@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_peak_questions
+name: "Wines whose stated peak years contradict each other"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine in the cellar with stated peak years of which one or both were left out."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_peak_questions
+    physicalName: int_peak_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_asked_wines}
+      - {property: joins, value: {claim: {model: int_wine_claims, "on": {wine_id: wine_id}}}}
+      - {property: filter, value: "is_here and (claim.peak_start is distinct from claim.stated_peak_start or claim.peak_end is distinct from claim.stated_peak_end)"}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: contradicts, logicalType: string, physicalType: VARCHAR, required: true, description: "What they contradict.", customProperties: [{property: expression, value: "case when least(claim.stated_peak_start, claim.stated_peak_end) < claim.vintage then 'its vintage' else 'each other' end"}]}
+      - {name: stated, logicalType: string, physicalType: VARCHAR, required: true, description: "The years as they were stated.", customProperties: [{property: expression, value: "concat_ws(' and ', claim.stated_peak_start || ' as the first', claim.stated_peak_end || ' as the last')"}]}
+      - {name: left_out, logicalType: string, physicalType: VARCHAR, required: true, description: "Those that do not count.", customProperties: [{property: expression, value: "concat_ws(' and ', case when claim.peak_start is null then claim.stated_peak_start end, case when claim.peak_end is null then claim.stated_peak_end end)"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat('The peak years stated for ', display_name, ' contradict ', contradicts, ': ', stated, '. Left out: ', left_out, '. State both years again.')"}]}

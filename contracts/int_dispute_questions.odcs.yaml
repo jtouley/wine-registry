@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_dispute_questions
+name: "Wines of which pages say different things"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine with facts of which pages of one kind say different things."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_dispute_questions
+    physicalName: int_dispute_questions
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_disputes}
+      - {property: joins, value: {wine: {model: int_asked_wines, "on": {wine_id: wine_id}}}}
+      - {property: filter, value: wine.display_name is not null}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: disputed, logicalType: string, physicalType: VARCHAR, required: true, description: "What the pages say of each fact.", customProperties: [{property: expression, value: "string_agg(case fact when 'appellation_label' then 'Place' when 'abv' then 'Alcohol, percent' when 'grape_shares' then 'Shares of the grapes' else upper(fact[1]) || fact[2:] end || ': ' || said, '; ' order by fact)"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat('Pages say different things about ', min(wine.display_name), ', so none of it is used. ', disputed, '. Look at the label.')"}]}

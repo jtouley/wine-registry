@@ -119,6 +119,18 @@ models:
       int_entries_of_the_mistaken: {+materialized: view}
       int_grape_spellings: {+materialized: view}
       int_bottle_advice: {+materialized: view}
+      int_colour_questions: {+materialized: view}
+      int_compared_grapes: {+materialized: view}
+      int_event_questions: {+materialized: view}
+      int_grape_questions: {+materialized: view}
+      int_labels_settled: {+materialized: view}
+      int_named_bottles: {+materialized: view}
+      int_named_labels: {+materialized: view}
+      int_peak_questions: {+materialized: view}
+      int_photo_questions: {+materialized: view}
+      int_questions: {+materialized: view}
+      int_short_for_allowed: {+materialized: view}
+      int_window_questions: {+materialized: view}
       int_wine_statement_grapes: {+materialized: view}
       int_faulty_bottles: {+materialized: view}
       int_contradictions: {+materialized: view}

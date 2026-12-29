@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_labels_settled
+name: "Labels that are settled"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Those that count: of a label by its number only what was said after the photo was last read, since an earlier reading had its own numbers."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_labels_settled
+    physicalName: int_labels_settled
+    physicalType: view
+    logicalType: object
+    description: "One row per line that names one."
+    dataGranularityDescription: "One row per said_in and line_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_named_labels}
+      - {property: joins, value: {photo: {model: raw_bottle_photos, "on": {photo_sha256: photo_sha256}}}}
+      - {property: filter, value: is_of_the_whole_photo or recorded_at > photo.ingested_at}
+    properties:
+      - {name: said_in, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: line_id, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: photo_sha256, required: true, relationships: [{to: raw_bottle_photos.photo_sha256}]}
+      - {name: photo_label}
+      - {name: is_of_the_whole_photo, required: true}

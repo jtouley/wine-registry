@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_maker_questions
+name: "Wines whose pages name another producer"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine in the cellar with pages of which nothing is used, because they name another producer."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_maker_questions
+    physicalName: int_maker_questions
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_makers}
+      - {property: joins, value: {wine: {model: int_asked_wines, "on": {wine_id: wine_id}}}}
+      - {property: filter, value: is_of_another and wine.is_here}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: named, logicalType: string, physicalType: VARCHAR, required: true, description: "Who the pages name.", customProperties: [{property: expression, value: "array_to_string(list_sort(list(distinct concat('\"', replace(maker, '\"', ''''), '\" (', url, ')'))), '; ')"}]}
+      - {name: than_whom, logicalType: string, physicalType: VARCHAR, required: true, description: "Which producers these are, beside the one on record.", customProperties: [{property: expression, value: "'another producer than ' || min(wine.producer)"}, {property: default, value: different producers}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat('Nothing is used of what these pages say of ', min(wine.display_name), ', because they name ', than_whom, ': ', named, '. Look at the label, and say who made it.')"}]}

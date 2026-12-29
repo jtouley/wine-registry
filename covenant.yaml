@@ -22,7 +22,7 @@ build: {served_layers: [mart]}
 layer_exceptions:
   int_outside_similarities: "reads the marts dim_reference_wines and mart_palate"
   int_first_lines: "reads every line of raw_bottle_events and raw_tasting_notes with staged(): the base models keep the last one, not when it was first said"
-sql_functions: [array_cosine_similarity, array_extract, array_to_string, concat_ws, flatten, format, list, list_append,
+sql_functions: [array_cosine_similarity, array_extract, array_to_string, concat_ws, flatten, format, json_transform, list, list_append,
   list_concat, list_position, list_where, map, map_contains, map_extract_value, map_keys, map_values, nfc_normalize, range,
   regexp_extract_all, row, sha256, string_split, strip_accents, struct_pack, to_json]
 # What a contract may name with a $: a variable that the build gets from config/, ontology/ or the clock.
@@ -109,7 +109,6 @@ sql:
     - {kind: by_hand, model: int_buying_families, what: recursive, reason: "a line replaces one that replaced another, any number of times"}
     - {kind: by_hand, model: int_taste_versions, what: recursive, reason: "a remark takes the place of one that took another's, any number of times"}
     - {kind: by_hand, model: int_first_lines, what: files, reason: "reads every line of the lake, to know when something was first said"}
-    - {kind: by_hand, model: stg_extractions, what: parsing, reason: "takes the labels out of the JSON that was read from a photo"}
     - {kind: by_hand, model: stg_page_windows, what: parsing, reason: "takes the drinking windows out of the JSON that was read from a page"}
     - {kind: by_hand, model: int_label_readings, what: parsing, reason: "takes a label apart into the ways it can be read"}
     - {kind: by_hand, model: int_label_blend_names, what: parsing, reason: "looks for the name of a blend at the end of a name, and for that of a grape beside it"}

@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_note_questions
+name: "Tasting notes on bottles that are not on record"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each bottle that a tasting note names and no event does. One that was entered by mistake is not asked about."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_note_questions
+    physicalName: int_note_questions
+    physicalType: table
+    logicalType: object
+    description: "One row per bottle."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_tasting_notes}
+      - {property: filter, value: stands(taken_back) and bottle_id is not null}
+      - {property: matching, value: [{model: int_bottles, "on": {bottle_id: bottle_id}, rows: drop}, {model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: drop}]}
+      - {property: grain, value: [bottle_id]}
+    properties:
+      - {name: bottle_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: note_ids, logicalType: string, physicalType: VARCHAR, required: true, description: "Its notes.", customProperties: [{property: expression, value: "string_agg(note_id, ', ' order by note_id)"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat('Bottle ', bottle_id, ' is not on record, but has a tasting note, which is left out (note_id ', note_ids, '). Add its acquired event, or add the note again with the right bottle_id, under the same note_id: of two lines with one id the later counts.')"}]}
