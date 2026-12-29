@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_web_pages
 name: "What was read on web pages"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -23,7 +23,7 @@ schema:
     properties:
       - {name: reading_id, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: finding_id, required: true, description: "The page, the wine and the year."}
-      - {name: wine_id, description: "The wine, when it is on record.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, description: "The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines leaves such a page out."}
       - {name: wine_name, description: "Producer and wine, as the page has them."}
       - {name: url, description: "Vivino page."}
       - {name: publisher, description: "Who publishes it."}

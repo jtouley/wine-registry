@@ -1481,6 +1481,7 @@ def make_odd_cellar(root: Path) -> OddCellar:
         patch.setattr(warehouse, "_time_zone", lambda: "America/New_York")
         warehouse.build(first, AS_OF)
         first.append("raw_bottle_events", odd_events())
+        first.append("raw_web_facts", [CRITICS_PAGE | {"finding_id": "d" * 64, "wine_id": "only-a-mistake"}])
         back = event("brought-back", "entered_by_mistake", 2) | {"event_type": "corrected"}
         first.append("raw_bottle_events", [back | {"recorded_at": NOW + timedelta(days=3)}])
         about = {"note_text": "marn"}
@@ -1490,7 +1491,10 @@ def make_odd_cellar(root: Path) -> OddCellar:
                 note(n, b, 8, **about)
                 for n, b in (("lost", "nowhere"), ("kept", "drunk-twice"), ("no", "mistaken"))
             ]
-            + [note("late", IN_DOUBT, 8, recorded_at=NOW + timedelta(days=5))],
+            + [
+                note("late", IN_DOUBT, 8, recorded_at=NOW + timedelta(days=5)),
+                note("of no record", None, 8, wine_id="nobody-named-it", own_bottle=True),
+            ],
         )
         late = NOW + timedelta(days=5)
         for days, taken_back in enumerate((None, True)):
@@ -1731,6 +1735,12 @@ def test_what_was_entered_by_mistake_is_nowhere_and_nothing_is_asked_about_it(od
     assert not built.all("mart_review_queue", item_id=f"near_duplicate_photo:{SHA['like-failed']}")
     back = built.one("fct_cellar_inventory", bottle_id=bottle("brought-back"), is_current=True)
     assert (back["status"], back["wine_id"]) == ("opened", "burgundy")
+
+
+@dbt
+def test_a_tasting_of_a_wine_that_is_not_on_record_stops_nothing(odd_cellar: OddCellar):
+    row = odd_cellar.built.one("fct_tasting_notes", note_id=bottle("note of no record"))
+    assert row["wine_id"] == "nobody-named-it"
 
 
 @dbt
@@ -2695,16 +2705,23 @@ def test_each_open_shop_is_listed_once(built_cellar: BuiltCellar):
     }
 
 
+def builds_noted(
+    built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Lake, list[date]]:
+    """A copy of the lake on the day it was built, and the day of every build that is asked for from now on."""
+    lake, built = Lake(tmp_path / "lake"), list[date]()
+    shutil.copytree(built_cellar.copy.root, lake.root)
+    # Called without leave to download: a question or a new bottle does not wait for the network.
+    monkeypatch.setattr(warehouse, "_build", lambda _, as_of, lock: built.append(as_of))
+    monkeypatch.setenv("WINE_REGISTRY_AS_OF", LATER.isoformat())
+    return lake, built
+
+
 @dbt
 def test_it_is_only_rebuilt_when_something_changed(
     built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    lake = Lake(tmp_path / "lake")
-    shutil.copytree(built_cellar.copy.root, lake.root)
-    built: list[date] = []
-    # Called without leave to download: a question or a new bottle does not wait for the network.
-    monkeypatch.setattr(warehouse, "_build", lambda _, as_of, lock: built.append(as_of))
-    monkeypatch.setenv("WINE_REGISTRY_AS_OF", LATER.isoformat())
+    lake, built = builds_noted(built_cellar, tmp_path, monkeypatch)
     warehouse.ensure_fresh(lake)
     assert built == []
     monkeypatch.setenv("WINE_REGISTRY_AS_OF", "2035-06-16")
@@ -2717,6 +2734,37 @@ def test_it_is_only_rebuilt_when_something_changed(
     lake.append("raw_bottle_events", [event("another", "acquired", 0, "peak")])
     warehouse.ensure_fresh(lake)
     assert len(built) == 3
+
+
+def test_the_build_that_somebody_went_back_to_stays_until_something_changes(
+    built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    lake, built = builds_noted(built_cellar, tmp_path, monkeypatch)
+    with builds.in_use(lake) as new:
+        assert new
+        older = builds.folder_of(lake) / "older"
+        shutil.copytree(new.folder, older)
+        older.joinpath("manifest.json").write_text(
+            json.dumps({**new.manifest, "raw_sha256": "of fewer lines", "built_at": "before"})
+        )
+        builds._point(lake, new.folder.name, "older")
+        assert warehouse.go_back(lake) == "before"
+        warehouse.ensure_fresh(lake)
+        assert built == [], "nothing changed since"
+        assert warehouse.go_back(lake) == new.manifest["built_at"]
+        warehouse.ensure_fresh(lake)
+        assert built == []
+        assert warehouse.go_back(lake) == "before"
+        lake.append("raw_bottle_events", [event("another", "acquired", 0, "peak")])
+        warehouse.ensure_fresh(lake)
+        assert built == [LATER]
+        # A build that this version can't read is not put in use: every question would fail.
+        warehouse.go_back(lake)
+        (older / "mart_drink_now.parquet").unlink()
+        with pytest.raises(warehouse.WarehouseError, match="another version"):
+            warehouse.go_back(lake)
+        with builds.in_use(lake) as still:
+            assert still and still.folder == new.folder
 
 
 def test_tables_of_another_zone_are_not_fresh(

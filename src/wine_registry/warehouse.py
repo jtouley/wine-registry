@@ -23,7 +23,7 @@ import uuid
 import warnings
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from functools import partial
@@ -105,13 +105,16 @@ def ensure_fresh(lake: Lake) -> None:
 
 
 def go_back(lake: Lake) -> str:
-    """Put the build before this one in use again; returns when it was made. The next build goes on from today's lines.
+    """Put the build before this one in use again; returns when it was made. It stays until something changes, and the
+    next build goes on from today's lines.
 
-    Raises WarehouseError when there is none. Going back twice is where it was.
+    Raises WarehouseError when there is none that this version can read. Going back twice is where it was.
     """
     with _lock(lake):
         if (build := builds.the_one_before(lake)) is None:
             raise WarehouseError("there is no build before the one in use")
+        with closing(duckdb.connect()) as con:
+            _add_marts(con, build)
         builds.put_in_use(lake, build.folder, made_now=False)
     return str(build.manifest["built_at"])
 
@@ -127,16 +130,20 @@ def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
             raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
         build, handle = held
         weakref.finalize(con, os.close, handle)  # no build clears these tables while the connection is there
-        for name in contracts.names("mart"):
-            if not (path := build.table(name)).exists() or not add_view(con, name, path):
-                raise WarehouseError(
-                    "the tables were built by another version of wine-registry: run `wine-registry build` to rebuild them"
-                )
+        _add_marts(con, build)
         add_queries(con, dict.fromkeys(build.queries, build.folder))
     except WarehouseError:
         con.close()
         raise
     return con
+
+
+def _add_marts(con: duckdb.DuckDBPyConnection, build: builds.Build) -> None:
+    for name in contracts.names("mart"):
+        if not (path := build.table(name)).exists() or not add_view(con, name, path):
+            raise WarehouseError(
+                "the tables were built by another version of wine-registry: run `wine-registry build` to rebuild them"
+            )
 
 
 def add_queries(con: duckdb.DuckDBPyConnection, folders: Mapping[str, Path]) -> None:
@@ -510,16 +517,20 @@ def _key(start: str, files: Iterable[Path]) -> str:
 
 
 def _is_fresh(lake: Lake, as_of: date) -> bool:
+    """Whether the tables are of now, or somebody went back from tables that are: then the older ones stay."""
     with builds.in_use(lake) as build:
-        manifest = dict(build.manifest) if build else {}
+        manifests = [dict(build.manifest)] if build else []
+    if left := builds.left(lake):
+        manifests.append(dict(left.manifest))
     wanted = {
         "as_of": as_of.isoformat(),
         "time_zone": _time_zone(),  # the tables say of some days which they were
         "raw_sha256": lake.fingerprint(),
         "definitions_sha256": definitions(lake),
     }
-    same = all(manifest.get(k) == v for k, v in wanted.items())
-    return same and {*manifest["tables"]} == {*contracts.names("mart")} and builds.is_whole(lake)
+    marts = {*contracts.names("mart")}
+    same = any(all(m.get(k) == v for k, v in wanted.items()) and {*m["tables"]} == marts for m in manifests)
+    return same and builds.is_whole(lake)
 
 
 def _lock(lake: Lake) -> AbstractContextManager[int]:

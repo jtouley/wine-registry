@@ -18,7 +18,8 @@ models:
     description: The page, the wine and the year.
   - name: wine_id
     data_type: varchar
-    description: The wine, when it is on record.
+    description: 'The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines
+      leaves such a page out.'
   - name: wine_name
     data_type: varchar
     description: Producer and wine, as the page has them.

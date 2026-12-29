@@ -171,7 +171,7 @@ def test_a_build_that_is_cut_off_while_it_goes_live_leaves_one_whole_build(
 ):
     use(lake, make("first"))
 
-    def cut(*_: object) -> None:
+    def cut(*_: object, **__: object) -> None:
         raise OSError("no power")
 
     new = make("second")

@@ -101,7 +101,7 @@ def put_in_use(lake: Lake, folder: Path, *, made_now: bool) -> None:
     before = named.get("in_use") if named.get("in_use") != folder.name else named.get("before")
     # Without a manifest a program from before the folders waits, and does not read tables of two builds.
     (lake.root / MANIFEST).unlink(missing_ok=True)
-    _point(lake, folder.name, before)
+    _point(lake, folder.name, before, left=None if made_now else named.get("in_use"))
     if made_now:
         _put(folder_of(lake) / _MADE_LAST, folder.name)
     _name_again(lake, folder)
@@ -117,6 +117,11 @@ def is_whole(lake: Lake) -> bool:
 def the_one_before(lake: Lake) -> Build | None:
     """The build that was in use before this one, if it is still here."""
     return _named(lake, _pointed_at(lake).get("before"))
+
+
+def left(lake: Lake) -> Build | None:
+    """The build that somebody went back from to the one in use. None when the one in use was put there by a build."""
+    return _named(lake, _pointed_at(lake).get("left"))
 
 
 def made_last(lake: Lake) -> Build | None:
@@ -186,6 +191,8 @@ def _of_another_version(lake: Lake) -> Path | None:
                 shutil.rmtree(aside, ignore_errors=True)
                 if not (folder / MANIFEST).is_file():  # nor did another program do it meanwhile
                     return None
+    if now := _now(lake):  # a build went live meanwhile, and says itself which one was before it
+        return now
     _point(lake, folder.name, _pointed_at(lake).get("in_use"))
     return folder
 
@@ -217,8 +224,8 @@ def _pointed_at(lake: Lake) -> Mapping[str, str | None]:
     return _read(folder_of(lake) / _IN_USE) or {}
 
 
-def _point(lake: Lake, name: str, before: str | None) -> None:
-    _put(folder_of(lake) / _IN_USE, json.dumps({"in_use": name, "before": before}))
+def _point(lake: Lake, name: str, before: str | None, left: str | None = None) -> None:
+    _put(folder_of(lake) / _IN_USE, json.dumps({"in_use": name, "before": before, "left": left}))
 
 
 def _put(path: Path, text: str) -> None:

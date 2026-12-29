@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_web_pages
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reading_id
     data_type: varchar
@@ -18,7 +18,8 @@ models:
     description: The page, the wine and the year.
   - name: wine_id
     data_type: varchar
-    description: The wine, when it is on record.
+    description: 'The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines
+      leaves such a page out.'
   - name: wine_name
     data_type: varchar
     description: Producer and wine, as the page has them.
@@ -112,10 +113,6 @@ models:
           from (select (select count(*) FILTER (WHERE "finding_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_finding_id)') else not (value = 0.0) end
           union all
-          select 'wine_id_in_int_wine_claims' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} as child where child."wine_id" is not null and not exists (select 1 from {int_wine_claims} as parent where parent."wine_id" = child."wine_id"))) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (wine_id_in_int_wine_claims)') else not (value = 0.0) end
-          union all
           select 'not_null_has_windows' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "has_windows" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_has_windows)') else not (value = 0.0) end
@@ -131,8 +128,6 @@ models:
           select 'enum_about' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "about" IS NOT NULL AND "about" NOT IN ('this_wine', 'any_vintage', 'other_vintage', 'other_wine', 'unclear')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_about)') else not (value = 0.0) end
-        reads:
-          '{int_wine_claims}': int_wine_claims
       config:
         severity: error
         meta:

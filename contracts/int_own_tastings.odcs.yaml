@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_own_tastings
 name: "Tastings of the owner's own bottles"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -22,4 +22,4 @@ schema:
       - {property: filter, value: own_bottle}
     properties:
       - {name: note_id, required: true, description: "The tasting.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: wine_id, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_id, required: true, description: "The wine, as the tasting has it. It need not be on record."}

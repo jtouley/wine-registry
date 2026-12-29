@@ -14966,7 +14966,7 @@
       {
        "name": "wine_id",
        "type": "VARCHAR",
-       "description": "The wine, when it is on record.",
+       "description": "The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines leaves such a page out.",
        "required": true,
        "unique": true,
        "references": [
@@ -19035,7 +19035,7 @@
   },
   {
    "id": "int_own_tastings",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_own_tastings.odcs.yaml",
    "name": "Tastings of the owner's own bottles",
    "description": {
@@ -19073,12 +19073,10 @@
       {
        "name": "wine_id",
        "type": "VARCHAR",
-       "description": "The wine: a row of int_wine_claims.",
+       "description": "The wine, as the tasting has it. It need not be on record.",
        "required": true,
        "unique": false,
-       "references": [
-        "int_wine_claims.wine_id"
-       ],
+       "references": [],
        "enum": [],
        "classification": null,
        "only_warns": [],
@@ -21273,7 +21271,7 @@
       {
        "name": "wine_id",
        "type": "VARCHAR",
-       "description": "The wine, when it is on record.",
+       "description": "The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines leaves such a page out.",
        "required": false,
        "unique": false,
        "references": [
@@ -21727,7 +21725,7 @@
       {
        "name": "wine_id",
        "type": "VARCHAR",
-       "description": "The wine, when it is on record.",
+       "description": "The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines leaves such a page out.",
        "required": false,
        "unique": false,
        "references": [
@@ -23718,7 +23716,7 @@
       {
        "name": "wine_id",
        "type": "VARCHAR",
-       "description": "The wine, when it is on record.",
+       "description": "The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines leaves such a page out.",
        "required": false,
        "unique": false,
        "references": [
@@ -37593,7 +37591,7 @@
   },
   {
    "id": "int_web_pages",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_web_pages.odcs.yaml",
    "name": "What was read on web pages",
    "description": {
@@ -37643,12 +37641,10 @@
       {
        "name": "wine_id",
        "type": "VARCHAR",
-       "description": "The wine, when it is on record.",
+       "description": "The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines leaves such a page out.",
        "required": false,
        "unique": false,
-       "references": [
-        "int_wine_claims.wine_id"
-       ],
+       "references": [],
        "enum": [],
        "classification": null,
        "only_warns": [],
@@ -49791,7 +49787,7 @@
       {
        "name": "wine_id",
        "type": "VARCHAR",
-       "description": "The wine, when it is on record.",
+       "description": "The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines leaves such a page out.",
        "required": false,
        "unique": false,
        "references": [],
