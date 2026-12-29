@@ -23067,7 +23067,7 @@
   },
   {
    "id": "int_page_terms",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_page_terms.odcs.yaml",
    "name": "The terms that stand in each page",
    "description": {
@@ -30606,7 +30606,7 @@
   },
   {
    "id": "int_reference_moves",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_reference_moves.odcs.yaml",
    "name": "How far each term of a review moves an axis",
    "description": {
@@ -47171,7 +47171,7 @@
   },
   {
    "id": "mart_cellar_current",
-   "version": "0.5.1",
+   "version": "0.6.0",
    "path": "contracts/mart_cellar_current.odcs.yaml",
    "name": "The cellar now",
    "description": {

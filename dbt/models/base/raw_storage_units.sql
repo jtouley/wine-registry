@@ -7,7 +7,7 @@ from (
         cast("storage_unit" as varchar) as "storage_unit",
         case when "recorded_at" is null or ((not regexp_matches(cast("recorded_at" as varchar), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') or regexp_matches(cast("recorded_at" as varchar), '( ?(Z|UTC|[-+]00(:?00)?))$')) and cast("recorded_at" as timestamp) = "recorded_at") then cast("recorded_at" as timestamp) else error('recorded_at: the file holds a value that is no TIMESTAMP') end as "recorded_at",
         cast("storage_name" as varchar) as "storage_name",
-        cast("storage_temp_c" as double) as "storage_temp_c"
+        case when "storage_temp_c" is null or (case when typeof("storage_temp_c") = 'VARCHAR' then true else cast_to_type([cast("storage_temp_c" as double)], ["storage_temp_c"]) = ["storage_temp_c"] end) then cast("storage_temp_c" as double) else error('storage_temp_c: the file holds a value that is no DOUBLE') end as "storage_temp_c"
     from {{ staged('raw_storage_units') }}
 )
 qualify

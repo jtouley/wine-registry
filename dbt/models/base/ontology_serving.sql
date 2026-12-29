@@ -2,6 +2,6 @@
 -- Every column the contract lists. No filter, no dedupe.
 select
     cast("colour" as varchar) as "colour",
-    cast("serve_temp_min_c" as double) as "serve_temp_min_c",
-    cast("serve_temp_max_c" as double) as "serve_temp_max_c"
+    case when "serve_temp_min_c" is null or (case when typeof("serve_temp_min_c") = 'VARCHAR' then true else cast_to_type([cast("serve_temp_min_c" as double)], ["serve_temp_min_c"]) = ["serve_temp_min_c"] end) then cast("serve_temp_min_c" as double) else error('serve_temp_min_c: the file holds a value that is no DOUBLE') end as "serve_temp_min_c",
+    case when "serve_temp_max_c" is null or (case when typeof("serve_temp_max_c") = 'VARCHAR' then true else cast_to_type([cast("serve_temp_max_c" as double)], ["serve_temp_max_c"]) = ["serve_temp_max_c"] end) then cast("serve_temp_max_c" as double) else error('serve_temp_max_c: the file holds a value that is no DOUBLE') end as "serve_temp_max_c"
 from {{ staged('ontology_serving') }}

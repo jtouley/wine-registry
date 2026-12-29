@@ -21,7 +21,7 @@ from (
         cast("not_known" as varchar) as "not_known",
         cast("to_confirm" as varchar) as "to_confirm",
         case when "confirmed_on" is null or (cast("confirmed_on" as date) = "confirmed_on" and cast("confirmed_on" as date) = cast("confirmed_on" as timestamp)) then cast("confirmed_on" as date) else error('confirmed_on: the file holds a value that is no DATE') end as "confirmed_on",
-        cast("replaces" as varchar[]) as "replaces",
+        case when "replaces" is null or (case when typeof("replaces") = 'VARCHAR' then true else cast_to_type([cast("replaces" as varchar[])], ["replaces"]) = ["replaces"] end) then cast("replaces" as varchar[]) else error('replaces: the file holds a value that is no VARCHAR[]') end as "replaces",
         case when "taken_back" is null or (cast("taken_back" as boolean) = "taken_back") then cast("taken_back" as boolean) else error('taken_back: the file holds a value that is no BOOLEAN') end as "taken_back",
         case when "taken_back_on" is null or (cast("taken_back_on" as date) = "taken_back_on" and cast("taken_back_on" as date) = cast("taken_back_on" as timestamp)) then cast("taken_back_on" as date) else error('taken_back_on: the file holds a value that is no DATE') end as "taken_back_on",
         cast("taken_back_words" as varchar) as "taken_back_words"

@@ -3,5 +3,5 @@
 select
     cast("term" as varchar) as "term",
     cast("axis" as varchar) as "axis",
-    cast("effect" as double) as "effect"
+    case when "effect" is null or (case when typeof("effect") = 'VARCHAR' then true else cast_to_type([cast("effect" as double)], ["effect"]) = ["effect"] end) then cast("effect" as double) else error('effect: the file holds a value that is no DOUBLE') end as "effect"
 from {{ staged('taxonomy_terms') }}

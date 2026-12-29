@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: mart_cellar_current
-    contract_version: 0.5.1
+    contract_version: 0.6.0
   columns:
   - name: bottle_id
     data_type: varchar

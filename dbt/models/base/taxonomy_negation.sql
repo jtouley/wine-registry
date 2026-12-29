@@ -2,5 +2,5 @@
 -- Every column the contract lists. No filter, no dedupe.
 select
     cast("word" as varchar) as "word",
-    cast("factor" as double) as "factor"
+    case when "factor" is null or (case when typeof("factor") = 'VARCHAR' then true else cast_to_type([cast("factor" as double)], ["factor"]) = ["factor"] end) then cast("factor" as double) else error('factor: the file holds a value that is no DOUBLE') end as "factor"
 from {{ staged('taxonomy_negation') }}

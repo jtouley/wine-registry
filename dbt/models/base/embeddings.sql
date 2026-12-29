@@ -2,6 +2,6 @@
 -- Every column the contract lists. No filter, no dedupe.
 select
     cast("text_sha" as varchar) as "text_sha",
-    cast("embedding" as float[256]) as "embedding",
+    case when "embedding" is null or (case when typeof("embedding") = 'VARCHAR' then true else cast_to_type([cast("embedding" as float[256])], ["embedding"]) = ["embedding"] end) then cast("embedding" as float[256]) else error('embedding: the file holds a value that is no FLOAT[256]') end as "embedding",
     cast("embedding_model" as varchar) as "embedding_model"
 from {{ staged('embeddings') }}
