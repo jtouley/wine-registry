@@ -5503,6 +5503,191 @@
    ]
   },
   {
+   "id": "int_bottle_advice",
+   "version": "0.1.0",
+   "path": "contracts/int_bottle_advice.odcs.yaml",
+   "name": "What is said of each bottle",
+   "description": {
+    "purpose": "Why each bottle stands where it does in the queue, and what to watch for, in sentences and their parts.",
+    "usage": "mart_drink_now hands on the reason and the warning.",
+    "limitations": "A year that the owner did not state is called an estimate. Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_bottle_advice",
+     "model": "int_bottle_advice",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per bottle whose status is in_cellar or opened.",
+     "key": [
+      "bottle_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "bottle_id",
+       "type": "VARCHAR",
+       "description": "UUID of the physical bottle.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "open_reason",
+       "type": "VARCHAR",
+       "description": "For an open bottle: since when.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "past_reason",
+       "type": "VARCHAR",
+       "description": "For one that is past its window or was stored warm.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_reason",
+       "type": "VARCHAR",
+       "description": "For one at its peak or after it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "early_reason",
+       "type": "VARCHAR",
+       "description": "For one before its peak.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "lacks_a_year",
+       "type": "VARCHAR",
+       "description": "For one without a window: that its vintage is missing.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "lacks_a_place",
+       "type": "VARCHAR",
+       "description": "For one without a window: that its place is missing.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "lacks_a_curve",
+       "type": "VARCHAR",
+       "description": "For one without a window: that no curve is found for its grape or its colour.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "whose_years",
+       "type": "VARCHAR",
+       "description": "Whose years these are, where nothing is more pressing.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why it stands where it does, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "may_be_faded",
+       "type": "VARCHAR",
+       "description": "That the wine may be past its best before its time or by the years.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "how_to_serve_it_old",
+       "type": "VARCHAR",
+       "description": "How to serve a red wine after its peak.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "serving_warning",
+       "type": "VARCHAR",
+       "description": "What to watch for when opening it. Null for an open bottle.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_bottle_carried",
    "version": "0.3.1",
    "path": "contracts/int_bottle_carried.odcs.yaml",
@@ -6676,6 +6861,749 @@
        "type": "VARCHAR",
        "description": "The wine that was named last.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_bottle_readiness",
+   "version": "0.1.0",
+   "path": "contracts/int_bottle_readiness.odcs.yaml",
+   "name": "Where each bottle stands today",
+   "description": {
+    "purpose": "Each bottle that is in the cellar or open, with where it stands in the window of its wine, and what a sentence on it calls those years.",
+    "usage": "mart_cellar_current has the status, int_bottle_advice the sentences.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_bottle_readiness",
+     "model": "int_bottle_readiness",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per bottle whose status is in_cellar or opened.",
+     "key": [
+      "bottle_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "bottle_id",
+       "type": "VARCHAR",
+       "description": "UUID of the physical bottle.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine in it, as last said.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "storage_unit",
+       "type": "VARCHAR",
+       "description": "Where it is kept; null until it has been placed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "upstairs_pantry_fridge"
+        },
+        {
+         "value": "basement_fridge_1"
+        },
+        {
+         "value": "basement_fridge_2"
+        },
+        {
+         "value": "walk_in_cellar"
+        },
+        {
+         "value": "kitchen_fridge"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "rack_slot",
+       "type": "VARCHAR",
+       "description": "Place inside the unit; null after the bottle was put into a unit, until it is stated.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "storage_temp_c",
+       "type": "DOUBLE",
+       "description": "Temperature it is kept at, °C. Null for a bottle that never arrived.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "storage_temp_basis",
+       "type": "VARCHAR",
+       "description": "Who says so. Null for a bottle that never arrived.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "bottle",
+         "description": "The owner, of this bottle, while it stood where it is."
+        },
+        {
+         "value": "storage_unit",
+         "description": "The owner, of the unit it is kept in."
+        },
+        {
+         "value": "assumed",
+         "description": "Nobody: it is the default of raw_bottle_events."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "provenance_risk",
+       "type": "VARCHAR",
+       "description": "Known risk in how it was kept before purchase. Null when nobody stated it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "none"
+        },
+        {
+         "value": "retail_warm_shelf"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "display_name",
+       "type": "VARCHAR",
+       "description": "Vintage, producer, appellation, classification, cuvée and grape, for people. The grape only when a single one was stated and the name does not say it already. A colour in the name (Blanc) does not say it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "colour",
+       "type": "VARCHAR",
+       "description": "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "colour_basis",
+       "type": "VARCHAR",
+       "description": "Where the colour comes from. All but stated are inferred; likely_* are only likely, and are said so.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "stated",
+         "description": "Stated as the colour, by the owner or from a photo."
+        },
+        {
+         "value": "label",
+         "description": "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."
+        },
+        {
+         "value": "appellation",
+         "description": "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."
+        },
+        {
+         "value": "page",
+         "description": "On a page that the owner's assistant read. It counts where neither the owner nor the label tells the colour."
+        },
+        {
+         "value": "grape",
+         "description": "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."
+        },
+        {
+         "value": "likely_wine",
+         "description": "Most likely, never stated: the colour of most outside wines of the same maker, place and name (int_likely_colours)."
+        },
+        {
+         "value": "likely_place",
+         "description": "Most likely, never stated: the colour of most outside wines of its appellation (int_likely_colours)."
+        },
+        {
+         "value": "unknown",
+         "description": "No colour."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_sparkling",
+       "type": "BOOLEAN",
+       "description": "True for a sparkling or lightly sparkling wine: stated, else by a word of its label, else when its appellation makes no other. False also when nothing says.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage_status",
+       "type": "VARCHAR",
+       "description": "Whether the vintage is known.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "stated"
+        },
+        {
+         "value": "non_vintage"
+        },
+        {
+         "value": "not_on_label",
+         "description": "The owner says that the label states no year. Not known, and there is nothing to look at again."
+        },
+        {
+         "value": "unknown",
+         "description": "None of these was stated. No window is computed until the owner says which."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "appellation_id",
+       "type": "VARCHAR",
+       "description": "Resolved node of the ontology. Null when the label names none.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "VARCHAR",
+       "description": "Its place: the name of the resolved appellation, else as stated.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "lacks_grape",
+       "type": "BOOLEAN",
+       "description": "A known grape would tell more about it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "unknown_grapes",
+       "type": "VARCHAR[]",
+       "description": "Stated grapes that the ontology does not know, as stated. Nobody stated a grape when grapes and this list are both empty.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "serve_temp_min_c",
+       "type": "DOUBLE",
+       "description": "Serving temperature, lower end, °C. A stated end of the range moves the other one only when they would cross.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "serve_temp_max_c",
+       "type": "DOUBLE",
+       "description": "Serving temperature, upper end, °C.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "serve_temp_basis",
+       "type": "VARCHAR",
+       "description": "Where the serving temperature comes from; null without one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "stated"
+        },
+        {
+         "value": "appellation",
+         "description": "The style of its appellation."
+        },
+        {
+         "value": "grape",
+         "description": "The style of its main stated grape."
+        },
+        {
+         "value": "label",
+         "description": "The style of the kind of blend its label names."
+        },
+        {
+         "value": "colour",
+         "description": "The usual range of its colour, because no more is known about the wine."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "decant_minutes",
+       "type": "INTEGER",
+       "description": "Decanting time as stated; 0 for none.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "decant_is_stated",
+       "type": "BOOLEAN",
+       "description": "Somebody stated the decanting time.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "glass",
+       "type": "VARCHAR",
+       "description": "Glass to use. Null when no style covers the wine, as for a sparkling wine from a place whose style is that of its still wine.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "burgundy_bowl",
+         "description": "Wide, round red wine glass, as for Burgundy."
+        },
+        {
+         "value": "ap_white",
+         "description": "All-purpose white wine glass."
+        },
+        {
+         "value": "bordeaux",
+         "description": "Tall red wine glass, as for Bordeaux."
+        },
+        {
+         "value": "universal",
+         "description": "Any wine glass."
+        },
+        {
+         "value": "tulip",
+         "description": "Tall, narrow glass, as for Champagne."
+        },
+        {
+         "value": "dessert",
+         "description": "Small glass, as for sweet wine."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_from",
+       "type": "INTEGER",
+       "description": "First year it is ready to drink. Without another window the peak years are the window.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_from_is_estimate",
+       "type": "BOOLEAN",
+       "description": "Whether drink_from was worked out rather than stated by the owner. An owner's peak can still open with a year from the ageing curve. Null without a window.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_start",
+       "type": "INTEGER",
+       "description": "First peak year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_start_is_estimate",
+       "type": "BOOLEAN",
+       "description": "The same for peak_start.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_end",
+       "type": "INTEGER",
+       "description": "Last peak year.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_end_is_estimate",
+       "type": "BOOLEAN",
+       "description": "The same for peak_end.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_by",
+       "type": "INTEGER",
+       "description": "Last year before it is probably past its peak.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_by_is_estimate",
+       "type": "BOOLEAN",
+       "description": "The same for drink_by.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "window_source",
+       "type": "VARCHAR",
+       "description": "Where the window comes from.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "owner_override",
+         "description": "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."
+        },
+        {
+         "value": "published",
+         "description": "Windows that critics, shops or the producer published for this wine and vintage, from pages that were read: from the earliest first year to the latest last one, with the years they all share as the peak. window_note names each. Where two share no year, or one page has two of the same voice, none is used, and window_note says so."
+        },
+        {
+         "value": "appellation",
+         "description": "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."
+        },
+        {
+         "value": "vivino",
+         "description": "Vivino's drinking window for this wine and vintage."
+        },
+        {
+         "value": "grape",
+         "description": "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."
+        },
+        {
+         "value": "label",
+         "description": "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."
+        },
+        {
+         "value": "colour",
+         "description": "Vintage plus the ageing curve of every rosé or orange wine, where no stated grape and no named blend has one."
+        },
+        {
+         "value": "none",
+         "description": "No vintage, no colour or no curve; the window is null."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "whose_years_note",
+       "type": "VARCHAR",
+       "description": "Whose years those of its window are, in a sentence.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_open",
+       "type": "BOOLEAN",
+       "description": "It is open.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "open_since",
+       "type": "TIMESTAMP",
+       "description": "When it was opened, UTC. Null for a closed one, and when nobody said.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "at_risk",
+       "type": "BOOLEAN",
+       "description": "It stood on a warm shop shelf before it was bought.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "drink_status",
+       "type": "VARCHAR",
+       "description": "Where the bottle stands on as_of. Null when it has no window and no storage risk.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "HOLD",
+         "description": "Before drink_from."
+        },
+        {
+         "value": "EARLY_WINDOW",
+         "description": "Ready, before its peak."
+        },
+        {
+         "value": "PEAK",
+         "description": "Inside its peak years."
+        },
+        {
+         "value": "DRINK_SOON",
+         "description": "After its peak and not later than drink_by, or a bottle with a storage risk that is not past it."
+        },
+        {
+         "value": "PAST_PEAK",
+         "description": "After drink_by."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_past",
+       "type": "BOOLEAN",
+       "description": "It is past the last year of its window.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_in_its_last_peak_year",
+       "type": "BOOLEAN",
+       "description": "This year is the last of its peak.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_an_old_red",
+       "type": "BOOLEAN",
+       "description": "It is served as an old wine: after its peak, of a colour that throws a sediment. A style without a decanting time has none at any age, and what somebody stated of the wine stands.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_from",
+       "type": "VARCHAR",
+       "description": "What a sentence calls the first year of its peak: one that the owner did not state is called an estimate.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peak_to",
+       "type": "VARCHAR",
+       "description": "The same for the last year of its peak.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "window_to",
+       "type": "VARCHAR",
+       "description": "The same for the last year of its window.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "best_years",
+       "type": "VARCHAR",
+       "description": "What its best years are called. Who publishes one window says when to drink a wine, and nothing of a peak inside it.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -42109,7 +43037,7 @@
   },
   {
    "id": "mart_cellar_current",
-   "version": "0.5.0",
+   "version": "0.6.0",
    "path": "contracts/mart_cellar_current.odcs.yaml",
    "name": "The cellar now",
    "description": {
@@ -43065,7 +43993,7 @@
   },
   {
    "id": "mart_drink_now",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/mart_drink_now.odcs.yaml",
    "name": "What to drink now, and how to serve it",
    "description": {
@@ -43145,7 +44073,20 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -43157,7 +44098,40 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "stated",
+         "description": "Stated as the colour, by the owner or from a photo."
+        },
+        {
+         "value": "label",
+         "description": "A word of the appellation, the cuvée or the classification as stated, for example Blanc or Rosé."
+        },
+        {
+         "value": "appellation",
+         "description": "The only colour its appellation makes. Not when its stated grapes are all of another colour: one of the two is then wrong, and the colour stays unknown."
+        },
+        {
+         "value": "page",
+         "description": "On a page that the owner's assistant read. It counts where neither the owner nor the label tells the colour."
+        },
+        {
+         "value": "grape",
+         "description": "The colour its stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken for a red wine, except in a place known for rosé, where the colour stays unknown."
+        },
+        {
+         "value": "likely_wine",
+         "description": "Most likely, never stated: the colour of most outside wines of the same maker, place and name (int_likely_colours)."
+        },
+        {
+         "value": "likely_place",
+         "description": "Most likely, never stated: the colour of most outside wines of its appellation (int_likely_colours)."
+        },
+        {
+         "value": "unknown",
+         "description": "No colour."
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -43169,7 +44143,28 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "HOLD",
+         "description": "Before drink_from."
+        },
+        {
+         "value": "EARLY_WINDOW",
+         "description": "Ready, before its peak."
+        },
+        {
+         "value": "PEAK",
+         "description": "Inside its peak years."
+        },
+        {
+         "value": "DRINK_SOON",
+         "description": "After its peak and not later than drink_by, or a bottle with a storage risk that is not past it."
+        },
+        {
+         "value": "PAST_PEAK",
+         "description": "After drink_by."
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -43249,7 +44244,40 @@
        "required": true,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "owner_override",
+         "description": "The owner stated a peak year or both. The other years can still be estimates: see the *_is_estimate columns."
+        },
+        {
+         "value": "published",
+         "description": "Windows that critics, shops or the producer published for this wine and vintage, from pages that were read: from the earliest first year to the latest last one, with the years they all share as the peak. window_note names each. Where two share no year, or one page has two of the same voice, none is used, and window_note says so."
+        },
+        {
+         "value": "appellation",
+         "description": "Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the tier has none and nobody stated the grape, the curve of the grape that the rules of the place make its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino's window."
+        },
+        {
+         "value": "vivino",
+         "description": "Vivino's drinking window for this wine and vintage."
+        },
+        {
+         "value": "grape",
+         "description": "Vintage plus the ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."
+        },
+        {
+         "value": "label",
+         "description": "Vintage plus the ageing curve of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."
+        },
+        {
+         "value": "colour",
+         "description": "Vintage plus the ageing curve of every rosé or orange wine, where no stated grape and no named blend has one."
+        },
+        {
+         "value": "none",
+         "description": "No vintage, no colour or no curve; the window is null."
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -43261,7 +44289,23 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "upstairs_pantry_fridge"
+        },
+        {
+         "value": "basement_fridge_1"
+        },
+        {
+         "value": "basement_fridge_2"
+        },
+        {
+         "value": "walk_in_cellar"
+        },
+        {
+         "value": "kitchen_fridge"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -43297,7 +44341,20 @@
        "required": true,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "bottle",
+         "description": "The owner, of this bottle, while it stood where it is."
+        },
+        {
+         "value": "storage_unit",
+         "description": "The owner, of the unit it is kept in."
+        },
+        {
+         "value": "assumed",
+         "description": "Nobody: it is the default of raw_bottle_events."
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -43398,7 +44455,32 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "burgundy_bowl",
+         "description": "Wide, round red wine glass, as for Burgundy."
+        },
+        {
+         "value": "ap_white",
+         "description": "All-purpose white wine glass."
+        },
+        {
+         "value": "bordeaux",
+         "description": "Tall red wine glass, as for Bordeaux."
+        },
+        {
+         "value": "universal",
+         "description": "Any wine glass."
+        },
+        {
+         "value": "tulip",
+         "description": "Tall, narrow glass, as for Champagne."
+        },
+        {
+         "value": "dessert",
+         "description": "Small glass, as for sweet wine."
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}

@@ -118,6 +118,7 @@ models:
       # Cheap to work out and read once or twice: dbt needs longer to write a small table than these take to be read.
       int_entries_of_the_mistaken: {+materialized: view}
       int_grape_spellings: {+materialized: view}
+      int_bottle_advice: {+materialized: view}
       int_wine_statement_grapes: {+materialized: view}
       int_faulty_bottles: {+materialized: view}
       int_contradictions: {+materialized: view}

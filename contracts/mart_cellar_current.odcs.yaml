@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_cellar_current
 name: "The cellar now"
-version: 0.5.0
+version: 0.6.0
 status: draft
 domain: wine
 description:
@@ -20,6 +20,7 @@ schema:
       - {property: layer, value: mart}
       - {property: source, value: int_bottles}
       - {property: filter, value: is_here}
+      - {property: joins, value: {ready: {model: int_bottle_readiness, "on": {bottle_id: bottle_id}}}}
     properties:
       - {name: bottle_id, description: "UUID of the bottle.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
       - {name: wine_id, required: true, description: "The wine."}
@@ -100,17 +101,7 @@ schema:
       - name: window_override_reason
         description: "What the owner gave as a reason for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none."
         customProperties: [{property: from, value: int_drink_windows.window_override_reason}]
-      - name: drink_status
-        logicalType: string
-        physicalType: VARCHAR
-        description: "Where the bottle stands on as_of. Null when it has no window and no storage risk."
-        enum:
-          - {value: HOLD, description: "Before drink_from."}
-          - {value: EARLY_WINDOW, description: "Ready, before its peak."}
-          - {value: PEAK, description: "Inside its peak years."}
-          - {value: DRINK_SOON, description: "After its peak and not later than drink_by, or a bottle with a storage risk that is not past it."}
-          - {value: PAST_PEAK, description: "After drink_by."}
-        customProperties: [{property: expression, value: "case when year($as_of) > drink_by then 'PAST_PEAK' when provenance_risk = 'retail_warm_shelf' then 'DRINK_SOON' when year($as_of) < drink_from then 'HOLD' when year($as_of) < peak_start then 'EARLY_WINDOW' when year($as_of) <= peak_end then 'PEAK' when year($as_of) <= drink_by then 'DRINK_SOON' end"}]
+      - {name: drink_status, customProperties: [{property: from, value: ready.drink_status}]}
       - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.acidity}]}
       - {name: minerality, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.minerality}]}
       - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", logicalTypeOptions: {minimum: 0, maximum: 5}, customProperties: [{property: from, value: int_wine_enriched.body}]}

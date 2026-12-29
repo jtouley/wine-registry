@@ -49,7 +49,7 @@ select
     cast(j3."__j3_computed_peak_start" as integer) as "computed_peak_start",
     cast(j3."__j3_computed_peak_end" as integer) as "computed_peak_end",
     cast(j3."__j3_window_override_reason" as varchar) as "window_override_reason",
-    cast((case when year({{ covenant_setting(var("as_of"), "as_of", "DATE") }}) > drink_by then 'PAST_PEAK' when provenance_risk = 'retail_warm_shelf' then 'DRINK_SOON' when year({{ covenant_setting(var("as_of"), "as_of", "DATE") }}) < drink_from then 'HOLD' when year({{ covenant_setting(var("as_of"), "as_of", "DATE") }}) < peak_start then 'EARLY_WINDOW' when year({{ covenant_setting(var("as_of"), "as_of", "DATE") }}) <= peak_end then 'PEAK' when year({{ covenant_setting(var("as_of"), "as_of", "DATE") }}) <= drink_by then 'DRINK_SOON' end) as varchar) as "drink_status",
+    cast(j4."__j4_drink_status" as varchar) as "drink_status",
     cast(j1."__j1_acidity" as double) as "acidity",
     cast(j1."__j1_minerality" as double) as "minerality",
     cast(j1."__j1_body" as double) as "body",
@@ -59,11 +59,12 @@ select
     cast(j1."__j1_aromatic_spice" as double) as "aromatic_spice",
     cast(j1."__j1_structure_basis" as varchar) as "structure_basis",
     cast(j1."__j1_stated_axes" as varchar[]) as "stated_axes",
-    cast(j4."__j4_needs_an_answer" as boolean) as "needs_review",
+    cast(j5."__j5_needs_an_answer" as boolean) as "needs_review",
     cast(({{ covenant_setting(var("as_of"), "as_of", "DATE") }}) as date) as "as_of"
 from {{ ref('int_bottles') }} as src
 left join (select "wine_id" as "__key1", "display_name" as "__j1_display_name", "producer" as "__j1_producer", "cuvee" as "__j1_cuvee", "vintage" as "__j1_vintage", "colour" as "__j1_colour", "colour_basis" as "__j1_colour_basis", "sweetness" as "__j1_sweetness", "abv" as "__j1_abv", "classification" as "__j1_classification", "is_sparkling" as "__j1_is_sparkling", "country" as "__j1_country", "region" as "__j1_region", "region_label" as "__j1_region_label", "appellation_name" as "__j1_appellation_name", "appellation_label" as "__j1_appellation_label", "hierarchy" as "__j1_hierarchy", "grapes" as "__j1_grapes", "usual_grapes" as "__j1_usual_grapes", "grapes_basis" as "__j1_grapes_basis", "unknown_grapes" as "__j1_unknown_grapes", "facts_from_the_web" as "__j1_facts_from_the_web", "acidity" as "__j1_acidity", "minerality" as "__j1_minerality", "body" as "__j1_body", "tannin" as "__j1_tannin", "oak_level" as "__j1_oak_level", "fruit_ripeness" as "__j1_fruit_ripeness", "aromatic_spice" as "__j1_aromatic_spice", "structure_basis" as "__j1_structure_basis", "stated_axes" as "__j1_stated_axes" from {{ ref('int_wine_enriched') }}) as j1 on src."wine_id" = j1."__key1"
 left join (select "wine_id" as "__key1", "price_usd" as "__j2_price_usd", "rating" as "__j2_rating" from {{ ref('int_vivino_matches') }}) as j2 on src."wine_id" = j2."__key1"
 left join (select "wine_id" as "__key1", "drink_from" as "__j3_drink_from", "peak_start" as "__j3_peak_start", "peak_end" as "__j3_peak_end", "drink_by" as "__j3_drink_by", "window_source" as "__j3_window_source", "drink_from_is_estimate" as "__j3_drink_from_is_estimate", "peak_start_is_estimate" as "__j3_peak_start_is_estimate", "peak_end_is_estimate" as "__j3_peak_end_is_estimate", "drink_by_is_estimate" as "__j3_drink_by_is_estimate", "computed_peak_start" as "__j3_computed_peak_start", "computed_peak_end" as "__j3_computed_peak_end", "window_override_reason" as "__j3_window_override_reason" from {{ ref('int_drink_windows') }}) as j3 on src."wine_id" = j3."__key1"
-left join (select "wine_id" as "__key1", "needs_an_answer" as "__j4_needs_an_answer" from {{ ref('int_wine_gaps') }}) as j4 on src."wine_id" = j4."__key1"
+left join (select "bottle_id" as "__key1", "drink_status" as "__j4_drink_status" from {{ ref('int_bottle_readiness') }}) as j4 on src."bottle_id" = j4."__key1"
+left join (select "wine_id" as "__key1", "needs_an_answer" as "__j5_needs_an_answer" from {{ ref('int_wine_gaps') }}) as j5 on src."wine_id" = j5."__key1"
 where is_here
