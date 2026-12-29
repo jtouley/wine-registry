@@ -1,5 +1,7 @@
 # Working in this repo
 
+@AGENTS.md
+
 One person's wine cellar: contracts and code here, in public; the cellar itself in a private Hugging Face dataset.
 How it fits together is in `docs/ARCHITECTURE.md`; where outside data comes from, and its licences, in
 `docs/DATA_SOURCES.md`.
@@ -56,9 +58,10 @@ copy-paste, dead code, a test module importing another (shared setup goes in `te
 `make sprawl` adds fixtures no test uses. A fixed finding still listed in a baseline fails too: `make sprawl-update` drops it. Adding one
 takes `make sprawl-accept-new`, said why in the PR.
 
-`make lint`, `make test`, `make validate-odcs`. A change to the models, the ontology or the engines is also run on a real lake
-(with `make fetch` done), and the PR says what came out. A change whose quality is "how often is it right" (matching,
-label reading) is measured on held-out examples, not argued.
+`make lint`, `make validate-odcs`. Which tests to run before a push is in the shared working agreement; CI runs them all.
+A change to the models, the ontology or the engines is also run on a real lake (with `make fetch` done), and the PR says
+what came out. A change whose quality is "how often is it right" (matching, label reading) is measured on held-out
+examples, not argued.
 
 One review round and one fix round per PR.
 
