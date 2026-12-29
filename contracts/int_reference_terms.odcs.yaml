@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_reference_terms
 name: "Terms in each review"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -12,13 +12,17 @@ description:
 schema:
   - name: int_reference_terms
     physicalName: int_reference_terms
-    physicalType: view
+    physicalType: table
     logicalType: object
     description: "One row per review, term and factor."
     dataGranularityDescription: "One row per reference_id, vocabulary, term and factor."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_placed_terms}
+      - {property: filter, value: "searched_as = 'review_as_written' and vocabulary = 'axis'"}
+      - {property: grain, value: [reference_id, vocabulary, term, factor]}
     properties:
-      - {name: reference_id, logicalType: string, physicalType: VARCHAR, description: "The outside wine."}
-      - {name: vocabulary, logicalType: string, physicalType: VARCHAR, description: "axis: what a review says of the structure."}
-      - {name: term, logicalType: string, physicalType: VARCHAR, description: "The term (int_tasting_terms)."}
-      - {name: factor, logicalType: number, physicalType: DOUBLE, description: "1 as it stands, less or below 0 behind a word that denies it."}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: vocabulary, required: true, primaryKey: true, primaryKeyPosition: 2, description: "What the term is for."}
+      - {name: term, required: true, primaryKey: true, primaryKeyPosition: 3}
+      - {name: factor, required: true, primaryKey: true, primaryKeyPosition: 4, description: "How much it counts: less than nothing when it is denied."}

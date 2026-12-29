@@ -18677,7 +18677,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The text.",
+       "description": "The review or the page.",
        "required": true,
        "unique": true,
        "references": [],
@@ -21145,7 +21145,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The text.",
+       "description": "The review or the page.",
        "required": false,
        "unique": false,
        "references": [],
@@ -21873,7 +21873,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The text.",
+       "description": "The review or the page.",
        "required": false,
        "unique": false,
        "references": [],
@@ -22015,13 +22015,13 @@
   },
   {
    "id": "int_page_terms",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "path": "contracts/int_page_terms.odcs.yaml",
    "name": "The terms that stand in each page",
    "description": {
     "purpose": "The terms of the taste that stand in the words of each page, for its codes.",
     "usage": "int_page_term_codes says what each means.",
-    "limitations": "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
+    "limitations": "Third-party data: private use."
    },
    "tags": [],
    "tables": [
@@ -22044,7 +22044,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The text.",
+       "description": "The review or the page.",
        "required": true,
        "unique": false,
        "references": [],
@@ -24933,6 +24933,133 @@
        "type": "VARCHAR[]",
        "description": "The words.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_placed_terms",
+   "version": "0.1.0",
+   "path": "contracts/int_placed_terms.odcs.yaml",
+   "name": "The terms in the searched texts, where they stand",
+   "description": {
+    "purpose": "Each term that stands in a text: a pair uses up its words, so \"no oak\" does not also count as \"oak\".",
+    "usage": "int_reference_terms, int_review_terms and int_page_terms count a term once plain and once denied, however often it is written.",
+    "limitations": "The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two. Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_placed_terms",
+     "model": "int_placed_terms",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per term and place in a text.",
+     "key": [
+      "reference_id",
+      "searched_as",
+      "place",
+      "vocabulary",
+      "term"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "The review or the page.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "searched_as",
+       "type": "VARCHAR",
+       "description": "Which text of it this is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "review_as_written",
+         "description": "All words of a review."
+        },
+        {
+         "value": "review_on_the_taste",
+         "description": "Those of a review without the ones that are none of a taste."
+        },
+        {
+         "value": "page_on_the_taste",
+         "description": "Those of a page, without the same ones."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vocabulary",
+       "type": "VARCHAR",
+       "description": "What the term is searched for.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "axis",
+         "description": "It moves an axis of the structure."
+        },
+        {
+         "value": "word",
+         "description": "A portrait counts it."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "term",
+       "type": "VARCHAR",
+       "description": "The word, or the two words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "factor",
+       "type": "DOUBLE",
+       "description": "How much it counts: right behind a word that denies it as much as that word says, else 1.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -29376,7 +29503,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The outside wine.",
+       "description": "The review or the page.",
        "required": false,
        "unique": false,
        "references": [],
@@ -29388,11 +29515,20 @@
       {
        "name": "vocabulary",
        "type": "VARCHAR",
-       "description": "axis: what a review says of the structure.",
+       "description": "What the term is for.",
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "axis",
+         "description": "It moves an axis of the structure."
+        },
+        {
+         "value": "word",
+         "description": "A portrait counts it."
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -29400,7 +29536,7 @@
       {
        "name": "term",
        "type": "VARCHAR",
-       "description": "The term (int_tasting_terms).",
+       "description": "The word, or the two words.",
        "required": false,
        "unique": false,
        "references": [],
@@ -29412,7 +29548,7 @@
       {
        "name": "factor",
        "type": "DOUBLE",
-       "description": "1 as it stands, less or below 0 behind a word that denies it.",
+       "description": "How much it counts: less than nothing when it is denied.",
        "required": false,
        "unique": false,
        "references": [],
@@ -29485,7 +29621,7 @@
   },
   {
    "id": "int_reference_terms",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_reference_terms.odcs.yaml",
    "name": "Terms in each review",
    "description": {
@@ -29501,7 +29637,12 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per review, term and factor.",
-     "key": [],
+     "key": [
+      "reference_id",
+      "vocabulary",
+      "term",
+      "factor"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -29509,8 +29650,8 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The outside wine.",
-       "required": false,
+       "description": "The review or the page.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -29521,11 +29662,20 @@
       {
        "name": "vocabulary",
        "type": "VARCHAR",
-       "description": "axis: what a review says of the structure.",
-       "required": false,
+       "description": "What the term is for.",
+       "required": true,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "axis",
+         "description": "It moves an axis of the structure."
+        },
+        {
+         "value": "word",
+         "description": "A portrait counts it."
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -29533,8 +29683,8 @@
       {
        "name": "term",
        "type": "VARCHAR",
-       "description": "The term (int_tasting_terms).",
-       "required": false,
+       "description": "The word, or the two words.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -29545,8 +29695,8 @@
       {
        "name": "factor",
        "type": "DOUBLE",
-       "description": "1 as it stands, less or below 0 behind a word that denies it.",
-       "required": false,
+       "description": "How much it counts: less than nothing when it is denied.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -29586,7 +29736,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The outside wine.",
+       "description": "The review or the page.",
        "required": true,
        "unique": true,
        "references": [],
@@ -29871,7 +30021,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The text.",
+       "description": "The review or the page.",
        "required": true,
        "unique": true,
        "references": [],
@@ -29975,7 +30125,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The text.",
+       "description": "The review or the page.",
        "required": false,
        "unique": false,
        "references": [],
@@ -30117,7 +30267,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The text.",
+       "description": "The review or the page.",
        "required": false,
        "unique": false,
        "references": [],
@@ -30259,13 +30409,13 @@
   },
   {
    "id": "int_review_terms",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_review_terms.odcs.yaml",
    "name": "The terms that stand in each review",
    "description": {
     "purpose": "The terms of the taste that stand in the words of each review, for its codes.",
     "usage": "int_review_term_codes says what each means.",
-    "limitations": "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
+    "limitations": "Third-party data: private use."
    },
    "tags": [],
    "tables": [
@@ -30288,7 +30438,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The text.",
+       "description": "The review or the page.",
        "required": true,
        "unique": false,
        "references": [],
@@ -30839,6 +30989,201 @@
        "type": "BOOLEAN",
        "description": "Its grape is a kind of blend.",
        "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_searched_texts",
+   "version": "0.1.0",
+   "path": "contracts/int_searched_texts.odcs.yaml",
+   "name": "Texts that are searched for terms",
+   "description": {
+    "purpose": "The words of each review and page, one text below the other, so that one rule finds the terms in all of them.",
+    "usage": "int_searched_words takes them apart.",
+    "limitations": "Third-party data: private use. No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_searched_texts",
+     "model": "int_searched_texts",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per text.",
+     "key": [
+      "reference_id",
+      "searched_as"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "The review or the page.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "searched_as",
+       "type": "VARCHAR",
+       "description": "Which text of it this is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "review_as_written",
+         "description": "All words of a review."
+        },
+        {
+         "value": "review_on_the_taste",
+         "description": "Those of a review without the ones that are none of a taste."
+        },
+        {
+         "value": "page_on_the_taste",
+         "description": "Those of a page, without the same ones."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "words",
+       "type": "VARCHAR[]",
+       "description": "Its words, in their order.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_searched_words",
+   "version": "0.1.0",
+   "path": "contracts/int_searched_words.odcs.yaml",
+   "name": "The words of the searched texts",
+   "description": {
+    "purpose": "Each word of a text with the ones beside it.",
+    "usage": "int_placed_terms looks which of them are terms.",
+    "limitations": "Third-party data: private use. No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_searched_words",
+     "model": "int_searched_words",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per word of a text.",
+     "key": [
+      "reference_id",
+      "searched_as",
+      "place"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "The review or the page.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "searched_as",
+       "type": "VARCHAR",
+       "description": "Which text of it this is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "review_as_written",
+         "description": "All words of a review."
+        },
+        {
+         "value": "review_on_the_taste",
+         "description": "Those of a review without the ones that are none of a taste."
+        },
+        {
+         "value": "page_on_the_taste",
+         "description": "Those of a page, without the same ones."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word",
+       "type": "VARCHAR",
+       "description": "The word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "next_word",
+       "type": "VARCHAR",
+       "description": "The one after it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word_before",
+       "type": "VARCHAR",
+       "description": "The one before it.",
+       "required": false,
        "unique": false,
        "references": [],
        "enum": [],
@@ -34357,6 +34702,151 @@
    ]
   },
   {
+   "id": "int_taste_vocabulary",
+   "version": "0.1.0",
+   "path": "contracts/int_taste_vocabulary.odcs.yaml",
+   "name": "The terms on the taste, in one list",
+   "description": {
+    "purpose": "The terms that move an axis of the structure, and the words that a portrait counts, one below the other.",
+    "usage": "int_tasting_terms adds the words that make a pair of a term.",
+    "limitations": "A term is one or two words."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_taste_vocabulary",
+     "model": "int_taste_vocabulary",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per vocabulary and term.",
+     "key": [
+      "vocabulary",
+      "term"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "vocabulary",
+       "type": "VARCHAR",
+       "description": "What the term is searched for.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "axis",
+         "description": "It moves an axis of the structure."
+        },
+        {
+         "value": "word",
+         "description": "A portrait counts it."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "term",
+       "type": "VARCHAR",
+       "description": "The word, or the two words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "first_word",
+       "type": "VARCHAR",
+       "description": "Its first word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "second_word",
+       "type": "VARCHAR",
+       "description": "Its second word. Null for a term of one word.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "axis",
+       "type": "VARCHAR",
+       "description": "The axis it moves. Null for a word.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "acidity"
+        },
+        {
+         "value": "minerality"
+        },
+        {
+         "value": "body"
+        },
+        {
+         "value": "tannin"
+        },
+        {
+         "value": "oak_level"
+        },
+        {
+         "value": "fruit_ripeness"
+        },
+        {
+         "value": "aromatic_spice"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "effect",
+       "type": "DOUBLE",
+       "description": "How far it moves the axis.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "code",
+       "type": "VARCHAR",
+       "description": "What a portrait counts it as. Null for a term of an axis.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_taste_wines",
    "version": "0.2.0",
    "path": "contracts/int_taste_wines.odcs.yaml",
@@ -34761,7 +35251,7 @@
   },
   {
    "id": "int_tasting_terms",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_tasting_terms.odcs.yaml",
    "name": "Terms that a text is searched for",
    "description": {
@@ -44911,6 +45401,156 @@
        "name": "words",
        "type": "VARCHAR[]",
        "description": "The words, normalised.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_words_after_terms",
+   "version": "0.1.0",
+   "path": "contracts/int_words_after_terms.odcs.yaml",
+   "name": "What makes a pair of a word when it follows",
+   "description": {
+    "purpose": "For each word that begins a term of two words, the words that end one.",
+    "usage": "int_tasting_terms: the word alone is no term before one of them.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_words_after_terms",
+     "model": "int_words_after_terms",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per vocabulary and first word.",
+     "key": [
+      "vocabulary",
+      "first_word"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "vocabulary",
+       "type": "VARCHAR",
+       "description": "What the term is searched for.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "axis",
+         "description": "It moves an axis of the structure."
+        },
+        {
+         "value": "word",
+         "description": "A portrait counts it."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "first_word",
+       "type": "VARCHAR",
+       "description": "Its first word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "words",
+       "type": "VARCHAR[]",
+       "description": "The words that end such a term, in the order of the alphabet.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_words_before_terms",
+   "version": "0.1.0",
+   "path": "contracts/int_words_before_terms.odcs.yaml",
+   "name": "What makes a pair of a word when it stands before it",
+   "description": {
+    "purpose": "For each word that ends a term of two words, the words that begin one.",
+    "usage": "int_tasting_terms: the word alone is no term after one of them.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_words_before_terms",
+     "model": "int_words_before_terms",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per vocabulary and second word.",
+     "key": [
+      "vocabulary",
+      "second_word"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "vocabulary",
+       "type": "VARCHAR",
+       "description": "What the term is searched for.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "axis",
+         "description": "It moves an axis of the structure."
+        },
+        {
+         "value": "word",
+         "description": "A portrait counts it."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "second_word",
+       "type": "VARCHAR",
+       "description": "Its second word. Null for a term of one word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "words",
+       "type": "VARCHAR[]",
+       "description": "The words that begin such a term, in the order of the alphabet.",
        "required": true,
        "unique": false,
        "references": [],

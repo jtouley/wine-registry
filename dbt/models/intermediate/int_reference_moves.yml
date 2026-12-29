@@ -12,16 +12,17 @@ models:
   columns:
   - name: reference_id
     data_type: varchar
-    description: The outside wine.
+    description: The review or the page.
   - name: vocabulary
     data_type: varchar
-    description: 'axis: what a review says of the structure.'
+    description: 'What the term is for. Values: axis = It moves an axis of the structure.; word = A portrait
+      counts it..'
   - name: term
     data_type: varchar
-    description: The term (int_tasting_terms).
+    description: The word, or the two words.
   - name: factor
     data_type: double
-    description: 1 as it stands, less or below 0 behind a word that denies it.
+    description: 'How much it counts: less than nothing when it is denied.'
   - name: axis
     data_type: varchar
     description: The axis it moves.
@@ -37,6 +38,10 @@ models:
       description: 'int_reference_moves keeps its contract: every rule below.'
       arguments:
         sql: |
+          select 'enum_vocabulary' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "vocabulary" IS NOT NULL AND "vocabulary" NOT IN ('axis', 'word')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_vocabulary)') else not (value = 0.0) end
+          union all
           select 'enum_axis' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "axis" IS NOT NULL AND "axis" NOT IN ('acidity', 'minerality', 'body', 'tannin', 'oak_level', 'fruit_ripeness', 'aromatic_spice')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_axis)') else not (value = 0.0) end

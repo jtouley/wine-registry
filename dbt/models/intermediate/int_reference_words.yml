@@ -13,7 +13,7 @@ models:
   columns:
   - name: reference_id
     data_type: varchar
-    description: The outside wine.
+    description: The review or the page.
   - name: acidity
     data_type: double
     description: How far its words move this axis. 0 when none does.

@@ -20,33 +20,14 @@
     )
 {%- endmacro %}
 
-{#- Which terms stand in `words` (a list, with the reference_id of its text): a pair uses up its words, so "no oak" does not
-    also count as "oak". A term right behind a negating word is denied: its factor is that of the word. A term counts once
-    plain and once denied, however often it is written. Only a word some term starts with can match. -#}
-{% macro found_terms(texts, words, vocabularies) -%}
-    with each_word as (
-        select
-            reference_id,
-            unnest({{ words }}) as word,
-            unnest({{ words }}[2:]) as next_word,
-            unnest(list_prepend(null, {{ words }}[:-2])) as word_before
-        from {{ texts }}
+{#- Whether a term that begins with `word` stands there, with the words around it. A pair uses up its words, so "no oak" does
+    not also count as "oak" (int_tasting_terms). -#}
+{% macro is_said_there(term, not_before, not_after, word_before, word, next_word) -%}
+    (
+        ({{ term }} = {{ word }} or {{ term }} = {{ word }} || ' ' || {{ next_word }})
+        and not coalesce(list_contains({{ not_before }}, {{ next_word }}), false)
+        and not coalesce(list_contains({{ not_after }}, {{ word_before }}), false)
     )
-
-    select
-        w.reference_id,
-        t.vocabulary,
-        t.term,
-        coalesce(n.factor, 1) as factor
-    from each_word as w
-    inner join {{ ref('int_tasting_terms') }} as t
-        on w.word = t.first_word and (not t.is_pair or t.term = w.word || ' ' || w.next_word)
-    left join {{ ref('taxonomy_negation') }} as n on w.word_before = n.word
-    where
-        t.vocabulary in ('{{ vocabularies | join("', '") }}')
-        and not coalesce(list_contains(t.not_before, w.next_word), false)
-        and not coalesce(list_contains(t.not_after, w.word_before), false)
-    group by w.reference_id, t.vocabulary, t.term, coalesce(n.factor, 1)
 {%- endmacro %}
 
 {#- Whether a term counts for a portrait: a word that is denied does not. -#}

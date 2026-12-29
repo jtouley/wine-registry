@@ -68,6 +68,7 @@ rules:
   house: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: house, variables: [name_steps], description: "The words of a producer as spelled, in their order"}
   house_kind: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: house_kind, variables: [recommendations], description: "Those of them that many producers have"}
   house_name: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: house_name, variables: [recommendations], description: "Those of them that are its own"}
+  is_said_there: {arguments: [VARCHAR, "VARCHAR[]", "VARCHAR[]", VARCHAR, VARCHAR, VARCHAR], returns: BOOLEAN, macro: is_said_there, description: "Whether a term stands at a word of a text, and is no part of a longer one"}
   is_meant: {arguments: [VARCHAR, DOUBLE], returns: BOOLEAN, macro: is_meant, description: "Whether a term counts for a portrait"}
   local: {arguments: [TIMESTAMP], returns: TIMESTAMP, macro: local, variables: [time_zone], description: "A time of the lake on the clock of the owner's computer"}
   made_of: {arguments: [VARCHAR], returns: VARCHAR, macro: made_of, description: "The colour of the grapes that a wine of this colour is made of"}
@@ -113,10 +114,6 @@ sql:
     - {kind: by_hand, model: int_label_readings, what: parsing, reason: "takes a label apart into the ways it can be read"}
     - {kind: by_hand, model: int_label_blend_names, what: parsing, reason: "looks for the name of a blend at the end of a name, and for that of a grape beside it"}
     - {kind: by_hand, model: int_wine_label_words, what: parsing, reason: "looks for the words of a colour inside the words of a label"}
-    - {kind: by_hand, model: int_tasting_terms, what: parsing, reason: "takes each term of two words apart, to know which words make a pair of a single one"}
-    - {kind: by_hand, model: int_reference_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
-    - {kind: by_hand, model: int_review_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
-    - {kind: by_hand, model: int_page_terms, what: parsing, reason: "looks for terms of one or two words, and for the word that denies them, in a text"}
     - {kind: by_hand, model: int_review_colours, what: parsing, reason: "takes a review apart into clauses to know which wine a colour is said of"}
     - {kind: by_hand, model: int_appellation_bases, what: parsing, reason: "takes the path of a place apart to find the appellation it lies in"}
 workarounds:

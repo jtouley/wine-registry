@@ -12,7 +12,7 @@ models:
   columns:
   - name: reference_id
     data_type: varchar
-    description: The text.
+    description: The review or the page.
   - name: vocabulary
     data_type: varchar
     description: 'What the term is for. Values: axis = It moves an axis of the structure.; word = A portrait

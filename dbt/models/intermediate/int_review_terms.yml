@@ -6,13 +6,14 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_review_terms
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reference_id
     data_type: varchar
-    description: The text.
+    description: The review or the page.
   - name: vocabulary
     data_type: varchar
     description: 'What the term is for. Values: axis = It moves an axis of the structure.; word = A portrait
