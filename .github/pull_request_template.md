@@ -7,7 +7,7 @@
 
 
 **Tested**
-<!-- Commands run and their results: make lint, the tests of what changed, make validate-odcs, and a run on a real lake when the change needs one. -->
+<!-- Commands run and their results: make lint, make test, make validate-odcs, and a run on a real lake when the change needs one. -->
 
 
 **Owner steps**
