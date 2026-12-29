@@ -276,6 +276,10 @@ class _Connection:
         self._fetch(query)
         return self._con.sql(query, **options)
 
+    def cursor(self) -> duckdb.DuckDBPyConnection:
+        """For what reads no table, such as covenant's look at the values that a query is given."""
+        return self._con.cursor()
+
     def _fetch(self, query: str) -> None:
         for name in [name for name in self._waiting if name in query.lower()]:
             self._waiting[name](self._con)
