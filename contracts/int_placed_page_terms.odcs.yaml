@@ -1,0 +1,30 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_placed_page_terms
+name: "The terms in each page, where they stand"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each term that stands in a page: a pair uses up its words, so \"no oak\" does not also count as \"oak\"."
+  usage: "The next table counts a term once plain and once denied, however often it is written."
+  limitations: "The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two."
+schema:
+  - name: int_placed_page_terms
+    physicalName: int_placed_page_terms
+    physicalType: view
+    logicalType: object
+    description: "One row per term and place in a page."
+    dataGranularityDescription: "One row per reference_id, place, vocabulary and term."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_taste_words}
+      - {property: pairs, value: {sought: {model: int_tasting_terms, "on": {first_word: word}}}}
+      - {property: joins, value: {denied: {model: taxonomy_negation, "on": {word: word_before}}}}
+      - {property: filter, value: "is_said_there(sought.term, sought.not_before, sought.not_after, word_before, word, next_word)"}
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: place, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: vocabulary, required: true, primaryKey: true, primaryKeyPosition: 3, customProperties: [{property: from, value: sought.vocabulary}]}
+      - {name: term, required: true, primaryKey: true, primaryKeyPosition: 4, customProperties: [{property: from, value: sought.term}]}
+      - {name: factor, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts: right behind a word that denies it as much as that word says, else 1.", customProperties: [{property: from, value: denied.factor}, {property: default, value: 1}]}

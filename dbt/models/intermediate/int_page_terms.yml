@@ -9,11 +9,11 @@ models:
     materialized: table
   meta:
     contract: int_page_terms
-    contract_version: 0.3.0
+    contract_version: 0.2.0
   columns:
   - name: reference_id
     data_type: varchar
-    description: The review or the page.
+    description: The page, the wine and the year.
   - name: vocabulary
     data_type: varchar
     description: 'What the term is for. Values: axis = It moves an axis of the structure.; word = A portrait

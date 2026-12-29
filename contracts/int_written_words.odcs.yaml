@@ -1,29 +1,28 @@
 apiVersion: v3.2.0
 kind: DataContract
-id: int_searched_words
-name: "The words of the searched texts"
+id: int_written_words
+name: "The words of each review as it is written, one by one"
 version: 0.1.0
 status: draft
 domain: wine
 description:
-  purpose: "Each word of a text with the ones beside it."
-  usage: "int_placed_terms looks which of them are terms."
-  limitations: "Third-party data: private use. No rule is checked here."
+  purpose: "Each word of a review as it is written that is looked up, with the one before and the one after it."
+  usage: "int_written_terms looks for the terms among them."
+  limitations: "No rule is checked here."
 schema:
-  - name: int_searched_words
-    physicalName: int_searched_words
+  - name: int_written_words
+    physicalName: int_written_words
     physicalType: view
     logicalType: object
-    description: "One row per word of a text."
-    dataGranularityDescription: "One row per reference_id, searched_as and place."
+    description: "One row per word of a review as it is written."
+    dataGranularityDescription: "One row per reference_id and place."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: int_searched_texts}
+      - {property: source, value: int_review_texts}
       - {property: elements, value: {of: words, position: place}}
     properties:
       - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}
-      - {name: searched_as, required: true, primaryKey: true, primaryKeyPosition: 2}
-      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them, from 1.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them, from 1.", primaryKey: true, primaryKeyPosition: 2}
       - {name: word, logicalType: string, physicalType: VARCHAR, required: true, description: "The word.", customProperties: [{property: expression, value: "words[place]"}]}
       - {name: next_word, logicalType: string, physicalType: VARCHAR, description: "The one after it.", customProperties: [{property: expression, value: "words[place + 1]"}]}
       - {name: word_before, logicalType: string, physicalType: VARCHAR, description: "The one before it.", customProperties: [{property: expression, value: "words[place - 1]"}]}

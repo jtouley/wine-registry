@@ -17,7 +17,7 @@ models:
       = A portrait counts it..'
   - name: second_word
     data_type: varchar
-    description: Its second word. Null for a term of one word.
+    description: Its second word.
   - name: words
     data_type: varchar[]
     description: The words that begin such a term, in the order of the alphabet.

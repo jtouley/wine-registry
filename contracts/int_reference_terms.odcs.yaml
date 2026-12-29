@@ -12,14 +12,13 @@ description:
 schema:
   - name: int_reference_terms
     physicalName: int_reference_terms
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per review, term and factor."
     dataGranularityDescription: "One row per reference_id, vocabulary, term and factor."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: int_placed_terms}
-      - {property: filter, value: "searched_as = 'review_as_written' and vocabulary = 'axis'"}
+      - {property: source, value: int_written_terms}
       - {property: grain, value: [reference_id, vocabulary, term, factor]}
     properties:
       - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}

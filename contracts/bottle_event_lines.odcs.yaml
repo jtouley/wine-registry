@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: bottle_event_lines
+name: "Every line of the event log"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "When each line of raw_bottle_events was written, those that a later line has replaced too."
+  usage: "int_first_lines takes the first of each event."
+  limitations: "It says nothing of what happened. Private. Not exported."
+schema:
+  - name: bottle_event_lines
+    physicalName: bottle_event_lines
+    physicalType: table
+    logicalType: object
+    description: "One row per line."
+    dataGranularityDescription: "One row per line, which has no key: an event may be written again."
+    customProperties: [{property: stagedBy, value: lines}]
+    properties:
+      - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event (raw_bottle_events)."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}

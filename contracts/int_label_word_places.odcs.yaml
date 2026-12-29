@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_word_places
+name: "The words on a label that tell the wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each word for a colour or for a sparkling wine that stands in the name of the place or in the cuvée."
+  usage: "int_wine_label_words puts together what they tell of a wine."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_word_places
+    physicalName: int_label_word_places
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and such a word."
+    dataGranularityDescription: "One row per wine_id, word, role and colour."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_labels}
+      - {property: pairs, value: {told: {model: ontology_label_words, "on": {}}}}
+      - {property: filter, value: "told.role in ('colour', 'sparkling') and contains(concat(label, cuvee), concat(' ', told.word, ' '))"}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: word, required: true, primaryKey: true, primaryKeyPosition: 2, customProperties: [{property: from, value: told.word}]}
+      - {name: role, required: true, primaryKey: true, primaryKeyPosition: 3, customProperties: [{property: from, value: told.role}]}
+      - {name: colour, primaryKey: true, primaryKeyPosition: 4, customProperties: [{property: from, value: told.colour}, {property: keyMayBeEmpty, value: "Only a word that tells a colour has one."}]}
+      - {name: names_the_colour, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It stands behind the name of the place, or is the whole cuvée, so its colour is that of the wine.", customProperties: [{property: expression, value: "contains(label, concat(' ', told.word, ' ')) or cuvee = concat(' ', told.word, ' ')"}]}
+      - {name: may_name_the_colour, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It stands in the cuvée, where it can be part of a name, and the place makes that colour (\"Clos Blanc\" of a place for red is red).", customProperties: [{property: expression, value: "contains(cuvee, concat(' ', told.word, ' ')) and makes_colour(place_colours, told.colour)"}, {property: default, value: false}]}
+      - {name: is_sparkling, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It says that the wine sparkles.", customProperties: [{property: expression, value: "told.role = 'sparkling'"}]}

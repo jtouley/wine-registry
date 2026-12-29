@@ -2,8 +2,6 @@
 select
     cast('axis' as varchar) as "vocabulary",
     cast(src."term" as varchar) as "term",
-    cast((split_part(term, ' ', 1)) as varchar) as "first_word",
-    cast((nullif(split_part(term, ' ', 2), '')) as varchar) as "second_word",
     cast(src."axis" as varchar) as "axis",
     cast(src."effect" as double) as "effect",
     cast(null as varchar) as "code"
@@ -12,8 +10,6 @@ union all by name
 select
     cast('word' as varchar) as "vocabulary",
     cast(src."term" as varchar) as "term",
-    cast((split_part(term, ' ', 1)) as varchar) as "first_word",
-    cast((nullif(split_part(term, ' ', 2), '')) as varchar) as "second_word",
     cast(null as varchar) as "axis",
     cast(null as double) as "effect",
     cast(src."code" as varchar) as "code"

@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The terms of the taste that stand in the words of each review, for its codes."
   usage: "int_review_term_codes says what each means."
-  limitations: "Third-party data: private use."
+  limitations: "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
 schema:
   - name: int_review_terms
     physicalName: int_review_terms
@@ -18,8 +18,7 @@ schema:
     dataGranularityDescription: "One row per reference_id, vocabulary, term, factor."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: int_placed_terms}
-      - {property: filter, value: "searched_as = 'review_on_the_taste'"}
+      - {property: source, value: int_placed_review_terms}
       - {property: grain, value: [reference_id, vocabulary, term, factor]}
     properties:
       - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}

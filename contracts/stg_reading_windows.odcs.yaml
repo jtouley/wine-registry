@@ -1,0 +1,27 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: stg_reading_windows
+name: "The drinking windows of a reading, as a list"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What a reading of a page says of drinking windows, taken out of its JSON as one list."
+  usage: "stg_page_windows has a row for each."
+  limitations: "A text that is no list of JSON is empty. Third-party words: private use."
+schema:
+  - name: stg_reading_windows
+    physicalName: stg_reading_windows
+    physicalType: view
+    logicalType: object
+    description: "One row per reading that says something of windows."
+    dataGranularityDescription: "One row per reading_id."
+    customProperties: [{property: layer, value: staging}, {property: source, value: raw_web_facts}, {property: filter, value: windows is not null}]
+    properties:
+      - {name: reading_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - name: stated
+        logicalType: array
+        physicalType: "STRUCT(stated_by VARCHAR, voice VARCHAR, worked_out_from VARCHAR, stated_on VARCHAR, first_year VARCHAR, last_year VARCHAR, first_after VARCHAR, last_after VARCHAR)[]"
+        description: "Each window as the page has it."
+        items: {logicalType: object, physicalType: "STRUCT(stated_by VARCHAR, voice VARCHAR, worked_out_from VARCHAR, stated_on VARCHAR, first_year VARCHAR, last_year VARCHAR, first_after VARCHAR, last_after VARCHAR)", properties: [{name: stated_by, logicalType: string, physicalType: VARCHAR, description: "Who states it."}, {name: voice, logicalType: string, physicalType: VARCHAR, description: "Whose word that is."}, {name: worked_out_from, logicalType: string, physicalType: VARCHAR, description: "The words that the years were worked out from."}, {name: stated_on, logicalType: string, physicalType: VARCHAR, description: "The day the page gives for it."}, {name: first_year, logicalType: string, physicalType: VARCHAR, description: "Its first year."}, {name: last_year, logicalType: string, physicalType: VARCHAR, description: "Its last year."}, {name: first_after, logicalType: string, physicalType: VARCHAR, description: "Years after the vintage at which it opens."}, {name: last_after, logicalType: string, physicalType: VARCHAR, description: "Years after the vintage at which it closes."}]}
+        customProperties: [{property: expression, value: "json_transform(try_cast(windows as json), '[{\"stated_by\": \"VARCHAR\", \"voice\": \"VARCHAR\", \"worked_out_from\": \"VARCHAR\", \"stated_on\": \"VARCHAR\", \"first_year\": \"VARCHAR\", \"last_year\": \"VARCHAR\", \"first_after\": \"VARCHAR\", \"last_after\": \"VARCHAR\"}]')"}]

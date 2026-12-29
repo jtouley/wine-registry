@@ -13,7 +13,7 @@ models:
   columns:
   - name: reference_id
     data_type: varchar
-    description: The review or the page.
+    description: Row of dim_reference_wines.
   - name: codes
     data_type: varchar[]
     description: Its codes, in the order of the alphabet.

@@ -122,5 +122,10 @@
 
 {#- A pattern for any of these phrases, in a text whose words are two spaces apart. -#}
 {% macro any_of(phrases) -%}
-    (?:{{ phrases | join("|") | replace(" ", "  ") }})
+    concat(' (?:', replace(array_to_string({{ phrases }}, '|'), ' ', '  '), ') ')
+{%- endmacro %}
+
+{#- The same, for one that comes within six words of ^, and before a |. -#}
+{% macro soon_after_this_wine(phrases) -%}
+    concat(' \^  (?:[\p{L}\p{N},]+  ){0,6}?', ltrim({{ any_of(phrases) }}))
 {%- endmacro %}

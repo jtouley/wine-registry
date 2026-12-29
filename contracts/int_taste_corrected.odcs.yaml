@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_corrected
+name: "What each remark puts right"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each remark that a later one says it corrects."
+  usage: "int_taste_correction_pairs follows it to what took its place."
+  limitations: "Private: the owner's words."
+schema:
+  - name: int_taste_corrected
+    physicalName: int_taste_corrected
+    physicalType: view
+    logicalType: object
+    description: "One row per remark and one that it corrects."
+    dataGranularityDescription: "One row per remark_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_remarks}
+      - {property: elements, value: {of: corrects, element: corrected_id, position: place}}
+      - {property: joins, value: {version: {model: int_taste_versions, "on": {remark_id: corrected_id}}}}
+    properties:
+      - {name: remark_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place in the list.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: corrected_id, logicalType: string, physicalType: VARCHAR, description: "The remark that it corrects."}
+      - {name: corrected_content, description: "The first line of that remark, which all that took its place have in common.", customProperties: [{property: from, value: version.first_content}]}
+      - {name: since, required: true}
+      - {name: subjects}
+      - {name: about_name}
+      - {name: is_of_something_on_record, required: true}

@@ -4,8 +4,7 @@ select
     cast(src."vocabulary" as varchar) as "vocabulary",
     cast(src."term" as varchar) as "term",
     cast(src."factor" as double) as "factor"
-from {{ ref('int_placed_terms') }} as src
-where searched_as = 'review_on_the_taste'
+from {{ ref('int_placed_review_terms') }} as src
 group by
     src."reference_id",
     src."vocabulary",

@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_nameless_labels
+name: "Labels without a producer"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each label without a producer, of a wine that the owner has, had or drank, as long as nobody said who made it."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_nameless_labels
+    physicalName: int_nameless_labels
+    physicalType: view
+    logicalType: object
+    description: "One row per label."
+    dataGranularityDescription: "One row per photo_sha256 and label_number."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: stg_extractions}
+      - {property: joins, value: {meant: {model: raw_label_purposes, "on": {photo_sha256: photo_sha256, photo_label: label_number}}}}
+      - {property: filter, value: "producer is null and not_wine is null and meant.purpose not in ('looking', 'ordered')"}
+      - {property: matching, value: [{model: int_labels_settled, "on": {photo_sha256: photo_sha256, photo_label: label_number}, rows: drop}, {model: int_labels_settled, "on": {photo_sha256: photo_sha256}, where: [is_of_the_whole_photo], rows: drop}]}
+    properties:
+      - {name: photo_sha256, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: label_number, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: called, logicalType: string, physicalType: VARCHAR, description: "What could be read of it.", customProperties: [{property: expression, value: "nullif(concat_ws(' ', vintage, appellation_label, cuvee), '')"}]}

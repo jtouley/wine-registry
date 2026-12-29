@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_appellation_paths
+name: "The appellations each place lies in"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each place of the ontology with each one above it, and itself, that is an appellation or more: no climat and no cru."
+  usage: "int_appellation_bases takes the nearest."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_appellation_paths
+    physicalName: int_appellation_paths
+    physicalType: view
+    logicalType: object
+    description: "One row per place and appellation that it lies in."
+    dataGranularityDescription: "One row per appellation_id and base_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_appellations}
+      - {property: pairs, value: {base: {model: ontology_appellations, "on": {}}}}
+      - {property: filter, value: "starts_with(concat(hierarchy, ' → '), concat(base.hierarchy, ' → ')) and base.level not in ('climat', 'cru_tier')"}
+    properties:
+      - {name: appellation_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: base_id, required: true, primaryKey: true, primaryKeyPosition: 2, description: "The appellation that it lies in, or itself.", customProperties: [{property: from, value: base.appellation_id}]}
+      - {name: base_hierarchy, required: true, description: "Where that lies.", customProperties: [{property: from, value: base.hierarchy}]}
+      - {name: depth, logicalType: integer, physicalType: BIGINT, required: true, description: "How long the path of that is: the longest is the nearest.", customProperties: [{property: expression, value: "length(base.hierarchy)"}]}

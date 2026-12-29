@@ -12,14 +12,13 @@ description:
 schema:
   - name: int_words_after_terms
     physicalName: int_words_after_terms
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per vocabulary and first word."
     dataGranularityDescription: "One row per vocabulary and first_word."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: int_taste_vocabulary}
-      - {property: filter, value: second_word is not null}
+      - {property: source, value: int_term_pairs}
       - {property: grain, value: [vocabulary, first_word]}
     properties:
       - {name: vocabulary, required: true, primaryKey: true, primaryKeyPosition: 1}

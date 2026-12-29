@@ -3,8 +3,7 @@ select
     cast(src."vocabulary" as varchar) as "vocabulary",
     cast(src."second_word" as varchar) as "second_word",
     cast((list(distinct first_word order by first_word)) as varchar[]) as "words"
-from {{ ref('int_taste_vocabulary') }} as src
-where second_word is not null
+from {{ ref('int_term_pairs') }} as src
 group by
     src."vocabulary",
     src."second_word"

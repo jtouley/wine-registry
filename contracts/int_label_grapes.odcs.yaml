@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_grapes
+name: "The grapes that a cuvée names"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each grape whose name stands in the cuvée of a wine."
+  usage: "Beside the name of a grape that of a blend says nothing of the wine: int_label_blend_places leaves it out."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_grapes
+    physicalName: int_label_grapes
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and name of a grape."
+    dataGranularityDescription: "One row per wine_id and name_norm."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_labels}
+      - {property: pairs, value: {named: {model: int_kind_grape_names, "on": {}}}}
+      - {property: filter, value: "contains(cuvee, concat(' ', named.name_norm, ' '))"}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: name_norm, required: true, primaryKey: true, primaryKeyPosition: 2, customProperties: [{property: from, value: named.name_norm}]}

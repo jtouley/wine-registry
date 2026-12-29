@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_drink_now
 name: "What to drink now, and how to serve it"
-version: 0.3.0
+version: 0.2.1
 status: draft
 domain: wine
 description:

@@ -1,0 +1,62 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_review_clauses
+name: "The reviews that name a colour, clause by clause"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each review written out to tell of which wine a colour is said: a comma where a clause ends, ^ where this wine is meant, | at a word that leads away from it and at the end of a sentence."
+  usage: "int_review_colours takes the colour. The words are under reviews in ontology/colour_words.yaml."
+  limitations: "Most reviews that name another colour than the grape's speak of another wine, of a comparison or of a shade. Third-party data: private use."
+schema:
+  - name: int_review_clauses
+    physicalName: int_review_clauses
+    physicalType: view
+    logicalType: object
+    description: "One row per review that names a colour."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties: [{property: layer, value: intermediate}, {property: source, value: int_colour_reviews}]
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: white_wine
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What a white wine of its grape is called: a white Grenache is one. Empty for a white Zinfandel, which is a rosé."
+        customProperties: [{property: expression, value: "case when not list_contains($called_rose, trim(white_grape)) then replace(white_grape, ' ', '  ') end"}]
+      - name: spaced
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The review with its clauses and sentences marked, and two spaces between words, so that each has its own."
+        customProperties: [{property: expression, value: "concat('  ,  ', regexp_replace(regexp_replace(regexp_replace(review, '[.;!?]+', ' | , ', 'g'), '[,:()–—]+|\\s-+\\s', ' , ', 'g'), '[^\\p{L}\\p{N},|]+', '  ', 'g'), '  ,  ')"}]
+      - name: clauses
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The same, with a white wine called that."
+        customProperties: [{property: expression, value: "coalesce(replace(spaced, white_wine, '  white  wine  '), spaced)"}]
+      - name: of_this_wine
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The same, with a mark where this wine is meant."
+        customProperties: [{property: expression, value: "regexp_replace(regexp_replace(clauses, any_of($not_this_wine), ' | ', 'g'), any_of($this_wine), ' ^ ', 'g')"}]
+      - name: said
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The same, with a mark at each word that leads away from it, and at a colour that is no wine's."
+        customProperties: [{property: expression, value: "regexp_replace(regexp_replace(of_this_wine, any_of($leads_away), ' | ', 'g'), concat(any_of(list_concat($called_rose, $called_white)), any_of($not_after_a_colour)), ' | ', 'g')"}]
+      - name: is_rose
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "This wine is said to be a rosé: within six words of where it is meant, and before anything leads away."
+        customProperties: [{property: expression, value: "regexp_matches(said, soon_after_this_wine($called_rose))"}]
+      - name: is_white
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "This wine is said to be white in the same way, or was plainly made as one."
+        customProperties: [{property: expression, value: "regexp_matches(said, soon_after_this_wine($called_white)) or regexp_matches(clauses, any_of($plainly_white))"}]

@@ -12,7 +12,7 @@ models:
   columns:
   - name: reading_id
     data_type: varchar
-    description: The reading (raw_web_facts).
+    description: UUID of the line.
   - name: place
     data_type: bigint
     description: Its place on the page.

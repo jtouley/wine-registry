@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_review_queue
 name: "What needs a look"
-version: 0.5.0
+version: 0.4.1
 status: draft
 domain: wine
 description:

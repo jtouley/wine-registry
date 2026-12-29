@@ -2,6 +2,59 @@
  "version": 1,
  "contracts": [
   {
+   "id": "bottle_event_lines",
+   "version": "0.1.0",
+   "path": "contracts/bottle_event_lines.odcs.yaml",
+   "name": "Every line of the event log",
+   "description": {
+    "purpose": "When each line of raw_bottle_events was written, those that a later line has replaced too.",
+    "usage": "int_first_lines takes the first of each event.",
+    "limitations": "It says nothing of what happened. Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "bottle_event_lines",
+     "model": "bottle_event_lines",
+     "export_of": null,
+     "layer": "raw",
+     "description": "One row per line.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {
+      "stagedBy": "lines"
+     },
+     "columns": [
+      {
+       "name": "event_id",
+       "type": "VARCHAR",
+       "description": "The event (raw_bottle_events).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "recorded_at",
+       "type": "TIMESTAMP",
+       "description": "When the line was written, UTC.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "corpus",
    "version": "0.1.0",
    "path": "contracts/corpus.odcs.yaml",
@@ -4229,7 +4282,7 @@
   },
   {
    "id": "int_appellation_bases",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_appellation_bases.odcs.yaml",
    "name": "The appellation that each place lies in",
    "description": {
@@ -4255,7 +4308,7 @@
       {
        "name": "appellation_id",
        "type": "VARCHAR",
-       "description": "The place.",
+       "description": "Canonical id: a path of slugs, or the file number of the register.",
        "required": true,
        "unique": true,
        "references": [],
@@ -4280,6 +4333,84 @@
        "name": "base_hierarchy",
        "type": "VARCHAR",
        "description": "Where that lies.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_appellation_paths",
+   "version": "0.1.0",
+   "path": "contracts/int_appellation_paths.odcs.yaml",
+   "name": "The appellations each place lies in",
+   "description": {
+    "purpose": "Each place of the ontology with each one above it, and itself, that is an appellation or more: no climat and no cru.",
+    "usage": "int_appellation_bases takes the nearest.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_appellation_paths",
+     "model": "int_appellation_paths",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per place and appellation that it lies in.",
+     "key": [
+      "appellation_id",
+      "base_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "appellation_id",
+       "type": "VARCHAR",
+       "description": "Canonical id: a path of slugs, or the file number of the register.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "base_id",
+       "type": "VARCHAR",
+       "description": "The appellation that it lies in, or itself.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "base_hierarchy",
+       "type": "VARCHAR",
+       "description": "Where that lies.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "depth",
+       "type": "BIGINT",
+       "description": "How long the path of that is: the longest is the nearest.",
        "required": true,
        "unique": false,
        "references": [],
@@ -9658,6 +9789,83 @@
    ]
   },
   {
+   "id": "int_colour_reviews",
+   "version": "0.1.0",
+   "path": "contracts/int_colour_reviews.odcs.yaml",
+   "name": "The reviews that name a colour",
+   "description": {
+    "purpose": "The few reviews that name a colour, or say white before the grape of their wine, as they are searched.",
+    "usage": "int_review_clauses finds out which of them say it of their own wine.",
+    "limitations": "A wine without a grape on record is left out: its review is not read. Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_colour_reviews",
+     "model": "int_colour_reviews",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per review that names a colour.",
+     "key": [
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "'<corpus>:<hash or id>'.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "review",
+       "type": "VARCHAR",
+       "description": "The review in lower case.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "white_grape",
+       "type": "VARCHAR",
+       "description": "The word white and its grape, one space around each word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "names_a_colour",
+       "type": "BOOLEAN",
+       "description": "It has one of the words for a rosé or a white wine, or calls its grape white.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_compared_grapes",
    "version": "0.1.0",
    "path": "contracts/int_compared_grapes.odcs.yaml",
@@ -11881,13 +12089,13 @@
   },
   {
    "id": "int_first_lines",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_first_lines.odcs.yaml",
    "name": "When something was first said",
    "description": {
     "purpose": "When an event or a tasting was first written. It can be written again: a bottle that was drunk, and corked as they say later.",
     "usage": "A bottle that is found faulty was faulty from the start.",
-    "limitations": "Reads every line of the lake: the base models keep the last one. Private: it names the owner's wines. Not exported."
+    "limitations": "Private: it names the owner's wines. Not exported."
    },
    "tags": [],
    "tables": [
@@ -12739,6 +12947,59 @@
    ]
   },
   {
+   "id": "int_kind_grape_names",
+   "version": "0.1.0",
+   "path": "contracts/int_kind_grape_names.odcs.yaml",
+   "name": "The names of the grapes that are no blend",
+   "description": {
+    "purpose": "Each name of a grape that is no blend.",
+    "usage": "int_label_grapes looks for them on a label.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_kind_grape_names",
+     "model": "int_kind_grape_names",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per name.",
+     "key": [
+      "name_norm"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "name_norm",
+       "type": "VARCHAR",
+       "description": "The name, normalised.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "The grape or blend: a row of ontology_grapes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_kind_grapes",
    "version": "0.1.0",
    "path": "contracts/int_kind_grapes.odcs.yaml",
@@ -12834,7 +13095,7 @@
   },
   {
    "id": "int_label_blend_names",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_label_blend_names.odcs.yaml",
    "name": "Names of blends on labels",
    "description": {
@@ -12888,6 +13149,119 @@
        "name": "grape_id",
        "type": "VARCHAR",
        "description": "The kind of blend: a row of ontology_grapes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_label_blend_places",
+   "version": "0.1.0",
+   "path": "contracts/int_label_blend_places.odcs.yaml",
+   "name": "The blends that a label may name",
+   "description": {
+    "purpose": "Each name of a kind of blend, such as Meritage, in what the label of a wine without a stated grape calls it.",
+    "usage": "int_label_blend_names keeps those at the end of a name.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_label_blend_places",
+     "model": "int_label_blend_places",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine, name on its label and name of a blend.",
+     "key": [
+      "wine_id",
+      "part",
+      "name_norm",
+      "grape_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "part",
+       "type": "VARCHAR",
+       "description": "Which of the two it is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "cuvee"
+        },
+        {
+         "value": "classification"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name_norm",
+       "type": "VARCHAR",
+       "description": "The name, normalised.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grape_id",
+       "type": "VARCHAR",
+       "description": "The kind of blend: a row of ontology_grapes.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "colour",
+       "type": "VARCHAR",
+       "description": "The colour of the wine.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ends_the_name",
+       "type": "BOOLEAN",
+       "description": "Nothing follows it but words that may, so it says what the wine is: not in \"Claret Vineyard\".",
        "required": true,
        "unique": false,
        "references": [],
@@ -12968,6 +13342,62 @@
        "name": "is_made_so",
        "type": "BOOLEAN",
        "description": "It is made in the colour of the wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_label_grapes",
+   "version": "0.1.0",
+   "path": "contracts/int_label_grapes.odcs.yaml",
+   "name": "The grapes that a cuvée names",
+   "description": {
+    "purpose": "Each grape whose name stands in the cuvée of a wine.",
+    "usage": "Beside the name of a grape that of a blend says nothing of the wine: int_label_blend_places leaves it out.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_label_grapes",
+     "model": "int_label_grapes",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and name of a grape.",
+     "key": [
+      "wine_id",
+      "name_norm"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name_norm",
+       "type": "VARCHAR",
+       "description": "The name, normalised.",
        "required": true,
        "unique": false,
        "references": [],
@@ -13086,6 +13516,81 @@
    ]
   },
   {
+   "id": "int_label_own_names",
+   "version": "0.1.0",
+   "path": "contracts/int_label_own_names.odcs.yaml",
+   "name": "The names a label gives its wine",
+   "description": {
+    "purpose": "The cuvée and the classification of each wine, each on its own.",
+    "usage": "int_label_blend_places looks for the name of a blend in them.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_label_own_names",
+     "model": "int_label_own_names",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and name.",
+     "key": [
+      "wine_id",
+      "part"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "part",
+       "type": "VARCHAR",
+       "description": "Which of the two it is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "cuvee"
+        },
+        {
+         "value": "classification"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "own_name",
+       "type": "VARCHAR",
+       "description": "The name, normalised, with a space around it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_label_places",
    "version": "0.1.0",
    "path": "contracts/int_label_places.odcs.yaml",
@@ -13180,7 +13685,7 @@
   },
   {
    "id": "int_label_readings",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_label_readings.odcs.yaml",
    "name": "Ways to read a label",
    "description": {
@@ -13260,6 +13765,327 @@
        "type": "VARCHAR",
        "description": "What it reads.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_label_texts",
+   "version": "0.1.0",
+   "path": "contracts/int_label_texts.odcs.yaml",
+   "name": "What a label says of its place",
+   "description": {
+    "purpose": "The place on the label of each wine, alone and with the cuvée behind it.",
+    "usage": "int_label_readings has each way to read it.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_label_texts",
+     "model": "int_label_texts",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine.",
+     "key": [
+      "wine_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "label",
+       "type": "VARCHAR",
+       "description": "The place, normalised.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "whole",
+       "type": "VARCHAR",
+       "description": "The place with the cuvée behind it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "cuvee_words",
+       "type": "VARCHAR",
+       "description": "The cuvée, normalised, with a space around it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "tiers",
+       "type": "VARCHAR[]",
+       "description": "The tiers that the cuvée states.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_label_tiers",
+   "version": "0.1.0",
+   "path": "contracts/int_label_tiers.odcs.yaml",
+   "name": "The tiers that a cuvée states",
+   "description": {
+    "purpose": "Each tier in the cuvée of a wine, moved behind the place: \"Chablis\" and \"Les Inconnus Premier Cru\".",
+    "usage": "int_label_readings reads the label with it.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_label_tiers",
+     "model": "int_label_tiers",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and tier.",
+     "key": [
+      "wine_id",
+      "tier"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "tier",
+       "type": "VARCHAR",
+       "description": "The tier.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "with_tier",
+       "type": "VARCHAR",
+       "description": "The place with the tier behind it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "rest_behind",
+       "type": "VARCHAR",
+       "description": "The same with the rest of the cuvée behind it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_label_word_places",
+   "version": "0.1.0",
+   "path": "contracts/int_label_word_places.odcs.yaml",
+   "name": "The words on a label that tell the wine",
+   "description": {
+    "purpose": "Each word for a colour or for a sparkling wine that stands in the name of the place or in the cuvée.",
+    "usage": "int_wine_label_words puts together what they tell of a wine.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_label_word_places",
+     "model": "int_label_word_places",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per wine and such a word.",
+     "key": [
+      "wine_id",
+      "word",
+      "role",
+      "colour"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "wine_id",
+       "type": "VARCHAR",
+       "description": "The wine: a row of int_wine_claims.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "int_wine_claims.wine_id"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word",
+       "type": "VARCHAR",
+       "description": "The word, normalised.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "role",
+       "type": "VARCHAR",
+       "description": "What it tells: a tier of a cru, a word on ageing or sweetness that is added to a name, a colour, bubbles, a word that many grapes share, or one that may follow the name of a blend.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "tier"
+        },
+        {
+         "value": "added"
+        },
+        {
+         "value": "colour"
+        },
+        {
+         "value": "sparkling"
+        },
+        {
+         "value": "grape_filler"
+        },
+        {
+         "value": "after_a_blend"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "colour",
+       "type": "VARCHAR",
+       "description": "The colour it tells, for the role colour.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "white"
+        },
+        {
+         "value": "red"
+        },
+        {
+         "value": "rose"
+        },
+        {
+         "value": "orange"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "names_the_colour",
+       "type": "BOOLEAN",
+       "description": "It stands behind the name of the place, or is the whole cuvée, so its colour is that of the wine.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "may_name_the_colour",
+       "type": "BOOLEAN",
+       "description": "It stands in the cuvée, where it can be part of a name, and the place makes that colour (\"Clos Blanc\" of a place for red is red).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_sparkling",
+       "type": "BOOLEAN",
+       "description": "It says that the wine sparkles.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -14941,6 +15767,72 @@
    ]
   },
   {
+   "id": "int_nameless_labels",
+   "version": "0.1.0",
+   "path": "contracts/int_nameless_labels.odcs.yaml",
+   "name": "Labels without a producer",
+   "description": {
+    "purpose": "Each label without a producer, of a wine that the owner has, had or drank, as long as nobody said who made it.",
+    "usage": "int_questions puts all questions together.",
+    "limitations": "Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_nameless_labels",
+     "model": "int_nameless_labels",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per label.",
+     "key": [
+      "photo_sha256",
+      "label_number"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "photo_sha256",
+       "type": "VARCHAR",
+       "description": "SHA-256 of the raw image bytes, in lower-case hex.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "label_number",
+       "type": "INTEGER",
+       "description": "Which label of the photo it is, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "called",
+       "type": "VARCHAR",
+       "description": "What could be read of it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_newest_page_facts",
    "version": "0.2.0",
    "path": "contracts/int_newest_page_facts.odcs.yaml",
@@ -15471,6 +16363,76 @@
        "name": "detail",
        "type": "VARCHAR",
        "description": "The question, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_noted_lines",
+   "version": "0.1.0",
+   "path": "contracts/int_noted_lines.odcs.yaml",
+   "name": "When each line on a bottle was written",
+   "description": {
+    "purpose": "The lines of the events and those of the tastings, one below the other.",
+    "usage": "int_first_lines takes the first of each.",
+    "limitations": "Private: it names the owner's bottles. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_noted_lines",
+     "model": "int_noted_lines",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per line.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "kind",
+       "type": "VARCHAR",
+       "description": "What it is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "event"
+        },
+        {
+         "value": "tasting"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "id",
+       "type": "VARCHAR",
+       "description": "Its id.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "recorded_at",
+       "type": "TIMESTAMP",
+       "description": "When the line was written, UTC.",
        "required": true,
        "unique": false,
        "references": [],
@@ -18677,7 +19639,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "The page, the wine and the year.",
        "required": true,
        "unique": true,
        "references": [],
@@ -21145,7 +22107,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "The page, the wine and the year.",
        "required": false,
        "unique": false,
        "references": [],
@@ -21848,6 +22810,96 @@
    ]
   },
   {
+   "id": "int_page_taste_words",
+   "version": "0.1.0",
+   "path": "contracts/int_page_taste_words.odcs.yaml",
+   "name": "The words of each page, one by one",
+   "description": {
+    "purpose": "Each word of a page that is looked up, with the one before and the one after it.",
+    "usage": "int_placed_page_terms looks for the terms among them.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_page_taste_words",
+     "model": "int_page_taste_words",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per word of a page.",
+     "key": [
+      "reference_id",
+      "place"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "The page, the wine and the year.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word",
+       "type": "VARCHAR",
+       "description": "The word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "next_word",
+       "type": "VARCHAR",
+       "description": "The one after it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word_before",
+       "type": "VARCHAR",
+       "description": "The one before it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_page_term_codes",
    "version": "0.1.0",
    "path": "contracts/int_page_term_codes.odcs.yaml",
@@ -21873,7 +22925,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "The page, the wine and the year.",
        "required": false,
        "unique": false,
        "references": [],
@@ -22015,13 +23067,13 @@
   },
   {
    "id": "int_page_terms",
-   "version": "0.3.0",
+   "version": "0.2.0",
    "path": "contracts/int_page_terms.odcs.yaml",
    "name": "The terms that stand in each page",
    "description": {
     "purpose": "The terms of the taste that stand in the words of each page, for its codes.",
     "usage": "int_page_term_codes says what each means.",
-    "limitations": "Third-party data: private use."
+    "limitations": "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
    },
    "tags": [],
    "tables": [
@@ -22044,7 +23096,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "The page, the wine and the year.",
        "required": true,
        "unique": false,
        "references": [],
@@ -24945,26 +25997,25 @@
    ]
   },
   {
-   "id": "int_placed_terms",
+   "id": "int_placed_page_terms",
    "version": "0.1.0",
-   "path": "contracts/int_placed_terms.odcs.yaml",
-   "name": "The terms in the searched texts, where they stand",
+   "path": "contracts/int_placed_page_terms.odcs.yaml",
+   "name": "The terms in each page, where they stand",
    "description": {
-    "purpose": "Each term that stands in a text: a pair uses up its words, so \"no oak\" does not also count as \"oak\".",
-    "usage": "int_reference_terms, int_review_terms and int_page_terms count a term once plain and once denied, however often it is written.",
-    "limitations": "The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two. Third-party data: private use."
+    "purpose": "Each term that stands in a page: a pair uses up its words, so \"no oak\" does not also count as \"oak\".",
+    "usage": "The next table counts a term once plain and once denied, however often it is written.",
+    "limitations": "The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two."
    },
    "tags": [],
    "tables": [
     {
-     "name": "int_placed_terms",
-     "model": "int_placed_terms",
+     "name": "int_placed_page_terms",
+     "model": "int_placed_page_terms",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per term and place in a text.",
+     "description": "One row per term and place in a page.",
      "key": [
       "reference_id",
-      "searched_as",
       "place",
       "vocabulary",
       "term"
@@ -24976,7 +26027,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "The page, the wine and the year.",
        "required": true,
        "unique": false,
        "references": [],
@@ -24986,26 +26037,102 @@
        "custom": {}
       },
       {
-       "name": "searched_as",
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vocabulary",
        "type": "VARCHAR",
-       "description": "Which text of it this is.",
+       "description": "What the term is searched for.",
        "required": true,
        "unique": false,
        "references": [],
        "enum": [
         {
-         "value": "review_as_written",
-         "description": "All words of a review."
+         "value": "axis",
+         "description": "It moves an axis of the structure."
         },
         {
-         "value": "review_on_the_taste",
-         "description": "Those of a review without the ones that are none of a taste."
-        },
-        {
-         "value": "page_on_the_taste",
-         "description": "Those of a page, without the same ones."
+         "value": "word",
+         "description": "A portrait counts it."
         }
        ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "term",
+       "type": "VARCHAR",
+       "description": "The word, or the two words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "factor",
+       "type": "DOUBLE",
+       "description": "How much it counts: right behind a word that denies it as much as that word says, else 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_placed_review_terms",
+   "version": "0.1.0",
+   "path": "contracts/int_placed_review_terms.odcs.yaml",
+   "name": "The terms in each review, where they stand",
+   "description": {
+    "purpose": "Each term that stands in a review: a pair uses up its words, so \"no oak\" does not also count as \"oak\".",
+    "usage": "The next table counts a term once plain and once denied, however often it is written.",
+    "limitations": "The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_placed_review_terms",
+     "model": "int_placed_review_terms",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per term and place in a review.",
+     "key": [
+      "reference_id",
+      "place",
+      "vocabulary",
+      "term"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -28256,7 +29383,7 @@
    "path": "contracts/int_producer_questions.odcs.yaml",
    "name": "Photos with a label without a producer",
    "description": {
-    "purpose": "Each photo with a label without a producer, of a wine that the owner has, had or drank, as long as nobody said who made it.",
+    "purpose": "Each photo with such labels.",
     "usage": "int_questions puts all questions together.",
     "limitations": "Private. Not exported."
    },
@@ -28534,7 +29661,7 @@
       {
        "name": "reading_id",
        "type": "VARCHAR",
-       "description": "The reading (raw_web_facts).",
+       "description": "UUID of the line.",
        "required": true,
        "unique": false,
        "references": [],
@@ -28849,7 +29976,7 @@
       {
        "name": "reading_id",
        "type": "VARCHAR",
-       "description": "The reading (raw_web_facts).",
+       "description": "UUID of the line.",
        "required": true,
        "unique": false,
        "references": [],
@@ -29503,7 +30630,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "Row of dim_reference_wines.",
        "required": false,
        "unique": false,
        "references": [],
@@ -29650,7 +30777,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "Row of dim_reference_wines.",
        "required": true,
        "unique": false,
        "references": [],
@@ -29736,7 +30863,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "Row of dim_reference_wines.",
        "required": true,
        "unique": true,
        "references": [],
@@ -29994,6 +31121,131 @@
    ]
   },
   {
+   "id": "int_review_clauses",
+   "version": "0.1.0",
+   "path": "contracts/int_review_clauses.odcs.yaml",
+   "name": "The reviews that name a colour, clause by clause",
+   "description": {
+    "purpose": "Each review written out to tell of which wine a colour is said: a comma where a clause ends, ^ where this wine is meant, | at a word that leads away from it and at the end of a sentence.",
+    "usage": "int_review_colours takes the colour. The words are under reviews in ontology/colour_words.yaml.",
+    "limitations": "Most reviews that name another colour than the grape's speak of another wine, of a comparison or of a shade. Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_review_clauses",
+     "model": "int_review_clauses",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per review that names a colour.",
+     "key": [
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "'<corpus>:<hash or id>'.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "white_wine",
+       "type": "VARCHAR",
+       "description": "What a white wine of its grape is called: a white Grenache is one. Empty for a white Zinfandel, which is a rosé.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "spaced",
+       "type": "VARCHAR",
+       "description": "The review with its clauses and sentences marked, and two spaces between words, so that each has its own.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "clauses",
+       "type": "VARCHAR",
+       "description": "The same, with a white wine called that.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "of_this_wine",
+       "type": "VARCHAR",
+       "description": "The same, with a mark where this wine is meant.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "said",
+       "type": "VARCHAR",
+       "description": "The same, with a mark at each word that leads away from it, and at a colour that is no wine's.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_rose",
+       "type": "BOOLEAN",
+       "description": "This wine is said to be a rosé: within six words of where it is meant, and before anything leads away.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_white",
+       "type": "BOOLEAN",
+       "description": "This wine is said to be white in the same way, or was plainly made as one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_review_codes",
    "version": "0.1.0",
    "path": "contracts/int_review_codes.odcs.yaml",
@@ -30021,7 +31273,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "Row of dim_reference_wines.",
        "required": true,
        "unique": true,
        "references": [],
@@ -30048,13 +31300,13 @@
   },
   {
    "id": "int_review_colours",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_review_colours.odcs.yaml",
    "name": "The colour that each review says",
    "description": {
     "purpose": "The colour that the words of a review give the wine, for the reviews that name one.",
     "usage": "int_outside_wines takes it when neither the source nor the title has one.",
-    "limitations": "Written by hand: it takes a review apart into clauses to know which wine a colour is said of. Third-party data: private use."
+    "limitations": "Third-party data: private use."
    },
    "tags": [],
    "tables": [
@@ -30074,7 +31326,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "Row of dim_reference_wines.",
+       "description": "'<corpus>:<hash or id>'.",
        "required": true,
        "unique": true,
        "references": [],
@@ -30125,7 +31377,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "Row of dim_reference_wines.",
        "required": false,
        "unique": false,
        "references": [],
@@ -30242,6 +31494,96 @@
    ]
   },
   {
+   "id": "int_review_taste_words",
+   "version": "0.1.0",
+   "path": "contracts/int_review_taste_words.odcs.yaml",
+   "name": "The words of each review, one by one",
+   "description": {
+    "purpose": "Each word of a review that is looked up, with the one before and the one after it.",
+    "usage": "int_placed_review_terms looks for the terms among them.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_review_taste_words",
+     "model": "int_review_taste_words",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per word of a review.",
+     "key": [
+      "reference_id",
+      "place"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word",
+       "type": "VARCHAR",
+       "description": "The word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "next_word",
+       "type": "VARCHAR",
+       "description": "The one after it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word_before",
+       "type": "VARCHAR",
+       "description": "The one before it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_review_term_codes",
    "version": "0.1.0",
    "path": "contracts/int_review_term_codes.odcs.yaml",
@@ -30267,7 +31609,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "Row of dim_reference_wines.",
        "required": false,
        "unique": false,
        "references": [],
@@ -30415,7 +31757,7 @@
    "description": {
     "purpose": "The terms of the taste that stand in the words of each review, for its codes.",
     "usage": "int_review_term_codes says what each means.",
-    "limitations": "Third-party data: private use."
+    "limitations": "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
    },
    "tags": [],
    "tables": [
@@ -30438,7 +31780,7 @@
       {
        "name": "reference_id",
        "type": "VARCHAR",
-       "description": "The review or the page.",
+       "description": "Row of dim_reference_wines.",
        "required": true,
        "unique": false,
        "references": [],
@@ -30989,201 +32331,6 @@
        "type": "BOOLEAN",
        "description": "Its grape is a kind of blend.",
        "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "int_searched_texts",
-   "version": "0.1.0",
-   "path": "contracts/int_searched_texts.odcs.yaml",
-   "name": "Texts that are searched for terms",
-   "description": {
-    "purpose": "The words of each review and page, one text below the other, so that one rule finds the terms in all of them.",
-    "usage": "int_searched_words takes them apart.",
-    "limitations": "Third-party data: private use. No rule is checked here."
-   },
-   "tags": [],
-   "tables": [
-    {
-     "name": "int_searched_texts",
-     "model": "int_searched_texts",
-     "export_of": null,
-     "layer": "intermediate",
-     "description": "One row per text.",
-     "key": [
-      "reference_id",
-      "searched_as"
-     ],
-     "references": [],
-     "only_warns": [],
-     "custom": {},
-     "columns": [
-      {
-       "name": "reference_id",
-       "type": "VARCHAR",
-       "description": "The review or the page.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "searched_as",
-       "type": "VARCHAR",
-       "description": "Which text of it this is.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [
-        {
-         "value": "review_as_written",
-         "description": "All words of a review."
-        },
-        {
-         "value": "review_on_the_taste",
-         "description": "Those of a review without the ones that are none of a taste."
-        },
-        {
-         "value": "page_on_the_taste",
-         "description": "Those of a page, without the same ones."
-        }
-       ],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "words",
-       "type": "VARCHAR[]",
-       "description": "Its words, in their order.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "int_searched_words",
-   "version": "0.1.0",
-   "path": "contracts/int_searched_words.odcs.yaml",
-   "name": "The words of the searched texts",
-   "description": {
-    "purpose": "Each word of a text with the ones beside it.",
-    "usage": "int_placed_terms looks which of them are terms.",
-    "limitations": "Third-party data: private use. No rule is checked here."
-   },
-   "tags": [],
-   "tables": [
-    {
-     "name": "int_searched_words",
-     "model": "int_searched_words",
-     "export_of": null,
-     "layer": "intermediate",
-     "description": "One row per word of a text.",
-     "key": [
-      "reference_id",
-      "searched_as",
-      "place"
-     ],
-     "references": [],
-     "only_warns": [],
-     "custom": {},
-     "columns": [
-      {
-       "name": "reference_id",
-       "type": "VARCHAR",
-       "description": "The review or the page.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "searched_as",
-       "type": "VARCHAR",
-       "description": "Which text of it this is.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [
-        {
-         "value": "review_as_written",
-         "description": "All words of a review."
-        },
-        {
-         "value": "review_on_the_taste",
-         "description": "Those of a review without the ones that are none of a taste."
-        },
-        {
-         "value": "page_on_the_taste",
-         "description": "Those of a page, without the same ones."
-        }
-       ],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "place",
-       "type": "BIGINT",
-       "description": "Its place among them, from 1.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "word",
-       "type": "VARCHAR",
-       "description": "The word.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "next_word",
-       "type": "VARCHAR",
-       "description": "The one after it.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "word_before",
-       "type": "VARCHAR",
-       "description": "The one before it.",
-       "required": false,
        "unique": false,
        "references": [],
        "enum": [],
@@ -33524,8 +34671,213 @@
    ]
   },
   {
-   "id": "int_taste_corrections",
+   "id": "int_taste_corrected",
    "version": "0.1.0",
+   "path": "contracts/int_taste_corrected.odcs.yaml",
+   "name": "What each remark puts right",
+   "description": {
+    "purpose": "Each remark that a later one says it corrects.",
+    "usage": "int_taste_correction_pairs follows it to what took its place.",
+    "limitations": "Private: the owner's words."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_taste_corrected",
+     "model": "int_taste_corrected",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per remark and one that it corrects.",
+     "key": [
+      "remark_id",
+      "place"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "remark_id",
+       "type": "VARCHAR",
+       "description": "The remark.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place in the list.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "corrected_id",
+       "type": "VARCHAR",
+       "description": "The remark that it corrects.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "corrected_content",
+       "type": "VARCHAR",
+       "description": "The first line of that remark, which all that took its place have in common.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "since",
+       "type": "TIMESTAMP",
+       "description": "When its reason was first given, UTC.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "subjects",
+       "type": "VARCHAR[]",
+       "description": "What it is about: those wines, or the winery.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "about_name",
+       "type": "VARCHAR",
+       "description": "What it is about, by name, when that is not on record.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_of_something_on_record",
+       "type": "BOOLEAN",
+       "description": "It is about a wine, a winery or a bottle on record, also when no line says what wine the bottle holds.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_taste_correction_pairs",
+   "version": "0.1.0",
+   "path": "contracts/int_taste_correction_pairs.odcs.yaml",
+   "name": "Which remark puts which one right",
+   "description": {
+    "purpose": "Each remark with the earlier one that it puts right: what took the place of the one it names, unless that is about another wine or came after it with a reason of its own.",
+    "usage": "int_taste_corrections takes the last for each.",
+    "limitations": "Private: the owner's words."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_taste_correction_pairs",
+     "model": "int_taste_correction_pairs",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per remark that is put right, and what says so.",
+     "key": [
+      "remark_id",
+      "corrected_by",
+      "place"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "remark_id",
+       "type": "VARCHAR",
+       "description": "The earlier remark.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "corrected_by",
+       "type": "VARCHAR",
+       "description": "The remark that gives the reason now.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place in the list.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "since",
+       "type": "TIMESTAMP",
+       "description": "When its reason was first given, UTC.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_taste_corrections",
+   "version": "0.2.0",
    "path": "contracts/int_taste_corrections.odcs.yaml",
    "name": "Which remark put another right",
    "description": {
@@ -34761,30 +36113,6 @@
        "custom": {}
       },
       {
-       "name": "first_word",
-       "type": "VARCHAR",
-       "description": "Its first word.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "second_word",
-       "type": "VARCHAR",
-       "description": "Its second word. Null for a term of one word.",
-       "required": false,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
        "name": "axis",
        "type": "VARCHAR",
        "description": "The axis it moves. Null for a word.",
@@ -35406,6 +36734,93 @@
        "name": "not_after",
        "type": "VARCHAR[]",
        "description": "Words that make a pair of it when they stand before it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_term_pairs",
+   "version": "0.1.0",
+   "path": "contracts/int_term_pairs.odcs.yaml",
+   "name": "The terms of two words",
+   "description": {
+    "purpose": "Each term of two words, taken apart.",
+    "usage": "int_words_after_terms and int_words_before_terms put them together by each word.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_term_pairs",
+     "model": "int_term_pairs",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per vocabulary and term of two words.",
+     "key": [
+      "vocabulary",
+      "term"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "vocabulary",
+       "type": "VARCHAR",
+       "description": "What the term is searched for.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "axis",
+         "description": "It moves an axis of the structure."
+        },
+        {
+         "value": "word",
+         "description": "A portrait counts it."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "term",
+       "type": "VARCHAR",
+       "description": "The word, or the two words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "first_word",
+       "type": "VARCHAR",
+       "description": "Its first word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "second_word",
+       "type": "VARCHAR",
+       "description": "Its second word.",
        "required": true,
        "unique": false,
        "references": [],
@@ -41506,7 +42921,7 @@
   },
   {
    "id": "int_wine_label_words",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/int_wine_label_words.odcs.yaml",
    "name": "What the words of a label tell",
    "description": {
@@ -45538,7 +46953,7 @@
       {
        "name": "second_word",
        "type": "VARCHAR",
-       "description": "Its second word. Null for a term of one word.",
+       "description": "Its second word.",
        "required": true,
        "unique": false,
        "references": [],
@@ -45564,8 +46979,199 @@
    ]
   },
   {
+   "id": "int_written_terms",
+   "version": "0.1.0",
+   "path": "contracts/int_written_terms.odcs.yaml",
+   "name": "The terms in each review as it is written, where they stand",
+   "description": {
+    "purpose": "Each term that stands in a review as it is written: a pair uses up its words, so \"no oak\" does not also count as \"oak\".",
+    "usage": "The next table counts a term once plain and once denied, however often it is written.",
+    "limitations": "The rules are those of ontology.text_axes in Python; tests/test_warehouse.py compares the two."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_written_terms",
+     "model": "int_written_terms",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per term and place in a review as it is written.",
+     "key": [
+      "reference_id",
+      "place",
+      "vocabulary",
+      "term"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vocabulary",
+       "type": "VARCHAR",
+       "description": "What the term is searched for.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "axis",
+         "description": "It moves an axis of the structure."
+        },
+        {
+         "value": "word",
+         "description": "A portrait counts it."
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "term",
+       "type": "VARCHAR",
+       "description": "The word, or the two words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "factor",
+       "type": "DOUBLE",
+       "description": "How much it counts: right behind a word that denies it as much as that word says, else 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_written_words",
+   "version": "0.1.0",
+   "path": "contracts/int_written_words.odcs.yaml",
+   "name": "The words of each review as it is written, one by one",
+   "description": {
+    "purpose": "Each word of a review as it is written that is looked up, with the one before and the one after it.",
+    "usage": "int_written_terms looks for the terms among them.",
+    "limitations": "No rule is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_written_words",
+     "model": "int_written_words",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per word of a review as it is written.",
+     "key": [
+      "reference_id",
+      "place"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place among them, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word",
+       "type": "VARCHAR",
+       "description": "The word.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "next_word",
+       "type": "VARCHAR",
+       "description": "The one after it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "word_before",
+       "type": "VARCHAR",
+       "description": "The one before it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "mart_cellar_current",
-   "version": "0.6.0",
+   "version": "0.5.1",
    "path": "contracts/mart_cellar_current.odcs.yaml",
    "name": "The cellar now",
    "description": {
@@ -46521,7 +48127,7 @@
   },
   {
    "id": "mart_drink_now",
-   "version": "0.3.0",
+   "version": "0.2.1",
    "path": "contracts/mart_drink_now.odcs.yaml",
    "name": "What to drink now, and how to serve it",
    "description": {
@@ -47727,7 +49333,7 @@
   },
   {
    "id": "mart_review_queue",
-   "version": "0.5.0",
+   "version": "0.4.1",
    "path": "contracts/mart_review_queue.odcs.yaml",
    "name": "What needs a look",
    "description": {
@@ -54055,13 +55661,13 @@
   },
   {
    "id": "stg_page_windows",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "path": "contracts/stg_page_windows.odcs.yaml",
    "name": "Drinking windows on pages",
    "description": {
     "purpose": "Each drinking window that a reading of a page states, as it states it: its years, or how many years after the vintage.",
     "usage": "int_published_years puts them into calendar years.",
-    "limitations": "A year or a day that is none is empty. Written by hand: it takes JSON apart. Third-party words: private use."
+    "limitations": "A year or a day that is none is empty. Third-party words: private use."
    },
    "tags": [],
    "tables": [
@@ -54082,7 +55688,7 @@
       {
        "name": "reading_id",
        "type": "VARCHAR",
-       "description": "The reading (raw_web_facts).",
+       "description": "UUID of the line.",
        "required": true,
        "unique": false,
        "references": [],
@@ -54404,6 +56010,112 @@
        "type": "INTEGER",
        "description": "How many bottles in it the reading saw and could not read. None said is 0; null when the reading gave no number.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stg_reading_windows",
+   "version": "0.1.0",
+   "path": "contracts/stg_reading_windows.odcs.yaml",
+   "name": "The drinking windows of a reading, as a list",
+   "description": {
+    "purpose": "What a reading of a page says of drinking windows, taken out of its JSON as one list.",
+    "usage": "stg_page_windows has a row for each.",
+    "limitations": "A text that is no list of JSON is empty. Third-party words: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "stg_reading_windows",
+     "model": "stg_reading_windows",
+     "export_of": null,
+     "layer": "staging",
+     "description": "One row per reading that says something of windows.",
+     "key": [
+      "reading_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reading_id",
+       "type": "VARCHAR",
+       "description": "UUID of the line.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "stated",
+       "type": "STRUCT(stated_by VARCHAR, voice VARCHAR, worked_out_from VARCHAR, stated_on VARCHAR, first_year VARCHAR, last_year VARCHAR, first_after VARCHAR, last_after VARCHAR)[]",
+       "description": "Each window as the page has it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tasting_note_lines",
+   "version": "0.1.0",
+   "path": "contracts/tasting_note_lines.odcs.yaml",
+   "name": "Every line of the tasting notes",
+   "description": {
+    "purpose": "When each line of raw_tasting_notes was written, those that a later line has replaced too.",
+    "usage": "int_first_lines takes the first of each tasting.",
+    "limitations": "It says nothing of what was tasted. Private. Not exported."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "tasting_note_lines",
+     "model": "tasting_note_lines",
+     "export_of": null,
+     "layer": "raw",
+     "description": "One row per line.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {
+      "stagedBy": "lines"
+     },
+     "columns": [
+      {
+       "name": "note_id",
+       "type": "VARCHAR",
+       "description": "The tasting (raw_tasting_notes).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "recorded_at",
+       "type": "TIMESTAMP",
+       "description": "When the line was written, UTC.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],

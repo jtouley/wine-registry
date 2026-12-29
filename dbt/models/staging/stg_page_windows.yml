@@ -8,11 +8,11 @@ models:
       enforced: true
   meta:
     contract: stg_page_windows
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reading_id
     data_type: varchar
-    description: The reading (raw_web_facts).
+    description: UUID of the line.
   - name: place
     data_type: bigint
     description: Its place on the page.

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mart_cellar_current
 name: "The cellar now"
-version: 0.6.0
+version: 0.5.1
 status: draft
 domain: wine
 description:

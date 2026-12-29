@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_review_taste_words
+name: "The words of each review, one by one"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each word of a review that is looked up, with the one before and the one after it."
+  usage: "int_placed_review_terms looks for the terms among them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_review_taste_words
+    physicalName: int_review_taste_words
+    physicalType: view
+    logicalType: object
+    description: "One row per word of a review."
+    dataGranularityDescription: "One row per reference_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_review_texts}
+      - {property: elements, value: {of: taste_words, position: place}}
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them, from 1.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: word, logicalType: string, physicalType: VARCHAR, required: true, description: "The word.", customProperties: [{property: expression, value: "taste_words[place]"}]}
+      - {name: next_word, logicalType: string, physicalType: VARCHAR, description: "The one after it.", customProperties: [{property: expression, value: "taste_words[place + 1]"}]}
+      - {name: word_before, logicalType: string, physicalType: VARCHAR, description: "The one before it.", customProperties: [{property: expression, value: "taste_words[place - 1]"}]}

@@ -26,7 +26,7 @@ schema:
       - {name: axis}
       - {name: effect}
       - {name: code}
-      - {name: first_word, required: true}
+      - {name: first_word, logicalType: string, physicalType: VARCHAR, required: true, description: "Its first word.", customProperties: [{property: expression, value: "split_part(term, ' ', 1)"}]}
       - {name: is_pair, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is of two words.", customProperties: [{property: expression, value: "contains(term, ' ')"}]}
       - {name: not_before, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words that make a pair of it when they follow.", items: {logicalType: string}, customProperties: [{property: from, value: after.words}, {property: default, value: []}]}
       - {name: not_after, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words that make a pair of it when they stand before it.", items: {logicalType: string}, customProperties: [{property: from, value: before.words}, {property: default, value: []}]}

@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_texts
+name: "What a label says of its place"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The place on the label of each wine, alone and with the cuvée behind it."
+  usage: "int_label_readings has each way to read it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_texts
+    physicalName: int_label_texts
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_facts}
+      - {property: joins, value: {tier: {model: int_word_lists, "on": {role: {value: tier}}}}}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: label, logicalType: string, physicalType: VARCHAR, description: "The place, normalised.", customProperties: [{property: expression, value: "normalise(appellation_label)"}]}
+      - {name: whole, logicalType: string, physicalType: VARCHAR, description: "The place with the cuvée behind it.", customProperties: [{property: expression, value: "normalise(appellation_label || ' ' || cuvee)"}]}
+      - {name: cuvee_words, logicalType: string, physicalType: VARCHAR, description: "The cuvée, normalised, with a space around it.", customProperties: [{property: expression, value: "' ' || normalise(cuvee) || ' '"}]}
+      - {name: tiers, logicalType: array, physicalType: "VARCHAR[]", description: "The tiers that the cuvée states.", items: {logicalType: string}, customProperties: [{property: expression, value: "list_filter(tier.words, lambda word: contains(cuvee_words, ' ' || word || ' '))"}]}

@@ -8,11 +8,11 @@ models:
       enforced: true
   meta:
     contract: int_review_colours
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: reference_id
     data_type: varchar
-    description: Row of dim_reference_wines.
+    description: '''<corpus>:<hash or id>''.'
   - name: colour
     data_type: varchar
     description: The colour.

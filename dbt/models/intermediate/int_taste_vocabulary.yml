@@ -17,12 +17,6 @@ models:
   - name: term
     data_type: varchar
     description: The word, or the two words.
-  - name: first_word
-    data_type: varchar
-    description: Its first word.
-  - name: second_word
-    data_type: varchar
-    description: Its second word. Null for a term of one word.
   - name: axis
     data_type: varchar
     description: The axis it moves. Null for a word.
@@ -49,10 +43,6 @@ models:
           select 'not_null_term' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "term" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_term)') else not (value = 0.0) end
-          union all
-          select 'not_null_first_word' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "first_word" is null) from {object})) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (not_null_first_word)') else not (value = 0.0) end
           union all
           select 'enum_vocabulary' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "vocabulary" IS NOT NULL AND "vocabulary" NOT IN ('axis', 'word')) from {object})) as measured(value)

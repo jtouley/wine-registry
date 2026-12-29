@@ -5,7 +5,7 @@ select
     cast(src."axis" as varchar) as "axis",
     cast(src."effect" as double) as "effect",
     cast(src."code" as varchar) as "code",
-    cast(src."first_word" as varchar) as "first_word",
+    cast((split_part(term, ' ', 1)) as varchar) as "first_word",
     cast((contains(term, ' ')) as boolean) as "is_pair",
     coalesce(cast(j1."__j1_words" as varchar[]), cast([] as varchar[])) as "not_before",
     coalesce(cast(j2."__j2_words" as varchar[]), cast([] as varchar[])) as "not_after"

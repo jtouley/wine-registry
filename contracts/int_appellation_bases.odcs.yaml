@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_appellation_bases
 name: "The appellation that each place lies in"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -16,8 +16,11 @@ schema:
     logicalType: object
     description: "One row per place."
     dataGranularityDescription: "One row per appellation_id."
-    customProperties: [{property: layer, value: intermediate}]
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_appellation_paths}
+      - {property: latest, value: {key: [appellation_id], order: [depth desc, base_id]}}
     properties:
-      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
-      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation that it lies in, or itself."}
-      - {name: base_hierarchy, logicalType: string, physicalType: VARCHAR, required: true, description: "Where that lies."}
+      - {name: appellation_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: base_id, required: true}
+      - {name: base_hierarchy, required: true}

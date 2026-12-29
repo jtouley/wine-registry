@@ -118,27 +118,11 @@ models:
       # Cheap to work out and read once or twice: dbt needs longer to write a small table than these take to be read.
       int_entries_of_the_mistaken: {+materialized: view}
       int_grape_spellings: {+materialized: view}
-      int_bottle_advice: {+materialized: view}
-      int_taste_vocabulary: {+materialized: view}
-      int_searched_texts: {+materialized: view}
-      int_searched_words: {+materialized: view}
-      int_placed_terms: {+materialized: view}
-      int_colour_questions: {+materialized: view}
-      int_compared_grapes: {+materialized: view}
-      int_event_questions: {+materialized: view}
-      int_grape_questions: {+materialized: view}
-      int_labels_settled: {+materialized: view}
-      int_named_bottles: {+materialized: view}
-      int_named_labels: {+materialized: view}
-      int_peak_questions: {+materialized: view}
-      int_photo_questions: {+materialized: view}
-      int_questions: {+materialized: view}
-      int_short_for_allowed: {+materialized: view}
-      int_window_questions: {+materialized: view}
       int_wine_statement_grapes: {+materialized: view}
       int_faulty_bottles: {+materialized: view}
       int_contradictions: {+materialized: view}
       int_asked_photos: {+materialized: view}
+      int_page_terms: {+materialized: view}
       int_page_evidence: {+materialized: view}
       int_page_statements: {+materialized: view}
       int_newest_page_facts: {+materialized: view}
@@ -161,6 +145,7 @@ models:
       int_lacked_facts: {+materialized: view}
       int_outside_name_words: {+materialized: view}
       int_reference_moves: {+materialized: view}
+      int_reference_terms: {+materialized: view}
       int_review_texts: {+materialized: view}
     marts:
       mart_wine_embeddings: {+materialized: view}

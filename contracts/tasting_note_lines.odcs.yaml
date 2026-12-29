@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: tasting_note_lines
+name: "Every line of the tasting notes"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "When each line of raw_tasting_notes was written, those that a later line has replaced too."
+  usage: "int_first_lines takes the first of each tasting."
+  limitations: "It says nothing of what was tasted. Private. Not exported."
+schema:
+  - name: tasting_note_lines
+    physicalName: tasting_note_lines
+    physicalType: table
+    logicalType: object
+    description: "One row per line."
+    dataGranularityDescription: "One row per line, which has no key: a tasting may be written again."
+    customProperties: [{property: stagedBy, value: lines}]
+    properties:
+      - {name: note_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting (raw_tasting_notes)."}
+      - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}

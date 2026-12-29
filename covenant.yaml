@@ -21,7 +21,6 @@ tests_per: table
 build: {served_layers: [mart]}
 layer_exceptions:
   int_outside_similarities: "reads the marts dim_reference_wines and mart_palate"
-  int_first_lines: "reads every line of raw_bottle_events and raw_tasting_notes with staged(): the base models keep the last one, not when it was first said"
 sql_functions: [array_cosine_similarity, array_extract, array_to_string, concat_ws, flatten, format, json_transform, list, list_append,
   list_concat, list_position, list_where, map, map_contains, map_extract_value, map_keys, map_values, nfc_normalize, range,
   regexp_extract_all, row, sha256, string_split, strip_accents, struct_pack, to_json]
@@ -38,6 +37,8 @@ settings:
   as_of: {type: DATE}
   axis_of_all: {type: DOUBLE, var: portrait.said.axis_of_all}
   axis_of_speakers: {type: DOUBLE, var: portrait.said.axis_of_speakers}
+  called_rose: {type: "VARCHAR[]", var: review_colours.states.rose}
+  called_white: {type: "VARCHAR[]", var: review_colours.states.white}
   default_storage_temp_c: {type: DOUBLE}
   disagree_of_all: {type: DOUBLE, var: portrait.disagree.side_of_all}
   disagree_of_speakers: {type: DOUBLE, var: portrait.disagree.smaller_of_speakers}
@@ -47,19 +48,25 @@ settings:
   enough_of_year: {type: INTEGER, var: portrait.enough.year}
   likely_colour_share: {type: DOUBLE, var: recommendations.likely_colour.share}
   likely_colour_wines: {type: INTEGER, var: recommendations.likely_colour.min_wines}
+  leads_away: {type: "VARCHAR[]", var: review_colours.leads_away}
   liking_threshold: {type: DOUBLE, var: recommendations.liking_threshold}
   main_grape_from: {type: DOUBLE}
+  not_after_a_colour: {type: "VARCHAR[]", var: review_colours.not_before}
+  not_this_wine: {type: "VARCHAR[]", var: review_colours.not_this_wine}
   notes_weight: {type: DOUBLE, var: recommendations.weights.notes}
   per_grape: {type: INTEGER, var: recommendations.diversity.per_grape}
   per_producer: {type: INTEGER, var: recommendations.diversity.per_producer}
+  plainly_white: {type: "VARCHAR[]", var: review_colours.outright.white}
   shares_may_differ: {type: DOUBLE, var: web_facts.shares_may_differ}
   shortlist: {type: INTEGER, var: recommendations.shortlist}
   structure_weight: {type: DOUBLE, var: recommendations.weights.structure}
+  this_wine: {type: "VARCHAR[]", var: review_colours.this_wine}
   word_at_least: {type: INTEGER, var: portrait.said.other_at_least}
   word_of_all: {type: DOUBLE, var: portrait.said.other_share}
 # What contracts call by name, worked out by one macro each.
 rules:
   alike_in_bubbles: {arguments: [BOOLEAN, BOOLEAN], returns: BOOLEAN, macro: alike_in_bubbles, description: "Whether a style and a wine are both still or both sparkling, as far as that is known"}
+  any_of: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: any_of, description: "A pattern for any of these phrases, in a text whose words are two spaces apart"}
   clean: {arguments: [VARCHAR], returns: VARCHAR, macro: clean, description: "A text without control and invisible characters; null when nothing is left"}
   colour_in_title: {arguments: [VARCHAR, VARCHAR], returns: VARCHAR, macro: colour_in_title, variables: [title_colours], description: "The colour that a title plainly states"}
   cru_of: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: cru_of, description: "What of the words of a wine says which cru it is"}
@@ -87,6 +94,7 @@ rules:
   said_as: {arguments: [VARCHAR, VARCHAR, VARCHAR, DOUBLE], returns: VARCHAR, macro: said_as, description: "The code of what the terms of a text come to"}
   said_of_the_fault: {arguments: [TIMESTAMP, TIMESTAMP, DATE, DATE], returns: BOOLEAN, macro: said_of_the_fault, variables: [time_zone], description: "Whether something was said of a faulty bottle, and not of a good one"}
   shifted: {arguments: [DOUBLE, DOUBLE], returns: DOUBLE, macro: shifted, description: "An axis moved by the words of a text, kept on the 0 to 5 scale"}
+  soon_after_this_wine: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: soon_after_this_wine, description: "A pattern for any of these phrases within six words of where a review means its own wine"}
   spaced_words: {arguments: [VARCHAR], returns: VARCHAR, macro: spaced_words, description: "A text as lower-case words with one space around each"}
   stands: {arguments: [BOOLEAN], returns: BOOLEAN, macro: stands, description: "Whether a line of the lake still counts"}
   structure_vector: {arguments: [DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE], returns: "FLOAT[7]", macro: structure_vector, description: "The seven axes as one vector"}
@@ -109,13 +117,6 @@ sql:
   exceptions:
     - {kind: by_hand, model: int_buying_families, what: recursive, reason: "a line replaces one that replaced another, any number of times"}
     - {kind: by_hand, model: int_taste_versions, what: recursive, reason: "a remark takes the place of one that took another's, any number of times"}
-    - {kind: by_hand, model: int_first_lines, what: files, reason: "reads every line of the lake, to know when something was first said"}
-    - {kind: by_hand, model: stg_page_windows, what: parsing, reason: "takes the drinking windows out of the JSON that was read from a page"}
-    - {kind: by_hand, model: int_label_readings, what: parsing, reason: "takes a label apart into the ways it can be read"}
-    - {kind: by_hand, model: int_label_blend_names, what: parsing, reason: "looks for the name of a blend at the end of a name, and for that of a grape beside it"}
-    - {kind: by_hand, model: int_wine_label_words, what: parsing, reason: "looks for the words of a colour inside the words of a label"}
-    - {kind: by_hand, model: int_review_colours, what: parsing, reason: "takes a review apart into clauses to know which wine a colour is said of"}
-    - {kind: by_hand, model: int_appellation_bases, what: parsing, reason: "takes the path of a place apart to find the appellation it lies in"}
 workarounds:
   src/wine_registry/contracts.py:
     issue: 2

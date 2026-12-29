@@ -8,11 +8,11 @@ models:
       enforced: true
   meta:
     contract: int_appellation_bases
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: appellation_id
     data_type: varchar
-    description: The place.
+    description: 'Canonical id: a path of slugs, or the file number of the register.'
   - name: base_id
     data_type: varchar
     description: The appellation that it lies in, or itself.

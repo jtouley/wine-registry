@@ -12,7 +12,7 @@ description:
 schema:
   - name: int_order_questions
     physicalName: int_order_questions
-    physicalType: table
+    physicalType: view
     logicalType: object
     description: "One row per order."
     dataGranularityDescription: "One row per order_id."
