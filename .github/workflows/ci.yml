@@ -9,6 +9,18 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # A pull request that changes only docs skips the tests. The rule is one file that every repo links to
+  # (jtouley/shared-ci). If it gives no answer, they run.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      code: ${{ steps.docs.outputs.code }}
+    steps:
+      - id: docs
+        uses: jtouley/shared-ci/docs-only@main
+
   # Every pre-commit hook on every file, covenant's gates among them. A pull request is compared with its merge base, a
   # push to main with the commit main was at before it.
   lint:
@@ -23,6 +35,8 @@ jobs:
 
   # Every test. No network, no secret, no real data.
   test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,14 +50,16 @@ jobs:
   # The one check to require. always(): GitHub counts a skipped required check as passed.
   result:
     name: CI result
-    needs: [lint, test]
+    needs: [changes, lint, test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          CODE: ${{ needs.changes.outputs.code }}
         run: |
           for result in $RESULTS; do
+            if [ "$result" = skipped ] && [ "$CODE" = false ]; then continue; fi # only docs changed
             if [ "$result" != success ]; then echo "A job ended with '$result': $RESULTS"; exit 1; fi
           done
