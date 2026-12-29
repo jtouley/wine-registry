@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_review_colours
+name: "The colour that each review says"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The colour that the words of a review give the wine, for the reviews that name one."
+  usage: "int_outside_wines takes it when neither the source nor the title has one."
+  limitations: "Written by hand: it takes a review apart into clauses to know which wine a colour is said of. Third-party data: private use."
+schema:
+  - name: int_review_colours
+    physicalName: int_review_colours
+    physicalType: table
+    logicalType: object
+    description: "One row per review that says one."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "The colour."}

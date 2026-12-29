@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_corrections
+name: "Which remark put another right"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Which remark gives the reason that counts now for the wine of an earlier one."
+  usage: "int_taste_aspects says it of each aspect."
+  limitations: "It follows the earlier one to what took its place, unless that is about another wine, or came after it with a reason of its own. Private."
+schema:
+  - name: int_taste_corrections
+    physicalName: int_taste_corrections
+    physicalType: table
+    logicalType: object
+    description: "One row per remark that was put right."
+    dataGranularityDescription: "One row per remark_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The earlier remark.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: raw_taste_remarks.remark_id}]}
+      - {name: corrected_by, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark that gives the reason now."}

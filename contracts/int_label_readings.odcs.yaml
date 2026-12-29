@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_readings
+name: "Ways to read a label"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The ways to read what the label of each wine says of its place, up to four, in the order they are tried."
+  usage: "int_wine_appellations takes the best that names a place. The rules are those of ontology.resolve in Python."
+  limitations: "Written by hand: it takes a label apart. Private."
+schema:
+  - name: int_label_readings
+    physicalName: int_label_readings
+    physicalType: table
+    logicalType: object
+    description: "One row per way to read a label."
+    dataGranularityDescription: "One row per wine_id, preference, tier."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: wine_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: tier, logicalType: string, physicalType: VARCHAR, required: true, description: "The tier that the cuvée states. Empty where that is not asked.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: with_tier, logicalType: string, physicalType: VARCHAR, description: "The place with the tier behind it."}
+      - {name: preference, logicalType: integer, physicalType: INTEGER, required: true, description: "The order in which they are tried.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "What it reads."}

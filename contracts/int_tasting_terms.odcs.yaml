@@ -1,0 +1,40 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_tasting_terms
+name: "Terms that a text is searched for"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The terms that move an axis of the structure, with how far (axis), and the words a portrait counts, with their code (word)."
+  usage: "macros/review_terms.sql finds them in a text."
+  limitations: "A term is one or two words. A pair uses up its words: \"oak\" is none right after \"no\"."
+schema:
+  - name: int_tasting_terms
+    physicalName: int_tasting_terms
+    physicalType: table
+    logicalType: object
+    description: "One row per vocabulary and term."
+    dataGranularityDescription: "One row per vocabulary, term."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - name: vocabulary
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the term is searched for."
+        primaryKey: true
+        primaryKeyPosition: 1
+        enum: [{value: axis, description: "It moves an axis of the structure."}, {value: word, description: "A portrait counts it."}]
+      - {name: term, logicalType: string, physicalType: VARCHAR, required: true, description: "The word, or the two words.", primaryKey: true, primaryKeyPosition: 2}
+      - name: axis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The axis it moves. Null for a word."
+        enum: [{value: acidity}, {value: minerality}, {value: body}, {value: tannin}, {value: oak_level}, {value: fruit_ripeness}, {value: aromatic_spice}]
+      - {name: effect, logicalType: number, physicalType: DOUBLE, description: "How far it moves the axis."}
+      - {name: code, logicalType: string, physicalType: VARCHAR, description: "What a portrait counts it as. Null for a term of an axis."}
+      - {name: first_word, logicalType: string, physicalType: VARCHAR, required: true, description: "Its first word."}
+      - {name: is_pair, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is of two words."}
+      - {name: not_before, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words that make a pair of it when they follow.", items: {logicalType: string}}
+      - {name: not_after, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words that make a pair of it when they stand before it.", items: {logicalType: string}}

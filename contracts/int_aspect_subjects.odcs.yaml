@@ -1,0 +1,57 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_aspect_subjects
+name: "What a thing they said is about, by name"
+version: 0.3.0
+status: draft
+domain: wine
+description:
+  purpose: "The name of the wine, the winery or whatever else a remark is about, for each thing that it says."
+  usage: "fct_taste_aspects says it."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_aspect_subjects
+    physicalName: int_aspect_subjects
+    physicalType: view
+    logicalType: object
+    description: "One row per aspect."
+    dataGranularityDescription: "One row per aspect_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_aspects}
+      - {property: joins, value: {wine: {model: int_wine_enriched, "on": {wine_id: named_wine_id}}, makers: {model: int_aspect_wineries, "on": {aspect_id: aspect_id}}, of_remark: {model: int_taste_wines, "on": {remark_id: remark_id}}}}
+    properties:
+      - {name: aspect_id, required: true, description: "The aspect.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: term, description: "The thing itself."}
+      - {name: about_kind, description: "What the remark is about."}
+      - {name: about}
+      - {name: about_name}
+      - {name: any_vintage}
+      - {name: is_of_another}
+      - {name: wine_ids}
+      - {name: full_name, description: "The wine's name without its year.", customProperties: [{property: from, value: wine.full_name}]}
+      - {name: display_name, description: "The wine's name.", customProperties: [{property: from, value: wine.display_name}]}
+      - name: makers
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The makers of its wines."
+        items: {logicalType: string}
+        customProperties: [{property: from, value: makers.wineries}, {property: default, value: []}]
+      - name: is_of_one_wine
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is about one wine, and about no bottle whose wine is unknown."
+        customProperties: [{property: expression, value: "len(wine_ids) = 1 and not of_remark.has_an_unknown_wine"}, {property: default, value: false}]
+      - name: subject
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What it is about, by name. Null for several wines, also when it is not known which one of them is, and for wine in general."
+        customProperties: [{property: expression, value: "case when is_of_another then term when about_kind = 'winery' then about[1] when about_kind is null then about_name when any_vintage and len(about) = 1 then coalesce(full_name, about[1]) when is_of_one_wine then coalesce(display_name, wine_ids[1]) end"}]
+      - name: wineries
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The makers of those wines, or the one that the remark is about, normalised."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "case when about_kind = 'winery' and not is_of_another then [normalise(about[1])] else makers end"}]

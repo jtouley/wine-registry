@@ -1,0 +1,45 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_apart_offers
+name: "The reviews that may set a wine apart from its kind"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The reviews of the wine's other years, or of its maker's other wines, beside those of its kind."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_apart_offers
+    physicalName: int_portrait_apart_offers
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and review or page. A page sets nothing apart, but where there is one the maker's other wines don't speak."
+    dataGranularityDescription: "One row per subject_id and source_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_evidence}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: source_id, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: level, required: true}
+      - {name: vintage}
+      - {name: codes, required: true}
+      - name: is_kind
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is of the kind."
+        customProperties: [{property: expression, value: "not is_page and level = 'kind'"}]
+      - name: has_its_own
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Some review or page is of the wine itself."
+        customProperties: [{property: expression, value: "bool_or(level in ('year', 'wine')) over (partition by subject_id)"}]
+      - name: may_set_apart
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is of the wine in another year, or of the maker's other wines where nothing is stored of the wine itself."
+        customProperties: [{property: expression, value: "not is_page and (level = 'wine' or (level = 'maker' and not has_its_own))"}]

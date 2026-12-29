@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_texts
+name: "What was written on the wines of the palate"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The notes of the tastings and the texts on the styles of the wines that the palate rests on."
+  usage: "int_palate_numbers has their embeddings."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_palate_texts
+    physicalName: int_palate_texts
+    physicalType: view
+    logicalType: object
+    description: "One row per text."
+    dataGranularityDescription: "One row per taste_id and part."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_palate_tastes, filter: note_text_sha is not null, columns: {text_sha: note_text_sha}, values: {part: note}}, {model: int_palate_tastes, filter: style_text_sha is not null, columns: {text_sha: style_text_sha}, values: {part: style}}]}
+    properties:
+      - {name: taste_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: part, logicalType: string, physicalType: VARCHAR, required: true, description: "The note, or the text on the style.", primaryKey: true, primaryKeyPosition: 2}
+      - name: basis
+        required: true
+      - {name: weight, required: true}
+      - {name: text_sha, required: true, description: "SHA-256 of the text."}

@@ -1,0 +1,24 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grapes_written
+name: "Names of grapes"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every name of a grape as somebody wrote it."
+  usage: "int_grape_names has each once."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_grapes_written
+    physicalName: int_grapes_written
+    physicalType: view
+    logicalType: object
+    description: "One row per name in a list."
+    dataGranularityDescription: "One row per name in a list."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_grape_lists}
+      - {property: elements, value: {of: grapes, element: name}}
+    properties:
+      - {name: name, logicalType: string, physicalType: VARCHAR, description: "The name."}

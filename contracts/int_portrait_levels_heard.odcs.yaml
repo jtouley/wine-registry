@@ -1,0 +1,59 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_levels_heard
+name: "How many speak at each level"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "How many reviews and pages speak at each level, and of which years."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_levels_heard
+    physicalName: int_portrait_levels_heard
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and level."
+    dataGranularityDescription: "One row per subject_id and level."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_evidence}
+      - {property: grain, value: [subject_id, level]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: level, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - name: speak
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Reviews and pages."
+        customProperties: [{property: measure, value: {count: rows}}]
+      - name: reviews
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Reviews of outside sources."
+        customProperties: [{property: measure, value: {count: rows, where: [not is_page]}}]
+      - name: pages
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Pages of the web."
+        customProperties: [{property: measure, value: {count: rows, where: [is_page]}}]
+      - name: pages_with_year
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "Of the pages, those that name a year."
+        customProperties: [{property: measure, value: {count: rows, where: [is_page, has vintage]}}]
+      - name: year_from
+        logicalType: integer
+        physicalType: INTEGER
+        description: "First year that they are of."
+        customProperties: [{property: measure, value: {min: vintage}}]
+      - name: year_to
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Last year that they are of."
+        customProperties: [{property: measure, value: {max: vintage}}]

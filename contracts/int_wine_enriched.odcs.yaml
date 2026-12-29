@@ -1,0 +1,180 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_enriched
+name: "Every wine as it is known"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What was stated for each wine, then Vivino's taste profile, then what its style implies."
+  usage: "dim_wines is this for readers, with the drinking window."
+  limitations: "Wines whose appellation does not resolve are here too; dim_wines leaves them out. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_enriched
+    physicalName: int_wine_enriched
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_traits}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: full_name, required: true, customProperties: [{property: from, value: int_wine_names.full_name}]}
+      - name: display_name
+        required: true
+        customProperties: [{property: from, value: int_wine_names.display_name}]
+      - {name: producer, description: "Producer. Null when nobody stated one.", customProperties: [{property: from, value: int_wine_facts.producer}]}
+      - {name: cuvee, customProperties: [{property: from, value: int_wine_facts.cuvee}]}
+      - name: vintage
+        customProperties: [{property: from, value: int_wine_facts.vintage}]
+      - name: vintage_status
+        required: true
+        customProperties: [{property: from, value: int_wine_facts.vintage_status}]
+      - name: colour
+      - name: colour_basis
+        required: true
+      - name: lacks_a_colour
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Nobody stated the colour, and neither the label nor the place nor a page tells it."
+        customProperties: [{property: expression, value: "colour_basis in ('grape', 'unknown', 'likely_wine', 'likely_place')"}]
+      - name: sweetness
+        customProperties: [{property: from, value: int_wine_facts.sweetness}]
+      - {name: is_sparkling, required: true}
+      - {name: appellation_id, relationships: [{to: ontology_appellations.appellation_id}]}
+      - {name: appellation_label, customProperties: [{property: from, value: int_wine_facts.appellation_label}]}
+      - name: classification
+        customProperties: [{property: from, value: int_wine_facts.classification}]
+      - {name: appellation_name, description: "Name of the resolved node.", customProperties: [{property: from, value: ontology_appellations.name}]}
+      - name: place_colours
+        description: "Colours that its place makes. Null when its appellation is not resolved."
+        customProperties: [{property: from, value: ontology_appellations.colours}]
+      - {name: hierarchy, description: "Path from the country to the appellation.", customProperties: [{property: from, value: ontology_appellations.hierarchy}]}
+      - name: country
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Country of the resolved node, else as stated, else that of the region on record."
+        customProperties: [{property: from, value: ontology_appellations.country}, {property: default, value: [{from: int_wine_facts.country_label}, {from: int_wine_labels.region_country}]}]
+      - name: region
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Region, in English; null where none is held."
+        customProperties: [{property: from, value: ontology_appellations.region}, {property: default, value: {from: int_wine_facts.region_label}}]
+      - {name: region_label, customProperties: [{property: from, value: int_wine_facts.region_label}]}
+      - {name: grapes, required: true}
+      - name: grape_shares
+        customProperties: [{property: from, value: int_wine_grapes.shares}]
+      - {name: usual_grapes, required: true}
+      - name: grapes_basis
+        required: true
+      - {name: unknown_grapes, required: true}
+      - {name: lacks_grape, required: true, customProperties: [{property: from, value: int_wine_styles.lacks_grape}]}
+      - {name: soils, required: true}
+      - name: oak_regime
+        customProperties: [{property: from, value: int_wine_facts.oak_regime}]
+      - {name: abv, customProperties: [{property: from, value: int_wine_facts.abv}]}
+      - {name: importer, customProperties: [{property: from, value: int_wine_facts.importer}]}
+      - {name: barcode, customProperties: [{property: from, value: int_wine_facts.barcode}]}
+      - name: told_by_pages
+        required: true
+        description: "What pages add to it, each with the page."
+        customProperties: [{property: from, value: int_wine_facts.facts_from_the_web}]
+      - name: facts_from_the_web
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "What is taken from pages the owner's assistant read, because neither the owner nor the label states it, each with the page: \"abv: 14.1 (who publishes it, address)\". Empty when nothing is. The drinking window has its pages in window_note."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_filter(told_by_pages, lambda fact: colour_basis = 'page' or not starts_with(fact, 'colour: '))"}]
+      - name: acidity
+        logicalType: number
+        physicalType: DOUBLE
+        description: "As stated, 0 to 5."
+        customProperties: [{property: from, value: int_wine_facts.acidity}, {property: default, value: [{from: int_vivino_matches.acidity}, {from: int_wine_styles.acidity}]}]
+      - name: minerality
+        logicalType: number
+        physicalType: DOUBLE
+        description: "As stated, 0 to 5."
+        customProperties: [{property: from, value: int_wine_facts.minerality}, {property: default, value: {from: int_wine_styles.minerality}}]
+      - name: body
+        logicalType: number
+        physicalType: DOUBLE
+        description: "As stated, 0 to 5."
+        customProperties: [{property: from, value: int_wine_facts.body}, {property: default, value: [{from: int_vivino_matches.body}, {from: int_wine_styles.body}]}]
+      - name: tannin
+        logicalType: number
+        physicalType: DOUBLE
+        description: "As stated, 0 to 5."
+        customProperties: [{property: from, value: int_wine_facts.tannin}, {property: default, value: [{from: int_vivino_matches.tannin}, {from: int_wine_styles.tannin}]}]
+      - name: oak_level
+        logicalType: number
+        physicalType: DOUBLE
+        description: "As stated, 0 to 5."
+        customProperties: [{property: from, value: int_wine_facts.oak_level}, {property: default, value: [{from: int_wine_facts.oak_by_regime}, {from: int_wine_styles.oak_level}]}]
+      - name: fruit_ripeness
+        logicalType: number
+        physicalType: DOUBLE
+        description: "As stated, 0 to 5."
+        customProperties: [{property: from, value: int_wine_facts.fruit_ripeness}, {property: default, value: {from: int_wine_styles.fruit_ripeness}}]
+      - name: aromatic_spice
+        logicalType: number
+        physicalType: DOUBLE
+        description: "As stated, 0 to 5."
+        customProperties: [{property: from, value: int_wine_facts.aromatic_spice}, {property: default, value: {from: int_wine_styles.aromatic_spice}}]
+      - {name: has_stated_axes, required: true, customProperties: [{property: from, value: int_wine_facts.has_stated_axes}]}
+      - name: vivino_tells_the_taste
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Vivino has one of them."
+        customProperties: [{property: from, value: int_vivino_matches.tells_the_taste}, {property: default, value: false}]
+      - {name: style_structure_basis, description: "Whose axes those of its style are.", customProperties: [{property: from, value: int_wine_styles.structure_basis}]}
+      - {name: has_no_oak, required: true, customProperties: [{property: from, value: int_wine_facts.has_no_oak}]}
+      - name: structure_basis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Strongest source of any of the seven structure axes, not of all of them. stated_axes names those that were stated."
+        enum: [{value: stated, description: "At least one axis was stated for this wine (stated_axes); the rest are typical of its style."}, {value: vivino, description: "Vivino's community taste profile of this wine, as far as it has acidity, body and tannin; the rest from its style."}, {value: appellation, description: "The baseline of its appellation, or, for a wine whose grape nobody stated, of the grape that the rules of the place make its main one."}, {value: grape, description: "The baseline of the main stated grape. Of a rosé or orange wine that of its colour, whatever its grapes."}, {value: label, description: "The baseline of the kind of blend that its cuvée or classification names, such as a Meritage. Nobody stated a grape the ontology knows."}, {value: colour, description: "The baseline of every rosé or orange wine, where no stated grape and no named blend has one."}, {value: unknown, description: "No baseline; the axes are null."}]
+        customProperties: [{property: expression, value: "case when has_stated_axes then 'stated' when vivino_tells_the_taste then 'vivino' when style_structure_basis is not null then style_structure_basis when has_no_oak then 'stated' else 'unknown' end"}]
+      - name: stated_axes
+        required: true
+        customProperties: [{property: from, value: int_wine_facts.stated_axes}]
+      - {name: stated_serve_min_c, customProperties: [{property: from, value: int_wine_facts.serve_temp_min_c}]}
+      - {name: stated_serve_max_c, customProperties: [{property: from, value: int_wine_facts.serve_temp_max_c}]}
+      - name: usual_serve_min_c
+        description: "Usual serving temperature of its style, lower end, °C."
+        customProperties: [{property: from, value: int_wine_styles.serve_temp_min_c}]
+      - {name: usual_serve_max_c, customProperties: [{property: from, value: int_wine_styles.serve_temp_max_c}]}
+      - {name: usual_serve_basis, description: "Whose temperature that is.", customProperties: [{property: from, value: int_wine_styles.serve_temp_basis}]}
+      - name: serve_temp_min_c
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Serving temperature, lower end, °C. A stated end of the range moves the other one only when they would cross."
+        customProperties: [{property: expression, value: "coalesce(stated_serve_min_c, least(usual_serve_min_c, stated_serve_max_c))"}]
+      - name: serve_temp_max_c
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Serving temperature, upper end, °C."
+        customProperties: [{property: expression, value: "coalesce(stated_serve_max_c, greatest(usual_serve_max_c, stated_serve_min_c))"}]
+      - name: serve_temp_basis
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where the serving temperature comes from; null without one."
+        enum: [{value: stated}, {value: appellation, description: "The style of its appellation."}, {value: grape, description: "The style of its main stated grape."}, {value: label, description: "The style of the kind of blend its label names."}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
+        customProperties: [{property: expression, value: "case when coalesce(stated_serve_min_c, stated_serve_max_c) is not null then 'stated' else usual_serve_basis end"}]
+      - name: decant_minutes
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Decanting time as stated; 0 for none."
+        customProperties: [{property: from, value: int_wine_facts.decant_minutes}, {property: default, value: {from: int_wine_styles.decant_minutes}}]
+      - name: decant_is_stated
+        required: true
+        description: "Somebody stated the decanting time."
+        customProperties: [{property: from, value: int_wine_facts.decant_is_stated}]
+      - name: glass
+        customProperties: [{property: from, value: int_wine_styles.glass}]
+      - {name: style_text_sha, description: "The text on its style (embeddings).", customProperties: [{property: from, value: int_wine_styles.text_sha}]}

@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_first_lines
+name: "When something was first said"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "When an event or a tasting was first written. It can be written again: a bottle that was drunk, and corked as they say later."
+  usage: "A bottle that is found faulty was faulty from the start."
+  limitations: "Reads every line of the lake: the base models keep the last one. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_first_lines
+    physicalName: int_first_lines
+    physicalType: table
+    logicalType: object
+    description: "One row per event and per tasting."
+    dataGranularityDescription: "One row per kind, id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: kind, logicalType: string, physicalType: VARCHAR, required: true, description: "What it is.", primaryKey: true, primaryKeyPosition: 1, enum: [{value: event}, {value: tasting}]}
+      - {name: id, logicalType: string, physicalType: VARCHAR, required: true, description: "Its id.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: noted_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When it was first written, UTC."}

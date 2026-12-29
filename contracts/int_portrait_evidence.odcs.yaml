@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_evidence
+name: "What each review and each page can say of a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What speaks of the wine itself, of its maker and of its kind, side by side."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_evidence
+    physicalName: int_portrait_evidence
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and review or page."
+    dataGranularityDescription: "One row per subject_id and source_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: [{model: int_portrait_own_reviews, columns: {source_id: reference_id}, values: {is_page: false}, filter: "has_text and (is_same or (is_within and is_of_kind_grape))"}, {model: int_portrait_kind_reviews, columns: {source_id: reference_id}, values: {level: kind, is_page: false}}, {model: int_page_evidence, values: {is_page: true}}]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: source_id, required: true, description: "The review or the page.", primaryKey: true, primaryKeyPosition: 2}
+      - name: level
+        required: true
+        description: "What it speaks of: the wine in this year, in others, the maker's other wines, or its kind."
+        enum: [{value: year}, {value: wine}, {value: maker}, {value: kind}]
+      - {name: vintage, description: "Its year."}
+      - {name: codes, required: true, description: "What it says, as codes."}
+      - {name: is_page, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is a page of the web."}

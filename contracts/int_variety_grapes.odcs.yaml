@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_variety_grapes
+name: "The grape that each variety means"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grape that each variety means, as the sources of the outside wines write it, with its words."
+  usage: "int_outside_wines and int_outside_names look the variety of a wine up in it."
+  limitations: "Without a grape where the ontology knows none by that name."
+schema:
+  - name: int_variety_grapes
+    physicalName: int_variety_grapes
+    physicalType: table
+    logicalType: object
+    description: "One row per variety."
+    dataGranularityDescription: "One row per variety."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_varieties}
+      - {property: joins, value: {grape: {model: int_named_grapes, "on": {name_norm: name_norm}}}}
+    properties:
+      - {name: variety, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: spaced}
+      - {name: words}
+      - {name: grape_id, customProperties: [{property: from, value: grape.grape_id}]}
+      - {name: grape_colour, description: "The colour of a wine of it.", customProperties: [{property: from, value: grape.grape_colour}]}
+      - {name: is_blend, customProperties: [{property: from, value: grape.is_blend}]}

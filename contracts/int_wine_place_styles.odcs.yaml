@@ -1,0 +1,52 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_place_styles
+name: "The style of the place of each wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the place of a wine makes of its colour."
+  usage: "int_wine_styles takes it before that of the grape."
+  limitations: "The style of a still wine says nothing about a sparkling one, nor the other way round. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_place_styles
+    physicalName: int_wine_place_styles
+    physicalType: table
+    logicalType: object
+    description: "One row per wine whose place has a style in its colour."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_traits}
+      - {property: joins, value: {style: {model: int_styles, "on": {scope: {value: appellation}, scope_id: appellation_id, colour: colour}}}}
+      - {property: keep, value: [is_of_the_wine]}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: told_sparkling, description: "Whether the wine sparkles."}
+      - {name: style_of, description: "The place whose style it is.", customProperties: [{property: from, value: style.scope_id}]}
+      - {name: style_sparkles, description: "The style is that of a sparkling wine.", customProperties: [{property: from, value: style.is_sparkling}]}
+      - name: unlike_grape
+        description: "The place makes another kind of wine than its grapes suggest: sweet, fortified or aged under flor."
+        customProperties: [{property: from, value: style.unlike_grape}]
+      - name: is_of_the_wine
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The style can be that of the wine."
+        customProperties: [{property: expression, value: "style_of is not null and (unlike_grape or alike_in_bubbles(style_sparkles, told_sparkling))"}]
+      - {name: acidity, customProperties: [{property: from, value: style.acidity}]}
+      - {name: minerality, customProperties: [{property: from, value: style.minerality}]}
+      - {name: body, customProperties: [{property: from, value: style.body}]}
+      - {name: tannin, customProperties: [{property: from, value: style.tannin}]}
+      - {name: oak_level, customProperties: [{property: from, value: style.oak_level}]}
+      - {name: fruit_ripeness, customProperties: [{property: from, value: style.fruit_ripeness}]}
+      - {name: aromatic_spice, customProperties: [{property: from, value: style.aromatic_spice}]}
+      - {name: decant_minutes, customProperties: [{property: from, value: style.decant_minutes}]}
+      - {name: glass, customProperties: [{property: from, value: style.glass}]}
+      - {name: text_sha, customProperties: [{property: from, value: style.text_sha}]}
+      - {name: serve_temp_min_c, customProperties: [{property: from, value: style.serve_temp_min_c}]}
+      - {name: serve_temp_max_c, customProperties: [{property: from, value: style.serve_temp_max_c}]}
+      - {name: has_axes, customProperties: [{property: from, value: style.has_axes}]}
+      - name: curve
+        description: "Years after the vintage: ready, peak starts, peak ends, drink by."
+        customProperties: [{property: from, value: style.curve}]

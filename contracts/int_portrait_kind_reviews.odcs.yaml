@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_kind_reviews
+name: "The reviews of each wine's kind"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The reviews of the same grape and colour from the same place, by other makers."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_kind_reviews
+    physicalName: int_portrait_kind_reviews
+    physicalType: table
+    logicalType: object
+    description: "One row per wine and review."
+    dataGranularityDescription: "One row per subject_id and reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_subjects}
+      - {property: pairs, value: {review: {model: int_review_words, "on": {grape_id: kind_grape, colour: colour}}}}
+      - {property: filter, value: "review.has_text and not at_country and review.maker_key is distinct from src.maker_key and (review.place_key = at_place or starts_with(review.place_key, at_place || ' → '))"}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 2, customProperties: [{property: from, value: review.reference_id}]}
+      - {name: vintage, customProperties: [{property: from, value: review.vintage}]}
+      - {name: codes, required: true, customProperties: [{property: from, value: review.codes}]}

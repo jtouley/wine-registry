@@ -30,15 +30,15 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_colour' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "colour" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "colour" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_colour)') else not (value = 0.0) end
           union all
           select 'not_null_serve_temp_min_c' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "serve_temp_min_c" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "serve_temp_min_c" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_serve_temp_min_c)') else not (value = 0.0) end
           union all
           select 'not_null_serve_temp_max_c' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "serve_temp_max_c" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "serve_temp_max_c" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_serve_temp_max_c)') else not (value = 0.0) end
           union all
           select 'enum_colour' as rule, cast(value as double) as value

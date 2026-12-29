@@ -5,12 +5,13 @@ A table is fetched when a statement first names it, checked against that, and ke
 costs only the tables that changed:
 
     <lake>/.build/finished/state.json                    the commit last looked at, and its manifest
-    <lake>/.build/finished/<table>-<sha256>.parquet      a table of it, or of the last build here
+    <lake>/.build/finished/<table>-<sha256>.parquet      a table of it
+    <lake>/.build/finished/queries-<sha256>/queries/     a query of it, that the app asks with
     <lake>/.build/finished/lines/raw/...                 its lines, for a question about their source
 
-Two sets of tables can be read: the dataset's, and the one built on this computer. A manifest names the lines its tables
-were made of, and that decides. This computer's own are read when they hold a line that the others lack; whichever is
-read, the answer says what is missing from it.
+Two sets of tables can be read: the dataset's, and the build in use on this computer (builds.py), which a question holds.
+A manifest names the lines its tables were made of, and that decides. This computer's own are read when they hold a line that
+the others lack; whichever is read, the answer says what is missing from it.
 """
 
 from __future__ import annotations
@@ -31,7 +32,8 @@ from typing import Any, cast
 
 import duckdb
 
-from . import contracts, settings, warehouse
+from . import builds, contracts, settings, warehouse
+from .builds import Build
 from .enrichment import outside
 from .lake import MANIFEST, OUTSIDE, PROFILE, SNAPSHOTS, Held, HubError, Lake, fingerprint_of
 from .waiting import in_the_background
@@ -97,21 +99,21 @@ def tables(lake: Lake, *, build: bool = True) -> Iterator[Reading]:
     state, notes = _seen(lake)
     if build:
         notes = [*notes, *_built(lake, state)]
-    mine = _mine(lake)
-    if state is None and mine is None:
-        raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
-    if mine is not None and (state is None or _is_better(lake, mine, state)):
-        held, manifest, more = None, mine, _notes_on_this_computer(lake, mine, state)
-    else:
-        assert state is not None
-        held, manifest, more = state.held, state.manifest, _notes_on_the_dataset(lake, state)
-    _drop_the_unused(lake, [manifest for manifest in (mine, state and state.manifest) if manifest])
-    waiting = {name: partial(_table, lake, manifest, name, held) for name in contracts.names("mart")}
-    with _Connection(waiting) as con:
-        # The rest of the program knows it as a connection; it asks for nothing but `execute` and `sql`.
-        asked = cast(duckdb.DuckDBPyConnection, con)
-        lines = partial(_lines, lake, held)
-        yield Reading(asked, held.commit if held else None, manifest, [*notes, *more], lines)
+    with builds.in_use(lake) as own:
+        mine = _checked_or_none(own)
+        if state is None and mine is None:
+            raise WarehouseError("the tables have not been built yet: run `wine-registry build`")
+        if mine is not None and (state is None or _is_better(lake, mine, state)):
+            held, manifest, more = None, mine, _notes_on_this_computer(lake, mine, state)
+        else:
+            assert state is not None
+            held, manifest, more = state.held, state.manifest, _notes_on_the_dataset(lake, state)
+        _drop_the_unused(lake, state)
+        with _Connection(_waiting(_Files(lake, manifest, held, own))) as con:
+            # The rest of the program knows it as a connection; it asks for nothing but `execute` and `sql`.
+            asked = cast(duckdb.DuckDBPyConnection, con)
+            lines = partial(_lines, lake, held)
+            yield Reading(asked, held.commit if held else None, manifest, [*notes, *more], lines)
 
 
 def _built(lake: Lake, state: _State | None) -> list[str]:
@@ -254,13 +256,16 @@ def _notes_on_the_dataset(lake: Lake, state: _State) -> Iterator[str]:
 # --- a connection that fetches --------------------------------------------------------------------------------------
 
 
+type _Waiting = Mapping[str, Callable[[duckdb.DuckDBPyConnection], None]]
+
+
 class _Connection:
     """A DuckDB connection that fetches a table when a statement first names it.
 
     The name is looked for in the text, so a table that is only mentioned is fetched too: harmless, and never too little.
     """
 
-    def __init__(self, waiting: Mapping[str, Callable[[], Path]]):
+    def __init__(self, waiting: _Waiting):
         self._con, self._waiting = duckdb.connect(), dict(waiting)
 
     def execute(self, query: str, parameters: object = None) -> duckdb.DuckDBPyConnection:
@@ -273,8 +278,7 @@ class _Connection:
 
     def _fetch(self, query: str) -> None:
         for name in [name for name in self._waiting if name in query.lower()]:
-            if not warehouse.add_view(self._con, name, self._waiting[name]()):
-                raise AnotherVersion
+            self._waiting[name](self._con)
             del self._waiting[name]
 
     def __enter__(self) -> _Connection:
@@ -282,6 +286,17 @@ class _Connection:
 
     def __exit__(self, *_: object) -> None:
         self._con.close()
+
+
+def _waiting(files: _Files) -> _Waiting:
+    def table(name: str, con: duckdb.DuckDBPyConnection) -> None:
+        if not warehouse.add_view(con, name, files.table(name)):
+            raise AnotherVersion
+
+    def queries(con: duckdb.DuckDBPyConnection) -> None:
+        warehouse.add_queries(con, files.queries())
+
+    return {name: partial(table, name) for name in contracts.names("mart")} | {warehouse.QUERIES: queries}
 
 
 # --- what the dataset holds -----------------------------------------------------------------------------------------
@@ -373,7 +388,7 @@ def _look(lake: Lake, last: _State | None) -> _State:
         # always one whole state here.
         for name in last.manifest["tables"] if last else []:
             if last and name in manifest["tables"] and _kept(lake, last.manifest, name).exists():
-                _fetched(lake, manifest, name, held)
+                _Files(lake, manifest, held, None).table(name)
     state = _State(held, manifest, settings.utcnow().isoformat())
     files = {name: entry.size for name, entry in held.files.items()}
     kept = {
@@ -436,85 +451,111 @@ def _checked(manifest: dict[str, Any]) -> Mapping[str, Any]:
 
 
 def _mine(lake: Lake) -> Mapping[str, Any] | None:
-    """The manifest of the tables last built here, which are held on to: a build puts others in their place."""
-    built = lake.root / "warehouse"
-    for _ in range(20):
-        manifest = _read(lake.root / MANIFEST)
-        if manifest and all((built / f"{name}.parquet").is_file() for name in manifest["tables"]):
-            for name in manifest["tables"]:
-                if not (kept := _kept(lake, manifest, name)).exists():
-                    _link(built / f"{name}.parquet", kept)
-            if _read(lake.root / MANIFEST) == manifest:  # else a build began to replace them on the way
-                return manifest
-        elif not built.is_dir():
-            return None
-        time.sleep(0.05)
-    return None
+    """The manifest of the build in use on this computer."""
+    with builds.in_use(lake) as own:
+        return _checked_or_none(own)
 
 
-def _table(lake: Lake, manifest: Mapping[str, Any], name: str, held: Held | None) -> Path:
-    """The file of a table under its checksum: here already, or fetched from the dataset, and checked either way."""
-    if name not in manifest["tables"]:
-        raise AnotherVersion
-    if here := _file_here(lake, manifest, name):
-        return here
-    if held is None:
-        raise WarehouseError(f"{name} is damaged on this computer: run `wine-registry build`")
+def _checked_or_none(own: Build | None) -> Mapping[str, Any] | None:
     try:
-        return _fetched(lake, manifest, name, held)
-    except HubError as e:
-        look_again(lake)
-        raise HubError(f"this question needs {name}, which is not on this computer yet, and {e}") from e
+        return _checked(dict(own.manifest)) if own else None
+    except (KeyError, TypeError, AttributeError):
+        return None
 
 
-def _fetched(lake: Lake, manifest: Mapping[str, Any], name: str, held: Held) -> Path:
-    with _alone(lake):
-        if here := _file_here(lake, manifest, name):  # another program was faster
-            return here
-        file = lake.fetch(f"warehouse/{name}.parquet", held, _folder(lake) / "arriving")
-        if warehouse.file_sha256(file) != manifest["tables"][name]["sha256"]:
-            file.unlink(missing_ok=True)
-            raise HubError(f"it did not arrive as the dataset's {MANIFEST} describes it: ask again")
-        return file.replace(_kept(lake, manifest, name))
+@dataclass(frozen=True)
+class _Files:
+    """The files that one manifest names, each here already or fetched from the dataset, and checked either way."""
 
+    lake: Lake
+    manifest: Mapping[str, Any]
+    held: Held | None  # None for the build in use here
+    own: Build | None
 
-def _file_here(lake: Lake, manifest: Mapping[str, Any], name: str) -> Path | None:
-    kept, built = _kept(lake, manifest, name), lake.root / "warehouse" / f"{name}.parquet"
-    for path in (kept, built):
-        with suppress(OSError):  # gone since: another program tidied up, or a build replaced it
-            if (
-                path.is_file()
-                and _checksum(path, path.stat().st_mtime_ns) == manifest["tables"][name]["sha256"]
-            ):
-                if path == built:
-                    _link(built, kept)
-                os.utime(kept, ns=(time.time_ns(), kept.stat().st_mtime_ns))
+    def table(self, name: str) -> Path:
+        if name not in self.manifest["tables"]:
+            raise AnotherVersion
+        return self._file(name, f"{name}.parquet", _kept(self.lake, self.manifest, name), self._sha256(name))
+
+    def queries(self) -> dict[str, Path]:
+        """The folder of each query."""
+        found = {}
+        for name, sha256 in builds.queries_of(self.manifest).items():
+            file = f"{builds.QUERIES}/{name}.json"
+            folder = _folder(self.lake) / _query_folder(sha256)
+            self._file(name, file, folder / file, sha256)
+            found[name] = folder if self.held or not self.own else self.own.folder
+        return found
+
+    def _sha256(self, name: str) -> str:
+        return str(self.manifest["tables"][name]["sha256"])
+
+    def _file(self, name: str, file: str, kept: Path, sha256: str) -> Path:
+        """`file` is its path in the folder of a build, `kept` where one of the dataset stays here."""
+        if self.held is None:
+            if self.own and _is(self.own.folder / file, sha256):
+                return self.own.folder / file
+            raise WarehouseError(f"{name} is damaged on this computer: run `wine-registry build`")
+        if self._is_kept(file, kept, sha256):
+            return kept
+        try:
+            return self._fetched(file, kept, sha256, self.held)
+        except HubError as e:
+            look_again(self.lake)
+            raise HubError(f"this question needs {name}, which is not on this computer yet, and {e}") from e
+
+    def _fetched(self, file: str, kept: Path, sha256: str, held: Held) -> Path:
+        with _alone(self.lake):
+            if self._is_kept(file, kept, sha256):  # another program was faster
                 return kept
-    return None
+            arrived = self.lake.fetch(f"warehouse/{file}", held, _folder(self.lake) / "arriving")
+            if warehouse.file_sha256(arrived) != sha256:
+                arrived.unlink(missing_ok=True)
+                raise HubError(f"it did not arrive as the dataset's {MANIFEST} describes it: ask again")
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            return arrived.replace(kept)
+
+    def _is_kept(self, file: str, kept: Path, sha256: str) -> bool:
+        """Whether it is here. One that the build in use has too need not be fetched."""
+        if not _is(kept, sha256):
+            if self.own is None or not _is(self.own.folder / file, sha256):
+                return False
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            builds.link(self.own.folder / file, kept)
+        with suppress(OSError):  # gone since: another program tidied up
+            os.utime(kept, ns=(time.time_ns(), kept.stat().st_mtime_ns))
+            return True
+        return False
 
 
-def _link(built: Path, kept: Path) -> None:
-    """Give a table a second name. It takes no room, and the file stays when a build replaces the first."""
-    aside = kept.with_name(f"{kept.name}.{os.getpid()}-{threading.get_ident()}")
-    try:
-        os.link(built, aside)
-    except OSError:
-        shutil.copyfile(built, aside)
-    aside.replace(kept)
-    aside.unlink(missing_ok=True)  # when both were the same file already, nothing was moved
+def _is(path: Path, sha256: str) -> bool:
+    with suppress(OSError):
+        return path.is_file() and _checksum(path, path.stat().st_mtime_ns) == sha256
+    return False
 
 
 def _kept(lake: Lake, manifest: Mapping[str, Any], name: str) -> Path:
     return _folder(lake) / f"{name}-{manifest['tables'][name]['sha256'][:16]}.parquet"
 
 
-def _drop_the_unused(lake: Lake, manifests: Sequence[Mapping[str, Any]]) -> None:
-    """Remove the tables of older commits, but none that a question may still be reading."""
-    named = {_kept(lake, manifest, name) for manifest in manifests for name in manifest["tables"]}
+def _query_folder(sha256: str) -> str:
+    return f"{builds.QUERIES}-{sha256[:12]}"
+
+
+def _drop_the_unused(lake: Lake, state: _State | None) -> None:
+    """Remove the tables and queries of older commits, but none that a question may still be reading."""
+    manifest = state.manifest if state else {"tables": {}}
+    named = {_kept(lake, manifest, name) for name in manifest["tables"]}
     for path in {*_folder(lake).glob("*.parquet")} - named:
         with suppress(OSError):
             if time.time() - path.stat().st_atime > UNUSED_FOR:
                 path.unlink()
+    asked = {_query_folder(sha256) for sha256 in builds.queries_of(manifest).values()}
+    for folder in _folder(lake).glob(f"{builds.QUERIES}-*"):
+        if folder.name not in asked:
+            with suppress(OSError):
+                if time.time() - max(p.stat().st_atime for p in (folder, *folder.rglob("*"))) > UNUSED_FOR:
+                    shutil.rmtree(folder)
 
 
 def _alone(lake: Lake) -> AbstractContextManager[int]:

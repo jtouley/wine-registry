@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_appellation_bases
+name: "The appellation that each place lies in"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The place that each node of the ontology counts as where only appellations are told apart: a climat or a cru as the appellation it lies in, every other one as itself."
+  usage: "A model that asks for the like of a wine goes by base_id."
+  limitations: "Written by hand: it takes the path of a place apart."
+schema:
+  - name: int_appellation_bases
+    physicalName: int_appellation_bases
+    physicalType: table
+    logicalType: object
+    description: "One row per place."
+    dataGranularityDescription: "One row per appellation_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: base_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The appellation that it lies in, or itself."}
+      - {name: base_hierarchy, logicalType: string, physicalType: VARCHAR, required: true, description: "Where that lies."}

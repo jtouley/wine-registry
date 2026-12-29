@@ -1,0 +1,60 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_vivino_vintages
+name: "Vivino's pages of a wine, closest first"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "What Vivino says of each wine in its own vintage, or of the wine across vintages."
+  usage: "int_vivino_matches takes each field from the closest that has it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_vivino_vintages
+    physicalName: int_vivino_vintages
+    physicalType: view
+    logicalType: object
+    description: "One row per page of Vivino on a wine on record."
+    dataGranularityDescription: "One row per vivino_key."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: vivino_wines}
+      - {property: keep, value: [is_of_the_wine]}
+    properties:
+      - {name: vivino_key, required: true, description: "The page.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, required: true, description: "The wine: a row of int_wine_claims.", relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: vintage, description: "Its vintage. Null across vintages."}
+      - {name: fetched_at}
+      - {name: wine_on_record, description: "The wine, when it is on record.", customProperties: [{property: from, value: int_wine_claims.wine_id}]}
+      - {name: wine_vintage, description: "The vintage of the wine.", customProperties: [{property: from, value: int_wine_claims.vintage}]}
+      - name: is_of_the_wine
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It is of no other vintage."
+        customProperties: [{property: expression, value: "wine_on_record is not null and (vintage is null or vintage = wine_vintage)"}]
+      - name: is_this_vintage
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is of its very vintage."
+        customProperties: [{property: expression, value: vintage is not distinct from wine_vintage}]
+      - {name: acidity}
+      - {name: body}
+      - {name: tannin}
+      - {name: price_usd}
+      - {name: rating}
+      - name: tells_the_taste
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It has one of the axes."
+        customProperties: [{property: expression, value: "coalesce(acidity, body, tannin) is not null"}]
+      - {name: window_opens, description: "First year of its window.", customProperties: [{property: sourceField, value: window_start}]}
+      - {name: window_closes, description: "Last year of it.", customProperties: [{property: sourceField, value: window_end}]}
+      - name: has_a_window
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Its window can be that of the wine: only one of the same vintage."
+        customProperties: [{property: expression, value: "is_this_vintage and window_opens <= window_closes"}]
+      - {name: first_year, logicalType: integer, physicalType: INTEGER, description: "First year to drink it.", customProperties: [{property: expression, value: case when has_a_window then window_opens end}]}
+      - {name: last_year, logicalType: integer, physicalType: INTEGER, description: "Last year to drink it.", customProperties: [{property: expression, value: case when has_a_window then window_closes end}]}

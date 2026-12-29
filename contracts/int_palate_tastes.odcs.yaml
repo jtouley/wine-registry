@@ -1,0 +1,43 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_tastes
+name: "What the palate rests on"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The tastings that were liked, each with its weight; before the first of them, every wine that ever was in the cellar."
+  usage: "mart_palate takes their mean."
+  limitations: "A faulty bottle was bought like any other, and what it tasted of counts for nothing. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_palate_tastes
+    physicalName: int_palate_tastes
+    physicalType: table
+    logicalType: object
+    description: "One row per tasting or wine."
+    dataGranularityDescription: "One row per taste_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_palate_sources}
+      - {property: keep, value: [counts]}
+    properties:
+      - {name: taste_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: basis
+        required: true
+      - {name: wine_id, required: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: weight, required: true}
+      - {name: acidity}
+      - {name: minerality}
+      - {name: body}
+      - {name: tannin}
+      - {name: oak_level}
+      - {name: fruit_ripeness}
+      - {name: aromatic_spice}
+      - {name: style_text_sha}
+      - {name: note_text_sha}
+      - name: counts
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Nothing better speaks."
+        customProperties: [{property: expression, value: "basis = 'scored_tastings' or not bool_or(basis = 'scored_tastings') over ()"}]

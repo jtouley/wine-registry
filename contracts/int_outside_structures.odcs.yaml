@@ -1,0 +1,60 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_structures
+name: "What tells the structure of an outside wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each outside wine with what its source, its grape and its review say of the seven axes."
+  usage: "dim_reference_wines works the structure out."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_outside_structures
+    physicalName: int_outside_structures
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_wines}
+      - {property: joins, value: {style: {model: ontology_styles, "on": {scope: {value: grape}, scope_id: grape_id, colour: style_colour}}, moved: {model: int_reference_words, "on": {reference_id: reference_id}}, given: {model: corpus, "on": {reference_id: reference_id}}}}
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id}
+      - {name: wine_colour}
+      - {name: corpus, customProperties: [{property: from, value: given.corpus}]}
+      - {name: title, customProperties: [{property: from, value: given.title}]}
+      - {name: producer, customProperties: [{property: from, value: given.producer}]}
+      - {name: vintage, customProperties: [{property: from, value: given.vintage}]}
+      - name: vintages
+        customProperties: [{property: from, value: given.vintages}]
+      - {name: variety, customProperties: [{property: from, value: given.variety}]}
+      - {name: grapes, customProperties: [{property: from, value: given.grapes}]}
+      - {name: country, customProperties: [{property: from, value: given.country}]}
+      - {name: region, customProperties: [{property: from, value: given.region}]}
+      - {name: appellation_label, customProperties: [{property: from, value: given.appellation_label}]}
+      - {name: price_usd, customProperties: [{property: from, value: given.price_usd}]}
+      - {name: rating, customProperties: [{property: from, value: given.rating}]}
+      - {name: abv, customProperties: [{property: from, value: given.abv}]}
+      - {name: note_text, customProperties: [{property: from, value: given.note_text}]}
+      - {name: text_sha, customProperties: [{property: from, value: given.text_sha}]}
+      - {name: style_of, description: "The grape whose style it has.", customProperties: [{property: from, value: style.scope_id}]}
+      - {name: given_acidity, description: "What the source gives, 0 to 5.", customProperties: [{property: from, value: given.acidity}]}
+      - {name: given_body, description: "What the source gives, 0 to 5.", customProperties: [{property: from, value: given.body}]}
+      - {name: given_tannin, description: "What the source gives, 0 to 5.", customProperties: [{property: from, value: given.tannin}]}
+      - {name: style_acidity, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.acidity}]}
+      - {name: style_minerality, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.minerality}]}
+      - {name: style_body, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.body}]}
+      - {name: style_tannin, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.tannin}]}
+      - {name: style_oak_level, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.oak_level}]}
+      - {name: style_fruit_ripeness, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.fruit_ripeness}]}
+      - {name: style_aromatic_spice, description: "What its style says, 0 to 5.", customProperties: [{property: from, value: style.aromatic_spice}]}
+      - {name: moved_acidity, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.acidity}]}
+      - {name: moved_minerality, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.minerality}]}
+      - {name: moved_body, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.body}]}
+      - {name: moved_tannin, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.tannin}]}
+      - {name: moved_oak_level, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.oak_level}]}
+      - {name: moved_fruit_ripeness, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.fruit_ripeness}]}
+      - {name: moved_aromatic_spice, description: "How far the words of the review move it.", customProperties: [{property: from, value: moved.aromatic_spice}]}

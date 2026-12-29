@@ -6,6 +6,7 @@ import io
 import itertools
 import json
 import os
+import pickle
 import re
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +28,7 @@ import pytest
 from conftest import made, store_shops
 from PIL import Image
 
-from wine_registry import contracts, ontology, settings, warehouse
+from wine_registry import builds, contracts, ontology, settings, warehouse
 from wine_registry.enrichment import corpora, embeddings, vivino
 from wine_registry.enrichment import outside as stored
 from wine_registry.ingest import cellar, change, mistakes, units, wines
@@ -639,6 +641,34 @@ def build(lake: Lake, as_of: date) -> Built:
     return Built(result, tables, {r["unique_id"].split(".")[2] for r in results})
 
 
+def made_once[Cellar](factory: pytest.TempPathFactory, name: str, make: Callable[[Path], Cellar]) -> Cellar:
+    """What `make` gives over an empty folder. With pytest-xdist one process makes it while the others wait, as its
+    documentation shows. Each then has a copy of its own, so that a test may write in it."""
+    own = factory.mktemp(name)
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        return make(own)
+    shared = factory.getbasetemp().parent / name
+    done = shared.with_suffix(".pickle")
+    with warehouse.locked(shared.with_suffix(".lock"), 900, f"another process has been making {name}"):
+        if not done.exists():
+            shared.mkdir()  # fails after a process that could not make it: that one says why
+            with done.with_suffix(".new").open("wb") as handle:
+                pickler = pickle.Pickler(handle)
+                # A path in the folder is kept as one in any copy of it.
+                pickler.persistent_id = lambda it: (  # type: ignore[method-assign]
+                    str(it.relative_to(shared))
+                    if isinstance(it, Path) and it.is_relative_to(shared)
+                    else None
+                )
+                pickler.dump(make(shared))
+            done.with_suffix(".new").rename(done)
+    shutil.copytree(shared, own, dirs_exist_ok=True)
+    with done.open("rb") as handle:
+        unpickler = pickle.Unpickler(handle)
+        unpickler.persistent_load = own.joinpath  # type: ignore[method-assign]
+        return unpickler.load()
+
+
 def write_unchecked(lake: Lake, table: str, row: Row) -> None:
     """Write a line straight to its file. Lake.append may refuse one that breaks a rule, but the build has to stop
     such a line too: files also come from other computers and from older versions of this package."""
@@ -667,7 +697,7 @@ CRITICS_PAGE = {
 
 def exported(lake: Lake) -> dict[str, bytes]:
     return {
-        p.name: p.read_bytes() for p in [*(lake.root / "warehouse").iterdir(), lake.root / "manifest.json"]
+        p.name: p.read_bytes() for p in [*(lake.root / "warehouse").rglob("*.*"), lake.root / "manifest.json"]
     }
 
 
@@ -741,7 +771,13 @@ LISTED = [
 
 @pytest.fixture(scope="module")
 def built_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> BuiltCellar:
-    root = tmp_path_factory.mktemp("warehouse")
+    cellar = made_once(tmp_path_factory, "warehouse", partial(make_built_cellar, patched))
+    # The catalog with the invented shops (store_shops), also for a process that did not make the cellar itself.
+    patched.setattr(settings, "CATALOG", cellar.lake.root.parent / "catalog")
+    return cellar
+
+
+def make_built_cellar(patched: pytest.MonkeyPatch, root: Path) -> BuiltCellar:
     lake = Lake(root / "lake")
     lake.root.mkdir()
     (lake.root / "profile.yaml").write_text("diversity: {per_grape: 3}\n")
@@ -1428,8 +1464,11 @@ class OddCellar:
 
 @pytest.fixture(scope="module")
 def odd_cellar(tmp_path_factory: pytest.TempPathFactory, patched: pytest.MonkeyPatch) -> OddCellar:
+    return made_once(tmp_path_factory, "odd", make_odd_cellar)
+
+
+def make_odd_cellar(root: Path) -> OddCellar:
     """Built twice, and moved in between to a folder with an apostrophe in its name."""
-    root = tmp_path_factory.mktemp("odd")
     first = Lake(root / "lake")
     first.root.mkdir()
     for row in odd_photos():
@@ -2488,11 +2527,24 @@ def test_the_outside_wines_are_only_rebuilt_when_their_files_change(built_cellar
     reference = {"int_reference_words", "dim_reference_wines", "odcs__dim_reference_wines"}
     reference |= {"int_review_colours", "mart_wine_names", "mart_wine_words", "odcs__mart_wine_names"}
     assert reference <= built_cellar.first.ran
-    assert not reference & built_cellar.second.ran
+    assert not reference & built_cellar.second.ran and "raw_vivino_lookups" not in built_cellar.second.ran
     assert "odcs__mart_recommendations" in built_cellar.second.ran
     assert "odcs__mart_wine_embeddings" in built_cellar.second.ran  # a note was added
     assert reference <= built_cellar.repaired.ran
     assert built_cellar.repaired.one("dim_reference_wines", title="newcomer")
+
+
+@dbt
+def test_a_build_that_left_models_out_holds_what_a_full_one_does(built_cellar: BuiltCellar, tmp_path: Path):
+    full = Lake(tmp_path / "lake")
+    shutil.copytree(built_cellar.copy.root, full.root, ignore=shutil.ignore_patterns(".build"))
+    built = build(full, LATER)
+    assert built_cellar.second.ran < built.ran, "the second build left something out, and this one nothing"
+    tables = built.result.rows
+    assert (tables, built.result.sha256) == (
+        built_cellar.second.result.rows,
+        built_cellar.second.result.sha256,
+    )
 
 
 @pytest.mark.parametrize("folder", ["CATALOG", "CONTRACTS", "ONTOLOGY", "CONFIG", "DBT"])
@@ -2509,7 +2561,7 @@ def test_a_build_rests_on_every_file_that_shapes_the_tables(
 
 
 class DbtWouldRun(Exception):
-    """Raised in place of running dbt, with the models it would leave out."""
+    """Raised in place of running dbt, with what it would be told to leave out."""
 
 
 @pytest.mark.parametrize(
@@ -2534,8 +2586,8 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
     if change_one == "the list of what is kept":  # cut off by a full disk or a loss of power
         (lake.root / ".build/kept.json").write_text('{"dim_reference_wines": {"key"')
 
-    def run(folder: Path, database: Path, variables: Row, skip: list[str], lock: int) -> None:
-        raise DbtWouldRun(skip)
+    def run(folder: Path, database: Path, variables: Row, flags: list[str], lock: int) -> None:
+        raise DbtWouldRun(flags)
 
     def stage(*args: Any) -> None:
         read.append(args)
@@ -2545,9 +2597,12 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
     monkeypatch.setattr(corpora, "stage", stage)
     with pytest.raises(DbtWouldRun) as would:
         warehouse.build(lake, LATER)
-    assert would.value.args[0] == (
-        list(dict.fromkeys(m for models, _ in warehouse.KEPT.values() for m in models)) if kept else []
-    )
+    [flags] = would.value.args
+    left_out = {name.rpartition(".")[2] for name in flags}
+    assert (
+        {"dim_reference_wines", "mart_wine_embeddings", "mart_drink_now", "raw_bottle_events"} <= left_out
+    ) == kept
+    assert bool(flags) == kept
     assert len(read) == staged
 
 
@@ -2555,21 +2610,25 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
 def test_tables_that_were_moved_halfway_are_not_taken_for_a_finished_build(
     built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    lake, place = Lake(tmp_path / "lake"), warehouse._exported
+    lake, link = Lake(tmp_path / "lake"), builds.link
     shutil.copytree(built_cellar.copy.root, lake.root)
     assert warehouse._is_fresh(lake, LATER)
 
-    def full(lake: Lake, name: str) -> Path:
-        if name == "mart_palate":
+    def full(there: Path, name: Path) -> None:
+        if name == lake.root / "warehouse/mart_palate.parquet":
             raise OSError("no space left")
-        return place(lake, name)
+        link(there, name)
 
     with monkeypatch.context() as patch:
         patch.setattr(warehouse, "_run_dbt", lambda *_: None)
-        patch.setattr(warehouse, "_exported", full)
+        patch.setattr(builds, "link", full)
         with pytest.raises(OSError, match="no space left"):
             warehouse.build(lake, LATER)
     assert not warehouse._is_fresh(lake, LATER)
+    with warehouse.connect(lake) as con:  # and whoever asks reads the build, which is whole
+        assert con.table("mart_palate").count("*").fetchall() == [
+            (built_cellar.second.result.rows["mart_palate"],)
+        ]
 
 
 @dbt
@@ -2933,9 +2992,9 @@ def test_a_reader_without_tables_is_told_what_to_run(lake: Lake):
 
 @pytest.fixture
 def outdated(built_cellar: BuiltCellar, tmp_path: Path) -> Lake:
-    """A lake whose tables were built before the contract had one of its columns."""
+    """A lake whose tables were built before the contract had one of its columns, and before a build had a folder."""
     lake = Lake(tmp_path / "lake")
-    shutil.copytree(built_cellar.copy.root, lake.root)
+    shutil.copytree(built_cellar.copy.root, lake.root, ignore=shutil.ignore_patterns("builds"))
     table, whole = lake.root / "warehouse/mart_cellar_current.parquet", tmp_path / "whole.parquet"
     table.rename(whole)
     lacking = f"SELECT * EXCLUDE (drink_by_is_estimate) FROM read_parquet('{whole}')"
@@ -2958,8 +3017,13 @@ def test_tables_of_another_version_are_rebuilt_before_they_are_read(
     with (newer / "mart_cellar_current.odcs.yaml").open("a") as contract:
         contract.write("# a new column\n")
     monkeypatch.setattr(settings, "CONTRACTS", newer)
-    table = outdated.root / "warehouse/mart_cellar_current.parquet"
-    monkeypatch.setattr(warehouse, "_build", lambda *_: shutil.copyfile(tmp_path / "whole.parquet", table))
+
+    def build(*_: object) -> None:
+        with builds.in_use(outdated) as there:
+            assert there
+            shutil.copyfile(tmp_path / "whole.parquet", there.table("mart_cellar_current"))
+
+    monkeypatch.setattr(warehouse, "_build", build)
     warehouse.ensure_fresh(outdated)
     with warehouse.connect(outdated) as con:
         assert con.execute("SELECT count(drink_by_is_estimate) FROM mart_cellar_current").fetchone() != (0,)
@@ -3017,25 +3081,6 @@ def test_a_damaged_outside_file_is_reported_as_a_build_that_failed(lake: Lake):
     kept.write_bytes(b"damaged")
     with pytest.raises(warehouse.WarehouseError, match="could not be prepared: damaged: raw/outside/"):
         warehouse.build(lake, AS_OF)
-
-
-def test_the_kept_marts_name_every_staged_file_they_read():
-    """A file missing from KEPT would leave a mart stale when it changes."""
-    for models, files in warehouse.KEPT.values():
-        found = {p.stem: p.read_text() for p in (settings.DBT / "models").rglob("*.sql")}
-        read, todo = set(), list(models)
-        while todo:
-            sql = found[todo.pop()]
-            read |= set(re.findall(r"staged\('(\w+)'\)", sql))
-            upstream = set(re.findall(r"ref\('(\w+)'\)", sql))
-            todo += upstream
-            # Any other model they read is one staged file as it is, whose content decides whether they are kept.
-            assert all(u in models or f"/base/{u}.sql" in _path(u) for u in upstream)
-        assert read == set(files)
-
-
-def _path(model: str) -> str:
-    return next(p.as_posix() for p in (settings.DBT / "models").rglob(f"{model}.sql"))
 
 
 def test_names_are_normalised_alike_in_python_and_in_sql(tmp_path: Path, lake: Lake, rendered: Rendered):
@@ -3147,7 +3192,7 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
     """Every name of the ontology as a label, with cuvées that state a tier, a climat, an ageing word or nothing."""
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()
-    for table in ("ontology_names", "ontology_label_words"):
+    for table in ("ontology_names", "ontology_label_words", "ontology_grape_names", "taxonomy_negation"):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
     names = [n for (n,) in con.execute("SELECT name_norm FROM ontology_names ORDER BY name_norm").fetchall()]
     cuvees = [None, "Premier Cru", "Foo Grand Cru", "Riserva Foo", "Grand Cru Foo 1er Cru", *names[::7]]
@@ -3155,13 +3200,18 @@ def test_a_label_names_the_same_place_in_python_and_in_sql(tmp_path: Path, lake:
     pairs += list(zip(names, itertools.cycle(cuvees), strict=False))
     # A climat behind the place it lies in, with its tier.
     pairs += [(a, f"{b} Premier Cru") for n in names for a, _, b in [n.partition(" ")] if b]
-    con.execute("CREATE TABLE int_wine_facts (wine_id INTEGER, appellation_label VARCHAR, cuvee VARCHAR)")
+    con.execute("CREATE TABLE int_wine_facts (wine_id VARCHAR, appellation_label VARCHAR, cuvee VARCHAR)")
     con.execute(
         "INSERT INTO int_wine_facts SELECT unnest(range(len($1))), unnest($1), unnest($2)",
         [[label for label, _ in pairs], [cuvee for _, cuvee in pairs]],
     )
-    found = made(con, rendered, "int_label_readings", "int_wine_appellations")
-    got = {row["wine_id"]: row["appellation_id"] for row in found}
+    found = made(
+        con,
+        rendered,
+        *("int_listed_words", "int_word_lists", "int_label_readings", "int_label_names", "int_label_places"),
+        "int_wine_appellations",
+    )
+    got = {int(row["wine_id"]): row["appellation_id"] for row in found}
     assert [got.get(i) for i in range(len(LABELS))] == [node for *_, node in LABELS]
     for i, pair in enumerate(pairs):
         assert got.get(i) == ontology.resolve(*pair), pair
@@ -3188,8 +3238,11 @@ def test_the_grapes_of_a_wine_are_put_together_alike_in_python_and_in_sql(
     claims = made(
         con,
         rendered,
-        *("int_grape_spellings", "int_mistaken_wines", "int_wine_statements", "int_wine_statement_grapes"),
-        *("int_wine_statement_blends", "int_wine_blends", "int_wine_claims"),
+        *("int_mistaken_bottles", "int_wine_mentions", "int_mistaken_wines"),
+        *("int_grape_lists", "int_grapes_written", "int_grape_names", "int_grape_spellings"),
+        *("int_wine_statements", "int_wine_statement_grapes", "int_wine_statement_blends"),
+        *("int_wine_blend_lines", "int_wine_blend_choices", "int_wine_blend_grapes", "int_wine_blends"),
+        *("int_stated_claims", "int_wine_lines", "int_wines_on_record", "int_wine_claims"),
     )
     want = {wine: (told["grapes"], told.get("grape_shares")) for wine, told in wines.merged(lines).items()}
     assert {row["wine_id"]: (row["grapes"], row["grape_shares"]) for row in claims} == want
@@ -3216,7 +3269,18 @@ def styled(rendered: Rendered, lake: Lake, folder: Path, styles: list[Row], *win
         )
     for table in ("ontology_styles", "ontology_implied_grapes", "ontology_made_as", "ontology_serving"):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{folder}/{table}.parquet')")
-    found = made(con, rendered, "int_wine_grape_styles", "int_speaking_grapes", "int_wine_styles")
+    found = made(
+        con,
+        rendered,
+        *(
+            "int_styles",
+            "int_wine_place_styles",
+            "int_grape_hints",
+            "int_grape_hints_stated",
+            "int_grape_candidates",
+        ),
+        *("int_wine_grape_styles", "int_speaking_grapes", "int_wine_styles"),
+    )
     return {row["wine_id"]: row for row in found}
 
 
@@ -3234,8 +3298,12 @@ def test_a_grape_says_nothing_about_a_place_that_makes_another_kind_of_wine(
         {"wine_id": "cask", "appellation_id": "tl-cask"} | stated,
     )
     assert (found["plain"]["structure_basis"], found["plain"]["curve"]) == ("grape", [1, 2, 3, 5])
+    # What is told of a wine, without the columns that lead there.
+    told = ("wine_id", *AXES, "decant_minutes", "glass", "text_sha", "structure_basis")
+    told += ("place_has_a_curve", "curve_source", "curve", "whose_years", "lacks_grape")
+    told += ("serve_temp_min_c", "serve_temp_max_c", "serve_temp_basis")
     # Not even the serving temperature of its colour, and no grape is asked for: it would not help.
-    assert {k: v for k, v in found["cask"].items() if v is not None} == {
+    assert {k: v for k in told if (v := found["cask"][k]) is not None} == {
         "wine_id": "cask",
         "place_has_a_curve": False,
         "lacks_grape": False,
@@ -3290,7 +3358,13 @@ def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: 
     """Every term of the taxonomy alone, next to every kind of neighbour, denied, and written in awkward ways."""
     stage_ontology(lake, tmp_path)
     con = duckdb.connect()
-    for table in ("taxonomy_terms", "taxonomy_words", "taxonomy_negation"):
+    for table in (
+        "taxonomy_terms",
+        "taxonomy_words",
+        "taxonomy_negation",
+        "ontology_label_words",
+        "ontology_grape_names",
+    ):
         con.execute(f"CREATE TABLE {table} AS FROM read_parquet('{tmp_path}/{table}.parquet')")
     terms = [term for (term,) in con.execute("SELECT term FROM taxonomy_terms ORDER BY term").fetchall()]
     texts = [*terms, *(f"{a} {b}" for a, b in zip(terms, terms[1:] + terms[:1], strict=True))]
@@ -3310,9 +3384,11 @@ def test_a_text_moves_the_axes_alike_in_python_and_in_sql(tmp_path: Path, lake: 
     con.execute("CREATE TABLE corpus AS SELECT note_text AS reference_id, note_text FROM notes_in")
     models = (
         "int_tasting_terms",
-        "int_passed_words",
+        "int_listed_words",
+        "int_word_lists",
         "int_review_texts",
         "int_reference_terms",
+        "int_reference_moves",
         "int_reference_words",
     )
     moved = {row["reference_id"]: row for row in made(con, rendered, *models)}

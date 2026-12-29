@@ -15,5 +15,5 @@
 
 {#- The style of a still wine says nothing about a sparkling one, nor the other way round. Where either is not known, it may. -#}
 {% macro alike_in_bubbles(style, wine) -%}
-    coalesce({{ style }}.is_sparkling = {{ wine }}.told_sparkling, true)
+    coalesce({{ style }} = {{ wine }}, true)
 {%- endmacro %}

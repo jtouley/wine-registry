@@ -1,0 +1,87 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_drink_windows
+name: "The drinking window of every wine, in words too"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The years of int_window_years, with what there is to say of them."
+  usage: "dim_wines has it for readers."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_drink_windows
+    physicalName: int_drink_windows
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_window_years}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: window_override_reason}
+      - {name: why_unused}
+      - {name: published_by}
+      - {name: published_as}
+      - {name: whose_years}
+      - {name: chart_note}
+      - {name: published_window}
+      - {name: computed_source, required: true}
+      - {name: is_on_a_curve, required: true}
+      - {name: vintage_shift_years, required: true}
+      - {name: computed_window}
+      - {name: a_stated_peak_year}
+      - {name: is_override, required: true}
+      - {name: peak_start}
+      - {name: peak_end}
+      - {name: drink_from}
+      - {name: drink_by}
+      - {name: window_source, required: true}
+      - {name: computed_peak_start}
+      - {name: computed_peak_end}
+      - {name: drink_from_is_estimate}
+      - {name: peak_start_is_estimate}
+      - {name: peak_end_is_estimate}
+      - {name: drink_by_is_estimate}
+      - {name: has_estimates}
+      - {name: missing_peak_year}
+      - {name: lacks_a_curve, required: true}
+      - name: such_years
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How a sentence on these years begins."
+        customProperties: [{property: expression, value: "case when is_override then 'The other years' else 'The years' end || ' are those of '"}]
+      - name: grape_note
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The grape whose years they are, in a sentence."
+        customProperties: [{property: expression, value: "case when has_estimates and published_window is null and computed_source = 'grape' then such_years || whose_years end"}]
+      - name: published_note
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Who published them, in a sentence, for a list. window_note says who gave which years, and on which page."
+        customProperties: [{property: expression, value: "case when has_estimates and published_window is not null then such_years || published_by || '.' end"}]
+      - name: own_reason
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason in their own words, with a full stop only when a sentence follows."
+        customProperties: [{property: expression, value: "case when coalesce(grape_note, published_as) is null then window_override_reason else regexp_replace(window_override_reason, '([^.!?])$', '\\1.') end"}]
+      - name: published_begins
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "How the sentence on the published windows begins. They are named also where they don't count, or the answer would keep them from the owner."
+        customProperties: [{property: expression, value: "case when published_note is not null then 'Published: ' when why_unused is not null then 'Published, but not used, because ' || why_unused || ': ' else 'Published, beside the owner''s years, which stand: ' end"}]
+      - name: years_beside
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The years worked out here, where published ones count and these are others."
+        customProperties: [{property: expression, value: "case when published_note is not null and (computed_window[1] <> published_window[1] or computed_window[4] <> published_window[4]) then computed_window[1] || ' to ' || computed_window[4] || '.' end"}]
+      - name: window_note
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason for an override, else the vintage chart's note. Then whose years these are, when they are those of one grape and that isn't plain: it is not the main part of the wine or not the grape that was named first, or there is as much of another. Beside an owner's peak year this is said of the other years. For published years it names each window with whose it is, when they said so and the page, in place of the chart's note, and then the years worked out here, or Vivino's, when those are others. Published windows that are not used are named with the reason."
+        customProperties: [{property: expression, value: "nullif(concat_ws(' ', coalesce(own_reason, case when is_on_a_curve and published_window is null then chart_note end), grape_note, published_begins || published_as || '.', case when computed_source = 'vivino' then 'Vivino has ' else 'Worked out here it would be ' end || years_beside), '')"}]

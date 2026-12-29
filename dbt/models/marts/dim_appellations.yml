@@ -81,15 +81,15 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_appellation_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "appellation_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "appellation_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_appellation_id)') else not (value = 0.0) end
           union all
           select 'not_null_name' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "name" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "name" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_name)') else not (value = 0.0) end
           union all
           select 'not_null_level' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "level" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "level" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_level)') else not (value = 0.0) end
           union all
           select 'parent_id_in_dim_appellations' as rule, cast(value as double) as value
@@ -97,43 +97,43 @@ models:
           where case when value is null or not isfinite(value) then error('no number (parent_id_in_dim_appellations)') else not (value = 0.0) end
           union all
           select 'not_null_country' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "country" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "country" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_country)') else not (value = 0.0) end
           union all
           select 'not_null_hierarchy' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "hierarchy" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "hierarchy" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_hierarchy)') else not (value = 0.0) end
           union all
           select 'not_null_aliases' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "aliases" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "aliases" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_aliases)') else not (value = 0.0) end
           union all
           select 'not_null_colours' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "colours" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "colours" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_colours)') else not (value = 0.0) end
           union all
           select 'not_null_grapes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "grapes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "grapes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_grapes)') else not (value = 0.0) end
           union all
           select 'not_null_prescribed_grapes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "prescribed_grapes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "prescribed_grapes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_prescribed_grapes)') else not (value = 0.0) end
           union all
           select 'not_null_prescribed_unknown' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "prescribed_unknown" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "prescribed_unknown" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_prescribed_unknown)') else not (value = 0.0) end
           union all
           select 'not_null_prescribed_is_complete' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "prescribed_is_complete" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "prescribed_is_complete" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_prescribed_is_complete)') else not (value = 0.0) end
           union all
           select 'not_null_soils' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "soils" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "soils" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_soils)') else not (value = 0.0) end
           union all
           select 'not_null_source' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "source" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "source" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_source)') else not (value = 0.0) end
           union all
           select 'usual_grapes_are_allowed' as rule, cast(value as double) as value

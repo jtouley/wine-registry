@@ -1,0 +1,27 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: stg_extractions
+name: "Labels that were read on a photo"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The labels that were read on each photo, in the order they stand in it."
+  usage: "not_wine says what another drink is, \"cider\". It is null for a wine, and in readings from before the question was asked."
+  limitations: "Private: it names the owner's wines. Not exported. A vintage that is no number is empty."
+schema:
+  - name: stg_extractions
+    physicalName: stg_extractions
+    physicalType: view
+    logicalType: object
+    description: "One row per label."
+    dataGranularityDescription: "One row per photo_sha256, label_number."
+    customProperties: [{property: layer, value: staging}]
+    properties:
+      - {name: photo_sha256, logicalType: string, physicalType: VARCHAR, required: true, description: "The photo.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: label_number, logicalType: integer, physicalType: BIGINT, required: true, description: "Which label of the photo it is, from 1.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "The producer, as the label has it."}
+      - {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "The name, as the label has it."}
+      - {name: vintage, logicalType: integer, physicalType: INTEGER, description: "The year."}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "The place, as the label has it."}
+      - {name: not_wine, logicalType: string, physicalType: VARCHAR, description: "What it is, when it is no wine."}

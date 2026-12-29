@@ -257,6 +257,18 @@ def test_the_allowed_values_are_listed_with_what_they_mean():
     assert "; opened; consumed; " in text, "a value without a description stands alone"
 
 
+def test_a_column_that_is_handed_on_is_known_here_as_covenant_knows_it():
+    """Its type, description and allowed values stand in the contract below, and here in contracts/full.json."""
+    known, told = codegen.tables(), ("physicalType", "logicalType", "description", "enum")
+    for name in known:
+        for column in contracts.load(name).properties:
+            of_covenant = known[name].column(column["name"]).doc
+            assert {k: column.get(k) for k in told} == {k: of_covenant.get(k) for k in told}, (
+                name,
+                column["name"],
+            )
+
+
 def test_the_extraction_model_is_built_from_the_contract():
     model = contracts.pydantic_model("raw_bottle_photos", "extracted_json")
     schema = json.dumps(model.model_json_schema())

@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_known_places
+name: "What is known of the place of each wine"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "What the ontology holds of the place that a label names."
+  usage: "int_wine_labels and int_wine_names read it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wine_known_places
+    physicalName: int_wine_known_places
+    physicalType: view
+    logicalType: object
+    description: "One row per wine whose label names a place."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_appellations}
+      - {property: joins, value: {base: {model: int_appellation_bases, "on": {appellation_id: appellation_id}}}}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: appellation_id, relationships: [{to: ontology_appellations.appellation_id}]}
+      - {name: name, description: "Its name.", customProperties: [{property: from, value: ontology_appellations.name}]}
+      - {name: colours, description: "The colours that it makes.", customProperties: [{property: from, value: ontology_appellations.colours}]}
+      - {name: grapes, description: "Its usual grapes.", customProperties: [{property: from, value: ontology_appellations.grapes}]}
+      - name: prescribed_grapes
+        description: "Those that its rules name."
+        customProperties: [{property: from, value: ontology_appellations.prescribed_grapes}]
+      - {name: soils, description: "Its soils.", customProperties: [{property: from, value: ontology_appellations.soils}]}
+      - {name: base_id, customProperties: [{property: from, value: base.base_id}]}

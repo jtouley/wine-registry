@@ -1,0 +1,50 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_stays
+name: "Which stay an event belongs to"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "Which stay in a storage unit each event of a bottle belongs to."
+  usage: "What was said of a slot or a temperature holds for that stay."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_bottle_stays
+    physicalName: int_bottle_stays
+    physicalType: view
+    logicalType: object
+    description: "One row per event."
+    dataGranularityDescription: "One row per event_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottle_carried}
+    properties:
+      - {name: event_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id}
+      - {name: event_seq}
+      - {name: event_type}
+      - {name: occurred_at}
+      - {name: order_id}
+      - {name: wine_id, description: "The wine in it, as last said."}
+      - {name: photo_sha256, description: "Latest photo linked to the bottle."}
+      - {name: storage_unit, description: "Where it is kept; null until it has been placed."}
+      - {name: storage_temp_c, description: "Temperature it is kept at, °C. Null for a bottle that never arrived."}
+      - {name: rack_slot, description: "Place inside the unit; null after the bottle was put into a unit, until it is stated."}
+      - {name: merchant}
+      - {name: purchase_price_usd}
+      - {name: shipping_usd}
+      - {name: duties_usd}
+      - {name: purchase_date}
+      - {name: expected_arrival}
+      - {name: provenance_risk}
+      - {name: prior_status}
+      - {name: status, description: "What became of it so far."}
+      - {name: is_current}
+      - {name: first_opened_at}
+      - {name: last_opened_at}
+      - name: stay
+        logicalType: integer
+        physicalType: BIGINT
+        description: "Which of its stays it is, 0 before the first."
+        customProperties: [{property: expression, value: "count(*) filter (where changes_place) over (partition by bottle_id order by event_seq, event_id)"}]

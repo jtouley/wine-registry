@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_wine_summaries
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: wine_id
     data_type: varchar
@@ -70,31 +70,31 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'not_null_reviews' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "reviews" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "reviews" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_reviews)') else not (value = 0.0) end
           union all
           select 'not_null_pages' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "pages" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "pages" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_pages)') else not (value = 0.0) end
           union all
           select 'not_null_pages_without_year' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "pages_without_year" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "pages_without_year" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_pages_without_year)') else not (value = 0.0) end
           union all
           select 'not_null_said' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "said" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "said" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_said)') else not (value = 0.0) end
           union all
           select 'not_null_disagrees' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "disagrees" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "disagrees" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_disagrees)') else not (value = 0.0) end
           union all
           select 'not_null_sets_apart' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "sets_apart" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "sets_apart" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_sets_apart)') else not (value = 0.0) end
           union all
           select 'enum_level' as rule, cast(value as double) as value

@@ -3,12 +3,14 @@
 with stated as (
     select
         reading_id,
-        unnest(try_cast(windows as json[])) as said
+        unnest(try_cast(windows as json[])) as said,
+        generate_subscripts(try_cast(windows as json[]), 1) as place
     from {{ ref('raw_web_facts') }}
 )
 
 select
     reading_id,
+    place,
     replace({{ clean("said ->> '$.stated_by'") }}, '"', '''') as stated_by,
     {{ normalise("said ->> '$.stated_by'") }} as who,
     said ->> '$.voice' as voice,

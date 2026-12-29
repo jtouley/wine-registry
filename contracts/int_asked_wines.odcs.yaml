@@ -1,0 +1,81 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_asked_wines
+name: "Wines the review queue asks about"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The wines that a bottle is known to hold now, or held to the last, with what a question about them needs."
+  usage: "Of a wine without a bottle in the cellar (is_here) nobody can look at the label any more."
+  limitations: "One on order is among them; one whose order came to nothing is not. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_asked_wines
+    physicalName: int_asked_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that was bought."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bought_wines}
+      - {property: filter, value: is_bought}
+    properties:
+      - {name: wine_id, required: true, description: "The wine: a row of int_wine_claims.", primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: is_here, required: true, description: "It is in the cellar, closed or opened."}
+      - name: display_name
+        required: true
+        customProperties: [{property: from, value: int_wine_enriched.display_name}]
+      - {name: producer, customProperties: [{property: from, value: int_wine_enriched.producer}]}
+      - name: vintage
+        customProperties: [{property: from, value: int_wine_enriched.vintage}]
+      - name: colour
+        customProperties: [{property: from, value: int_wine_enriched.colour}]
+      - name: colour_basis
+        required: true
+        customProperties: [{property: from, value: int_wine_enriched.colour_basis}]
+      - name: lacks_a_colour
+        required: true
+        customProperties: [{property: from, value: int_wine_enriched.lacks_a_colour}]
+      - name: is_sparkling
+        required: true
+        customProperties: [{property: from, value: int_wine_enriched.is_sparkling}]
+      - name: grapes
+        required: true
+        customProperties: [{property: from, value: int_wine_enriched.grapes}]
+      - name: grapes_basis
+        required: true
+        customProperties: [{property: from, value: int_wine_enriched.grapes_basis}]
+      - name: grape_shares
+        customProperties: [{property: from, value: int_wine_enriched.grape_shares}]
+      - name: unknown_grapes
+        required: true
+        customProperties: [{property: from, value: int_wine_enriched.unknown_grapes}]
+      - {name: abv, customProperties: [{property: from, value: int_wine_enriched.abv}]}
+      - name: appellation_id
+        customProperties: [{property: from, value: int_wine_enriched.appellation_id}]
+      - {name: appellation_label, customProperties: [{property: from, value: int_wine_enriched.appellation_label}]}
+      - {name: lacking, required: true, description: "What it goes without, in words.", customProperties: [{property: from, value: int_wine_gaps.lacking}]}
+      - name: questions
+        required: true
+        description: "The questions that are open about it."
+        customProperties: [{property: from, value: int_wine_gaps.questions}]
+      - {name: place_name, description: "Name of its place.", customProperties: [{property: from, value: int_wine_enriched.appellation_name}]}
+      - name: place_colours
+        description: "Colours that its place makes."
+        customProperties: [{property: from, value: int_wine_enriched.place_colours}]
+      - name: window_source
+        required: true
+        customProperties: [{property: from, value: int_drink_windows.window_source}]
+      - name: missing_peak_year
+        description: "The one peak year still to be asked for."
+        customProperties: [{property: from, value: int_drink_windows.missing_peak_year}]
+      - {name: a_stated_peak_year, description: "The peak year that the owner stated.", customProperties: [{property: from, value: int_drink_windows.a_stated_peak_year}]}
+      - {name: grape_note, description: "The grape whose years its window has, in a sentence.", customProperties: [{property: from, value: int_drink_windows.grape_note}]}
+      - name: lacked_facts
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "What nobody states of it, for a wine in the cellar: a page may say it."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "case when is_here then list_where(['producer', 'appellation_label', 'colour', 'abv', 'grapes', 'grape_shares'], [producer is null, appellation_label is null, lacks_a_colour, abv is null, grapes = [] and unknown_grapes = [], grapes <> [] and grape_shares is null]) else [] end"}]

@@ -1,0 +1,67 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_newest_page_facts
+name: "What a page adds to a wine"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "Of the facts of a wine that nobody else states, or only reference data, those that the pages agree on, each from the page that was read last."
+  usage: "int_wine_page_facts has them in one row."
+  limitations: "Third-party words: private use."
+schema:
+  - name: int_newest_page_facts
+    physicalName: int_newest_page_facts
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and fact."
+    dataGranularityDescription: "One row per wine_id, fact."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_facts}
+      - {property: filter, value: not is_disputed}
+      - {property: keep, value: [is_wanted]}
+      - {property: latest, value: {key: [wine_id, fact], order: [recorded_at desc, finding_id desc]}}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: fact
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+      - {name: finding_id, required: true, description: "The page, the wine and the year."}
+      - {name: recorded_at, required: true}
+      - {name: said, required: true}
+      - {name: page, required: true}
+      - {name: abv}
+      - {name: names}
+      - {name: shares}
+      - name: weak_facts
+        description: "The facts that only reference data states."
+        customProperties: [{property: from, value: int_wine_claims.only_in_reference_data}]
+      - {name: own_producer, description: "The same, when somebody stated it.", customProperties: [{property: from, value: int_wine_claims.producer}]}
+      - {name: own_appellation_label, description: "The same, when somebody stated it.", customProperties: [{property: from, value: int_wine_claims.appellation_label}]}
+      - {name: own_colour, description: "The same, when somebody stated it.", customProperties: [{property: from, value: int_wine_claims.colour}]}
+      - {name: own_abv, description: "The same, when somebody stated it.", customProperties: [{property: from, value: int_wine_claims.abv}]}
+      - name: own_grapes
+        description: "The same, when somebody stated it."
+        customProperties: [{property: from, value: int_wine_claims.grapes}]
+      - name: own_grape_shares
+        description: "The same, when somebody stated it."
+        customProperties: [{property: from, value: int_wine_claims.grape_shares}]
+      - name: lacking
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        description: "The facts that nobody states."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_where(['producer', 'appellation_label', 'colour', 'abv', 'grapes', 'grape_shares'], [own_producer is null, own_appellation_label is null, own_colour is null, own_abv is null, own_grapes is null, own_grape_shares is null])"}]
+      - name: is_wanted
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Nobody else states it, or only reference data."
+        customProperties: [{property: expression, value: "list_contains(weak_facts, fact) or list_contains(lacking, fact)"}]
+      - name: told
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The fact with the page it is from."
+        customProperties: [{property: expression, value: "concat(fact, ': ', said, ' (', page, ')')"}]

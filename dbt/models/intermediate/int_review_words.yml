@@ -8,11 +8,14 @@ models:
       enforced: true
   meta:
     contract: int_review_words
-    contract_version: 0.1.0
+    contract_version: 0.3.0
   columns:
   - name: reference_id
     data_type: varchar
     description: Row of dim_reference_wines.
+  - name: place_words
+    data_type: varchar[]
+    description: Words of the place the source names. May be empty.
   - name: maker_key
     data_type: varchar
     description: Words of the producer that tell it from others.
@@ -26,9 +29,6 @@ models:
     data_type: varchar[]
     description: The words many producers have (Domaine, Maison, Chateau), which tell two houses of one
       name apart.
-  - name: place_words
-    data_type: varchar[]
-    description: Words of the place the source names. May be empty.
   - name: place_key
     data_type: varchar
     description: The place as in dim_appellations.hierarchy, else its normalised name.
@@ -58,31 +58,31 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_reference_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "reference_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "reference_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_reference_id)') else not (value = 0.0) end
           union all
+          select 'not_null_place_words' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "place_words" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_place_words)') else not (value = 0.0) end
+          union all
           select 'not_null_maker_key' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "maker_key" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "maker_key" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_maker_key)') else not (value = 0.0) end
           union all
           select 'not_null_core' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "core" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "core" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_core)') else not (value = 0.0) end
           union all
           select 'not_null_house_kind' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "house_kind" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "house_kind" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_house_kind)') else not (value = 0.0) end
           union all
-          select 'not_null_place_words' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "place_words" is null)) as measured(value)
-          where case when value is null or not isfinite(value) then error('no number (not_null_place_words)') else not (value = 0.0) end
-          union all
           select 'not_null_has_text' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "has_text" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "has_text" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_has_text)') else not (value = 0.0) end
           union all
           select 'not_null_codes' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "codes" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "codes" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_codes)') else not (value = 0.0) end
           union all
           select 'enum_colour' as rule, cast(value as double) as value

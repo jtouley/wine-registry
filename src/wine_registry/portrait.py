@@ -1,21 +1,31 @@
-"""What a wine is like, put together from what stored reviews say (dbt/macros/portrait.sql), and said in words.
+"""What a wine is like, put together from what stored reviews say (the int_portrait_* models), and said in words.
 
-The cellar's own wines have their row in mart_wine_summaries. For a wine that look_up_wine found, the same steps are run
-when it is asked. No review is quoted and no model is asked: words are counted.
+The cellar's own wines have their row in mart_wine_summaries. For a wine that look_up_wine found, the SQL of those models is
+asked with that wine: the build kept it beside its tables (covenant.yaml, queries). No review is quoted and no model is
+asked: words are counted.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Mapping, Sequence
-from functools import cache
+from pathlib import Path
 from typing import Any
 
 import duckdb
-import jinja2
+from covenant.ask import AskError, Query
 
 from . import ontology, queries, settings
-from .warehouse import WarehouseError
+from .warehouse import QUERIES, WarehouseError
 
+_log = logging.getLogger(__name__)
+QUERY, SUBJECTS = "wine_portrait", "int_portrait_subjects"
+# A wine as its own rows name it, so that it finds itself and its maker's others as a wine of the cellar does.
+AS_SUBJECT = """
+    r.maker_key, list_filter(r.core, lambda w: NOT list_contains(r.place_words, w)) AS name, r.core, r.house_name,
+    r.house_kind, r.place_words, r.place_key, r.place_key AS at_place, false AS at_country, r.colour,
+    CASE WHEN r.grape_id IS NULL THEN []::VARCHAR[] ELSE [r.grape_id] END AS grapes, r.grape_id AS kind_grape
+"""
 FEW = 6  # wines shown, at most, for an answer to carry their portraits: more would be cut off by chat apps
 _FEW_WORDS = 3  # of sweetness, and of how it is made
 _TASTES = 5
@@ -38,67 +48,51 @@ _TYPICAL = {
 }
 
 
-@cache
-def _steps() -> Any:
-    """The portrait macros of the dbt project, so that the tables and an answer put reviews together in one way."""
-    folder = jinja2.FileSystemLoader(settings.DBT / "macros")
-    # An HTML file would be escaped. This is SQL, in which a < has to stay one.
-    escaped = jinja2.select_autoescape(
-        enabled_extensions=("html", "xml"), default=False, default_for_string=False
-    )
-    return jinja2.Environment(loader=folder, autoescape=escaped).get_template("portrait.sql").module
+def query(con: duckdb.DuckDBPyConnection) -> Query | None:
+    """The query of the build whose tables this connection has. None in tables of a version from before it."""
+    try:
+        rows = queries.rows(con, f"SELECT folder FROM {QUERIES} WHERE name = ?", [QUERY])  # noqa: S608
+    except duckdb.CatalogException:
+        return None
+    return Query.open(Path(rows[0]["folder"]), QUERY) if rows else None
 
 
-def sql(
-    reviews: str, subjects: str, rules: Mapping[str, Any] | None = None, *, only_evidence: bool = False
-) -> str:
-    """The steps of the int_portrait_* models in one query; only_evidence stops at what each review can say."""
-    rules, step = rules or settings.config("search")["portrait"], _steps()
-    house = step.portrait_house(reviews, subjects)
-    evidence = step.portrait_evidence("house", reviews, subjects)
-    if only_evidence:
-        return f"WITH house AS ({house}), evidence AS ({evidence}) SELECT * FROM evidence"  # noqa: S608
-    return f"""
-        WITH house AS ({house}),
-        evidence AS ({evidence}),
-        chosen AS ({step.portrait_level("evidence", rules)}),
-        said AS ({step.portrait_said("evidence", "chosen", subjects, rules)}),
-        sides AS ({step.portrait_sides("evidence", rules)}),
-        apart AS ({step.portrait_apart("sides", rules)})
-        {step.portrait_whole(subjects, "chosen", "said", "apart")}
-        """  # noqa: S608
+def relations(asked: Query) -> dict[str, str]:
+    """What the served tables that it reads are called on a connection of ours: by their names alone."""
+    return {table: table.rpartition(".")[2] for table in asked.reads}
 
 
 def of_found(
     con: duckdb.DuckDBPyConnection, found: Sequence[tuple[Sequence[str], int | None]]
 ) -> list[dict[str, Any] | None]:
     """The portrait of each found outside wine, given by its reference_ids and the year asked for; None without one."""
-    asked = [(n, i, vintage) for n, (ids, vintage) in enumerate(found) for i in ids]
+    asked = [(str(n), i, vintage) for n, (ids, vintage) in enumerate(found) for i in ids]
     if not asked:
         return [None for _ in found]
     try:
-        # The wine as its own rows name it, so that it finds itself and its maker's others as a wine of the cellar does.
-        con.execute(
-            """
-            CREATE OR REPLACE TEMP TABLE portrait_subjects AS
+        if (of_the_build := query(con)) is None:
+            return [None for _ in found]
+        subjects = queries.rows(
+            con,
+            f"""
             WITH asked AS (
-                SELECT unnest(?::INTEGER[]) AS subject_id, unnest(?::VARCHAR[]) AS reference_id,
+                SELECT unnest(?::VARCHAR[]) AS subject_id, unnest(?::VARCHAR[]) AS reference_id,
                     unnest(?::INTEGER[]) AS vintage
             )
-            SELECT a.subject_id, r.maker_key, list_filter(r.core, lambda w: NOT list_contains(r.place_words, w)) AS name,
-                r.core, r.house_name, r.house_kind, r.place_words, r.place_key, r.place_key AS at_place, false AS at_country, r.colour,
-                CASE WHEN r.grape_id IS NULL THEN []::VARCHAR[] ELSE [r.grape_id] END AS grapes,
-                r.grape_id AS kind_grape, a.vintage
+            SELECT a.subject_id, a.vintage, {AS_SUBJECT}
             FROM asked AS a INNER JOIN mart_review_words AS r USING (reference_id)
             QUALIFY row_number() OVER (PARTITION BY a.subject_id ORDER BY r.has_text DESC, a.reference_id) = 1
-            """,
+            """,  # noqa: S608
             [list(column) for column in zip(*asked, strict=True)],
         )
-        said = queries.rows(con, sql("mart_review_words", "portrait_subjects"))
+        said = of_the_build.ask({SUBJECTS: subjects}, con=con, relations=relations(of_the_build))
     except WarehouseError:  # tables of an older version have no such mart
         return [None for _ in found]
+    except AskError as e:  # nor can this version ask tables that another one made: the answer goes without
+        _log.warning("no portraits of outside wines: %s", e)
+        return [None for _ in found]
     rows = {row["subject_id"]: row for row in said}
-    return [worded(rows[n], vintage) if n in rows else None for n, (_, vintage) in enumerate(found)]
+    return [worded(rows[str(n)], vintage) if str(n) in rows else None for n, (_, vintage) in enumerate(found)]
 
 
 def of_wines(

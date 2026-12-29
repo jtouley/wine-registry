@@ -1,0 +1,79 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_pages_of_wines
+name: "Pages that speak of a wine and its year"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The readings that speak of the wine they were looked up for, and of its year, by what they say of themselves."
+  usage: "int_page_makers asks whose wine it is."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_pages_of_wines
+    physicalName: int_pages_of_wines
+    physicalType: view
+    logicalType: object
+    description: "One row per reading."
+    dataGranularityDescription: "One row per reading_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_web_pages}
+      - {property: filter, value: "last_about in ('this_wine', 'any_vintage')"}
+      - {property: keep, value: [is_of_the_wine]}
+    properties:
+      - {name: reading_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: finding_id, required: true}
+      - {name: wine_id, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_name}
+      - {name: url}
+      - {name: publisher}
+      - {name: publisher_kind}
+      - {name: read_on}
+      - {name: published_on}
+      - {name: page_vintage}
+      - {name: producer}
+      - {name: appellation_label}
+      - {name: colour}
+      - {name: grapes}
+      - {name: grape_shares}
+      - {name: abv}
+      - {name: taste_words}
+      - {name: recorded_at}
+      - {name: has_windows, required: true}
+      - {name: last_about, description: "Whether it speaks of the wine in its year, or whatever the year."}
+      - {name: maker, description: "Its maker."}
+      - name: wine_on_record
+        description: "The wine, when it is on record still: one whose bottle was entered by mistake is not."
+        customProperties: [{property: from, value: int_wine_claims.wine_id}]
+      - name: wine_vintage
+        description: "The year of the wine: that of one can have been put right since."
+        customProperties: [{property: from, value: int_wine_claims.vintage}]
+      - {name: vintage_status, description: "What is known of the year of the wine.", customProperties: [{property: from, value: int_wine_claims.vintage_status}]}
+      - {name: maker_on_record, description: "Its producer, as the owner or the label says it.", customProperties: [{property: from, value: int_wine_claims.producer}]}
+      - name: is_of_the_wine
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It speaks of no wine on record, or of one and its year."
+        customProperties: [{property: expression, value: "wine_id is null or (wine_on_record is not null and (page_vintage is null or page_vintage is not distinct from wine_vintage))"}]
+      - name: is_of_its_year
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It speaks of the wine in the year on record. A wine that has no year needs none on its page. Of one whose year nobody knows no page can speak."
+        customProperties: [{property: expression, value: "last_about = 'this_wine' and (page_vintage is not null or vintage_status = 'non_vintage')"}, {property: default, value: false}]
+      - name: theirs
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of the maker of the page."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "maker_words(maker)"}]
+      - name: ours
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Those of the producer on record."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "maker_words(maker_on_record)"}]

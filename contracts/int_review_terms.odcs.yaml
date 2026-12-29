@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_review_terms
+name: "The terms that stand in each review"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The terms of the taste that stand in the words of each review, for its codes."
+  usage: "int_review_term_codes says what each means."
+  limitations: "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
+schema:
+  - name: int_review_terms
+    physicalName: int_review_terms
+    physicalType: table
+    logicalType: object
+    description: "One row per review, term and factor."
+    dataGranularityDescription: "One row per reference_id, vocabulary, term, factor."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: reference_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The text.", primaryKey: true, primaryKeyPosition: 1}
+      - name: vocabulary
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What the term is for."
+        primaryKey: true
+        primaryKeyPosition: 2
+        enum: [{value: axis, description: "It moves an axis of the structure."}, {value: word, description: "A portrait counts it."}]
+      - {name: term, logicalType: string, physicalType: VARCHAR, required: true, description: "The word, or the two words.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: factor, logicalType: number, physicalType: DOUBLE, required: true, description: "How much it counts: less than nothing when it is denied.", primaryKey: true, primaryKeyPosition: 4}

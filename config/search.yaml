@@ -43,13 +43,13 @@ telling: 3.0 # a word worth less is no part of what tells a wine or a producer: 
 stated_weighs: 0.1 # among wines that fit alike, the one whose own name the question states most fully comes first
 too_many_producers: 5 # so many that all fit alike: the words are too general to name a wine
 
-# The portrait of a wine (dbt/macros/portrait.sql): what is said of it rests on the closest level that has so many reviews.
+# The portrait of a wine (contracts/int_portrait*): what is said of it rests on the closest level that has so many reviews.
 # year: this very wine, this year (and pages of it that name no other year); wine: this wine, other years; maker: the maker's
 # other wines at that place; kind: this grape at that place, without the maker. wine and maker don't describe a wine alone:
 # on a held-out review they agreed less than the kind did (words -0.026 and -0.023, 95 % intervals below zero, winemag
 # reviews of 2017). year can't be measured that way.
 portrait:
-  enough: {year: 1, kind: 5}
+  enough: {year: 1, wine: null, maker: null, kind: 5}  # null: this level is not in use
   high_from: 3.5  # an axis of 0 to 5 that is said to be high, without reviews (estimate)
   low_to: 1.5  # and low
   # What of the reviews is said to be typical. Estimates: a choice about what "typical" means, not a measured optimum. Of

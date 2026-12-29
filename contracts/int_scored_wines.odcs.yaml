@@ -1,0 +1,36 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_scored_wines
+name: "Scored wines with their producer's name"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "Each scored outside wine with its producer in the form names are matched in."
+  usage: "int_news_to_the_owner looks the producer up."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_scored_wines
+    physicalName: int_scored_wines
+    physicalType: table
+    logicalType: object
+    description: "One row per outside wine."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_scores}
+      - {property: joins, value: {maker: {model: int_corpus_makers, "on": {producer: producer}}, grape: {model: ontology_grapes, "on": {grape_id: grape_id}}}}
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id}
+      - name: colour
+      - {name: structure_similarity}
+      - {name: note_similarity}
+      - {name: score, required: true}
+      - {name: producer_norm, description: "Its producer, normalised.", customProperties: [{property: from, value: maker.producer_norm}]}
+      - name: is_blend
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its grape is a kind of blend."
+        customProperties: [{property: from, value: grape.is_blend}, {property: default, value: false}]

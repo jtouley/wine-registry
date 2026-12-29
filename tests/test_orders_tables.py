@@ -33,6 +33,14 @@ KINDS = (
 WEIGHTS = (5, 5, 3, 3, 2, 2, 1, 2, 1)
 START = datetime(2026, 3, 1, 12)
 BOTTLES = 400
+# Made from the outside sources alone, of which this lake has none.
+OUTSIDE = {
+    "dim_reference_wines",
+    "mart_review_words",
+    "mart_wine_embeddings",
+    "mart_wine_names",
+    "mart_wine_words",
+}
 
 
 def drawn(chance, recorded):
@@ -106,7 +114,7 @@ class Told:
             self.tables = {
                 name: con.sql(f"FROM {name}").to_arrow_table().to_pylist()
                 for name in contracts.names("mart")
-                if name not in warehouse.KEPT
+                if name not in OUTSIDE
             }
         self.python, self.left_out = change.replayed(
             wines.latest(self.lake, "raw_bottle_events").values(), {}

@@ -113,7 +113,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_bottle_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "bottle_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "bottle_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_bottle_id)') else not (value = 0.0) end
           union all
           select 'bottle_id_in_mart_cellar_current' as rule, cast(value as double) as value
@@ -121,7 +121,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (bottle_id_in_mart_cellar_current)') else not (value = 0.0) end
           union all
           select 'not_null_queue_position' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "queue_position" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "queue_position" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_queue_position)') else not (value = 0.0) end
           union all
           select 'unique_queue_position' as rule, cast(value as double) as value
@@ -129,39 +129,39 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_queue_position)') else not (value = 0.0) end
           union all
           select 'between_queue_position' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "queue_position" < 1.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "queue_position" < 1.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_queue_position)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'not_null_display_name' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "display_name" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "display_name" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_display_name)') else not (value = 0.0) end
           union all
           select 'not_null_urgency_tier' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "urgency_tier" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "urgency_tier" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_urgency_tier)') else not (value = 0.0) end
           union all
           select 'not_null_window_source' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "window_source" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "window_source" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_window_source)') else not (value = 0.0) end
           union all
           select 'not_null_storage_temp_c' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "storage_temp_c" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "storage_temp_c" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_storage_temp_c)') else not (value = 0.0) end
           union all
           select 'not_null_storage_temp_basis' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "storage_temp_basis" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "storage_temp_basis" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_storage_temp_basis)') else not (value = 0.0) end
           union all
           select 'not_null_reason' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "reason" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "reason" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_reason)') else not (value = 0.0) end
           union all
           select 'not_null_as_of' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "as_of" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "as_of" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_as_of)') else not (value = 0.0) end
           union all
           select 'drink_by_says_whether_it_is_an_estimate' as rule, cast(value as double) as value

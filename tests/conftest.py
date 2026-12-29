@@ -25,7 +25,7 @@ import yaml
 from huggingface_hub.errors import RemoteEntryNotFoundError
 from PIL import Image
 
-from wine_registry import contracts, finished, ontology, renewal, settings, warehouse
+from wine_registry import contracts, finished, renewal, settings, warehouse
 from wine_registry import lake as lake_module
 from wine_registry.enrichment import embeddings, openfoodfacts, outside
 from wine_registry.ingest import cellar
@@ -150,8 +150,9 @@ def script() -> Callable[[str], ModuleType]:
 
 
 @pytest.fixture
-def rendered() -> Callable[[str], str]:
-    """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
+def rendered() -> Callable[..., str]:
+    """The SQL of a model or macro, reading tables of the same names as the models and staged files; `others` are settings
+    in the place of the project's."""
     variables = {
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "same_wine_without": settings.config("search")["same_wine_without"],
@@ -160,13 +161,25 @@ def rendered() -> Callable[[str], str]:
         "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
         "not_tastes": settings.ontology("tasting_taxonomy")["portrait"]["not_tastes"],
         "web_facts": settings.config("web_facts"),
+        "recommendations": settings.config("recommendations"),
+        "portrait": settings.config("search")["portrait"],
+        "page_mentions": settings.ontology("tasting_taxonomy")["mentions"],
+        "title_colours": settings.ontology("colour_words")["titles"],
     }
-    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
 
-    def render(sql: str) -> str:
+    def render(sql: str, **others: Any) -> str:
+        names = {"execute": True, "ref": str, "staged": str, "var": {**variables, **others}.__getitem__}
         macros = "".join(
             (settings.DBT / "macros" / f"{name}.sql").read_text()
-            for name in ("text", "review_terms", "grapes")
+            for name in (
+                "text",
+                "review_terms",
+                "grapes",
+                "structure",
+                "portrait",
+                "covenant/setting",
+                "covenant/setting_or_null",
+            )
         )
         # An HTML file would be escaped. This is SQL from a string, in which a < has to stay one.
         of_sql = jinja2.Environment(

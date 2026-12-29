@@ -685,9 +685,13 @@ def test_a_corrected_wine_is_linked_again_and_nothing_is_paid(
     lake: Lake, client: Any, tmp_path: Path, pass_days: Callable[[float], None]
 ) -> None:
     asking = client(service(listed(2), w2=detail(2)))
+    early = (
+        32 - settings.utcnow().day
+    )  # days until the first ones of a month: what is paid is counted by the month
+    pass_days(early)
     vivino.lookup_wine(lake, WINE, asking)
     before = rows(lake, tmp_path)["2:2020"]
-    pass_days(3)
+    pass_days(early + 3)
     corrected = WINE | {"wine_id": "mas-invente-clos-haut-val-clair-2020"}
     for wine in (corrected, WINE, corrected):
         in_the_cellar(lake, wine)
