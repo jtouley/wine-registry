@@ -166,13 +166,21 @@ def watch_opens(event: str, args: tuple[Any, ...]) -> None:
 sys.addaudithook(watch_opens)
 
 
-@pytest.fixture(autouse=True)
-def docs_only_unread() -> Iterator[list[str]]:
+def fail_on_untested_reads() -> Iterator[list[str]]:
     """A test that opens a doc of the docs-only list fails. It sees this process, not one that a test starts."""
     yield opened_untested
     found = sorted(set(opened_untested))
     opened_untested.clear()
     assert not found, f"a test reads {found}: take it off DOCS in scripts/docs_only.py"
+
+
+docs_only_unread = pytest.fixture(autouse=True, name="docs_only_unread")(fail_on_untested_reads)
+
+
+@pytest.fixture
+def untested_guard() -> Callable[[], Iterator[list[str]]]:
+    """The guard itself, for the test that tries it."""
+    return fail_on_untested_reads
 
 
 @pytest.fixture

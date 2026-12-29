@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 from pathlib import Path
@@ -42,16 +43,22 @@ def test_a_list_that_was_cut_short_counts_as_code(script):
     assert not script("docs_only").docs_only(b"CLAUDE.md\0docs/CLI.md")
 
 
-def test_a_test_that_opens_a_listed_doc_is_seen(docs_only_unread):
-    (settings.ROOT / "CLAUDE.md").read_bytes()
-    assert docs_only_unread == [str(settings.ROOT / "CLAUDE.md")]
-    docs_only_unread.clear()
+def test_a_test_that_opens_a_listed_doc_fails(request, untested_guard):
+    assert "docs_only_unread" in request.fixturenames  # every test has the guard
+    guard = untested_guard()
+    next(guard)
+    # The open is seen whether the doc is there or not: a docs-only pull request may remove it, so no test may need it.
+    with contextlib.suppress(FileNotFoundError):
+        (settings.ROOT / "CLAUDE.md").read_bytes()
+    with pytest.raises(AssertionError, match="a test reads .*CLAUDE.md"):
+        next(guard)
 
 
 def run(command: str, folder: Path, **variables: str) -> subprocess.CompletedProcess[str]:
     """As a step's shell does, with git reading no settings of this computer."""
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")} | {
         "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_AUTHOR_NAME": "a",
         "GIT_AUTHOR_EMAIL": "a@example.org",
         "GIT_COMMITTER_NAME": "a",
@@ -155,3 +162,17 @@ def test_the_jobs_are_wired_to_those_steps():
     assert JOBS["test"]["if"] == "${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}"
     assert JOBS["scope"]["outputs"] == {"docs_only": "${{ steps.changed.outputs.docs_only }}"}
     assert JOBS["result"]["needs"] == ["scope", "lint", "test"] and JOBS["result"]["if"] == "always()"
+
+
+def test_each_step_is_told_what_it_is_named_for():
+    """The tests above give the steps their variables themselves; these are the ones GitHub gives them."""
+    [scope] = [step for step in JOBS["scope"]["steps"] if step.get("id") == "changed"]
+    assert scope["if"] == "github.event_name == 'pull_request'"
+    assert scope["env"] == {"HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}
+    [result] = JOBS["result"]["steps"]
+    assert result["env"] == {
+        "SCOPE": "${{ needs.scope.result }}",
+        "DOCS_ONLY": "${{ needs.scope.outputs.docs_only }}",
+        "LINT": "${{ needs.lint.result }}",
+        "TEST": "${{ needs.test.result }}",
+    }
