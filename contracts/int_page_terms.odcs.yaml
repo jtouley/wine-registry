@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The terms of the taste that stand in the words of each page, for its codes."
   usage: "int_page_term_codes says what each means."
-  limitations: "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
+  limitations: "Third-party data: private use."
 schema:
   - name: int_page_terms
     physicalName: int_page_terms

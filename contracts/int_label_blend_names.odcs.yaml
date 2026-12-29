@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The kinds of blend that the label of a wine without a stated grape names, such as a Meritage."
   usage: "int_wine_label_blends takes one."
-  limitations: "It counts at the end of a name, where it says what the wine is, not in \"Claret Vineyard\", nor beside the name of a grape. Written by hand: it looks for words inside words. Private."
+  limitations: "It counts at the end of a name, where it says what the wine is, not in \"Claret Vineyard\", nor beside the name of a grape. Private."
 schema:
   - name: int_label_blend_names
     physicalName: int_label_blend_names

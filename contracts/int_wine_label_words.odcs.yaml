@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The colours that the words of each label name, and whether one says that the wine sparkles."
   usage: "int_wine_colours weighs them."
-  limitations: "Behind the name of the place a colour word is the colour. In a cuvée it can be part of a name, so there it counts alone, or when the place makes that colour. Written by hand: it looks for words inside words. Private."
+  limitations: "Behind the name of the place a colour word is the colour. In a cuvée it can be part of a name, so there it counts alone, or when the place makes that colour. Private."
 schema:
   - name: int_wine_label_words
     physicalName: int_wine_label_words

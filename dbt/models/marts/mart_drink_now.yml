@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_drink_now
-    contract_version: 0.2.1
+    contract_version: 0.3.0
   columns:
   - name: bottle_id
     data_type: varchar

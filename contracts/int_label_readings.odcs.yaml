@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The ways to read what the label of each wine says of its place, up to four, in the order they are tried."
   usage: "int_wine_appellations takes the best that names a place. The rules are those of ontology.resolve in Python."
-  limitations: "Written by hand: it takes a label apart. Private."
+  limitations: "Private."
 schema:
   - name: int_label_readings
     physicalName: int_label_readings

@@ -23,7 +23,7 @@
      "references": [],
      "only_warns": [],
      "custom": {
-      "stagedBy": "lines"
+      "stagedBy": "warehouse"
      },
      "columns": [
       {
@@ -4288,7 +4288,7 @@
    "description": {
     "purpose": "The place that each node of the ontology counts as where only appellations are told apart: a climat or a cru as the appellation it lies in, every other one as itself.",
     "usage": "A model that asks for the like of a wine goes by base_id.",
-    "limitations": "Written by hand: it takes the path of a place apart."
+    "limitations": "It goes by the path of a place alone."
    },
    "tags": [],
    "tables": [
@@ -13101,7 +13101,7 @@
    "description": {
     "purpose": "The kinds of blend that the label of a wine without a stated grape names, such as a Meritage.",
     "usage": "int_wine_label_blends takes one.",
-    "limitations": "It counts at the end of a name, where it says what the wine is, not in \"Claret Vineyard\", nor beside the name of a grape. Written by hand: it looks for words inside words. Private."
+    "limitations": "It counts at the end of a name, where it says what the wine is, not in \"Claret Vineyard\", nor beside the name of a grape. Private."
    },
    "tags": [],
    "tables": [
@@ -13691,7 +13691,7 @@
    "description": {
     "purpose": "The ways to read what the label of each wine says of its place, up to four, in the order they are tried.",
     "usage": "int_wine_appellations takes the best that names a place. The rules are those of ontology.resolve in Python.",
-    "limitations": "Written by hand: it takes a label apart. Private."
+    "limitations": "Private."
    },
    "tags": [],
    "tables": [
@@ -23073,7 +23073,7 @@
    "description": {
     "purpose": "The terms of the taste that stand in the words of each page, for its codes.",
     "usage": "int_page_term_codes says what each means.",
-    "limitations": "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
+    "limitations": "Third-party data: private use."
    },
    "tags": [],
    "tables": [
@@ -31757,7 +31757,7 @@
    "description": {
     "purpose": "The terms of the taste that stand in the words of each review, for its codes.",
     "usage": "int_review_term_codes says what each means.",
-    "limitations": "Written by hand: it looks for terms of one or two words, and for the word that denies them (macros/review_terms.sql). Third-party data: private use."
+    "limitations": "Third-party data: private use."
    },
    "tags": [],
    "tables": [
@@ -42927,7 +42927,7 @@
    "description": {
     "purpose": "The colours that the words of each label name, and whether one says that the wine sparkles.",
     "usage": "int_wine_colours weighs them.",
-    "limitations": "Behind the name of the place a colour word is the colour. In a cuvée it can be part of a name, so there it counts alone, or when the place makes that colour. Written by hand: it looks for words inside words. Private."
+    "limitations": "Behind the name of the place a colour word is the colour. In a cuvée it can be part of a name, so there it counts alone, or when the place makes that colour. Private."
    },
    "tags": [],
    "tables": [
@@ -48127,7 +48127,7 @@
   },
   {
    "id": "mart_drink_now",
-   "version": "0.2.1",
+   "version": "0.3.0",
    "path": "contracts/mart_drink_now.odcs.yaml",
    "name": "What to drink now, and how to serve it",
    "description": {
@@ -49333,7 +49333,7 @@
   },
   {
    "id": "mart_review_queue",
-   "version": "0.4.1",
+   "version": "0.5.0",
    "path": "contracts/mart_review_queue.odcs.yaml",
    "name": "What needs a look",
    "description": {
@@ -56096,7 +56096,7 @@
      "references": [],
      "only_warns": [],
      "custom": {
-      "stagedBy": "lines"
+      "stagedBy": "warehouse"
      },
      "columns": [
       {

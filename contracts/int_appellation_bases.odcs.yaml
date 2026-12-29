@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The place that each node of the ontology counts as where only appellations are told apart: a climat or a cru as the appellation it lies in, every other one as itself."
   usage: "A model that asks for the like of a wine goes by base_id."
-  limitations: "Written by hand: it takes the path of a place apart."
+  limitations: "It goes by the path of a place alone."
 schema:
   - name: int_appellation_bases
     physicalName: int_appellation_bases

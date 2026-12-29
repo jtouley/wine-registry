@@ -16,7 +16,7 @@ schema:
     logicalType: object
     description: "One row per line."
     dataGranularityDescription: "One row per line, which has no key: an event may be written again."
-    customProperties: [{property: stagedBy, value: lines}]
+    customProperties: [{property: stagedBy, value: warehouse}]
     properties:
       - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event (raw_bottle_events)."}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}

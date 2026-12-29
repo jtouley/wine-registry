@@ -16,7 +16,7 @@ schema:
     logicalType: object
     description: "One row per line."
     dataGranularityDescription: "One row per line, which has no key: a tasting may be written again."
-    customProperties: [{property: stagedBy, value: lines}]
+    customProperties: [{property: stagedBy, value: warehouse}]
     properties:
       - {name: note_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The tasting (raw_tasting_notes)."}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}

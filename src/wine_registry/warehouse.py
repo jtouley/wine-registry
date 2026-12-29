@@ -43,6 +43,9 @@ LOCK_SECONDS = 300.0
 DBT_SECONDS = 600.0
 QUERIES = "build_queries"
 EMBEDDINGS = "mart_wine_embeddings"  # a view of its staged file, which is exported as it is
+# Files with some columns of every line of a raw table, for what the latest line of a thing can't say: when it was first
+# written. They are files of their own because a model reads a raw table through its latest lines only.
+LINES = {"bottle_event_lines": "raw_bottle_events", "tasting_note_lines": "raw_tasting_notes"}
 # What a build reads of config/ and runs of this package. A test compares both with what the code really uses.
 SETTINGS = ("corpora", "recommendations", "search", "shops", "vivino", "web_facts")
 MODULES = (
@@ -179,6 +182,13 @@ def stage_all(lake: Lake, staged: Path, download: bool = False) -> None:
     unless_same("corpus", [*tables, staged / "vivino_wines.parquet"], corpora.stage)
     for table in contracts.names("raw"):
         lake.stage(table, staged / f"{table}.parquet")
+    with duckdb.connect() as con:
+        for name, table in LINES.items():
+            columns = ", ".join(contracts.load(name).columns)
+            con.execute(
+                f"COPY (SELECT {columns} FROM read_parquet({_literal(staged / f'{table}.parquet')}))"
+                f" TO {_literal(staged / f'{name}.parquet')} (FORMAT parquet)"
+            )
     texts = [staged / f"{name}.parquet" for name in embeddings.TEXTS]
     try:
         unless_same("embeddings", texts, partial(embeddings.stage, download=download))
