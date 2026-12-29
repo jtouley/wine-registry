@@ -6,8 +6,10 @@ import hashlib
 import importlib.util
 import itertools
 import json
+import os
 import shutil
 import socket
+import sys
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
@@ -135,18 +137,42 @@ def no_text_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     embeddings._model.cache_clear()
 
 
+def load_script(name: str) -> ModuleType:
+    """Load a file of scripts/ by its name: that folder is not a package."""
+    spec = importlib.util.spec_from_file_location(name, settings.ROOT / "scripts" / f"{name}.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 @pytest.fixture
 def script() -> Callable[[str], ModuleType]:
-    """Load a file of scripts/ by its name: that folder is not a package."""
+    return load_script
 
-    def load(name: str) -> ModuleType:
-        spec = importlib.util.spec_from_file_location(name, settings.ROOT / "scripts" / f"{name}.py")
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
 
-    return load
+# CI runs no tests for a change to these alone, so no test may read one.
+UNTESTED = {str(settings.ROOT / path) for path in load_script("docs_only").DOCS}
+opened_untested: list[str] = []
+
+
+def watch_opens(event: str, args: tuple[Any, ...]) -> None:
+    if event == "open" and isinstance(args[0], str | bytes | os.PathLike):
+        path = os.path.abspath(os.fsdecode(args[0]))
+        if path in UNTESTED:
+            opened_untested.append(path)
+
+
+sys.addaudithook(watch_opens)
+
+
+@pytest.fixture(autouse=True)
+def docs_only_unread() -> Iterator[list[str]]:
+    """A test that opens a doc of the docs-only list fails. It sees this process, not one that a test starts."""
+    yield opened_untested
+    found = sorted(set(opened_untested))
+    opened_untested.clear()
+    assert not found, f"a test reads {found}: take it off DOCS in scripts/docs_only.py"
 
 
 @pytest.fixture

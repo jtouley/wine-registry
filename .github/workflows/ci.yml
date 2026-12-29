@@ -9,6 +9,32 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Is this pull request docs-only (scripts/docs_only.py says what that is)? Anything unclear is not: no answer, or
+  # any but `true`, and every test runs.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.changed.outputs.docs_only }}
+    steps:
+      # The pull request's merge commit and its two parents: main as it is, and the pull request's head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 2}
+      # main's copy of the script judges, so that a pull request cannot loosen its own check. Without renames, a moved
+      # file counts under both names.
+      - id: changed
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          docs_only=false
+          if [ "$(git rev-parse --verify --quiet 'HEAD^2')" = "$HEAD_SHA" ] &&
+             git show 'HEAD^1:scripts/docs_only.py' > "$RUNNER_TEMP/docs_only.py" &&
+             git diff --name-only -z --no-renames 'HEAD^1' HEAD > "$RUNNER_TEMP/changed"; then
+            docs_only=$(python3 -I "$RUNNER_TEMP/docs_only.py" < "$RUNNER_TEMP/changed")
+          fi
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
   # Every pre-commit hook on every file, covenant's gates among them. A pull request is compared with its merge base, a
   # push to main with the commit main was at before it.
   lint:
@@ -21,8 +47,11 @@ jobs:
       - uses: jtouley/covenant/.github/actions/lint@5df910d4d86f95324f9168981611e359b5ef10fd # v0.1.0
       - run: make validate-odcs
 
-  # Every test. No network, no secret, no real data.
+  # Every test, unless the pull request is docs-only. No network, no secret, no real data.
   test:
+    needs: scope
+    # !cancelled(): the tests run also when `scope` failed.
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,14 +65,18 @@ jobs:
   # The one check to require. always(): GitHub counts a skipped required check as passed.
   result:
     name: CI result
-    needs: [lint, test]
+    needs: [scope, lint, test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Every job succeeded, or `test` was skipped because `scope` succeeded and said docs-only.
       - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          SCOPE: ${{ needs.scope.result }}
+          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
         run: |
-          for result in $RESULTS; do
-            if [ "$result" != success ]; then echo "A job ended with '$result': $RESULTS"; exit 1; fi
-          done
+          echo "scope: $SCOPE (docs-only: $DOCS_ONLY), lint: $LINT, test: $TEST"
+          [ "$SCOPE" = success ] && [ "$LINT" = success ] || exit 1
+          [ "$TEST" = success ] || { [ "$TEST" = skipped ] && [ "$DOCS_ONLY" = true ]; }
