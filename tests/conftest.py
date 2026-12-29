@@ -168,7 +168,7 @@ def rendered() -> Callable[..., str]:
     }
 
     def render(sql: str, **others: Any) -> str:
-        names = {"ref": str, "staged": str, "var": {**variables, **others}.__getitem__}
+        names = {"execute": True, "ref": str, "staged": str, "var": {**variables, **others}.__getitem__}
         macros = "".join(
             (settings.DBT / "macros" / f"{name}.sql").read_text()
             for name in (
