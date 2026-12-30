@@ -46,12 +46,14 @@ def _limits(prop: dict) -> set[str]:
 
 def test_a_build_asks_each_table_what_a_line_is_asked_before_it_is_written():
     """covenant writes the build's tests and `contracts.checks` the ones for a line. Neither may know a rule the other
-    does not: a line that only a build refuses would stop every later one. What a list or an object holds and how long
-    a text is, a line is asked in Python (`contracts._problems`)."""
+    does not: a line that only a build refuses would stop every later one. What a list or an object holds, that it is
+    one and how long a text is, a line is asked in Python (`contracts._problems`)."""
     tables = codegen.tables()
     for name in (*contracts.names("raw"), *contracts.names("mart")):
         ours, build = contracts.checks(name), quality.checks(tables[name], tables)
-        in_python = [c for c in build if "__" in c.name or c.name.startswith(("inside_", "max_length_"))]
+        in_python = [
+            c for c in build if "__" in c.name or c.name.startswith(("inside_", "type_", "max_length_"))
+        ]
         assert len(ours) == len(build) - len(in_python), name
         own = {rule["id"] for rule in contracts.load(name).object.get("quality", [])}
         assert own <= {check.id for check in ours} and own <= {check.name for check in build}, name
@@ -105,6 +107,15 @@ def test_a_line_no_build_could_read_back_right_is_refused(lake: Lake, table, row
     with pytest.raises(contracts.ContractError):
         lake.append(table, [row])
     assert lake.files(table) == []
+
+
+@pytest.mark.parametrize("given", ['{"q": "a"}', ["a"]], ids=["text", "list"])
+def test_an_object_without_named_parts_is_an_object_too(given):
+    """The build asks each JSON column for its type, also where the contract names no parts."""
+    [column] = [p for p in contracts.load("raw_vivino_lookups").properties if p["name"] == "options_json"]
+    assert list(contracts._problems(column, {"q": "a"}, "options_json")) == []
+    [problem] = contracts._problems(column, given, "options_json")
+    assert problem.startswith("options_json must be a object, not ")
 
 
 def test_the_largest_values_taken_can_be_staged(lake: Lake, tmp_path):

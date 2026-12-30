@@ -33,7 +33,7 @@ _PYTHON_TYPES: dict[str, tuple[type, ...]] = {
     "date": (date,),
     "array": (list, tuple),
     "vector": (list, tuple),
-    "object": (dict, list, str),
+    "object": (dict,),  # JSON text would be stored as one string
 }
 _LOGICAL = {
     "VARCHAR": "string", "INTEGER": "integer", "BIGINT": "integer", "HUGEINT": "integer", "FLOAT": "number",
@@ -206,8 +206,6 @@ def meaning(table: str, column: str, value: str) -> str:
 def _is_a(prop: Mapping[str, Any], value: Any) -> bool:
     """To Python a bool is an int and a datetime is a date; to a contract they are not."""
     kind = prop["logicalType"]
-    if prop.get("properties"):
-        return isinstance(value, dict)  # JSON text would be stored as one string
     lookalikes: dict[str, type] = {"integer": bool, "number": bool, "date": datetime}
     return isinstance(value, _PYTHON_TYPES[kind]) and not (
         kind in lookalikes and isinstance(value, lookalikes[kind])
