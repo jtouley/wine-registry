@@ -12,8 +12,9 @@ select
     coalesce(cast(src."appellation_label" as varchar), cast(src."region" as varchar)) as "place",
     cast((case when ends_with(title, '(' || place || ')') then left(title, -length(place) - 2) else title end) as varchar) as "unplaced",
     cast((trim(case when starts_with(lower(unplaced), lower(producer)) then substr(unplaced, length(producer) + 1) else unplaced end)) as varchar) as "dated_name",
-    cast((nullif(trim(regexp_replace(dated_name, concat('^NV\s+|\b', coalesce(cast(vintage as varchar), 'NV'), '\b'), '')), '')) as varchar) as "wine_name",
+    cast((nullif(trim(case when starts_with(dated_name, cast(vintage as varchar) || ' ') then substr(dated_name, length(cast(vintage as varchar)) + 1) when starts_with(dated_name, 'NV') or contains(dated_name, coalesce(cast(vintage as varchar), 'NV')) then regexp_replace(dated_name, concat('^NV\s+|\b', coalesce(cast(vintage as varchar), 'NV'), '\b'), '') else dated_name end), '')) as varchar) as "wine_name",
     cast(({{ normalise("coalesce(place, '')") }}) as varchar) as "place_norm",
-    cast(({{ words_of("producer") }}) as varchar[]) as "made_by"
+    cast(j1."__j1_words" as varchar[]) as "made_by"
 from {{ ref('corpus') }} as src
+left join (select "producer" as "__key1", "words" as "__j1_words" from {{ ref('int_corpus_makers') }}) as j1 on src."producer" = j1."__key1"
 where producer is not null

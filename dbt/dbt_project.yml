@@ -51,7 +51,7 @@ models:
       int_listed_shops: {+materialized: view}
       int_listed_words: {+materialized: view}
       int_named_grapes: {+materialized: view}
-      int_outside_labels: {+materialized: view}
+      int_outside_places: {+materialized: view}
       int_outside_peers: {+materialized: view}
       int_outside_structures: {+materialized: view}
       int_own_tastings: {+materialized: view}
@@ -141,6 +141,9 @@ models:
       int_portrait_said_marks: {+materialized: view}
       int_portrait_apart_marks: {+materialized: view}
       int_portraits: {+materialized: view}
+      # A row for each word of a review: int_review_word_lists holds the same words in a row for each review.
+      int_review_taste_words: {+materialized: view}
+      int_written_words: {+materialized: view}
       # Read once: a table would only store every review's words, or every wine's, again.
       int_lacked_facts: {+materialized: view}
       int_outside_name_words: {+materialized: view}

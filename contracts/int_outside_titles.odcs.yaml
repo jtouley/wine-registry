@@ -18,8 +18,8 @@ schema:
     dataGranularityDescription: "One row per reference_id."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: int_outside_labels}
-      - {property: joins, value: {place: {model: int_named_places, "on": {name_norm: place_norm}}, wine: {model: int_outside_wines, "on": {reference_id: reference_id}}, grape: {model: int_variety_grapes, "on": {variety: variety}}}}
+      - {property: source, value: int_outside_places}
+      - {property: joins, value: {maker: {model: int_corpus_makers, "on": {producer: producer}}, text: {model: int_outside_descriptions, "on": {description: description}}, wine: {model: int_outside_wines, "on": {reference_id: reference_id}}, grape: {model: int_variety_grapes, "on": {variety: variety}}}}
     properties:
       - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: producer}
@@ -29,8 +29,8 @@ schema:
       - {name: region}
       - {name: country}
       - {name: has_text, required: true}
-      - {name: place, description: "Its place, as the source writes it."}
-      - {name: wine_name, description: "Its name."}
+      - {name: place}
+      - {name: wine_name}
       - {name: place_norm, required: true}
       - {name: made_by, required: true}
       - name: years
@@ -40,7 +40,7 @@ schema:
         description: "The years that the source knows."
         items: {logicalType: integer}
         customProperties: [{property: expression, value: "coalesce(vintages, case when vintage is null then [] else [vintage] end)"}]
-      - {name: hierarchy, description: "Where its place lies.", customProperties: [{property: from, value: place.hierarchy}]}
+      - {name: hierarchy}
       - {name: colour, customProperties: [{property: from, value: wine.wine_colour}]}
       - {name: grape_id, customProperties: [{property: from, value: wine.grape_id}]}
       - {name: is_blend, customProperties: [{property: from, value: grape.is_blend}]}
@@ -58,20 +58,8 @@ schema:
         description: "The words of its name."
         items: {logicalType: string}
         customProperties: [{property: expression, value: "words_of(coalesce(wine_name, ''))"}]
-      - name: house_words
-        logicalType: array
-        physicalType: "VARCHAR[]"
-        required: true
-        description: "The words of the producer as spelled, in their order."
-        items: {logicalType: string}
-        customProperties: [{property: expression, value: "house(producer)"}]
-      - name: described
-        logicalType: array
-        physicalType: "VARCHAR[]"
-        required: true
-        description: "Those of its grape and its place, with what that lies in, because a label may name the vineyard and a person \"Burgundy\"."
-        items: {logicalType: string}
-        customProperties: [{property: expression, value: "words_of(concat_ws(' ', variety, appellation_label, region, country, hierarchy))"}]
+      - {name: house_words, required: true, customProperties: [{property: from, value: maker.house_words}]}
+      - {name: described, required: true, description: "The words of its grape and its place, with what that lies in, because a label may name the vineyard and a person \"Burgundy\".", customProperties: [{property: from, value: text.words}]}
       - name: name_key
         logicalType: string
         physicalType: VARCHAR

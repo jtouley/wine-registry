@@ -24,7 +24,7 @@ models:
     description: Its words.
   - name: taste_words
     data_type: varchar[]
-    description: Its words without those that are none of a taste.
+    description: Its words without those that are none of a taste. Most reviews have none of those.
   data_tests:
   - odcs_checks:
       name: odcs__int_review_texts

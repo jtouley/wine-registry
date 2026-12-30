@@ -7,7 +7,7 @@
 {% macro taste_words(text, passed) -%}
     {%- set plain = "array_to_string(regexp_extract_all(lower(strip_accents(" ~ text ~ ")), '[a-z0-9]+'), ' ')" -%}
     list_filter(
-        string_split({{ in_steps(plain, var("taste_steps")) }}, ' '),
+        string_split({{ in_rare_steps(plain, var("taste_steps")) }}, ' '),
         lambda w: not coalesce(list_contains({{ passed }}, w), false)
     )
 {%- endmacro %}
@@ -15,9 +15,16 @@
 {#- A text without what only looks like a taste word once accents and places are gone (portrait.not_tastes in
     ontology/tasting_taxonomy.yaml). -#}
 {% macro without_other_words(text) -%}
-    regexp_replace(
-        lower(nfc_normalize({{ text }})), {{ quoted("\\b(" ~ var("not_tastes") | join("|") ~ ")(\\P{L}|$)") }}, ' \2', 'g'
-    )
+    regexp_replace(lower(nfc_normalize({{ text }})), {{ other_words() }}, ' \2', 'g')
+{%- endmacro %}
+
+{#- Whether there is any of that in it. -#}
+{% macro has_other_words(text) -%}
+    regexp_matches(lower(nfc_normalize({{ text }})), {{ other_words() }})
+{%- endmacro %}
+
+{% macro other_words() -%}
+    {{ quoted("\\b(" ~ var("not_tastes") | join("|") ~ ")(\\P{L}|$)") }}
 {%- endmacro %}
 
 {#- Whether a term that begins with `word` stands there, with the words around it. A pair uses up its words, so "no oak" does

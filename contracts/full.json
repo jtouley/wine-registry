@@ -10422,7 +10422,7 @@
    "name": "Producers of the outside wines",
    "description": {
     "purpose": "Each producer that the sources of the outside wines write, with the words that tell it from another.",
-    "usage": "int_outside_peers and int_scored_wines look a producer up in it.",
+    "usage": "int_outside_labels, int_outside_titles, int_outside_peers and int_scored_wines look a producer up in it.",
     "limitations": "Third-party data: private use."
    },
    "tags": [],
@@ -10468,6 +10468,30 @@
        "name": "maker",
        "type": "VARCHAR",
        "description": "The words that tell it from another.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "words",
+       "type": "VARCHAR[]",
+       "description": "The words of the producer.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "house_words",
+       "type": "VARCHAR[]",
+       "description": "The words of the producer as spelled, in their order.",
        "required": true,
        "unique": false,
        "references": [],
@@ -17043,13 +17067,66 @@
    ]
   },
   {
+   "id": "int_outside_descriptions",
+   "version": "0.1.0",
+   "path": "contracts/int_outside_descriptions.odcs.yaml",
+   "name": "Descriptions of the outside wines",
+   "description": {
+    "purpose": "Each grape and place that an outside wine is described by, with its words: a tenth as many as there are wines.",
+    "usage": "int_outside_titles looks the description of a wine up in it.",
+    "limitations": "Third-party data: private use."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_outside_descriptions",
+     "model": "int_outside_descriptions",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per description.",
+     "key": [
+      "description"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "description",
+       "type": "VARCHAR",
+       "description": "Its grape and its place, with what that lies in, because a label may name the vineyard and a person \"Burgundy\".",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "words",
+       "type": "VARCHAR[]",
+       "description": "Its words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "int_outside_labels",
    "version": "0.1.0",
    "path": "contracts/int_outside_labels.odcs.yaml",
    "name": "What the title of an outside wine is made of",
    "description": {
     "purpose": "The title of each outside wine of a known producer, taken apart: \"<producer> <year> <name> (<place>)\". Producer, year and place are taken off, and the rest is the name.",
-    "usage": "int_outside_titles has its words.",
+    "usage": "int_outside_places adds where its place lies.",
     "limitations": "No rule is checked here."
    },
    "tags": [],
@@ -17214,7 +17291,7 @@
       {
        "name": "wine_name",
        "type": "VARCHAR",
-       "description": "The same without the year: the name.",
+       "description": "The same without the year: the name. A pattern is only put together for a name that has the year or NV in it, and not in front, since each row has another.",
        "required": false,
        "unique": false,
        "references": [],
@@ -17652,6 +17729,215 @@
        "name": "is_told",
        "type": "BOOLEAN",
        "description": "Both are known.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_outside_places",
+   "version": "0.1.0",
+   "path": "contracts/int_outside_places.odcs.yaml",
+   "name": "Where the place of an outside wine lies",
+   "description": {
+    "purpose": "What the title of each outside wine is made of, with where its place lies and the text that describes it.",
+    "usage": "int_outside_titles has its words. int_outside_descriptions has each description once.",
+    "limitations": "Only its key is checked here."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_outside_places",
+     "model": "int_outside_places",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per outside wine of a known producer.",
+     "key": [
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "producer",
+       "type": "VARCHAR",
+       "description": "Producer.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintage",
+       "type": "INTEGER",
+       "description": "Vintage, when the source gives one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vintages",
+       "type": "INTEGER[]",
+       "description": "Every vintage the source knows of the wine.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "variety",
+       "type": "VARCHAR",
+       "description": "Variety as the source writes it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "appellation_label",
+       "type": "VARCHAR",
+       "description": "Appellation as the source writes it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "region",
+       "type": "VARCHAR",
+       "description": "Province or region as the source writes it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "country",
+       "type": "VARCHAR",
+       "description": "Country as the source writes it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_text",
+       "type": "BOOLEAN",
+       "description": "Whether the source has a review of it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "VARCHAR",
+       "description": "Its place, as the source writes it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wine_name",
+       "type": "VARCHAR",
+       "description": "Its name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_norm",
+       "type": "VARCHAR",
+       "description": "Its place, normalised.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "made_by",
+       "type": "VARCHAR[]",
+       "description": "The words of its producer.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "hierarchy",
+       "type": "VARCHAR",
+       "description": "Where its place lies.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "description",
+       "type": "VARCHAR",
+       "description": "Its grape and its place, with what that lies in, because a label may name the vineyard and a person \"Burgundy\".",
        "required": true,
        "unique": false,
        "references": [],
@@ -18705,7 +18991,7 @@
       {
        "name": "described",
        "type": "VARCHAR[]",
-       "description": "Those of its grape and its place, with what that lies in, because a label may name the vineyard and a person \"Burgundy\".",
+       "description": "The words of its grape and its place, with what that lies in, because a label may name the vineyard and a person \"Burgundy\".",
        "required": true,
        "unique": false,
        "references": [],
@@ -31871,7 +32157,7 @@
    "name": "The words of each stored review",
    "description": {
     "purpose": "The words of each stored review to look for terms in: as they are, and without what only looks like a taste.",
-    "usage": "int_reference_terms and int_review_terms look for terms in them (macros/review_terms.sql).",
+    "usage": "int_review_word_lists keeps them. int_reference_terms and int_review_terms look for terms in them (macros/review_terms.sql).",
     "limitations": "No rule is checked here."
    },
    "tags": [],
@@ -31940,7 +32226,72 @@
       {
        "name": "taste_words",
        "type": "VARCHAR[]",
-       "description": "Its words without those that are none of a taste.",
+       "description": "Its words without those that are none of a taste. Most reviews have none of those.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "int_review_word_lists",
+   "version": "0.1.0",
+   "path": "contracts/int_review_word_lists.odcs.yaml",
+   "name": "The words of each review",
+   "description": {
+    "purpose": "The words of each review, worked out once for all that read them.",
+    "usage": "int_review_taste_words and int_written_words take them one by one.",
+    "limitations": "Made of the reviews of outside wines, which are not the owner's."
+   },
+   "tags": [],
+   "tables": [
+    {
+     "name": "int_review_word_lists",
+     "model": "int_review_word_lists",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per review.",
+     "key": [
+      "reference_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "reference_id",
+       "type": "VARCHAR",
+       "description": "Row of dim_reference_wines.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "words",
+       "type": "VARCHAR[]",
+       "description": "Its words.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "taste_words",
+       "type": "VARCHAR[]",
+       "description": "Its words without those that are none of a taste. Most reviews have none of those.",
        "required": false,
        "unique": false,
        "references": [],

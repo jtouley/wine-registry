@@ -2,7 +2,9 @@
 select
     cast(src."producer" as varchar) as "producer",
     cast(({{ normalise("producer") }}) as varchar) as "producer_norm",
-    cast(({{ maker_in_order("producer") }}) as varchar) as "maker"
+    cast(({{ maker_in_order("producer") }}) as varchar) as "maker",
+    cast(({{ words_of("producer") }}) as varchar[]) as "words",
+    cast(({{ house("producer") }}) as varchar[]) as "house_words"
 from {{ ref('corpus') }} as src
 where producer is not null
 group by

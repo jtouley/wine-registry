@@ -72,6 +72,7 @@ rules:
   cru_of: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: cru_of, description: "What of the words of a wine says which cru it is"}
   day_begins: {arguments: [DATE], returns: TIMESTAMP, macro: day_begins, variables: [time_zone], description: "The time in UTC at which a day begins on the clock of the owner's computer"}
   designation: {arguments: ["VARCHAR[]", "VARCHAR[]"], returns: "VARCHAR[]", macro: designation, variables: [same_wine_without, portrait], description: "What a wine is called, without the words of others"}
+  has_other_words: {arguments: [VARCHAR], returns: BOOLEAN, macro: has_other_words, variables: [not_tastes], description: "Whether a text has what only looks like a taste word"}
   house: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: house, variables: [name_steps], description: "The words of a producer as spelled, in their order"}
   house_kind: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: house_kind, variables: [recommendations], description: "Those of them that many producers have"}
   house_name: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: house_name, variables: [recommendations], description: "Those of them that are its own"}

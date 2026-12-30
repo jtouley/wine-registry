@@ -7,12 +7,12 @@ status: draft
 domain: wine
 description:
   purpose: "The title of each outside wine of a known producer, taken apart: \"<producer> <year> <name> (<place>)\". Producer, year and place are taken off, and the rest is the name."
-  usage: "int_outside_titles has its words."
+  usage: "int_outside_places adds where its place lies."
   limitations: "No rule is checked here."
 schema:
   - name: int_outside_labels
     physicalName: int_outside_labels
-    physicalType: view
+    physicalType: table
     logicalType: object
     description: "One row per outside wine of a known producer."
     dataGranularityDescription: "One row per reference_id."
@@ -20,6 +20,7 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: corpus}
       - {property: filter, value: producer is not null}
+      - {property: joins, value: {maker: {model: int_corpus_makers, "on": {producer: producer}}}}
     properties:
       - {name: reference_id, required: true, description: "Row of dim_reference_wines.", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: producer}
@@ -48,13 +49,7 @@ schema:
       - name: wine_name
         logicalType: string
         physicalType: VARCHAR
-        description: "The same without the year: the name."
-        customProperties: [{property: expression, value: "nullif(trim(regexp_replace(dated_name, concat('^NV\\s+|\\b', coalesce(cast(vintage as varchar), 'NV'), '\\b'), '')), '')"}]
+        description: "The same without the year: the name. A pattern is only put together for a name that has the year or NV in it, and not in front, since each row has another."
+        customProperties: [{property: expression, value: "nullif(trim(case when starts_with(dated_name, cast(vintage as varchar) || ' ') then substr(dated_name, length(cast(vintage as varchar)) + 1) when starts_with(dated_name, 'NV') or contains(dated_name, coalesce(cast(vintage as varchar), 'NV')) then regexp_replace(dated_name, concat('^NV\\s+|\\b', coalesce(cast(vintage as varchar), 'NV'), '\\b'), '') else dated_name end), '')"}]
       - {name: place_norm, logicalType: string, physicalType: VARCHAR, required: true, description: "Its place, normalised.", customProperties: [{property: expression, value: "normalise(coalesce(place, ''))"}]}
-      - name: made_by
-        logicalType: array
-        physicalType: "VARCHAR[]"
-        required: true
-        description: "The words of its producer."
-        items: {logicalType: string}
-        customProperties: [{property: expression, value: "words_of(producer)"}]
+      - {name: made_by, required: true, description: "The words of its producer.", customProperties: [{property: from, value: maker.words}]}

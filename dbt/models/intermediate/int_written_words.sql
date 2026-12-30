@@ -5,5 +5,5 @@ select
     cast((words[place]) as varchar) as "word",
     cast((words[place + 1]) as varchar) as "next_word",
     cast((words[place - 1]) as varchar) as "word_before"
-from {{ ref('int_review_texts') }} as src
+from {{ ref('int_review_word_lists') }} as src
 cross join (select unnest(src."words") as __element, generate_subscripts(src."words", 1) as __place) as item

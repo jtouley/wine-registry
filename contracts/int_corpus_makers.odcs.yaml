@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "Each producer that the sources of the outside wines write, with the words that tell it from another."
-  usage: "int_outside_peers and int_scored_wines look a producer up in it."
+  usage: "int_outside_labels, int_outside_titles, int_outside_peers and int_scored_wines look a producer up in it."
   limitations: "Third-party data: private use."
 schema:
   - name: int_corpus_makers
@@ -30,3 +30,17 @@ schema:
         required: true
         description: "The words that tell it from another."
         customProperties: [{property: expression, value: "maker_in_order(producer)"}]
+      - name: words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of the producer."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "words_of(producer)"}]
+      - name: house_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of the producer as spelled, in their order."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "house(producer)"}]

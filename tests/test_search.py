@@ -158,6 +158,36 @@ def names(
     return con
 
 
+@pytest.mark.parametrize(
+    ("title", "vintage", "name"),
+    [
+        ("Rodell Stone 2015 Estate Merlot (Alder Valley)", 2015, "Estate Merlot"),
+        ("Rodell Stone Estate 2015 Merlot 2015 (Alder Valley)", 2015, "Estate  Merlot 2015"),  # the first
+        ("Rodell Stone 2015", 2015, None),
+        ("Rodell Stone 20155 Lot 12015", 2015, "20155 Lot 12015"),  # no year
+        ("Rodell Stone 2015-16 Merlot", 2015, "-16 Merlot"),
+        ("Rodell Stone NV Brut", None, "Brut"),
+        ("Rodell Stone NV  Brut 2015", 2015, "Brut 2015"),
+        ("Rodell Stone Brut NV", None, "Brut"),
+        ("Rodell Stone NVidia Brut", None, "NVidia Brut"),
+        ("Rodell Stone Block 1910", None, "Block 1910"),
+        ("Brut", 2015, "Brut"),
+    ],
+)
+def test_the_year_is_taken_off_a_title_once_and_only_where_it_is_one(
+    rendered: Callable[..., str], title: str, vintage: int | None, name: str | None
+):
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE corpus AS SELECT 'x' AS reference_id, $title AS title, $producer AS producer, NULL AS note_text,"
+        " $vintage::INTEGER AS vintage, NULL::INTEGER[] AS vintages, 'Merlot' AS variety, 'Testland' AS country,"
+        " NULL::VARCHAR AS region, 'Alder Valley' AS appellation_label",
+        {"title": title, "vintage": vintage, "producer": HOUSE},
+    )
+    [row] = made(con, rendered, "int_outside_labels")
+    assert row["wine_name"] == name
+
+
 @pytest.fixture
 def find(names: duckdb.DuckDBPyConnection) -> Find:
     return partial(search.find, names)

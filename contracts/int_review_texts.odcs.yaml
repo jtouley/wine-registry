@@ -7,7 +7,7 @@ status: draft
 domain: wine
 description:
   purpose: "The words of each stored review to look for terms in: as they are, and without what only looks like a taste."
-  usage: "int_reference_terms and int_review_terms look for terms in them (macros/review_terms.sql)."
+  usage: "int_review_word_lists keeps them. int_reference_terms and int_review_terms look for terms in them (macros/review_terms.sql)."
   limitations: "No rule is checked here."
 schema:
   - name: int_review_texts
@@ -31,6 +31,6 @@ schema:
       - name: taste_words
         logicalType: array
         physicalType: "VARCHAR[]"
-        description: "Its words without those that are none of a taste."
+        description: "Its words without those that are none of a taste. Most reviews have none of those."
         items: {logicalType: string}
-        customProperties: [{property: expression, value: "taste_words(without_other_words(note_text), passed_over)"}]
+        customProperties: [{property: expression, value: "case when has_other_words(note_text) then taste_words(without_other_words(note_text), passed_over) else words end"}]

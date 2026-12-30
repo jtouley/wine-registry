@@ -4,7 +4,7 @@ select
     cast(src."note_text" as varchar) as "note_text",
     cast(j1."__j1_words" as varchar[]) as "passed_over",
     cast(({{ taste_words("note_text", "passed_over") }}) as varchar[]) as "words",
-    cast(({{ taste_words("(" ~ without_other_words("note_text") ~ ")", "passed_over") }}) as varchar[]) as "taste_words"
+    cast((case when ({{ has_other_words("note_text") }}) then ({{ taste_words("(" ~ without_other_words("note_text") ~ ")", "passed_over") }}) else words end) as varchar[]) as "taste_words"
 from {{ ref('corpus') }} as src
 left join (select "role" as "__key1", "words" as "__j1_words" from {{ ref('int_word_lists') }}) as j1 on j1."__key1" = 'passed_over'
 where note_text is not null

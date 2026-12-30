@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_review_word_lists
+name: "The words of each review"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words of each review, worked out once for all that read them."
+  usage: "int_review_taste_words and int_written_words take them one by one."
+  limitations: "Made of the reviews of outside wines, which are not the owner's."
+schema:
+  - name: int_review_word_lists
+    physicalName: int_review_word_lists
+    physicalType: table
+    logicalType: object
+    description: "One row per review."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_review_texts}
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: words}
+      - {name: taste_words}

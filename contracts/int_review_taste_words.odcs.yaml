@@ -18,7 +18,7 @@ schema:
     dataGranularityDescription: "One row per reference_id and place."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: int_review_texts}
+      - {property: source, value: int_review_word_lists}
       - {property: elements, value: {of: taste_words, position: place}}
     properties:
       - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}

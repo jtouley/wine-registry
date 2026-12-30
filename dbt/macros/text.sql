@@ -1,7 +1,11 @@
 {#- A name in the form names are matched in. The steps are those of ontology.normalise in Python, from the same file
     (ontology/name_normalisation.yaml); tests/test_warehouse.py compares the two on every ontology name. -#}
 {% macro normalise(text) -%}
-    trim(regexp_replace({{ in_steps("strip_accents(lower(" ~ text ~ "))", var("name_steps")) }}, '\s+', ' ', 'g'))
+    {#- The first seven, on letters and signs, change something in most names; the others, on words, in few. Where the line
+        is drawn only decides how fast it is. -#}
+    {%- set steps = var("name_steps") -%}
+    {%- set plain = in_steps("strip_accents(lower(" ~ text ~ "))", steps[:7]) -%}
+    trim(regexp_replace({{ in_rare_steps(plain, steps[7:]) }}, '\s+', ' ', 'g'))
 {%- endmacro %}
 
 {#- A text after one replacement after another. -#}
@@ -11,6 +15,15 @@
         {%- set ns.sql = "regexp_replace(" ~ ns.sql ~ ", " ~ quoted(pattern) ~ ", " ~ quoted(replacement) ~ ", 'g')" -%}
     {%- endfor -%}
     {{ ns.sql }}
+{%- endmacro %}
+
+{#- The same, for steps that change few texts. One look for all of their patterns at once comes first: where it finds none, no
+    step would change anything. -#}
+{% macro in_rare_steps(text, steps) -%}
+    {%- set any_of_them = "(?:" ~ steps | map('first') | join(")|(?:") ~ ")" -%}
+    list_transform([{{ text }}], lambda whole: case
+        when regexp_matches(whole, {{ quoted(any_of_them) }}) then {{ in_steps("whole", steps) }} else whole
+    end)[1]
 {%- endmacro %}
 
 {#- The words of a name, normalised. With an apostrophe in it, both ways: "D'Or" gives "or" and "dor", because people leave
