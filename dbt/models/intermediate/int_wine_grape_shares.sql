@@ -4,7 +4,7 @@ select
     cast(src."known_as" as varchar) as "known_as",
     cast(src."unknown_name" as varchar) as "unknown_name",
     cast(min(src."place") as bigint) as "place",
-    cast(((list(clean_name order by place) filter (where clean_name is not null))[1]) as varchar) as "name",
+    cast(first(src."clean_name" order by src."place" asc, src."clean_name" asc) filter (where src."clean_name" is not null) as varchar) as "name",
     cast(({{ whole_share("stated_share") }}) as double) as "share",
     cast((count(*) over (partition by wine_id)) as bigint) as "grapes_of_the_wine",
     cast((count(share) over (partition by wine_id)) as bigint) as "grapes_with_a_share",

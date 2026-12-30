@@ -47,8 +47,8 @@ schema:
       - {name: storage_temp_basis, required: true, description: "Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis)."}
       - {name: serve_temp_min_c, description: "Serving temperature, lower end, °C."}
       - {name: serve_temp_max_c}
-      - {name: serve_temp_min_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °F.", customProperties: [{property: expression, value: "round(cast(serve_temp_min_c * 9 / 5 + 32 as decimal(38, 8)), 1)"}]}
-      - {name: serve_temp_max_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °F.", customProperties: [{property: expression, value: "round(cast(serve_temp_max_c * 9 / 5 + 32 as decimal(38, 8)), 1)"}]}
+      - {name: serve_temp_min_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, lower end, °F.", customProperties: [{property: expression, value: "serve_temp_min_c * 9 / 5 + 32"}, {property: rounded, value: 1}]}
+      - {name: serve_temp_max_f, logicalType: number, physicalType: DOUBLE, description: "Serving temperature, upper end, °F.", customProperties: [{property: expression, value: "serve_temp_max_c * 9 / 5 + 32"}, {property: rounded, value: 1}]}
       - name: serve_temp_basis
         enum: [{value: stated}, {value: appellation}, {value: grape}, {value: label}, {value: colour, description: "The usual range of its colour, because no more is known about the wine."}]
       - {name: decant_minutes, logicalType: integer, physicalType: INTEGER, description: "Decanting time; 0 for none. Null for a red wine after its peak whose style has a time above 0, unless somebody stated one: that time is for a young wine, and the guides do not agree on one for an old wine (ontology/serving.yaml).", customProperties: [{property: expression, value: "case when is_an_old_red then $after_peak_decant_minutes else src.decant_minutes end"}]}

@@ -10,10 +10,10 @@ select
     cast((case when came_with_an_order then arrived_at when not was_ordered then ({{ day_begins("bought_on") }}) end) as timestamp) as "acquired_at",
     cast(min(src."place") filter (where src."settles_an_order") as integer) as "settled_place",
     cast(first(src."event_type" order by src."place" asc, src."event_id" asc, src."event_type" asc) filter (where src."settles_an_order") as varchar) as "settled_type",
-    cast(((list(occurred_at order by place, event_id) filter (where settles_an_order))[1]) as timestamp) as "settled_at",
+    cast(first(src."occurred_at" order by src."place" asc, src."event_id" asc, src."occurred_at" asc) filter (where src."settles_an_order") as timestamp) as "settled_at",
     cast(min(src."place") filter (where src."is_the_end") as integer) as "end_place",
     cast(first(src."event_type" order by src."place" asc, src."event_id" asc, src."event_type" asc) filter (where src."is_the_end") as varchar) as "end_type",
-    cast(((list(occurred_at order by place, event_id) filter (where is_the_end))[1]) as timestamp) as "end_at"
+    cast(first(src."occurred_at" order by src."place" asc, src."event_id" asc, src."occurred_at" asc) filter (where src."is_the_end") as timestamp) as "end_at"
 from {{ ref('int_events_in_order') }} as src
 group by
     src."bottle_id"

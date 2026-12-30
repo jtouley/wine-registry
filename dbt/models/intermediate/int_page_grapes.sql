@@ -3,7 +3,7 @@ select
     cast(src."reading_id" as varchar) as "reading_id",
     cast(src."key" as varchar) as "key",
     cast(min(src."place") as bigint) as "place",
-    cast(((list(clean_name order by place, clean_name) filter (where clean_name is not null))[1]) as varchar) as "name",
+    cast(first(src."clean_name" order by src."place" asc, src."clean_name" asc) filter (where src."clean_name" is not null) as varchar) as "name",
     cast(bool_and(src."is_a_known_one") as boolean) as "is_known",
     cast(({{ whole_share("stated_share") }}) as double) as "share"
 from {{ ref('int_page_grape_lines') }} as src

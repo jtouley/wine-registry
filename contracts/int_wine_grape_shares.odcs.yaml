@@ -36,7 +36,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "The name that was stated first."
-        customProperties: [{property: expression, value: "(list(clean_name order by place) filter (where clean_name is not null))[1]"}]
+        customProperties: [{property: measure, value: {first: clean_name, by: [place], where: [has clean_name]}}]
       - {name: share, logicalType: number, physicalType: DOUBLE, description: "Its share, percent. Null when one of its names has none.", customProperties: [{property: expression, value: "whole_share(stated_share)"}]}
       - name: grapes_of_the_wine
         logicalType: integer

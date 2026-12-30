@@ -26,4 +26,4 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "The wine that was named last."
-        customProperties: [{property: expression, value: "(list(wine_id order by recorded_at desc, wine_id desc) filter (where wine_id is not null))[1]"}]
+        customProperties: [{property: measure, value: {last: wine_id, by: [recorded_at], where: [has wine_id]}}]

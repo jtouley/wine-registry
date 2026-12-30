@@ -45,11 +45,11 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "The rest of the title, without year and place; null when nothing is left."
-        customProperties: [{property: expression, value: "(list(wine_name order by reference_id) filter (where wine_name is not null))[1]"}]
+        customProperties: [{property: measure, value: {first: wine_name, by: [reference_id], where: [has wine_name]}}]
       - name: colour
         description: "Colour, as in dim_reference_wines."
         enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]
-      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Appellation, else region, as the source writes it.", customProperties: [{property: expression, value: "(list(place order by reference_id) filter (where place is not null))[1]"}]}
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Appellation, else region, as the source writes it.", customProperties: [{property: measure, value: {first: place, by: [reference_id], where: [has place]}}]}
       - name: grape_ids
         logicalType: array
         physicalType: "VARCHAR[]"

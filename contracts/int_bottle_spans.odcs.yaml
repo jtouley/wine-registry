@@ -55,11 +55,11 @@ schema:
         logicalType: timestamp
         physicalType: TIMESTAMP
         description: "When that was, UTC. Null when nobody said."
-        customProperties: [{property: expression, value: "(list(occurred_at order by place, event_id) filter (where settles_an_order))[1]"}]
+        customProperties: [{property: measure, value: {first: occurred_at, by: [place, event_id], where: [settles_an_order]}}]
       - {name: end_place, logicalType: integer, physicalType: INTEGER, description: "Place of the event that ended it.", customProperties: [{property: measure, value: {min: place, where: [is_the_end]}}]}
       - {name: end_type, logicalType: string, physicalType: VARCHAR, description: "How it ended.", customProperties: [{property: measure, value: {first: event_type, by: [place, event_id], where: [is_the_end]}}]}
       - name: end_at
         logicalType: timestamp
         physicalType: TIMESTAMP
         description: "When it ended, UTC. Null when nobody said."
-        customProperties: [{property: expression, value: "(list(occurred_at order by place, event_id) filter (where is_the_end))[1]"}]
+        customProperties: [{property: measure, value: {first: occurred_at, by: [place, event_id], where: [is_the_end]}}]
