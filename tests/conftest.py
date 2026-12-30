@@ -169,7 +169,13 @@ def rendered() -> Callable[..., str]:
     }
 
     def render(sql: str, **others: Any) -> str:
-        names = {"execute": True, "ref": str, "staged": str, "var": {**variables, **others}.__getitem__}
+        names = {
+            "execute": True,
+            "modules": {"re": re},  # dbt gives it, and covenant's macros read a setting with it
+            "ref": str,
+            "staged": str,
+            "var": {**variables, **others}.__getitem__,
+        }
         macros = "".join(
             (settings.DBT / "macros" / f"{name}.sql").read_text()
             for name in (
