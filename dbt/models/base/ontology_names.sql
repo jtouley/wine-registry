@@ -3,5 +3,5 @@
 select
     cast("name_norm" as varchar) as "name_norm",
     cast("appellation_id" as varchar) as "appellation_id",
-    case when "depth" is null or (cast("depth" as integer) = "depth" and cast("depth" as integer) = cast("depth" as double)) then cast("depth" as integer) else error('depth: the file holds a value that is no INTEGER') end as "depth"
+    case when "depth" is null or (case when typeof("depth") = 'VARCHAR' then regexp_full_match(trim(cast("depth" as varchar)), '[-+]?[0-9]{1,40}([.]0*)?') and not regexp_matches(cast("depth" as varchar), '[.][0-9]{0}[0-9]*[1-9]|[eE]-') else cast_to_type([cast("depth" as integer)], ["depth"]) = ["depth"] end) then cast("depth" as integer) else error('depth: the file holds a value that is no INTEGER') end as "depth"
 from {{ staged('ontology_names') }}

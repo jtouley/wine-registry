@@ -4,9 +4,9 @@ select *
 from (
     select
         cast("photo_sha256" as varchar) as "photo_sha256",
-        case when "photo_label" is null or (cast("photo_label" as integer) = "photo_label" and cast("photo_label" as integer) = cast("photo_label" as double)) then cast("photo_label" as integer) else error('photo_label: the file holds a value that is no INTEGER') end as "photo_label",
+        case when "photo_label" is null or (case when typeof("photo_label") = 'VARCHAR' then regexp_full_match(trim(cast("photo_label" as varchar)), '[-+]?[0-9]{1,40}([.]0*)?') and not regexp_matches(cast("photo_label" as varchar), '[.][0-9]{0}[0-9]*[1-9]|[eE]-') else cast_to_type([cast("photo_label" as integer)], ["photo_label"]) = ["photo_label"] end) then cast("photo_label" as integer) else error('photo_label: the file holds a value that is no INTEGER') end as "photo_label",
         cast("purpose" as varchar) as "purpose",
-        case when "recorded_at" is null or ((not regexp_matches(cast("recorded_at" as varchar), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') or regexp_matches(cast("recorded_at" as varchar), '( ?(Z|UTC|[-+]00(:?00)?))$')) and cast("recorded_at" as timestamp) = "recorded_at") then cast("recorded_at" as timestamp) else error('recorded_at: the file holds a value that is no TIMESTAMP') end as "recorded_at"
+        case when "recorded_at" is null or ((not regexp_matches(cast("recorded_at" as varchar), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') or regexp_matches(cast("recorded_at" as varchar), '( ?(Z|UTC|[-+]00(:?00)?))$')) and cast("recorded_at" as timestamp) = "recorded_at" and (typeof("recorded_at") <> 'VARCHAR' or regexp_full_match(trim(cast("recorded_at" as varchar)), '[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([T ][0-9]{1,2}:[0-9]{2}(:[0-9]{2}([.][0-9]{0,6}0*)?)?( ?(Z|UTC|[-+]00(:?00)?))?)?'))) then cast("recorded_at" as timestamp) else error('recorded_at: the file holds a value that is no TIMESTAMP') end as "recorded_at"
     from {{ staged('raw_label_purposes') }}
 )
 qualify

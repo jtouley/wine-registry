@@ -2,5 +2,5 @@
 -- Every column the contract lists. No filter, no dedupe.
 select
     cast("word" as varchar) as "word",
-    case when "factor" is null or (case when typeof("factor") = 'VARCHAR' then true else cast_to_type([cast("factor" as double)], ["factor"]) = ["factor"] end) then cast("factor" as double) else error('factor: the file holds a value that is no DOUBLE') end as "factor"
+    case when "factor" is null or (case when typeof("factor") = 'VARCHAR' then regexp_full_match(trim(cast("factor" as varchar)), '[-+]?([0-9]{1,40}([.][0-9]*)?|[.][0-9]+)([eE][-+]?([0-9]{1,2}|[0-2][0-9]{2}|30[0-8]))?') else cast_to_type([cast("factor" as double)], ["factor"]) = ["factor"] end) then cast("factor" as double) else error('factor: the file holds a value that is no DOUBLE') end as "factor"
 from {{ staged('taxonomy_negation') }}

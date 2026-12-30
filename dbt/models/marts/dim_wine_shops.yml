@@ -85,7 +85,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (not_null_latitude)') else not (value = 0.0) end
           union all
           select 'between_latitude' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "latitude" < -90.0 or "latitude" > 90.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("latitude" < -90.0 OR isnan("latitude")) or "latitude" > 90.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_latitude)') else not (value = 0.0) end
           union all
           select 'not_null_longitude' as rule, cast(value as double) as value
@@ -93,7 +93,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (not_null_longitude)') else not (value = 0.0) end
           union all
           select 'between_longitude' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "longitude" < -180.0 or "longitude" > 180.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("longitude" < -180.0 OR isnan("longitude")) or "longitude" > 180.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_longitude)') else not (value = 0.0) end
           union all
           select 'not_null_is_open_stated' as rule, cast(value as double) as value
@@ -101,7 +101,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (not_null_is_open_stated)') else not (value = 0.0) end
           union all
           select 'between_confidence' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "confidence" < 0.0 or "confidence" > 1.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("confidence" < 0.0 OR isnan("confidence")) or "confidence" > 1.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_confidence)') else not (value = 0.0) end
           union all
           select 'not_null_release' as rule, cast(value as double) as value

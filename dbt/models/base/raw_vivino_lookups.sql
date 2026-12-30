@@ -9,8 +9,8 @@ from (
         cast("outcome" as varchar) as "outcome",
         cast("response_json" as json) as "response_json",
         cast("wine_id" as varchar) as "wine_id",
-        case when "credits_used" is null or (case when typeof("credits_used") = 'VARCHAR' then true else cast_to_type([cast("credits_used" as double)], ["credits_used"]) = ["credits_used"] end) then cast("credits_used" as double) else error('credits_used: the file holds a value that is no DOUBLE') end as "credits_used",
-        case when "fetched_at" is null or ((not regexp_matches(cast("fetched_at" as varchar), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') or regexp_matches(cast("fetched_at" as varchar), '( ?(Z|UTC|[-+]00(:?00)?))$')) and cast("fetched_at" as timestamp) = "fetched_at") then cast("fetched_at" as timestamp) else error('fetched_at: the file holds a value that is no TIMESTAMP') end as "fetched_at"
+        case when "credits_used" is null or (case when typeof("credits_used") = 'VARCHAR' then regexp_full_match(trim(cast("credits_used" as varchar)), '[-+]?([0-9]{1,40}([.][0-9]*)?|[.][0-9]+)([eE][-+]?([0-9]{1,2}|[0-2][0-9]{2}|30[0-8]))?') else cast_to_type([cast("credits_used" as double)], ["credits_used"]) = ["credits_used"] end) then cast("credits_used" as double) else error('credits_used: the file holds a value that is no DOUBLE') end as "credits_used",
+        case when "fetched_at" is null or ((not regexp_matches(cast("fetched_at" as varchar), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') or regexp_matches(cast("fetched_at" as varchar), '( ?(Z|UTC|[-+]00(:?00)?))$')) and cast("fetched_at" as timestamp) = "fetched_at" and (typeof("fetched_at") <> 'VARCHAR' or regexp_full_match(trim(cast("fetched_at" as varchar)), '[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([T ][0-9]{1,2}:[0-9]{2}(:[0-9]{2}([.][0-9]{0,6}0*)?)?( ?(Z|UTC|[-+]00(:?00)?))?)?'))) then cast("fetched_at" as timestamp) else error('fetched_at: the file holds a value that is no TIMESTAMP') end as "fetched_at"
     from {{ staged('raw_vivino_lookups') }}
 )
 qualify

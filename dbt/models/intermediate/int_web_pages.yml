@@ -125,6 +125,10 @@ models:
           from (select (select count(*) FILTER (WHERE "colour" IS NOT NULL AND "colour" NOT IN ('white', 'red', 'rose', 'orange')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_colour)') else not (value = 0.0) end
           union all
+          select 'type_windows' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE len(list_filter([NULLIF("windows", 'null')], lambda part: (part IS NOT NULL AND NOT json_type(part) IN ('ARRAY')))) > 0) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (type_windows)') else not (value = 0.0) end
+          union all
           select 'enum_about' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "about" IS NOT NULL AND "about" NOT IN ('this_wine', 'any_vintage', 'other_vintage', 'other_wine', 'unclear')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_about)') else not (value = 0.0) end

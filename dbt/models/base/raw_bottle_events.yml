@@ -119,19 +119,19 @@ models:
           where case when value is null or not isfinite(value) then error('no number (between_photo_label)') else not (value = 0.0) end
           union all
           select 'between_storage_temp_c' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "storage_temp_c" < -5.0 or "storage_temp_c" > 40.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("storage_temp_c" < -5.0 OR isnan("storage_temp_c")) or "storage_temp_c" > 40.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_storage_temp_c)') else not (value = 0.0) end
           union all
           select 'between_purchase_price_usd' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "purchase_price_usd" < 0.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("purchase_price_usd" < 0.0 OR isnan("purchase_price_usd"))) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_purchase_price_usd)') else not (value = 0.0) end
           union all
           select 'between_shipping_usd' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "shipping_usd" < 0.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("shipping_usd" < 0.0 OR isnan("shipping_usd"))) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_shipping_usd)') else not (value = 0.0) end
           union all
           select 'between_duties_usd' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "duties_usd" < 0.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("duties_usd" < 0.0 OR isnan("duties_usd"))) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_duties_usd)') else not (value = 0.0) end
           union all
           select 'acquired_names_its_wine' as rule, cast(value as double) as value

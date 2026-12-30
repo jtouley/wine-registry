@@ -6,7 +6,7 @@ from (
         cast("aspect_id" as varchar) as "aspect_id",
         cast("reading_id" as varchar) as "reading_id",
         cast("remark_id" as varchar) as "remark_id",
-        case when "recorded_at" is null or ((not regexp_matches(cast("recorded_at" as varchar), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') or regexp_matches(cast("recorded_at" as varchar), '( ?(Z|UTC|[-+]00(:?00)?))$')) and cast("recorded_at" as timestamp) = "recorded_at") then cast("recorded_at" as timestamp) else error('recorded_at: the file holds a value that is no TIMESTAMP') end as "recorded_at",
+        case when "recorded_at" is null or ((not regexp_matches(cast("recorded_at" as varchar), ':[0-9.]+ ?([-+][0-9:]+|[A-Za-z].*)$') or regexp_matches(cast("recorded_at" as varchar), '( ?(Z|UTC|[-+]00(:?00)?))$')) and cast("recorded_at" as timestamp) = "recorded_at" and (typeof("recorded_at") <> 'VARCHAR' or regexp_full_match(trim(cast("recorded_at" as varchar)), '[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([T ][0-9]{1,2}:[0-9]{2}(:[0-9]{2}([.][0-9]{0,6}0*)?)?( ?(Z|UTC|[-+]00(:?00)?))?)?'))) then cast("recorded_at" as timestamp) else error('recorded_at: the file holds a value that is no TIMESTAMP') end as "recorded_at",
         cast("instructions" as varchar) as "instructions",
         cast("aspect_kind" as varchar) as "aspect_kind",
         cast("term" as varchar) as "term",

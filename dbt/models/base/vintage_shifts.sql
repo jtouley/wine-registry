@@ -3,7 +3,7 @@
 select
     cast("appellation_id" as varchar) as "appellation_id",
     cast("colour" as varchar) as "colour",
-    case when "vintage" is null or (cast("vintage" as integer) = "vintage" and cast("vintage" as integer) = cast("vintage" as double)) then cast("vintage" as integer) else error('vintage: the file holds a value that is no INTEGER') end as "vintage",
-    case when "shift_years" is null or (cast("shift_years" as integer) = "shift_years" and cast("shift_years" as integer) = cast("shift_years" as double)) then cast("shift_years" as integer) else error('shift_years: the file holds a value that is no INTEGER') end as "shift_years",
+    case when "vintage" is null or (case when typeof("vintage") = 'VARCHAR' then regexp_full_match(trim(cast("vintage" as varchar)), '[-+]?[0-9]{1,40}([.]0*)?') and not regexp_matches(cast("vintage" as varchar), '[.][0-9]{0}[0-9]*[1-9]|[eE]-') else cast_to_type([cast("vintage" as integer)], ["vintage"]) = ["vintage"] end) then cast("vintage" as integer) else error('vintage: the file holds a value that is no INTEGER') end as "vintage",
+    case when "shift_years" is null or (case when typeof("shift_years") = 'VARCHAR' then regexp_full_match(trim(cast("shift_years" as varchar)), '[-+]?[0-9]{1,40}([.]0*)?') and not regexp_matches(cast("shift_years" as varchar), '[.][0-9]{0}[0-9]*[1-9]|[eE]-') else cast_to_type([cast("shift_years" as integer)], ["shift_years"]) = ["shift_years"] end) then cast("shift_years" as integer) else error('shift_years: the file holds a value that is no INTEGER') end as "shift_years",
     cast("note" as varchar) as "note"
 from {{ staged('vintage_shifts') }}

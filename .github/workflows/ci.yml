@@ -29,8 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
-      - uses: jtouley/covenant/.github/actions/setup@af0cce408aa372fd44eb99377dbdd56269da4c52 # between v0.4.0 and v0.5.0
-      - uses: jtouley/covenant/.github/actions/lint@af0cce408aa372fd44eb99377dbdd56269da4c52 # between v0.4.0 and v0.5.0
+      - uses: jtouley/covenant/.github/actions/setup@0d765ed4def25dac6ebc9aa130e449603d8fc0ff # v0.5.0
+      - uses: jtouley/covenant/.github/actions/lint@0d765ed4def25dac6ebc9aa130e449603d8fc0ff # v0.5.0
       - run: make validate-odcs
 
   # Every test, in two parts of about the same length. No network, no secret, no real data. A new test file runs in
@@ -49,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
-      - uses: jtouley/covenant/.github/actions/setup@af0cce408aa372fd44eb99377dbdd56269da4c52 # between v0.4.0 and v0.5.0
+      - uses: jtouley/covenant/.github/actions/setup@0d765ed4def25dac6ebc9aa130e449603d8fc0ff # v0.5.0
       - env:
           PART: ${{ matrix.part }}
         run: |

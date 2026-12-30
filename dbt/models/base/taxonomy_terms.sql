@@ -3,5 +3,5 @@
 select
     cast("term" as varchar) as "term",
     cast("axis" as varchar) as "axis",
-    case when "effect" is null or (case when typeof("effect") = 'VARCHAR' then true else cast_to_type([cast("effect" as double)], ["effect"]) = ["effect"] end) then cast("effect" as double) else error('effect: the file holds a value that is no DOUBLE') end as "effect"
+    case when "effect" is null or (case when typeof("effect") = 'VARCHAR' then regexp_full_match(trim(cast("effect" as varchar)), '[-+]?([0-9]{1,40}([.][0-9]*)?|[.][0-9]+)([eE][-+]?([0-9]{1,2}|[0-2][0-9]{2}|30[0-8]))?') else cast_to_type([cast("effect" as double)], ["effect"]) = ["effect"] end) then cast("effect" as double) else error('effect: the file holds a value that is no DOUBLE') end as "effect"
 from {{ staged('taxonomy_terms') }}

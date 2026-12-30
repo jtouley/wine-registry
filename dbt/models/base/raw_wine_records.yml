@@ -175,35 +175,35 @@ models:
           where case when value is null or not isfinite(value) then error('no number (between_vintage)') else not (value = 0.0) end
           union all
           select 'between_abv' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "abv" < 0.0 or "abv" > 25.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("abv" < 0.0 OR isnan("abv")) or "abv" > 25.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_abv)') else not (value = 0.0) end
           union all
           select 'between_acidity' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "acidity" < 0.0 or "acidity" > 5.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("acidity" < 0.0 OR isnan("acidity")) or "acidity" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_acidity)') else not (value = 0.0) end
           union all
           select 'between_minerality' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "minerality" < 0.0 or "minerality" > 5.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("minerality" < 0.0 OR isnan("minerality")) or "minerality" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_minerality)') else not (value = 0.0) end
           union all
           select 'between_body' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "body" < 0.0 or "body" > 5.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("body" < 0.0 OR isnan("body")) or "body" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_body)') else not (value = 0.0) end
           union all
           select 'between_tannin' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "tannin" < 0.0 or "tannin" > 5.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("tannin" < 0.0 OR isnan("tannin")) or "tannin" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_tannin)') else not (value = 0.0) end
           union all
           select 'between_oak_level' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "oak_level" < 0.0 or "oak_level" > 5.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("oak_level" < 0.0 OR isnan("oak_level")) or "oak_level" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_oak_level)') else not (value = 0.0) end
           union all
           select 'between_fruit_ripeness' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "fruit_ripeness" < 0.0 or "fruit_ripeness" > 5.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("fruit_ripeness" < 0.0 OR isnan("fruit_ripeness")) or "fruit_ripeness" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_fruit_ripeness)') else not (value = 0.0) end
           union all
           select 'between_aromatic_spice' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "aromatic_spice" < 0.0 or "aromatic_spice" > 5.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("aromatic_spice" < 0.0 OR isnan("aromatic_spice")) or "aromatic_spice" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_aromatic_spice)') else not (value = 0.0) end
           union all
           select 'between_peak_start' as rule, cast(value as double) as value
@@ -215,11 +215,11 @@ models:
           where case when value is null or not isfinite(value) then error('no number (between_peak_end)') else not (value = 0.0) end
           union all
           select 'between_serve_temp_min_c' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "serve_temp_min_c" < 0.0 or "serve_temp_min_c" > 30.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("serve_temp_min_c" < 0.0 OR isnan("serve_temp_min_c")) or "serve_temp_min_c" > 30.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_serve_temp_min_c)') else not (value = 0.0) end
           union all
           select 'between_serve_temp_max_c' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "serve_temp_max_c" < 0.0 or "serve_temp_max_c" > 30.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("serve_temp_max_c" < 0.0 OR isnan("serve_temp_max_c")) or "serve_temp_max_c" > 30.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_serve_temp_max_c)') else not (value = 0.0) end
           union all
           select 'between_decant_minutes' as rule, cast(value as double) as value

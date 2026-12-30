@@ -50,7 +50,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (not_null_recorded_at)') else not (value = 0.0) end
           union all
           select 'between_storage_temp_c' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE "storage_temp_c" < -5.0 or "storage_temp_c" > 30.0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("storage_temp_c" < -5.0 OR isnan("storage_temp_c")) or "storage_temp_c" > 30.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_storage_temp_c)') else not (value = 0.0) end
           union all
           select 'says_something' as rule, cast(value as double) as value
