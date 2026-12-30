@@ -3,9 +3,9 @@
 {% macro normalise(text) -%}
     {#- The first seven, on letters and signs, change something in most names; the others, on words, in few. Where the line
         is drawn only decides how fast it is. -#}
-    {%- set steps = var("name_steps") -%}
-    {%- set plain = in_steps("strip_accents(lower(" ~ text ~ "))", steps[:7]) -%}
-    trim(regexp_replace({{ in_rare_steps(plain, steps[7:]) }}, '\s+', ' ', 'g'))
+    {%- set steps, on_signs = var("name_steps"), 7 -%}
+    {%- set plain = in_steps("strip_accents(lower(" ~ text ~ "))", steps[:on_signs]) -%}
+    trim(regexp_replace({{ in_rare_steps(plain, steps[on_signs:]) }}, '\s+', ' ', 'g'))
 {%- endmacro %}
 
 {#- A text after one replacement after another. -#}
