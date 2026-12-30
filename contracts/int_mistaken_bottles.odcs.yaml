@@ -29,7 +29,7 @@ schema:
         physicalType: TIMESTAMP
         required: true
         description: "When it was last said to be a mistake, UTC."
-        customProperties: [{property: expression, value: "max(recorded_at) filter (where event_type = 'entered_by_mistake')"}]
+        customProperties: [{property: measure, value: {max: recorded_at, where: {event_type: entered_by_mistake}}}]
       - name: was_taken_back
         logicalType: boolean
         physicalType: BOOLEAN

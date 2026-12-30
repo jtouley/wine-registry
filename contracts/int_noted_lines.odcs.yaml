@@ -18,6 +18,7 @@ schema:
     dataGranularityDescription: "One row per line, which has no key: it may be written again."
     customProperties:
       - {property: layer, value: intermediate}
+      - {property: noKey, value: "an event or a tasting is written again when it is corrected, and nothing tells yet whether two of its lines can bear one time"}
       - {property: source, value: [{model: bottle_event_lines, columns: {id: event_id}, values: {kind: event}}, {model: tasting_note_lines, columns: {id: note_id}, values: {kind: tasting}}]}
     properties:
       - {name: kind, logicalType: string, physicalType: VARCHAR, required: true, description: "What it is.", enum: [{value: event}, {value: tasting}]}

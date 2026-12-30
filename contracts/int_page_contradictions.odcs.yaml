@@ -18,6 +18,7 @@ schema:
     dataGranularityDescription: "One row per wine, page and what it says."
     customProperties:
       - {property: layer, value: intermediate}
+      - {property: noKey, value: "a page that was read for two years, or two pages named alike, can say the same of a wine; int_page_questions puts them together"}
       - {property: source, value: [{model: int_page_facts_otherwise}, {model: int_page_shares_otherwise, columns: {page: contradicting_page, otherwise: contradicted_by_page}}, {model: int_pages_unused, columns: {otherwise: in_words}}]}
     properties:
       - {name: wine_id, required: true, relationships: [{to: int_wine_claims.wine_id}]}

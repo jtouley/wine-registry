@@ -2,7 +2,7 @@
 select
     cast(src."bottle_id" as varchar) as "bottle_id",
     cast(max(src."wine_id") as varchar) as "wine_id",
-    cast((max(recorded_at) filter (where event_type = 'entered_by_mistake')) as timestamp) as "taken_back_at",
+    cast(max(src."recorded_at") filter (where src."event_type" = 'entered_by_mistake') as timestamp) as "taken_back_at",
     cast((bool_or(event_type = 'entered_by_mistake')) as boolean) as "was_taken_back"
 from {{ ref('raw_bottle_events') }} as src
 group by

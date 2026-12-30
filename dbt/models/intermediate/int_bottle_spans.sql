@@ -3,7 +3,7 @@ select
     cast(src."bottle_id" as varchar) as "bottle_id",
     cast((bool_or(event_type = 'ordered')) as boolean) as "was_ordered",
     cast((bool_or(event_type = 'acquired')) as boolean) as "was_acquired",
-    cast((min(occurred_at) filter (where event_type = 'ordered')) as timestamp) as "ordered_at",
+    cast(min(src."occurred_at") filter (where src."event_type" = 'ordered') as timestamp) as "ordered_at",
     cast(bool_or(src."ends_an_order") as boolean) as "came_with_an_order",
     cast(min(src."occurred_at") filter (where src."ends_an_order") as timestamp) as "arrived_at",
     cast(last(src."purchase_date" order by src."place" asc, src."event_id" asc, src."purchase_date" asc) filter (where src."names_a_purchase_day") as date) as "bought_on",

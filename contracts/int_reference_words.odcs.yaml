@@ -27,40 +27,40 @@ schema:
         physicalType: DOUBLE
         required: true
         description: "How far its words move this axis. 0 when none does."
-        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'acidity')"}, {property: default, value: 0}]
+        customProperties: [{property: measure, value: {sum: moves, where: {axis: acidity}}}, {property: default, value: 0}]
       - name: minerality
         logicalType: number
         physicalType: DOUBLE
         required: true
         description: "How far its words move this axis. 0 when none does."
-        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'minerality')"}, {property: default, value: 0}]
+        customProperties: [{property: measure, value: {sum: moves, where: {axis: minerality}}}, {property: default, value: 0}]
       - name: body
         logicalType: number
         physicalType: DOUBLE
         required: true
         description: "How far its words move this axis. 0 when none does."
-        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'body')"}, {property: default, value: 0}]
+        customProperties: [{property: measure, value: {sum: moves, where: {axis: body}}}, {property: default, value: 0}]
       - name: tannin
         logicalType: number
         physicalType: DOUBLE
         required: true
         description: "How far its words move this axis. 0 when none does."
-        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'tannin')"}, {property: default, value: 0}]
+        customProperties: [{property: measure, value: {sum: moves, where: {axis: tannin}}}, {property: default, value: 0}]
       - name: oak_level
         logicalType: number
         physicalType: DOUBLE
         required: true
         description: "How far its words move this axis. 0 when none does."
-        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'oak_level')"}, {property: default, value: 0}]
+        customProperties: [{property: measure, value: {sum: moves, where: {axis: oak_level}}}, {property: default, value: 0}]
       - name: fruit_ripeness
         logicalType: number
         physicalType: DOUBLE
         required: true
         description: "How far its words move this axis. 0 when none does."
-        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'fruit_ripeness')"}, {property: default, value: 0}]
+        customProperties: [{property: measure, value: {sum: moves, where: {axis: fruit_ripeness}}}, {property: default, value: 0}]
       - name: aromatic_spice
         logicalType: number
         physicalType: DOUBLE
         required: true
         description: "How far its words move this axis. 0 when none does."
-        customProperties: [{property: expression, value: "sum(moves) filter (where axis = 'aromatic_spice')"}, {property: default, value: 0}]
+        customProperties: [{property: measure, value: {sum: moves, where: {axis: aromatic_spice}}}, {property: default, value: 0}]

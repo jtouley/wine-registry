@@ -22,14 +22,14 @@ schema:
       - {property: grain, value: [wine_id]}
     properties:
       - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
-      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its producer.", customProperties: [{property: expression, value: "min(said) filter (where fact = 'producer')"}]}
-      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Its appellation.", customProperties: [{property: expression, value: "min(said) filter (where fact = 'appellation_label')"}]}
-      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour.", customProperties: [{property: expression, value: "min(said) filter (where fact = 'colour')"}]}
-      - {name: grape_shares, logicalType: string, physicalType: VARCHAR, description: "Its grapes with their shares, in words.", customProperties: [{property: expression, value: "min(said) filter (where fact = 'grape_shares')"}]}
-      - {name: page_of_grape_shares, logicalType: string, physicalType: VARCHAR, description: "The page that gives the shares.", customProperties: [{property: expression, value: "min(page) filter (where fact = 'grape_shares')"}]}
-      - {name: abv_percent, logicalType: number, physicalType: DOUBLE, description: "Its alcohol, percent.", customProperties: [{property: expression, value: "min(abv) filter (where fact = 'abv')"}]}
-      - {name: grape_names, logicalType: array, physicalType: "VARCHAR[]", description: "The names of its grapes.", items: {logicalType: string}, customProperties: [{property: expression, value: "min(names) filter (where fact = 'grapes')"}]}
-      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, by its key (int_grape_spellings).", customProperties: [{property: expression, value: "min(shares) filter (where fact = 'grape_shares')"}]}
+      - {name: producer, logicalType: string, physicalType: VARCHAR, description: "Its producer.", customProperties: [{property: measure, value: {min: said, where: {fact: producer}}}]}
+      - {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "Its appellation.", customProperties: [{property: measure, value: {min: said, where: {fact: appellation_label}}}]}
+      - {name: colour, logicalType: string, physicalType: VARCHAR, description: "Its colour.", customProperties: [{property: measure, value: {min: said, where: {fact: colour}}}]}
+      - {name: grape_shares, logicalType: string, physicalType: VARCHAR, description: "Its grapes with their shares, in words.", customProperties: [{property: measure, value: {min: said, where: {fact: grape_shares}}}]}
+      - {name: page_of_grape_shares, logicalType: string, physicalType: VARCHAR, description: "The page that gives the shares.", customProperties: [{property: measure, value: {min: page, where: {fact: grape_shares}}}]}
+      - {name: abv_percent, logicalType: number, physicalType: DOUBLE, description: "Its alcohol, percent.", customProperties: [{property: measure, value: {min: abv, where: {fact: abv}}}]}
+      - {name: grape_names, logicalType: array, physicalType: "VARCHAR[]", description: "The names of its grapes.", items: {logicalType: string}, customProperties: [{property: measure, value: {min: names, where: {fact: grapes}}}]}
+      - {name: shares, logicalType: object, physicalType: "MAP(VARCHAR, DOUBLE)", description: "Share of each grape, by its key (int_grape_spellings).", customProperties: [{property: measure, value: {min: shares, where: {fact: grape_shares}}}]}
       - {name: has_grapes, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "A page names its grapes.", customProperties: [{property: expression, value: "bool_or(fact = 'grapes')"}]}
       - name: told
         logicalType: array
@@ -38,4 +38,4 @@ schema:
         description: "Each fact but the shares, with what it is and the page it is from."
         items: {logicalType: string}
         customProperties: [{property: expression, value: "list(told order by list_position(['producer', 'appellation_label', 'colour', 'abv', 'grapes'], fact), fact) filter (where fact <> 'grape_shares')"}, {property: default, value: []}]
-      - {name: told_of_shares, logicalType: string, physicalType: VARCHAR, description: "The same of the shares.", customProperties: [{property: expression, value: "min(told) filter (where fact = 'grape_shares')"}]}
+      - {name: told_of_shares, logicalType: string, physicalType: VARCHAR, description: "The same of the shares.", customProperties: [{property: measure, value: {min: told, where: {fact: grape_shares}}}]}

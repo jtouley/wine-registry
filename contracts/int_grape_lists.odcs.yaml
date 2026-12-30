@@ -18,6 +18,7 @@ schema:
     dataGranularityDescription: "One row per line."
     customProperties:
       - {property: layer, value: intermediate}
+      - {property: noKey, value: "the same grapes are listed by as many labels, people and pages as name them"}
       - {property: source, value: [{model: raw_wine_records}, {model: raw_web_facts}]}
     properties:
       - {name: grapes, description: "The names of the grapes."}

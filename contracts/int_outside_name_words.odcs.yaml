@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The words that an outside wine can be found by, one by one."
   usage: "mart_wine_words has them the other way round."
-  limitations: "Made of the reviews of outside wines, which are not the owner's. No rule is checked here: int_outside_names is checked, and mart_wine_words."
+  limitations: "Made of the reviews of outside wines, which are not the owner's. Only its key is checked here: int_outside_names is checked, and mart_wine_words."
 schema:
   - name: int_outside_name_words
     physicalName: int_outside_name_words
@@ -21,6 +21,6 @@ schema:
       - {property: source, value: int_outside_names}
       - {property: elements, value: {of: all_words, element: word}}
     properties:
-      - {name: wine_number, description: "The wine (mart_wine_names)."}
+      - {name: wine_number, required: true, primaryKey: true, primaryKeyPosition: 1, description: "The wine (mart_wine_names)."}
       - {name: maker, description: "Its producer, by the words of its name."}
-      - {name: word, logicalType: string, physicalType: VARCHAR, description: "The word, normalised as in ontology/name_normalisation.yaml."}
+      - {name: word, required: true, primaryKey: true, primaryKeyPosition: 2, logicalType: string, physicalType: VARCHAR, description: "The word, normalised as in ontology/name_normalisation.yaml."}

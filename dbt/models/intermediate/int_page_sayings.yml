@@ -39,6 +39,10 @@ models:
       description: 'int_page_sayings keeps its contract: every rule below.'
       arguments:
         sql: |
+          select 'one_row_per_grain' as rule, cast(value as double) as value
+          from (select (select count(*) from (select 1 from {object} group by "reference_id", "vocabulary", "axis", "code" having count(*) > 1))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (one_row_per_grain)') else not (value = 0.0) end
+          union all
           select 'not_null_says_something' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "says_something" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_says_something)') else not (value = 0.0) end

@@ -47,6 +47,18 @@ models:
       description: 'int_remark_subjects keeps its contract: every rule below.'
       arguments:
         sql: |
+          select 'unique_key' as rule, cast(value as double) as value
+          from (select (select count(*) from (select 1 from {object} group by "remark_id", "place" having count(*) > 1))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
+          union all
+          select 'not_null_remark_id' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "remark_id" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_remark_id)') else not (value = 0.0) end
+          union all
+          select 'not_null_place' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "place" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_place)') else not (value = 0.0) end
+          union all
           select 'not_null_holds_an_unknown_wine' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "holds_an_unknown_wine" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_holds_an_unknown_wine)') else not (value = 0.0) end

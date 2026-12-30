@@ -44,6 +44,22 @@ models:
       description: 'int_page_term_codes keeps its contract: every rule below.'
       arguments:
         sql: |
+          select 'unique_key' as rule, cast(value as double) as value
+          from (select (select count(*) from (select 1 from {object} group by "reference_id", "vocabulary", "term", "factor" having count(*) > 1))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
+          union all
+          select 'not_null_reference_id' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "reference_id" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_reference_id)') else not (value = 0.0) end
+          union all
+          select 'not_null_vocabulary' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "vocabulary" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_vocabulary)') else not (value = 0.0) end
+          union all
+          select 'not_null_term' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "term" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_term)') else not (value = 0.0) end
+          union all
           select 'not_null_factor' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "factor" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_factor)') else not (value = 0.0) end

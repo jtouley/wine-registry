@@ -17,3 +17,16 @@ models:
   - name: name_norm
     data_type: varchar
     description: The name in the form names are matched in.
+  data_tests:
+  - odcs_checks:
+      name: odcs__int_grape_names
+      description: 'int_grape_names keeps its contract: every rule below.'
+      arguments:
+        sql: |
+          select 'one_row_per_grain' as rule, cast(value as double) as value
+          from (select (select count(*) from (select 1 from {object} group by "name" having count(*) > 1))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (one_row_per_grain)') else not (value = 0.0) end
+      config:
+        severity: error
+        meta:
+          contract: int_grape_names

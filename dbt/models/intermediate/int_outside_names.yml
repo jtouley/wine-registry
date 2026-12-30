@@ -69,6 +69,10 @@ models:
       description: 'int_outside_names keeps its contract: every rule below.'
       arguments:
         sql: |
+          select 'one_row_per_grain' as rule, cast(value as double) as value
+          from (select (select count(*) from (select 1 from {object} group by "producer_key", "name_key", "place_norm", "colour" having count(*) > 1))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (one_row_per_grain)') else not (value = 0.0) end
+          union all
           select 'unique_key' as rule, cast(value as double) as value
           from (select (select count(*) from (select 1 from {object} group by "wine_number" having count(*) > 1))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end

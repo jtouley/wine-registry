@@ -5104,7 +5104,7 @@
    "description": {
     "purpose": "The maker of each wine that a remark is about.",
     "usage": "int_aspect_wineries has them together.",
-    "limitations": "No rule is checked here."
+    "limitations": "That each wine is there once for an aspect is the only rule checked here."
    },
    "tags": [],
    "tables": [
@@ -5114,7 +5114,10 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per aspect and wine.",
-     "key": [],
+     "key": [
+      "aspect_id",
+      "wine_id"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -5123,7 +5126,7 @@
        "name": "aspect_id",
        "type": "VARCHAR",
        "description": "The aspect.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -5135,7 +5138,7 @@
        "name": "wine_id",
        "type": "VARCHAR",
        "description": "The wine.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -6281,7 +6284,7 @@
    "description": {
     "purpose": "The events and tastings that say that a bottle arrived or was drunk.",
     "usage": "int_entries_of_the_mistaken keeps those of a bottle that was taken back before.",
-    "limitations": "No rule is checked here: what it is made of is checked, and what reads it."
+    "limitations": "That each entry is there once is the only rule checked here: what it is made of is checked, and what reads it."
    },
    "tags": [],
    "tables": [
@@ -6291,7 +6294,9 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per event and tasting.",
-     "key": [],
+     "key": [
+      "entry_id"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -6300,8 +6305,8 @@
        "name": "entry_id",
        "type": "VARCHAR",
        "description": "The event or the tasting.",
-       "required": false,
-       "unique": false,
+       "required": true,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,
@@ -9298,7 +9303,9 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per bottle.",
-     "key": [],
+     "key": [
+      "bottle_id"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -9307,8 +9314,8 @@
        "name": "bottle_id",
        "type": "VARCHAR",
        "description": "The bottle.",
-       "required": false,
-       "unique": false,
+       "required": true,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,
@@ -17252,7 +17259,7 @@
    "description": {
     "purpose": "The words that an outside wine can be found by, one by one.",
     "usage": "mart_wine_words has them the other way round.",
-    "limitations": "Made of the reviews of outside wines, which are not the owner's. No rule is checked here: int_outside_names is checked, and mart_wine_words."
+    "limitations": "Made of the reviews of outside wines, which are not the owner's. Only its key is checked here: int_outside_names is checked, and mart_wine_words."
    },
    "tags": [],
    "tables": [
@@ -17262,7 +17269,10 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per outside wine and word.",
-     "key": [],
+     "key": [
+      "wine_number",
+      "word"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -17271,7 +17281,7 @@
        "name": "wine_number",
        "type": "INTEGER",
        "description": "The wine (mart_wine_names).",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -17295,7 +17305,7 @@
        "name": "word",
        "type": "VARCHAR",
        "description": "The word, normalised as in ontology/name_normalisation.yaml.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -22905,7 +22915,7 @@
    "description": {
     "purpose": "The terms that stand in each page, with the axis that each moves or the code that it has.",
     "usage": "int_page_sayings puts them together.",
-    "limitations": "No rule is checked here."
+    "limitations": "Only its key is checked here."
    },
    "tags": [],
    "tables": [
@@ -22915,7 +22925,12 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per page and term.",
-     "key": [],
+     "key": [
+      "reference_id",
+      "vocabulary",
+      "term",
+      "factor"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -22924,7 +22939,7 @@
        "name": "reference_id",
        "type": "VARCHAR",
        "description": "The page, the wine and the year.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -22936,7 +22951,7 @@
        "name": "vocabulary",
        "type": "VARCHAR",
        "description": "What the term is for.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [
@@ -22957,7 +22972,7 @@
        "name": "term",
        "type": "VARCHAR",
        "description": "The word, or the two words.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -30610,7 +30625,7 @@
    "description": {
     "purpose": "How far each term that stands in a review moves an axis of the structure from the baseline of the grape.",
     "usage": "Read int_reference_words for the sums.",
-    "limitations": "Made of the reviews of outside wines, which are not the owner's. No rule is checked here, since each check would search all reviews again."
+    "limitations": "Made of the reviews of outside wines, which are not the owner's. Only its key is checked here, since each check searches all reviews again."
    },
    "tags": [],
    "tables": [
@@ -30620,7 +30635,12 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per review, term and factor.",
-     "key": [],
+     "key": [
+      "reference_id",
+      "vocabulary",
+      "term",
+      "factor"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -30629,7 +30649,7 @@
        "name": "reference_id",
        "type": "VARCHAR",
        "description": "Row of dim_reference_wines.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -30641,7 +30661,7 @@
        "name": "vocabulary",
        "type": "VARCHAR",
        "description": "What the term is for.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [
@@ -30662,7 +30682,7 @@
        "name": "term",
        "type": "VARCHAR",
        "description": "The word, or the two words.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -30674,7 +30694,7 @@
        "name": "factor",
        "type": "DOUBLE",
        "description": "How much it counts: less than nothing when it is denied.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -30966,7 +30986,7 @@
    "description": {
     "purpose": "The bottles, the wines or the winery that a remark names, each with the wines on record that it stands for.",
     "usage": "int_taste_wines has them together.",
-    "limitations": "That a bottle was entered by mistake takes back nothing of what they said about its wine. No rule is checked here."
+    "limitations": "That a bottle was entered by mistake takes back nothing of what they said about its wine. That each place is there once is the only rule checked here."
    },
    "tags": [],
    "tables": [
@@ -30976,7 +30996,10 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per thing that a remark names.",
-     "key": [],
+     "key": [
+      "remark_id",
+      "place"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -30985,7 +31008,7 @@
        "name": "remark_id",
        "type": "VARCHAR",
        "description": "The remark.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -31046,7 +31069,7 @@
        "name": "place",
        "type": "BIGINT",
        "description": "Its place in the remark.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -31589,7 +31612,7 @@
    "description": {
     "purpose": "The terms that stand in each review, with the axis that each moves or the code that it has.",
     "usage": "int_review_sayings puts them together.",
-    "limitations": "No rule is checked here."
+    "limitations": "Only its key is checked here."
    },
    "tags": [],
    "tables": [
@@ -31599,7 +31622,12 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per review and term.",
-     "key": [],
+     "key": [
+      "reference_id",
+      "vocabulary",
+      "term",
+      "factor"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -31608,7 +31636,7 @@
        "name": "reference_id",
        "type": "VARCHAR",
        "description": "Row of dim_reference_wines.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -31620,7 +31648,7 @@
        "name": "vocabulary",
        "type": "VARCHAR",
        "description": "What the term is for.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [
@@ -31641,7 +31669,7 @@
        "name": "term",
        "type": "VARCHAR",
        "description": "The word, or the two words.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -33625,7 +33653,9 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per line.",
-     "key": [],
+     "key": [
+      "record_id"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -33635,7 +33665,7 @@
        "type": "VARCHAR",
        "description": "The line.",
        "required": true,
-       "unique": false,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,
@@ -38879,7 +38909,7 @@
    "description": {
     "purpose": "The lines that name grapes of a wine, and whether one can lend its shares to the strongest, which states none.",
     "usage": "Only a line that names all of its grapes can: one written later, or one that names no other grape. Never shares alone: they belong to the names beside them.",
-    "limitations": "wines.merged in Python has the same rule. No rule is checked here."
+    "limitations": "wines.merged in Python has the same rule. Only its key is checked here."
    },
    "tags": [],
    "tables": [
@@ -38889,7 +38919,10 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per line that names a grape.",
-     "key": [],
+     "key": [
+      "wine_id",
+      "strength"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -38898,7 +38931,7 @@
        "name": "wine_id",
        "type": "VARCHAR",
        "description": "The wine.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -38910,7 +38943,7 @@
        "name": "strength",
        "type": "BIGINT",
        "description": "The line, 1 for the strongest of its wine.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],

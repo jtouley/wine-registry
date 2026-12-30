@@ -20,7 +20,7 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: raw_storage_units}
     properties:
-      - {name: record_id, required: true, description: "The line."}
+      - {name: record_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, description: "The line."}
       - {name: storage_unit, required: true, description: "The storage unit."}
       - {name: recorded_at, required: true, description: "When it was written, UTC."}
       - {name: stated_name, logicalType: string, physicalType: VARCHAR, description: "What it calls the unit.", customProperties: [{property: expression, value: "clean(storage_name)"}]}

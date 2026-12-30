@@ -18,6 +18,7 @@ schema:
     dataGranularityDescription: "One row per line and kind of line."
     customProperties:
       - {property: layer, value: intermediate}
+      - {property: noKey, value: "a wine is named by as many events and tastings as speak of it; int_mistaken_wines has each wine once"}
       - {property: source, value: [{model: raw_bottle_events, matching: [{model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: drop}], values: {is_mistaken: false}}, {model: raw_bottle_events, matching: [{model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: keep}], values: {is_mistaken: true}}, {model: raw_tasting_notes, values: {is_mistaken: {expression: "coalesce(taken_back, false)"}}}]}
     properties:
       - {name: wine_id, description: "The wine that it names."}

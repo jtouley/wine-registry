@@ -28,7 +28,7 @@ schema:
         logicalType: timestamp
         physicalType: TIMESTAMP
         description: "When it was ordered, UTC."
-        customProperties: [{property: expression, value: "min(occurred_at) filter (where event_type = 'ordered')"}]
+        customProperties: [{property: measure, value: {min: occurred_at, where: {event_type: ordered}}}]
       - {name: came_with_an_order, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It arrived as part of an order.", customProperties: [{property: measure, value: {any: ends_an_order}}]}
       - {name: arrived_at, logicalType: timestamp, physicalType: TIMESTAMP, description: "When the order arrived, UTC.", customProperties: [{property: measure, value: {min: occurred_at, where: [ends_an_order]}}]}
       - name: bought_on

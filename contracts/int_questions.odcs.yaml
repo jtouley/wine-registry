@@ -18,6 +18,7 @@ schema:
     dataGranularityDescription: "One row per kind and what it is about."
     customProperties:
       - {property: layer, value: intermediate}
+      - {property: noKey, value: "what a question is about stands in one of five columns; mart_review_queue, which alone reads it, makes one id of them and refuses one that is there twice"}
       - property: source
         value:
           - {model: int_asked_wines, filter: "list_contains(questions, 'unmatched_appellation') and (appellation_label is not null or is_here)", values: {kind: unmatched_appellation, severity: blocks_enrichment, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "case when appellation_label is null then display_name || ' has no appellation on record.' else concat('\"', appellation_label, '\" (', display_name, ') is not an appellation the ontology knows.') end"}}}

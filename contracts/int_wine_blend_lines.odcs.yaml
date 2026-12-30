@@ -8,7 +8,7 @@ domain: wine
 description:
   purpose: "The lines that name grapes of a wine, and whether one can lend its shares to the strongest, which states none."
   usage: "Only a line that names all of its grapes can: one written later, or one that names no other grape. Never shares alone: they belong to the names beside them."
-  limitations: "wines.merged in Python has the same rule. No rule is checked here."
+  limitations: "wines.merged in Python has the same rule. Only its key is checked here."
 schema:
   - name: int_wine_blend_lines
     physicalName: int_wine_blend_lines
@@ -20,8 +20,8 @@ schema:
       - {property: layer, value: intermediate}
       - {property: source, value: int_wine_statement_blends}
     properties:
-      - {name: wine_id, description: "The wine."}
-      - {name: strength}
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, description: "The wine."}
+      - {name: strength, required: true, primaryKey: true, primaryKeyPosition: 2}
       - {name: recorded_at, description: "When it was written, UTC."}
       - {name: named, description: "Its grapes."}
       - {name: has_shares, description: "It states a share."}

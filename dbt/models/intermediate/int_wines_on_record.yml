@@ -14,3 +14,16 @@ models:
   - name: wine_id
     data_type: varchar
     description: The wine.
+  data_tests:
+  - odcs_checks:
+      name: odcs__int_wines_on_record
+      description: 'int_wines_on_record keeps its contract: every rule below.'
+      arguments:
+        sql: |
+          select 'one_row_per_grain' as rule, cast(value as double) as value
+          from (select (select count(*) from (select 1 from {object} group by "wine_id" having count(*) > 1))) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (one_row_per_grain)') else not (value = 0.0) end
+      config:
+        severity: error
+        meta:
+          contract: int_wines_on_record

@@ -18,6 +18,7 @@ schema:
     dataGranularityDescription: "One row per line."
     customProperties:
       - {property: layer, value: intermediate}
+      - {property: noKey, value: "a wine has as many lines as were written of it; int_wines_on_record has each wine once"}
       - {property: source, value: [{model: int_wine_statements}, {model: int_bottle_events, filter: wine_id is not null}]}
     properties:
       - {name: wine_id, description: "The wine."}
