@@ -18,7 +18,7 @@ schema:
     dataGranularityDescription: "One row per line, which has no key: an event may be written again."
     customProperties:
       - {property: stagedBy, value: warehouse}
-      - {property: noKey, value: "an event is written again when it is corrected or taken back, and nothing tells yet whether two of its lines can bear one time"}
+      - {property: noKey, value: "two computers that correct one event before they hear of each other can write lines of one time: where the line on record is from a clock that is ahead, each writes the microsecond after it"}
     properties:
       - {name: event_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The event (raw_bottle_events)."}
       - {name: recorded_at, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When the line was written, UTC."}
