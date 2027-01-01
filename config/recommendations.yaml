@@ -65,8 +65,13 @@ pairing:
   status_points: {HOLD: -12, EARLY_WINDOW: 0, PEAK: 0, DRINK_SOON: 4, PAST_PEAK: 0}
   # These only give the order of bottles that suit about equally. Estimates.
   early_points: 5 # taken from one at the start of its window, so that one at its peak goes first
+  undated_points: 5 # taken from one whose vintage nobody knows: one that surely is not past its years goes first
   liking_points: 4 # at most, for one near to what the person says they like, or taken from one far from it
   open_bottle_points: 4
+  # A dish with this much fat (0 to 5) and red meat, and a wine with this much tannin (0 to 5), get a warning when they have said
+  # that tannin bothered them. Estimates; step 3 of issue #164 replaces them.
+  fatty_from: 3
+  tannic_from: 4
   poor_below: 60 # the best bottle under this is offered with the advice to look elsewhere
   good_from: 75
   very_good_from: 85 # a photo of such a bottle without a vintage is asked for in firm words, before it is opened
@@ -74,9 +79,14 @@ pairing:
   prior_weight: 1.0 # weight of an indifferent rule in every score, so that a dish that says little scores near 50
   min_known: 0.5 # share of the rules' weight that must be answerable for a bottle to be scored
   min_wines_to_buy: 10 # reference wines a grape needs to be suggested
+  bottles_named: 3 # at most, by the tool that says what to open
+  equal_liking: 10 # points of likeness to what they like within which two wines are alike to them. An estimate
 
-# How many days an opened bottle is taken to keep. An estimate: a sturdy red lasts longer, a sparkling wine not so long.
-open_bottle: {days: 5, days_sweet: 21}
+# For how many days after the day it was opened a bottle is still offered, stored cold and closed. From Wine Folly, "How long
+# does an open bottle of wine last?", https://winefolly.com/tips/how-long-does-an-open-bottle-of-wine-last/: sparkling 1-3
+# days, light and sweet white and rosé 5-7, full-bodied white 3-5, red 3-5, fortified 28. `still` takes 5 for all still wines,
+# which is within each of their ranges.
+open_bottle: {sparkling: 3, still: 5, fortified: 28}
 
 # The colour of a wine that nothing tells, from the outside wines (int_likely_colours): the share of the wines of its place
 # that must have one colour, and how many it takes to say anything of the place. Both were fixed before anything was
@@ -143,6 +153,7 @@ liking:
   per_step: 35
   other_kind: 25
   liked_less: 20 # taken from a wine like the one they liked less
+  most_said_before: 12 # wines, places and grapes they liked that a bottle is compared with, the latest first
   elsewhere: 45 # a wine from outside the country they named
   by_age: 5 # taken from an older white when they want it crisp: a tendency, so it is little
   older_from: 0.75 # how far into its best years, from their first to their last, a white counts as older

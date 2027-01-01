@@ -7,6 +7,7 @@ import re
 import pytest
 
 from wine_registry.recs import AXES, FAIR, GOOD, POOR, VERY_GOOD, config, fit_of, pairing
+from wine_registry.recs import cellar as at_home
 from wine_registry.recs.pairing import pair
 from wine_registry.recs.serving import lead_time, serving_text, stored_at
 from wine_registry.recs.wishes import Limits
@@ -299,7 +300,7 @@ def test_no_decanting_time_is_given_for_a_wine_past_its_window(cellar):
 
 @pytest.mark.parametrize(
     ("days", "expected"),
-    [(1, ("open", "door", 0)), (40, ("b-Chablis Premier Cru", "A1", 30))],
+    [(1, ("open", "door", 0, 2)), (40, ("b-Chablis Premier Cru", "A1", 30, 1))],
     ids=["opened yesterday", "opened long ago"],
 )
 def test_two_bottles_of_a_wine_are_one_answer_and_one_just_opened_comes_first(cellar, days, expected):
@@ -315,31 +316,40 @@ def test_two_bottles_of_a_wine_are_one_answer_and_one_just_opened_comes_first(ce
         [days],
     )
     answer = pair(con, "oysters", limit=8)
-    [found] = [p for p in answer["pairings"] if p["bottles"] == 2]
-    assert (found["bottle_id"], found["rack_slot"], found["decant_minutes"]) == expected
+    [found] = [p for p in answer["pairings"] if p["wine_id"] == "Chablis Premier Cru"]
+    assert (found["bottle_id"], found["rack_slot"], found["decant_minutes"], found["bottles"]) == expected
     assert ("Opened a day ago: taste it first." in found["warnings"]) is (days == 1)
 
 
-@pytest.mark.parametrize(("days", "is_over"), [(3, False), (40, True)])
-def test_a_bottle_opened_long_ago_is_nothing_to_count_on(cellar, days, is_over):
+@pytest.mark.parametrize(
+    ("days", "traits", "is_offered"),
+    [
+        (5, {}, True),
+        (6, {}, False),
+        (3, {"is_sparkling": True}, True),
+        (4, {"is_sparkling": True}, False),
+        (28, {"grapes": ["port"], "colour": "red"}, True),
+        (29, {"grapes": ["port"], "colour": "red"}, False),
+    ],
+)
+def test_a_bottle_is_offered_for_the_days_its_kind_keeps(cellar, days, traits, is_offered):
     name = "Verduno Pelaverga"
-    con = cellar(change={name: {"status": "opened"}})
+    con = cellar(change={name: {"status": "opened"} | traits})
     con.execute("UPDATE mart_cellar_current SET as_of = current_date")
     con.execute(
         "INSERT INTO fct_cellar_inventory (bottle_id, event_type, occurred_at) VALUES (?, 'opened', current_date - ?)",
         [f"b-{name}", days],
     )
-    answer = pair(con, "gochujang turkey")
-    assert (name in names(answer)) is not is_over
-    assert [b["display_name"] for b in answer["past_their_window"]] == ([name] if is_over else [])
+    assert at_home.stale_open(con) == (set() if is_offered else {f"b-{name}"})
+    answer = pair(con, "gochujang turkey", limit=9)
+    listed = names(answer) + [b["display_name"] for b in answer["past_their_window"]]
+    assert (name in listed) is is_offered
 
 
-def test_a_bottle_opened_nobody_knows_when_says_so_and_is_nothing_to_count_on(cellar):
+def test_a_bottle_opened_nobody_knows_when_is_not_offered(cellar):
     name = "Verduno Pelaverga"
     answer = pair(cellar(change={name: {"status": "opened"}}), "gochujang turkey")
-    assert name not in names(answer)
-    [found] = answer["past_their_window"]
-    assert "Already open, nobody said since when: taste it before you count on it." in found["warnings"]
+    assert name not in names(answer) and answer["past_their_window"] == []
 
 
 MYSTERY = {"Mystery": ("white", None, (None, None), None, None)}

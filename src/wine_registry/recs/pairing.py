@@ -19,6 +19,7 @@ from . import (
     price_today_sql,
     quoted,
     reminders,
+    steps,
     why_no_style,
 )
 from .advice import advice, as_read, past_it, which_dish
@@ -31,7 +32,7 @@ from .liking import read as read_liking
 from .reference import may_be_sweet
 from .rules import Score, for_all, score_of, tells_nothing
 from .serving import fahrenheit, lead_time, serving_text, stored_at
-from .wishes import Limits, Taste, checked, split_price, to_ask_first
+from .wishes import Limits, Taste, both, checked, split_price, to_ask_first
 
 # --- the cellar -----------------------------------------------------------------------------------------------------
 
@@ -50,20 +51,22 @@ def _asked(description: str, given: Limits, names: Collection[str]) -> _Question
     rest, price, remarks = split_price(description)
     reading = read_dish(rest, names)
     said = reading.wishes.limits
-    colour = given.colour or said.colour
-    limits = Limits(
-        colour=colour,
-        sparkling=said.sparkling if given.sparkling is None else given.sparkling,
-        sweetness=given.sweetness or said.sweetness,
-        not_sweetness=() if given.sweetness else said.not_sweetness,
-        only=given.only or said.only,
-        leave_out=(*given.leave_out, *said.leave_out),
-        max_price_usd=price if given.max_price_usd is None else given.max_price_usd,
-        not_colours=given.not_colours or (() if given.colour else said.not_colours),
-    )
+    limits = both(given, replace(said, max_price_usd=price))
     if any(tells_nothing(dish) for dish in reading.dishes):
         reading = replace(reading, dishes=())
     return _Question(reading, limits, remarks)
+
+
+def chosen(con: duckdb.DuckDBPyConnection, limits: Limits, reading: Reading) -> Choice:
+    """The bottles that the limits and the names in the words leave."""
+    unknown = [" ".join(run) for run in reading.unknown]
+    return choose(
+        con,
+        limits,
+        [run for i, run in enumerate(unknown) if i not in reading.refused],
+        [*(run for i, run in enumerate(unknown) if i in reading.refused), *reading.wishes.refused_names],
+        reading.wishes.names,
+    )
 
 
 def pair(
@@ -92,14 +95,7 @@ def pair(
     liking, _ = read_liking(places, likes, liked_less, question.limits.colour)
     unclear = (*reading.wishes.unclear, *liking.unclear)
     first = to_ask_first(unclear, asked or Limits())
-    unknown = [" ".join(run) for run in reading.unknown]
-    choice = choose(
-        con,
-        question.limits,
-        [run for i, run in enumerate(unknown) if i not in reading.refused],
-        [*(run for i, run in enumerate(unknown) if i in reading.refused), *reading.wishes.refused_names],
-        reading.wishes.names,
-    )
+    choice = chosen(con, question.limits, reading)
     if choice.unknown and not reading.has_a_main:
         reading = replace(reading, dishes=())
     no_food = [] if reading.dishes else [w for w in reading.understood]
@@ -128,8 +124,8 @@ def pair(
     if not reading.dishes and (no_food or not _is_about_wine_alone(question, choice)):
         return answer | {"advice": which_dish(reading, no_food, choice.unknown)}
 
-    judged, unjudged = _bottles(con, choice, reading.dishes, tastes, liking, places)
-    ranked = _one_per_wine(judged)
+    judged, unjudged = judge_bottles(con, choice, reading.dishes, tastes, liking, places)
+    ranked = one_per_wine(judged)
     sound = [b for b in ranked if not b["_is_over"]]
     over = [b for b in ranked if b["_is_over"] and b["fit"] != POOR][:limit]
     answer["pairings"] = _shown(sound[:limit])
@@ -150,8 +146,8 @@ def _without_the_wishes(
     con: duckdb.DuckDBPyConnection, dishes: Sequence[Dish], named: Sequence[Mapping[str, Any]]
 ) -> list[str]:
     """The best bottle there is, when none is what was asked for."""
-    judged, _ = _bottles(con, choose(con, Limits()), dishes, (), Liking(), None)
-    best = next((b for b in _one_per_wine(judged) if not b["_is_over"] and b["fit"] != POOR), None)
+    judged, _ = judge_bottles(con, choose(con, Limits()), dishes, (), Liking(), None)
+    best = next((b for b in one_per_wine(judged) if not b["_is_over"] and b["fit"] != POOR), None)
     if best is None or best["wine_id"] in (b["wine_id"] for b in named[:1]):
         return []
     return [f"Without that wish: {quoted(best['display_name'])}{f', {best["fit"]}' if best['fit'] else ''}."]
@@ -167,7 +163,7 @@ def _shown(ranked: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return [{"rank": i, **{k: v for k, v in b.items() if k[0] != "_"}} for i, b in enumerate(ranked, 1)]
 
 
-def _bottles(
+def judge_bottles(
     con: duckdb.DuckDBPyConnection,
     choice: Choice,
     dishes: Sequence[Dish],
@@ -183,12 +179,10 @@ def _bottles(
         wine = bottle | guess.axes if guess else bottle
         score = for_all(wine, dishes, tastes) if dishes else _to_drink_first(wine, tastes)
         if score:
-            fit = liking.fit(_as_wine(wine, places)) if liking and places else None
+            fit = liking.fit(as_wine(wine, places)) if liking and places else None
             each = [s.points if (s := score_of(wine, d, tastes)) else 0.0 for d in dishes]
             described = _described(bottle, _with_what_they_like(score, fit), guess, has_dish=bool(dishes))
-            judged.append(
-                described | {"_each": each, "_order": described["_points"] + _tie_break(bottle, fit)}
-            )
+            judged.append(described | {"_each": each, "_taste": _by_liking(fit), "_facts": wine})
         else:
             not_judged.append((bottle, f"Too little is known about its structure: {_missing(bottle)}."))
     place = ("bottle_id", "wine_id", "storage_unit", "rack_slot")
@@ -198,7 +192,7 @@ def _bottles(
     ]
 
 
-def _as_wine(bottle: Mapping[str, Any], places: Places) -> Wine:
+def as_wine(bottle: Mapping[str, Any], places: Places) -> Wine:
     return Wine(
         bottle["producer"],
         bottle["vintage"],
@@ -221,11 +215,9 @@ def _with_what_they_like(score: Score, fit: Fit | None) -> Score:
     )
 
 
-def _tie_break(bottle: Mapping[str, Any], fit: Fit | None) -> float:
-    """What puts one of two that suit about equally first, and is no part of how well it suits."""
-    limits = config()["pairing"]
-    points = limits["liking_points"] * (fit.points - 50) / 50 if fit else 0.0
-    return float(points - (limits["early_points"] if bottle["drink_status"] == "EARLY_WINDOW" else 0))
+def _by_liking(fit: Fit | None) -> float:
+    """How near it is to what they say they like, in a few steps, so that near ties are left to what is running out."""
+    return float(round(config()["pairing"]["liking_points"] * (fit.points - 50) / 50)) if fit else 0.0
 
 
 def _to_drink_first(wine: Mapping[str, Any], tastes: Sequence[Taste]) -> Score:
@@ -255,7 +247,10 @@ def _described(
     has_dish: bool,
 ) -> dict[str, Any]:
     is_open, over = bottle["status"] == "opened", is_over(bottle)
-    points = min(max(score.points + _bonus(bottle), 0.0), 100.0) if has_dish else score.points
+    bonus = _bonus(
+        bottle
+    )  # what is against it counts in how well it suits; that it is running out only orders
+    points = min(max(score.points + min(bonus, 0.0), 0.0), 100.0) if has_dish else score.points
     low, high = bottle["serve_temp_min_c"], bottle["serve_temp_max_c"]
     decant = 0 if is_open else None if over else bottle["decant_minutes"]
     return {
@@ -279,10 +274,20 @@ def _described(
         "structure_basis": bottle["structure_basis"],
         **({"facts_from_the_web": said} if (said := bottle["facts_from_the_web"]) else {}),
         "_points": points,
+        "_due": max(bonus, 0.0) - _waits(bottle),
+        "_reasons": score.reasons,
+        "_not_known": _not_known(bottle, likely, has_dish=has_dish),
         "_queue": bottle["queue_position"],
         "_is_a_risk": bool(bottle["serving_warning"]),
         "_is_over": over,
     }
+
+
+def _waits(bottle: Mapping[str, Any]) -> float:
+    """Taken from one that can wait, or whose years nobody knows."""
+    limits = config()["pairing"]
+    early = bottle["drink_status"] == "EARLY_WINDOW"
+    return float(limits["early_points"] * early + limits["undated_points"] * bool(bottle["is_undated"]))
 
 
 def _bonus(bottle: Mapping[str, Any]) -> float:
@@ -330,12 +335,13 @@ def _warnings(bottle: Mapping[str, Any]) -> list[str]:
     return warnings
 
 
-def _one_per_wine(judged: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+def one_per_wine(judged: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """The best bottle of each wine, best wine first, with how many bottles of it there are. One that may be over stands for
     its wine only when no other is left."""
     wines: dict[str, dict[str, Any]] = {}
     counts: dict[str, int] = {}
-    for bottle in sorted(judged, key=lambda b: (b["_is_over"], -b["_order"], b["_queue"], b["bottle_id"])):
+    order = lambda b: (b["_is_over"], steps.key(b), -b["_points"], b["_queue"], b["bottle_id"])  # noqa: E731
+    for bottle in sorted(judged, key=order):
         wines.setdefault(bottle["wine_id"], bottle)
         counts[bottle["wine_id"]] = counts.get(bottle["wine_id"], 0) + 1
     return [b | {"bottles": counts[w]} for w, b in wines.items()]

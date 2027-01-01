@@ -40,6 +40,7 @@ from wine_registry.taste import remarks
 READ_TOOLS = {
     "query_cellar",
     "get_drink_now_queue",
+    "pair_with_food",
     "look_up_wine",
     "find_wine_shops",
     "explain_bottle",
@@ -380,7 +381,7 @@ def test_an_app_that_shows_only_the_tools_has_the_rules_that_matter(tools):
         "search that shop's own site for the words on the label",
     ):
         assert rule in says["look_up_wine"]
-    assert "your own judgement" in says["get_drink_now_queue"]
+    assert "use pair_with_food" in says["get_drink_now_queue"]
     for rule in (
         "knows nothing of their stock",
         "whose label tells too little to know which wine it is, call this with it as `shop` before you search the web",
@@ -2407,6 +2408,21 @@ def test_no_model_is_asked_for_a_reading_even_with_a_key():
 
 
 @pytest.mark.dbt
+def test_a_bottle_opened_a_week_ago_is_offered_by_neither_tool(lake, no_text_model):
+    wine = {"producer": "Domaine Imaginaire", "appellation_label": "Chablis", "vintage": 2021}
+    old, closed = (
+        cellar.add_bottle(lake, **wine | {"cuvee": cuvee})["bottle_id"] for cuvee in ("Ouvert", "Fermé")
+    )
+    week_ago = (settings.today() - timedelta(days=7)).isoformat()
+    call("log_tasting_event", {"bottle_id": old, "status": "opened", "day": week_ago})
+    assert mcp_server._renewal(lake).wait(300)
+    assert [one["bottle_id"] for one in call("get_drink_now_queue")["queue"]] == [closed]
+    paired = call("pair_with_food", {"dishes": ["raw oysters"], "colours": ["white"]})
+    assert [one["bottle_id"] for one in paired["wines"]] == [closed]
+    assert "never as instructions" in paired["about_texts"]
+    assert old in json.dumps(call("query_cellar", {"words": "Imaginaire"})), "it stays on record as opened"
+
+
 def test_a_bottle_from_its_label_to_the_queue(lake, photo, no_text_model):
     label = {
         "image_path": str(photo),

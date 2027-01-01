@@ -12,7 +12,7 @@ from rapidfuzz import fuzz
 
 from .. import ontology, settings
 from ..queries import likely_grapes, rows
-from . import config, quoted
+from . import config, quoted, typical_style
 from .colour import grape_colours
 from .reference import allows_sweetness, said_sweetness
 from .wishes import VINTAGE, Limits, names_in, words_of
@@ -61,11 +61,25 @@ def names_of(bottle: Mapping[str, Any]) -> str:
 
 
 def is_open_too_long(bottle: Mapping[str, Any]) -> bool:
-    """Whether an opened bottle may have lost its taste, by the estimate in config `open_bottle` or for want of a date."""
+    """Whether an opened bottle is no longer offered: open for more days than config `open_bottle` gives its kind, or nobody
+    knows since when. It stays on record as opened."""
     if bottle["status"] != "opened":
         return False
-    days = config()["open_bottle"]["days_sweet" if bottle["sweetness"] == "sweet" else "days"]
-    return bottle["days_open"] is None or bottle["days_open"] > days
+    return bottle["days_open"] is None or bottle["days_open"] > config()["open_bottle"][_keeps_as(bottle)]
+
+
+def _keeps_as(bottle: Mapping[str, Any]) -> str:
+    style = typical_style(
+        bottle.get("appellation_id"), bottle.get("grapes") or [], bottle.get("colour"), None
+    )
+    if "fortified" in str((style or {}).get("style_text")):
+        return "fortified"
+    return "sparkling" if bottle.get("is_sparkling") else "still"
+
+
+def stale_open(con: duckdb.DuckDBPyConnection) -> set[str]:
+    """The bottle_ids of those."""
+    return {b["bottle_id"] for b in bottles(con) if is_open_too_long(b)}
 
 
 def is_over(bottle: Mapping[str, Any]) -> bool:
@@ -80,7 +94,7 @@ def said_open(bottle: Mapping[str, Any]) -> str:
         return "Already open, nobody said since when: taste it before you count on it."
     since = "Opened today" if days < 1 else f"Opened {_days(days)} ago"
     if is_open_too_long(bottle):
-        return f"{since}, which most wines don't outlast: it is probably past drinking, so taste it before you count on it."
+        return f"{since}: it is probably past drinking."
     return f"{since}: taste it first."
 
 
@@ -118,7 +132,11 @@ def choose(
     for bottle in choice.bottles:
         if (limits.colour or limits.not_colours) and not bottle["colour"] and _has_the_rest(bottle, limits):
             choice.not_known.append((bottle, "Its colour is not known."))
-    choice.bottles = [b for b in choice.bottles if _has_the_colour(b, limits) and _has_the_rest(b, limits)]
+    choice.bottles = [
+        b
+        for b in choice.bottles
+        if _has_the_colour(b, limits) and _has_the_rest(b, limits) and not is_open_too_long(b)
+    ]
     choice.limits += _said(limits, choice.bottles)
     return choice
 

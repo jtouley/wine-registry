@@ -129,6 +129,7 @@ class Fit:
 class Liking:
     likes: _Said = _Said()
     less: _Said = _Said()
+    known: str = "you named"  # how a maker, a place or a grape in `likes` is known, for the reasons
 
     @property
     def limits(self) -> Limits:
@@ -193,15 +194,15 @@ class Liking:
     def _by_name(self, wine: Wine) -> Fit | None:
         """By the maker, the place or the grape they named, else by how much it is like such wines."""
         points = config()["liking"]
-        if wine.producer and _names_maker(self.likes.words, wine.producer):
-            return Fit(points["maker"], [f"By {clean(wine.producer, 60)}, whom you named."], [])
+        if wine.producer and names_maker(self.likes.words, wine.producer):
+            return Fit(points["maker"], [f"By {clean(wine.producer, 60)}, whom {self.known}."], [])
         for named in self.likes.named:
             if named.holds(wine):
                 if named.place:
-                    return Fit(points["place"], [f"From {named.name}, which you named."], [])
+                    return Fit(points["place"], [f"From {named.name}, which {self.known}."], [])
                 return Fit(
                     points["grape"],
-                    [f"{_a(named.name)[0].upper()}{_a(named.name)[1:]}, which you named."],
+                    [f"{_a(named.name)[0].upper()}{_a(named.name)[1:]}, which {self.known}."],
                     [],
                 )
         near = [(self._likeness(wine, s), n, s) for n in self.likes.named for s in n.styles]
@@ -251,7 +252,7 @@ class Liking:
 
     def _liked_less(self, wine: Wine) -> str | None:
         said = self.less
-        by_maker = bool(wine.producer) and _names_maker(said.words, wine.producer or "")
+        by_maker = bool(wine.producer) and names_maker(said.words, wine.producer or "")
         places = [n for n in said.named if n.holds(wine)]
         if said.years and wine.vintage not in said.years:
             return None
@@ -358,7 +359,7 @@ def _a(name: str) -> str:
     return f"{'an' if name[0] in 'AEIOUÉ' else 'a'} {name}"
 
 
-def _names_maker(words: Iterable[str], producer: str) -> bool:
+def names_maker(words: Iterable[str], producer: str) -> bool:
     """Whether every word that tells this maker from others is among the words of the text."""
     matching = config()["matching"]
     telling = [w for w in plain_words(producer) if w not in matching["generic_words"]]
