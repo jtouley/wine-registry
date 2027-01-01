@@ -12,7 +12,7 @@ from rapidfuzz import fuzz
 
 from .. import ontology, settings
 from ..queries import likely_grapes, rows
-from . import config, quoted
+from . import config, quoted, typical_style
 from .colour import grape_colours
 from .reference import allows_sweetness, said_sweetness
 from .wishes import VINTAGE, Limits, names_in, words_of
@@ -43,8 +43,9 @@ def bottles(con: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     for bottle in found:
         bottle["sweetness"] = bottle["sweetness"] or said_sweetness(names_of(bottle))
         opened = bottle.pop("opened_at")
+        bottle["opened_on"] = settings.day_of(opened) if opened else None
         bottle["days_open"] = (
-            (date.fromisoformat(bottle["as_of"]) - settings.day_of(opened)).days if opened else None
+            (date.fromisoformat(bottle["as_of"]) - bottle["opened_on"]).days if opened else None
         )
     return found
 
@@ -61,11 +62,52 @@ def names_of(bottle: Mapping[str, Any]) -> str:
 
 
 def is_open_too_long(bottle: Mapping[str, Any]) -> bool:
-    """Whether an opened bottle may have lost its taste, by the estimate in config `open_bottle` or for want of a date."""
+    """Whether an opened bottle is no longer offered: open for more days than config `open_bottle` gives its kind, or nobody
+    knows since when. It stays on record as opened."""
     if bottle["status"] != "opened":
         return False
-    days = config()["open_bottle"]["days_sweet" if bottle["sweetness"] == "sweet" else "days"]
-    return bottle["days_open"] is None or bottle["days_open"] > days
+    return bottle["days_open"] is None or bottle["days_open"] > config()["open_bottle"][_keeps_as(bottle)]
+
+
+def _keeps_as(bottle: Mapping[str, Any]) -> str:
+    if _is_fortified(bottle):
+        return "fortified"
+    return "sparkling" if bottle.get("is_sparkling") else "still"
+
+
+def _is_fortified(bottle: Mapping[str, Any]) -> bool:
+    """By its grape, made as whatever colour, or by its place. A place that has a style for the colour speaks for it; one
+    that has none, and doesn't make the colour, is judged by its other wines."""
+    grapes = bottle.get("grapes") or []
+    if any(_says_fortified(ontology.entry("grape", grape)) for grape in grapes):
+        return True
+    place, colour = bottle.get("appellation_id"), bottle.get("colour")
+    typical = typical_style(place, grapes, colour, None)
+    if _says_fortified(typical):
+        return True
+    if not place:
+        return False
+    colour = colour or (typical or {}).get("colour")
+    if own := ontology.style(place, [], colour):
+        return _says_fortified(own)
+    makes = ontology.entry("place", place).get("colours") or []
+    return colour not in makes and any(_says_fortified(ontology.style(place, [], c)) for c in makes)
+
+
+def _says_fortified(style: Mapping[str, Any] | None) -> bool:
+    return "fortified" in str((style or {}).get("style_text"))
+
+
+def stale_open(con: duckdb.DuckDBPyConnection) -> dict[str, str]:
+    """The bottle_ids of those, each with what `left_open` says of it."""
+    return {b["bottle_id"]: left_open(b) for b in bottles(con) if is_open_too_long(b)}
+
+
+def left_open(bottle: Mapping[str, Any]) -> str:
+    """One that is not offered for that, as a fact."""
+    day = bottle["opened_on"]
+    since = f"open since {day:%-d %B %Y}" if day else "open, no day on record"
+    return f"{quoted(bottle['display_name'])}: {since}."
 
 
 def is_over(bottle: Mapping[str, Any]) -> bool:
@@ -80,7 +122,7 @@ def said_open(bottle: Mapping[str, Any]) -> str:
         return "Already open, nobody said since when: taste it before you count on it."
     since = "Opened today" if days < 1 else f"Opened {_days(days)} ago"
     if is_open_too_long(bottle):
-        return f"{since}, which most wines don't outlast: it is probably past drinking, so taste it before you count on it."
+        return f"{since}: it is probably past drinking."
     return f"{since}: taste it first."
 
 
@@ -102,6 +144,10 @@ class Choice:
     limits: list[str] = field(default_factory=list)
     remarks: list[str] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)  # words that are no food and no wine of the cellar
+    too_long: list[str] = field(
+        default_factory=list
+    )  # bottles that would be here, had they not stood open so long
+    named: list[str] = field(default_factory=list)  # the names the bottles are kept to
 
 
 def choose(
@@ -118,7 +164,9 @@ def choose(
     for bottle in choice.bottles:
         if (limits.colour or limits.not_colours) and not bottle["colour"] and _has_the_rest(bottle, limits):
             choice.not_known.append((bottle, "Its colour is not known."))
-    choice.bottles = [b for b in choice.bottles if _has_the_colour(b, limits) and _has_the_rest(b, limits)]
+    asked_for = [b for b in choice.bottles if _has_the_colour(b, limits) and _has_the_rest(b, limits)]
+    choice.too_long = list(dict.fromkeys(left_open(b) for b in asked_for if is_open_too_long(b)))
+    choice.bottles = [b for b in asked_for if not is_open_too_long(b)]
     choice.limits += _said(limits, choice.bottles)
     return choice
 
@@ -217,6 +265,7 @@ def _by_name(
     if here:
         choice.bottles = [b for b in choice.bottles if any(known.fits(n, b) for n in here)]
         choice.limits.append(f"Kept to {_listed(here)}.")
+        choice.named = here
     if unwanted:
         choice.bottles = [b for b in choice.bottles if not any(known.fits(n, b) for n in unwanted)]
         choice.limits.append(f"Left out: {_listed(unwanted)}.")

@@ -19,7 +19,7 @@ import re
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from contextvars import ContextVar
 from dataclasses import replace
@@ -44,7 +44,9 @@ from .ingest import assistant, cellar, drinking, orders, photos, quiet, undo, un
 from .ingest.change import FAULTY, HERE
 from .ingest.fields import ALSO_CALLED
 from .lake import Lake, LakeError, Pull, Sync
-from .recs import shops
+from .recs import cellar as at_home
+from .recs import shops, to_open
+from .recs.wishes import Limits
 from .renewal import Renewal, by_a_newer_version, in_no_table, new_lines
 from .taste import remarks, telling, vocabulary
 from .waiting import in_the_background
@@ -93,7 +95,8 @@ mcp: FastMCP = FastMCP(
     instructions=(
         "One person's wine cellar. They enjoy wine and are mostly on a phone: plain words. What a wine is like and whether"
         " it suits them matter more to them than dates, and they shouldn't have to supply facts that can be found.\n"
-        "What they have: query_cellar. What a label means: look_up_wine. What to open: get_drink_now_queue. What they said"
+        "What they have: query_cellar. What a label means: look_up_wine. What to open with food or for a taste:"
+        " pair_with_food; what to open first otherwise: get_drink_now_queue. What they said"
         " of wines and their taste: what_they_said. Where a fact comes from: explain_bottle. A photo: read_photo. Orders:"
         " get_orders. Shops: find_wine_shops.\n"
         "`theirs` says whether a wine is theirs. `portrait` says what it rests on, often the kind and not this bottle. A"
@@ -2050,17 +2053,81 @@ def get_drink_now_queue(
     by_date_only: Annotated[bool, Field(description="Order by the last year to drink alone.")] = False,
 ) -> dict[str, Any]:
     """What to open first, such as reds to use up: open bottles, storage risks, then the nearest end of a window, each with
-    its last year to drink, or the reason when it is open or has none. A bottle without a window is no reason to wait. White and red are one call each. For a meal choose from it,
-    and the match with the dish is your own judgement. facts_from_the_web are from the pages they name.
+    its last year to drink, or the reason when it is open or has none. A bottle without a window is no reason to wait. White and red
+    are one call each. With a dish, or a taste such as "something crisp", use pair_with_food: this goes by the years alone and
+    not by what they like. A bottle open for more than a few days isn't in the queue: open_too_long names it.
+    facts_from_the_web are from the pages they name.
     """
 
     def queue(reading: finished.Reading) -> dict[str, Any]:
-        found = queries.drink_now(reading.con, limit=limit, style=style_filter, by_date=by_date_only)
+        stale = at_home.stale_open(reading.con)
+        found = queries.drink_now(
+            reading.con, limit=limit, style=style_filter, by_date=by_date_only, but=stale
+        )
+        every = queries.drink_now(reading.con, limit=queries.MOST, style=style_filter) if stale else []
+        left = list(dict.fromkeys(stale[b["bottle_id"]] for b in every if b["bottle_id"] in stale))
         asked = {"style": style_filter}
         none = queries.nothing_found(reading.con, **asked) | queries.also_on_order(reading.con, **asked)
-        return {"queue": queries.queue_for_people(found), **({} if found else none)}
+        said = {"open_too_long": left} if left else {}
+        return {"queue": queries.queue_for_people(found), **said, **({} if found else none)}
 
     return _read(queue)
+
+
+@mcp.tool(title="Which bottle at home goes with it", annotations=READ)
+def pair_with_food(
+    dishes: Annotated[
+        list[Annotated[str, Field(max_length=200)]] | None,
+        Field(
+            max_length=6,
+            description="One entry for each dish, in English: main ingredient, how it is cooked, sauce, heat. Say what is in a"
+            " dish that goes by a name. None when they don't eat.",
+        ),
+    ] = None,
+    feel_like: Annotated[
+        str | None,
+        Field(
+            max_length=200,
+            description="How the wine should be this time, in a few English words: crisp, light, full-bodied, smooth, not too"
+            " tannic, fruity, mineral, sweet. Only what they say now; what they said before is looked up here.",
+        ),
+    ] = None,
+    colours: Annotated[
+        list[Annotated[str, _OneOf("dim_wines", "colour")]] | None,
+        Field(description="The colours it may have, when they name a limit."),
+    ] = None,
+    only_from: Annotated[
+        list[str] | None, Field(description="Wines, places or grapes, when they want nothing else.")
+    ] = None,
+    leave_out: Annotated[
+        list[str] | None, Field(description="Wines, places or grapes it is not to be.")
+    ] = None,
+) -> dict[str, Any]:
+    """Which of the bottles at home suit a meal, a taste, or both: "what goes with the salmon?", "something crisp tonight",
+    "what next, with the cheese?". It saves nothing.
+
+    `wines` are at most three, the best first: by what suits the food, then by what they said they like, and only between
+    wines equal in both by which should go first. `why` is one reason, in their own words where they have any; `but` is what
+    speaks against it. how_well comes from rules for such dishes and such wines: nobody has tasted that bottle for it. The
+    times to take a bottle out or decant it are estimates. A bottle open for more than a few days isn't offered:
+    open_too_long names it. `question`: what is missing before a bottle can be named.
+    """
+
+    def suited(reading: finished.Reading) -> dict[str, Any]:
+        limits = Limits(
+            **_colours_allowed(colours or ()), only=tuple(only_from or ()), leave_out=tuple(leave_out or ())
+        )
+        return to_open.to_open(reading.con, dishes=dishes or (), feel_like=feel_like, asked=limits)
+
+    return _read(suited)
+
+
+def _colours_allowed(colours: Collection[str]) -> dict[str, Any]:
+    """One colour is what they want; of several, the others are what they don't."""
+    if len(colours) < 2:
+        return {"colour": next(iter(colours), None)}
+    others = tuple(c for c in contracts.enum("dim_wines", "colour") if c not in colours)
+    return {"not_colours": others, "colours": tuple(colours)}
 
 
 @mcp.tool(title="What is on order", annotations=READ)

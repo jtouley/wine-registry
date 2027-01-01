@@ -15,7 +15,7 @@ flowchart TD
     contracts[contracts/ ODCS] -->|generate base models and tests| dbt
     raw --> dbt[dbt on DuckDB]
     dbt -->|only if every contract holds| marts[(warehouse: Parquet)]
-    marts --> tools[MCP tools: search, drink now, changes, orders, shops]
+    marts --> tools[MCP tools: search, pairing, drink now, changes, orders, shops]
     raw <-->|sync| hf[(private Hugging Face dataset)]
     marts --> hf
 ```
@@ -553,6 +553,12 @@ is not what they like, so the cellar itself is never read as a taste.
   its grape is not known, is judged by the average of the outside wines of its colour and place (`recs/likely.py`), and the answer says so.
   A close spelling is read as the food it is near, and said; a word that stays unknown is asked about when nothing else named could be
   what the dish is about, so that no wine is picked for the garlic. Whose dish it is, or where it comes from, is no ingredient.
+  The tool is `pair_with_food` (`recs/to_open.py`): at most three bottles. They are ordered one step after the other
+  (`recs/steps.py`): what suits the food, in the words of the answer, then their taste, then what is running out. Their taste is
+  what they said (`recs/said.py`, from `fct_taste_aspects`); a wine they didn't like is not offered, but
+  what they ask for now goes before an older dislike of that colour, grape or place, which is then a doubt. An opened bottle is
+  offered, here and by `get_drink_now_queue`, for the days its kind keeps (`open_bottle` in `config/recommendations.yaml`), and not
+  at all when nobody said since when; both say which bottles that left out.
 - **What to drink now** (`recs/reminders.py`) has three groups: the best right now, those that might be over already, and those of
   which nobody knows. Each bottle comes with how long to chill or warm it, an estimate; with none when a temperature is not known.
 - **Similar wines** (`recs/similar.py`) adds two likenesses, half each: the seven structure axes, and the embedding of tasting text,

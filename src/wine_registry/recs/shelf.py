@@ -19,7 +19,7 @@ from .labels import Bottle, bottles, made_in, same_words
 from .liking import Fit, Liking, Places
 from .liking import read as read_liking
 from .reference import allows_sweetness, said_sweetness
-from .wishes import VINTAGE, Limits, checked, to_ask_first
+from .wishes import VINTAGE, Limits, both, checked, to_ask_first
 
 _NO_PRICE = "No price in US dollars is known."
 _NO_COMPARISON = "There is no fair price to compare it with here: look it up."
@@ -51,7 +51,7 @@ def judge(
         check_limit(limit)
     places = Places(con)
     liking, remarks = read_liking(places, likes, liked_less, asked.colour if asked else None)
-    limits = _both(checked(asked or Limits()), liking.limits)
+    limits = both(checked(asked or Limits()), liking.limits)
     found = bottles(con, labels, places)
     at_home = _at_home(con, found)
     ranked = in_order(
@@ -88,20 +88,6 @@ def judge(
             *_not_judged(labels),
         ],
     }
-
-
-def _both(asked: Limits, said: Limits) -> Limits:
-    """What was given as an option wins over the words."""
-    return Limits(
-        colour=asked.colour or said.colour,
-        sparkling=said.sparkling if asked.sparkling is None else asked.sparkling,
-        sweetness=asked.sweetness or said.sweetness,
-        not_sweetness=() if asked.sweetness else said.not_sweetness,
-        only=asked.only,
-        leave_out=(*asked.leave_out, *said.leave_out),
-        max_price_usd=said.max_price_usd if asked.max_price_usd is None else asked.max_price_usd,
-        not_colours=asked.not_colours or (() if asked.colour else said.not_colours),
-    )
 
 
 def _judge_one(bottle: Bottle, liking: Liking, limits: Limits, at_home: str | None, places: Places) -> Judged:
