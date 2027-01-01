@@ -9,7 +9,7 @@ ARG REPOSITORY=https://github.com/jtouley/wine-registry.git
 ARG COMMIT=
 
 # Pinned by digest, the tag in front is for people. Dependabot proposes newer ones.
-FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS source
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS source
 ARG REPOSITORY
 ARG COMMIT
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates
@@ -18,7 +18,7 @@ RUN test -n "$COMMIT" || { echo "COMMIT is empty: write in the commit of main to
 RUN git init -q . && git fetch -q --depth 1 "$REPOSITORY" "$COMMIT" && git checkout -q --detach FETCH_HEAD \
     && test "$(git rev-parse HEAD)" = "$COMMIT" && git log -1 --format=%cI > CODE_DATE
 
-FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 COPY --from=ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff /uv /usr/local/bin/uv
 
 # Owned by root, so that the server cannot change its own code.
