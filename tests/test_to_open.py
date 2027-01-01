@@ -381,3 +381,49 @@ def test_a_bottle_left_out_for_being_open_too_long_is_named(ask):
     )
     unknown = ask("roast chicken", only=("Merle Morgon",), change=change)
     assert unknown["open_too_long"] == ['"Merle Morgon": open, no day on record.']
+
+
+# --- one dislike asked against says nothing of the others -----------------------------------------------------------
+
+NO_WHITE = disliked("style", "white", "I don't like white wine")
+NO_SWEET = disliked("style", "sweet", "I don't like sweet wine")
+NO_BUBBLES = disliked("style", "sparkling", "I don't like sparkling wine")
+NO_CHARDONNAY = disliked("grape", "chardonnay", "I don't like Chardonnay")
+NO_CHABLIS = disliked("place", ontology.resolve("Chablis"), "I don't like Chablis")
+
+
+@pytest.mark.parametrize(
+    ("asked", "answered", "other", "is_bubbly"),
+    [
+        (Limits(colour="white"), NO_WHITE, NO_SWEET, False),
+        (Limits(sweetness="sweet"), NO_SWEET, NO_WHITE, False),
+        (Limits(sparkling=True), NO_BUBBLES, NO_WHITE, True),
+        (Limits(only=("Chardonnay",)), NO_CHARDONNAY, NO_SWEET, False),
+        (Limits(only=("Chablis",)), NO_CHABLIS, NO_SWEET, False),
+        (Limits(only=("Chardonnay",)), NO_CHARDONNAY, NO_CHABLIS, False),
+    ],
+    ids=["colour", "sweetness", "bubbles", "grape", "place", "grape beside place"],
+)
+def test_only_the_dislike_they_ask_against_becomes_a_doubt(ask, asked, answered, other, is_bubbly):
+    is_sweet = NO_SWEET in (answered, other)
+    change = {"Wren Chablis": {"sweetness": "sweet" if is_sweet else None, "is_sparkling": is_bubbly}}
+    question = {"only": ("Wren Chablis",), "change": change, "asked": asked}
+    alone = ask(said=[answered], **question)
+    [wine] = [*alone.get("wines", []), *alone.get("comes_nearest", [])]
+    assert answered["quote"] in " ".join(wine["but"])
+    both = ask(said=[answered, other], **question)
+    assert not named(both) and not named(both, "comes_nearest")
+    assert other["quote"] in both["left_out_by_their_words"][0]
+
+
+@pytest.mark.parametrize("word", ["soft", "mellow", "easy", "round"])
+def test_only_a_word_about_tannin_answers_a_complaint_of_it(ask, word):
+    later = said(f"I don't like {word} wines", aspect_kind="word", term=word, feeling="disliked")
+    remarks = [dated(TOO_TANNIC, "2025-03-01"), dated(later, "2026-12-01")]
+    assert "Very tannic" in str(ask("wagyu steak", said=remarks, only=("Osprey Barbaresco",)))
+
+
+def test_a_newer_liking_of_tannic_wines_answers_it(ask):
+    later = said("I like them tannic", aspect_kind="word", term="tannic")
+    remarks = [dated(TOO_TANNIC, "2025-03-01"), dated(later, "2026-12-01")]
+    assert "Very tannic" not in str(ask("wagyu steak", said=remarks, only=("Osprey Barbaresco",)))

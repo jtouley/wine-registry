@@ -84,7 +84,7 @@ def _answer(
 ) -> dict[str, Any]:
     dishes, now = question.reading.dishes, question.now
     judged, unjudged = judge_bottles(con, choice, dishes, question.tastes, now, places)
-    said = Said(con, places, question.limits, now, choice.is_named)
+    said = Said(con, places, question.limits, now, choice.named)
     for bottle in judged:
         heard = said.of(bottle["_facts"], as_wine(bottle["_facts"], places))
         # What they name this time goes before what they said before.

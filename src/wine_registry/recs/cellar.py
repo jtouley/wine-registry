@@ -147,7 +147,7 @@ class Choice:
     too_long: list[str] = field(
         default_factory=list
     )  # bottles that would be here, had they not stood open so long
-    is_named: bool = False  # the bottles are only those they named
+    named: list[str] = field(default_factory=list)  # the names the bottles are kept to
 
 
 def choose(
@@ -265,7 +265,7 @@ def _by_name(
     if here:
         choice.bottles = [b for b in choice.bottles if any(known.fits(n, b) for n in here)]
         choice.limits.append(f"Kept to {_listed(here)}.")
-        choice.is_named = True
+        choice.named = here
     if unwanted:
         choice.bottles = [b for b in choice.bottles if not any(known.fits(n, b) for n in unwanted)]
         choice.limits.append(f"Left out: {_listed(unwanted)}.")
