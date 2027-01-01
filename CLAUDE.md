@@ -58,12 +58,8 @@ copy-paste, dead code, a test module importing another (shared setup goes in `te
 `make sprawl` adds fixtures no test uses. A fixed finding still listed in a baseline fails too: `make sprawl-update` drops it. Adding one
 takes `make sprawl-accept-new`, said why in the PR.
 
-`make lint`, `make validate-odcs`. Which tests to run before a push is in the shared working agreement; if you can't read
-it, run `make test`. CI runs them all. A change to the models, the ontology or the engines is also run on a real lake
-(with `make fetch` done), and the PR says what came out. A change whose quality is "how often is it right" (matching,
-label reading) is measured on held-out examples, not argued.
-
-One review round and one fix round per PR.
+Run `make lint` and `make validate-odcs`. The full test command is `make test`. For model, ontology or engine changes,
+also run on a real lake after `make fetch` and report results in the PR.
 
 Branches are `<type>/<topic>`; PR titles `Area: what changed`, under 72 characters; no notes, scratch files or local paths in
 the tree.
