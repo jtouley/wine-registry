@@ -90,22 +90,63 @@ also when you know the app and have it connected. Somebody may have sent you the
 ## Another version of the server
 
 From the day it is online, only the running server makes and sends the tables: no `wine-registry sync` from another computer.
-Whoever puts a new version online keeps this order:
+
+The scripts in `scripts/online/` do the steps. Run them in a clone of this repository, on a computer whose Hugging Face key
+may change the Space. `NEW` is the new version's commit, on `main`, all 40 characters. `ZONE` is your time zone, such as
+`Europe/Paris`. `BEFORE` is a file outside the clone: it lists the dataset's files, so it does not belong in git.
 
 1. Try the new version on a copy of the lake, and compare its tables with those in the dataset. Send nothing.
-2. Ask the running server one question. If the answer says that something is not in the dataset yet, wait.
-3. Pause the Space. A server that is only told to stop finishes its tables first, and could send old ones over the new.
-4. Write down the dataset's commit and how many lines and bottles it has.
-5. Put the new version's commit into the Space's Dockerfile and start the Space. The server fetches everything, makes
-   its tables from every line and sends them once. Until then it answers from the old ones, or says that it needs a
-   minute or two.
-6. Compare with step 4, only reading, and once more ten minutes later: still private, and no line gone.
+2. Check the new version out, and do a dry run. It changes nothing online. "build and send them first" is expected for a
+   newer version: its server makes the tables itself.
 
-**Back to an older version** is the same way. Before the start in step 5, also set the secret
-`WINE_REGISTRY_OWNS_TABLES` to `yes`: without it the older version leaves the tables of the newer one. With it, it
-replaces them and says so in its log. Nothing recorded is lost. If the newer version recorded something of a kind that
-the older one doesn't know and can't build with, its answers say so. Take the secret away once you are on a newer
-version again. Connected apps stay connected either way.
+   ```bash
+   git fetch origin && git checkout --detach NEW && uv sync --frozen
+   .venv/bin/python scripts/online/go_online.py --commit NEW --time-zone ZONE
+   ```
+
+3. Ask the running server one question, and read its log: `.venv/bin/python scripts/online/logs.py`. If either says that
+   something is not in the dataset yet, wait.
+4. Pause the Space in its settings. A server that is only told to stop finishes its tables first, and could send old ones
+   over the new. `.venv/bin/python scripts/online/stage.py` has to say `PAUSED`.
+5. Write down what the dataset holds: `.venv/bin/python scripts/online/count.py save BEFORE`.
+6. Put it online. The server fetches everything, makes its tables from every line and sends them once. Until then it
+   answers from the old ones, or says that it needs a minute or two.
+
+   ```bash
+   .venv/bin/python scripts/online/go_online.py --commit NEW --time-zone ZONE --another-version --go
+   ```
+
+7. Once `stage.py` says `RUNNING`, compare. The log has to show the tables sent and no `Traceback`, every line of the look
+   from outside has to be `ok`, and no earlier line or photo may be gone. Compare once more ten minutes later.
+
+   ```bash
+   .venv/bin/python scripts/online/logs.py
+   .venv/bin/python scripts/online/look_from_outside.py <the Space's address>
+   .venv/bin/python scripts/online/count.py check BEFORE
+   ```
+
+`scripts/online/restart.py` restarts the Space and watches until it answers. It has no dry run.
+
+**The way back** is to the version before, when the Space ends in an error, the look from outside is not all `ok`, no new
+tables arrive, the log has a `Traceback`, or counts differ though nobody added anything. `OLD` is that version's commit.
+
+1. Run `.venv/bin/python scripts/online/count.py check BEFORE`. If the newer version recorded something of a kind that the older one doesn't know and can't
+   build with, don't go back: fix forward. The script counts the lines that commit `16e4651` and older cannot read.
+2. Pause the Space.
+3. Run `git checkout --detach OLD && uv sync --frozen`. A version from before `scripts/online/` doesn't have the scripts.
+   Put them beside it, where git overlooks them, and remove the folder before you check out another version:
+
+   ```bash
+   git restore --source=origin/main --worktree scripts/online
+   echo scripts/online/ >> .git/info/exclude
+   ```
+
+4. Run `.venv/bin/python scripts/online/go_online.py --commit OLD --time-zone ZONE --another-version --go`. It sets the secret
+   `WINE_REGISTRY_OWNS_TABLES` to `yes`: without it the older version leaves the tables of the newer one. With it, it
+   replaces them and says so in its log. The next newer version put online this way takes the secret away again.
+5. Once it says `RUNNING`, run the check of step 1 again.
+
+Nothing recorded is lost either way, and connected apps stay connected.
 
 ## What a stranger can do
 
