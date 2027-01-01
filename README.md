@@ -91,12 +91,12 @@ or update, see [docs/CLI.md](docs/CLI.md).
 
 ## What you can ask
 
-"What should I open next?", "Where is that Riesling?", "We drank it yesterday", "No, that was the other one", "I ordered
+"What should I open next?", "What goes with the salmon?", "Where is that Riesling?", "We drank it yesterday", "No, that was the other one", "I ordered
 twelve of these", "They came, one was broken".
 
 | For | Tools |
 |---|---|
-| Finding and choosing | `query_cellar`, `get_drink_now_queue`, `look_up_wine`, `explain_bottle` (where each fact is from) |
+| Finding and choosing | `query_cellar`, `pair_with_food`, `get_drink_now_queue`, `look_up_wine`, `explain_bottle` (where each fact is from) |
 | Adding and changing | `read_photo`, `add_bottle`, `ingest_bottle_photo`, `update_bottle`, `log_tasting_event`, `take_back` |
 | Orders and shops | `add_order`, `update_order`, `get_orders`, `find_wine_shops` (United States, [needs a listing](docs/DATA_SOURCES.md#wine-shops)) |
 | What you think, and the web | `note_taste`, `what_they_said`, `save_web_pages` |
@@ -115,7 +115,8 @@ dataset (edit it on Hugging Face, then restart the Space). It holds your
 
 ## What it can't do yet
 
-- **No food pairing tool.** The assistant may choose from your bottles, by its own judgement.
+- **Food pairing goes by rules.** It names at most three of your bottles for a dish or a taste ("something crisp"), by what such
+  wines are usually like and by what you said you like. Nobody has tasted your bottle for it, and it is no advice on what to buy.
 - **No similar wines, and no advice on what to buy**, a mixed case included.
 - **No judging a shop shelf.** It can say which wine each label in a photo is.
 - **A photo you drop into the chat is not kept.** The bottle is recorded from what the assistant read. On a computer you can

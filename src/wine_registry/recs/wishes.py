@@ -47,6 +47,7 @@ class Limits:
     max_price_usd: float | None = None
     not_colours: tuple[str, ...] = ()
     not_sweetness: tuple[str, ...] = ()
+    colours: tuple[str, ...] = ()  # the colours named, when more than one: "red or white"
 
     @property
     def said_of_sweetness(self) -> str:
@@ -61,6 +62,21 @@ def checked(limits: Limits) -> Limits:
         if value is not None and value not in contracts.enum("dim_wines", trait):
             raise ValueError(f"{trait} is one of {', '.join(contracts.enum('dim_wines', trait))}")
     return limits
+
+
+def both(asked: Limits, said: Limits) -> Limits:
+    """What was given as an option wins over the words."""
+    return Limits(
+        colour=asked.colour or said.colour,
+        sparkling=said.sparkling if asked.sparkling is None else asked.sparkling,
+        sweetness=asked.sweetness or said.sweetness,
+        not_sweetness=() if asked.sweetness else said.not_sweetness,
+        only=asked.only or said.only,
+        leave_out=(*asked.leave_out, *said.leave_out),
+        max_price_usd=said.max_price_usd if asked.max_price_usd is None else asked.max_price_usd,
+        not_colours=asked.not_colours or (() if asked.colour else said.not_colours),
+        colours=asked.colours or said.colours,
+    )
 
 
 @dataclass(frozen=True)
@@ -536,4 +552,9 @@ def _limits(said: Sequence[_Said]) -> Limits:
         leave_out=tuple(values("country", refused=True)),
         not_colours=tuple(unwanted),
         not_sweetness=tuple(not_sweet if not sweetness else () if is_any else others),
+        colours=_if_several(wanted),
     )
+
+
+def _if_several(wanted: Sequence[str]) -> tuple[str, ...]:
+    return tuple(wanted) if len(wanted) > 1 else ()

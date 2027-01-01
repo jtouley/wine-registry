@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime
 from functools import partial
 from pathlib import Path
@@ -324,17 +324,24 @@ def check_limit(limit: int) -> None:
 
 
 def drink_now(
-    con: duckdb.DuckDBPyConnection, *, limit: int = 10, style: str | None = None, by_date: bool = False
+    con: duckdb.DuckDBPyConnection,
+    *,
+    limit: int = 10,
+    style: str | None = None,
+    by_date: bool = False,
+    but: Collection[str] = (),
 ) -> list[dict[str, Any]]:
     """The queue, most urgent first. `style` is a colour, 'sparkling', a grape, a place, or words of a wine. `by_date` goes by the last
     year to drink it alone, whatever else speaks for a bottle, such as being open or badly stored.
+
+    `but` are bottle_ids to leave out, such as those that have stood open too long.
 
     Beside drink_by it says whether that year is an estimate: it can be one when the owner stated the peak.
     """
     check_limit(limit)
     tests = _tests(style=style).values()
     bottles = {b["bottle_id"]: b for b in _all_bottles(con)}
-    kept = [i for i, b in bottles.items() if all(test(b) for test in tests)]
+    kept = [i for i, b in bottles.items() if i not in but and all(test(b) for test in tests)]
     queued = rows(
         con,
         "SELECT q.*, c.storage_name, c.no_year_on_record, c.facts_from_the_web FROM mart_drink_now AS q"
