@@ -84,7 +84,7 @@ def _answer(
 ) -> dict[str, Any]:
     dishes, now = question.reading.dishes, question.now
     judged, unjudged = judge_bottles(con, choice, dishes, question.tastes, now, places)
-    said = Said(con, places, question.limits, now)
+    said = Said(con, places, question.limits, now, choice.is_named)
     for bottle in judged:
         heard = said.of(bottle["_facts"], as_wine(bottle["_facts"], places))
         # What they name this time goes before what they said before.
@@ -114,22 +114,31 @@ def _answer(
         and b["_how_well"] != POOR
         and (not shown or steps.suits_the_food(b) > best)
     ]
+    said_elsewhere = bool(left_out or over or unjudged or choice.too_long)
     answer = {
         "wines": [_entry(b) for b in shown],
-        "nothing_suits": None if shown else "No bottle here really suits this." if sound else _none(choice),
+        "nothing_suits": None if shown else _none(choice, sound, ranked, said_elsewhere),
         "comes_nearest": [] if shown else [_entry(b) for b in sound[:1]],
         "left_out_by_their_words": [
             f"{quoted(b['display_name'])}: {b['_heard'].against}" for b in left_out[:most]
         ],
         "may_be_over": [_entry(b) for b in over[:most]],
         "not_judged": [f"{quoted(b['display_name'])}: {b['reason']}" for b in unjudged[:most]],
+        "open_too_long": choice.too_long,
         "kept_to": choice.limits,
         "remarks": [*question.remarks, *choice.remarks],
     }
     return {k: v for k, v in answer.items() if v not in (None, [])}
 
 
-def _none(choice: Choice) -> str:
+def _none(choice: Choice, sound: Sequence[Any], ranked: Sequence[Any], said_elsewhere: bool) -> str | None:
+    """Why no wine is named. None where another key of the answer says why."""
+    if sound:
+        return "No bottle here really suits this."
+    if said_elsewhere:
+        return None
+    if ranked:
+        return "No bottle here really suits this."
     return "No bottle here is what they asked for." if choice.limits else "There is no bottle here to name."
 
 

@@ -47,6 +47,7 @@ class Limits:
     max_price_usd: float | None = None
     not_colours: tuple[str, ...] = ()
     not_sweetness: tuple[str, ...] = ()
+    colours: tuple[str, ...] = ()  # the colours named, when more than one: "red or white"
 
     @property
     def said_of_sweetness(self) -> str:
@@ -74,6 +75,7 @@ def both(asked: Limits, said: Limits) -> Limits:
         leave_out=(*asked.leave_out, *said.leave_out),
         max_price_usd=said.max_price_usd if asked.max_price_usd is None else asked.max_price_usd,
         not_colours=asked.not_colours or (() if asked.colour else said.not_colours),
+        colours=asked.colours or said.colours,
     )
 
 
@@ -550,4 +552,9 @@ def _limits(said: Sequence[_Said]) -> Limits:
         leave_out=tuple(values("country", refused=True)),
         not_colours=tuple(unwanted),
         not_sweetness=tuple(not_sweet if not sweetness else () if is_any else others),
+        colours=_if_several(wanted),
     )
+
+
+def _if_several(wanted: Sequence[str]) -> tuple[str, ...]:
+    return tuple(wanted) if len(wanted) > 1 else ()

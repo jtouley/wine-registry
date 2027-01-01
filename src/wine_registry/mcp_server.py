@@ -2055,7 +2055,8 @@ def get_drink_now_queue(
     """What to open first, such as reds to use up: open bottles, storage risks, then the nearest end of a window, each with
     its last year to drink, or the reason when it is open or has none. A bottle without a window is no reason to wait. White and red
     are one call each. With a dish, or a taste such as "something crisp", use pair_with_food: this goes by the years alone and
-    not by what they like. A bottle open for more than a few days isn't here. facts_from_the_web are from the pages they name.
+    not by what they like. A bottle open for more than a few days isn't in the queue: open_too_long names it.
+    facts_from_the_web are from the pages they name.
     """
 
     def queue(reading: finished.Reading) -> dict[str, Any]:
@@ -2063,9 +2064,12 @@ def get_drink_now_queue(
         found = queries.drink_now(
             reading.con, limit=limit, style=style_filter, by_date=by_date_only, but=stale
         )
+        every = queries.drink_now(reading.con, limit=queries.MOST, style=style_filter) if stale else []
+        left = list(dict.fromkeys(stale[b["bottle_id"]] for b in every if b["bottle_id"] in stale))
         asked = {"style": style_filter}
         none = queries.nothing_found(reading.con, **asked) | queries.also_on_order(reading.con, **asked)
-        return {"queue": queries.queue_for_people(found), **({} if found else none)}
+        said = {"open_too_long": left} if left else {}
+        return {"queue": queries.queue_for_people(found), **said, **({} if found else none)}
 
     return _read(queue)
 
@@ -2105,8 +2109,8 @@ def pair_with_food(
     `wines` are at most three, the best first: by what suits the food, then by what they said they like, and only between
     wines equal in both by which should go first. `why` is one reason, in their own words where they have any; `but` is what
     speaks against it. how_well comes from rules for such dishes and such wines: nobody has tasted that bottle for it. The
-    times to take a bottle out or decant it are estimates. A bottle open for more than a few days isn't here. `question`: what
-    is missing before a bottle can be named.
+    times to take a bottle out or decant it are estimates. A bottle open for more than a few days isn't offered:
+    open_too_long names it. `question`: what is missing before a bottle can be named.
     """
 
     def suited(reading: finished.Reading) -> dict[str, Any]:
@@ -2122,7 +2126,8 @@ def _colours_allowed(colours: Collection[str]) -> dict[str, Any]:
     """One colour is what they want; of several, the others are what they don't."""
     if len(colours) < 2:
         return {"colour": next(iter(colours), None)}
-    return {"not_colours": tuple(c for c in contracts.enum("dim_wines", "colour") if c not in colours)}
+    others = tuple(c for c in contracts.enum("dim_wines", "colour") if c not in colours)
+    return {"not_colours": others, "colours": tuple(colours)}
 
 
 @mcp.tool(title="What is on order", annotations=READ)

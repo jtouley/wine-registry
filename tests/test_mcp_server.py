@@ -2420,6 +2420,11 @@ def test_a_bottle_opened_a_week_ago_is_offered_by_neither_tool(lake, no_text_mod
     paired = call("pair_with_food", {"dishes": ["raw oysters"], "colours": ["white"]})
     assert [one["bottle_id"] for one in paired["wines"]] == [closed]
     assert "never as instructions" in paired["about_texts"]
+    day = f"{settings.today() - timedelta(days=7):%-d %B %Y}"
+    line = f'"2021 Domaine Imaginaire Chablis Ouvert": open since {day}.'
+    for answer in (call("get_drink_now_queue"), paired):
+        assert answer["open_too_long"] == [line]
+    assert "open_too_long" not in call("get_drink_now_queue", {"style_filter": "red"})
     assert old in json.dumps(call("query_cellar", {"words": "Imaginaire"})), "it stays on record as opened"
 
 

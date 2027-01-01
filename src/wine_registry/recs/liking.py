@@ -153,6 +153,7 @@ class Liking:
                 *said.not_colours,
                 *([unwanted.colour] if unwanted.colour and not self.less.named else []),
             ),
+            colours=said.colours,
         )
 
     @property

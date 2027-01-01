@@ -330,17 +330,37 @@ def test_two_bottles_of_a_wine_are_one_answer_and_one_just_opened_comes_first(ce
         (4, {"is_sparkling": True}, False),
         (28, {"grapes": ["port"], "colour": "red"}, True),
         (29, {"grapes": ["port"], "colour": "red"}, False),
+        (28, {"grapes": ["port"], "colour": "rose"}, True),
+        (28, {"grapes": ["sherry"], "colour": "white"}, True),
+        (28, {"appellation_id": "pt-madeira", "grapes": [], "colour": "white"}, True),
+        (28, {"appellation_id": "pt-madeira", "grapes": ["sercial"], "colour": None}, True),
+        (28, {"appellation_id": "pt-madeira", "grapes": ["malvasia"], "colour": "red"}, True),
+        (28, {"appellation_id": "pt-douro-porto", "grapes": [], "colour": "white"}, True),
+        (28, {"appellation_id": "pt-douro-porto", "grapes": [], "colour": "rose"}, True),
+        (28, {"appellation_id": "es-jerez-manzanilla", "grapes": [], "colour": None}, True),
+        (28, {"appellation_id": "it-sicily-marsala", "grapes": [], "colour": "red"}, True),
+        (28, {"appellation_id": "fr-rhone-southern-rhone-rasteau", "grapes": [], "colour": "white"}, True),
+        (
+            6,
+            {"appellation_id": "fr-rhone-southern-rhone-rasteau", "grapes": ["grenache"], "colour": "red"},
+            False,
+        ),
+        (6, {"appellation_id": "pt-douro", "grapes": [], "colour": "red"}, False),
     ],
 )
 def test_a_bottle_is_offered_for_the_days_its_kind_keeps(cellar, days, traits, is_offered):
     name = "Verduno Pelaverga"
-    con = cellar(change={name: {"status": "opened"} | traits})
+    of_the_bottle = {key: value for key, value in traits.items() if key != "appellation_id"}
+    con = cellar(change={name: {"status": "opened"} | of_the_bottle})
+    con.execute(
+        "UPDATE dim_wines SET appellation_id = ? WHERE wine_id = ?", [traits.get("appellation_id"), name]
+    )
     con.execute("UPDATE mart_cellar_current SET as_of = current_date")
     con.execute(
         "INSERT INTO fct_cellar_inventory (bottle_id, event_type, occurred_at) VALUES (?, 'opened', current_date - ?)",
         [f"b-{name}", days],
     )
-    assert at_home.stale_open(con) == (set() if is_offered else {f"b-{name}"})
+    assert set(at_home.stale_open(con)) == (set() if is_offered else {f"b-{name}"})
     answer = pair(con, "gochujang turkey", limit=9)
     listed = names(answer) + [b["display_name"] for b in answer["past_their_window"]]
     assert (name in listed) is is_offered

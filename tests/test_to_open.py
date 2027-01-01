@@ -264,3 +264,120 @@ def test_a_wine_they_liked_with_a_complaint_goes_after_one_without(ask):
     answer = ask("raw oysters", said=remarks, only=("Wren Chablis", "Finch Chablis"))
     assert named(answer) == ["Finch Chablis", "Wren Chablis"]
     assert "too soft" in " ".join(answer["wines"][1]["but"])
+
+
+# --- what they ask for now, and what they said last -----------------------------------------------------------------
+
+
+def disliked(kind: str, name: str, words: str) -> dict[str, Any]:
+    return said(words, aspect_kind=kind, term=name, feeling="disliked")
+
+
+def dated(row: dict[str, Any], day: str) -> dict[str, Any]:
+    return row | {"said_on": day, "noted_at": f"{day} 18:00:00"}
+
+
+CHABLIS = ("Wren Chablis", "Finch Chablis")
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {"asked": Limits(only=("Chardonnay",))},
+        {"asked": Limits(only=("Chablis",))},
+        {"feel_like": "a Chardonnay"},
+    ],
+    ids=["only_from a grape", "only_from a place", "feel_like"],
+)
+def test_a_grape_they_ask_for_now_is_not_emptied_by_an_older_dislike(ask, asked):
+    remark = disliked("grape", "chardonnay", "I don't like Chardonnay")
+    answer = ask("raw oysters", said=[remark], only=CHABLIS, **asked)
+    assert set(named(answer)) == set(CHABLIS) and "nothing_suits" not in answer
+    assert all("I don't like Chardonnay" in " ".join(b["but"]) for b in answer["wines"])
+    unasked = ask("raw oysters", said=[remark], only=CHABLIS)
+    assert not named(unasked) and unasked["left_out_by_their_words"]
+    assert "what they asked for" not in str(unasked)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        {"asked": Limits(colour="white")},
+        {"feel_like": "red or white"},
+        {"asked": Limits(only=("Chardonnay",))},
+    ],
+    ids=["one colour", "two colours", "a grape of that colour"],
+)
+def test_a_colour_they_ask_for_now_is_offered_with_the_old_remark_as_a_doubt(ask, question):
+    remark = disliked("style", "white", "I don't like white wine")
+    answer = ask("raw oysters", said=[remark], only=CHABLIS, **question)
+    assert set(named(answer)) == set(CHABLIS)
+    assert "I don't like white wine" in " ".join(answer["wines"][0]["but"])
+
+
+def test_a_colour_they_refuse_asks_for_no_other(ask):
+    remark = disliked("style", "white", "I don't like white wine")
+    answer = ask("raw oysters", said=[remark], only=CHABLIS, asked=Limits(not_colours=("rose",)))
+    assert not named(answer)
+
+
+def test_of_one_wine_they_spoke_against_it_is_not_called_unasked_for(ask):
+    flat = of("Finch Chablis", "Tired and dull", "disliked")
+    answer = ask("raw oysters", said=[flat], only=("Finch Chablis",), asked=Limits(only=("Chablis",)))
+    assert "what they asked for" not in str(answer) and answer["left_out_by_their_words"]
+
+
+LOVES_TANNIN = said("I love big tannic reds now", aspect_kind="axis", term="tannin", amount="a_lot")
+
+
+def test_a_newer_word_on_tannin_goes_before_an_older_one(ask):
+    old, new = dated(TOO_TANNIC, "2025-03-01"), dated(LOVES_TANNIN, "2026-12-01")
+    answer = ask("wagyu steak", said=[old, new], only=("Osprey Barbaresco",))
+    assert "Too much tannin" not in str(answer) and "Very tannic" not in str(answer)
+    back = ask(
+        "wagyu steak",
+        said=[dated(TOO_TANNIC, "2026-12-01"), dated(LOVES_TANNIN, "2025-03-01")],
+        only=("Osprey Barbaresco",),
+    )
+    assert "Very tannic" in str(back)
+
+
+def test_a_newer_liking_of_one_wine_goes_before_an_older_complaint_of_it(ask):
+    about = {"aspect_kind": "word", "term": "crisp", "amount": "a_little", "wine_ids": ["Wren Chablis"]}
+    thin = said("a bit thin", subject="Wren Chablis", feeling="disliked", **about)
+    loved = of("Wren Chablis", "Loved it tonight", "liked")
+    remarks = [dated(thin, "2025-03-01"), dated(loved, "2026-12-01")]
+    [wine] = ask("raw oysters", said=remarks, only=("Wren Chablis",))["wines"]
+    assert "Loved it tonight" in wine["why"] and "a bit thin" not in str(wine)
+    later = [dated(thin, "2026-12-01"), dated(loved, "2025-03-01")]
+    assert "a bit thin" in str(ask("raw oysters", said=later, only=("Wren Chablis",))["wines"][0]["but"])
+
+
+def test_an_old_complaint_of_a_wine_since_loved_gives_it_no_warning(ask):
+    harsh = TOO_TANNIC | {
+        "aspect_id": "harsh",
+        "subject": "Osprey Barbaresco",
+        "wine_ids": ["Osprey Barbaresco"],
+    }
+    loved = of("Osprey Barbaresco", "Loved it tonight", "liked")
+    remarks = [dated(harsh, "2025-03-01"), dated(loved, "2026-12-01")]
+    assert "Very tannic" not in str(ask("wagyu steak", said=remarks, only=("Osprey Barbaresco",)))
+
+
+# --- bottles that stood open too long -------------------------------------------------------------------------------
+
+
+def test_a_bottle_left_out_for_being_open_too_long_is_named(ask):
+    opened = {"Merle Morgon": "2026-12-01"}
+    change = {"Merle Morgon": {"status": "opened"}}
+    line = '"Merle Morgon": open since 1 December 2026.'
+    only_red = ("Merle Morgon", "Wren Chablis")
+    for question in ({"feel_like": "a red"}, {"asked": Limits(only=("Morgon",))}):
+        answer = ask("roast chicken", only=only_red, opened=opened, change=change, **question)
+        assert answer["open_too_long"] == [line]
+        assert "what they asked for" not in str(answer)
+    assert "open_too_long" not in ask(
+        "raw oysters", feel_like="a white", only=only_red, opened=opened, change=change
+    )
+    unknown = ask("roast chicken", only=("Merle Morgon",), change=change)
+    assert unknown["open_too_long"] == ['"Merle Morgon": open, no day on record.']
