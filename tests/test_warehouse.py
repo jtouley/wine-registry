@@ -2608,6 +2608,7 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
         stage_corpus(*args)
 
     monkeypatch.setattr(warehouse, "_run_dbt", run)
+    monkeypatch.setattr(warehouse.Unchanged, "without_dbt", lambda *_, **__: False)  # dbt is asked, to see
     monkeypatch.setattr(corpora, "stage", stage)
     with pytest.raises(DbtWouldRun) as would:
         warehouse.build(lake, LATER)
@@ -2618,6 +2619,22 @@ def test_the_outside_wines_are_kept_until_the_code_that_makes_them_changes(
     ) == kept
     assert bool(flags) == kept
     assert len(read) == staged
+
+
+@dbt
+def test_a_new_bottle_is_built_without_dbt(
+    built_cellar: BuiltCellar, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    lake = Lake(tmp_path / "lake")
+    shutil.copytree(built_cellar.copy.root, lake.root)
+    lake.append("raw_bottle_events", [event("another", "acquired", 0, "peak")])
+
+    def run(*_: Any) -> None:
+        raise DbtWouldRun
+
+    monkeypatch.setattr(warehouse, "_run_dbt", run)
+    rows = warehouse.build(lake, LATER).rows
+    assert rows["mart_cellar_current"] == built_cellar.second.result.rows["mart_cellar_current"] + 1
 
 
 @dbt

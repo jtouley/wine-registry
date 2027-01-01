@@ -4,7 +4,7 @@ select
     cast("shop_id" as varchar) as "shop_id",
     cast("name" as varchar) as "name",
     cast("category" as varchar) as "category",
-    case when "other_categories" is null or (case when typeof("other_categories") = 'VARCHAR' then false else cast_to_type([cast("other_categories" as varchar[])], ["other_categories"]) = ["other_categories"] end) then cast("other_categories" as varchar[]) else error('other_categories: the file holds a value that is no VARCHAR[], or that as text: write it as one') end as "other_categories",
+    case when "other_categories" is null or (case when typeof("other_categories") = 'VARCHAR' then false when typeof("other_categories") in (typeof(cast(null as varchar[]))) then true else cast_to_type([cast("other_categories" as varchar[])], ["other_categories"]) = ["other_categories"] end) then cast("other_categories" as varchar[]) else error('other_categories: the file holds a value that is no VARCHAR[], or that as text: write it as one') end as "other_categories",
     cast("address" as varchar) as "address",
     cast("town" as varchar) as "town",
     cast("region" as varchar) as "region",

@@ -88,7 +88,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (enum_capability)') else not (value = 0.0) end
           union all
           select 'type_options_json' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE len(list_filter([NULLIF("options_json", 'null')], lambda part: (part IS NOT NULL AND NOT json_type(part) IN ('OBJECT')) OR (part IS NULL))) > 0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE len(list_filter([CASE WHEN json_type("options_json") = 'NULL' THEN NULL ELSE "options_json" END], lambda part: (part IS NOT NULL AND NOT json_type(part) IN ('OBJECT')) OR (part IS NULL))) > 0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (type_options_json)') else not (value = 0.0) end
           union all
           select 'enum_outcome' as rule, cast(value as double) as value
@@ -96,7 +96,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (enum_outcome)') else not (value = 0.0) end
           union all
           select 'type_response_json' as rule, cast(value as double) as value
-          from (select (select count(*) FILTER (WHERE len(list_filter([NULLIF("response_json", 'null')], lambda part: (part IS NOT NULL AND NOT json_type(part) IN ('OBJECT')) OR (part IS NULL))) > 0) from {object})) as measured(value)
+          from (select (select count(*) FILTER (WHERE len(list_filter([CASE WHEN json_type("response_json") = 'NULL' THEN NULL ELSE "response_json" END], lambda part: (part IS NOT NULL AND NOT json_type(part) IN ('OBJECT')) OR (part IS NULL))) > 0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (type_response_json)') else not (value = 0.0) end
       config:
         severity: error

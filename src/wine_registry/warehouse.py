@@ -242,12 +242,14 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         variables,
         environment=_environment(database),
         also=inputs["definitions_sha256"],
+        project=codegen.project(),
     )
     if not run.left_out:
         for leftover in (database, database.with_suffix(".duckdb.wal")):
             leftover.unlink(missing_ok=True)
     known = in_the_background(codegen.tables, "contracts")  # seconds of work, while dbt runs
-    _run_dbt(folder, database, variables, run.flags(), lock)
+    if not run.without_dbt(cwd=folder, timeout=DBT_SECONDS, pass_fds=(lock,)):
+        _run_dbt(folder, database, variables, run.flags(), lock)
     built_at = settings.utcnow()
     new = builds.folder_of(lake) / f"{built_at:%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}"
     new.mkdir()
