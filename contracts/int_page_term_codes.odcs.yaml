@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_page_term_codes
 name: "What each term of a page means"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -38,4 +38,4 @@ schema:
         logicalType: boolean
         physicalType: BOOLEAN
         description: "It says something: a word that is denied does not."
-        customProperties: [{property: expression, value: "is_meant(vocabulary, factor) and (vocabulary = 'word' or factor <> 1 or not only_names_it(term))"}]
+        customProperties: [{property: expression, value: "is_meant(vocabulary, factor) and (vocabulary = 'word' or factor <> 1 or not list_contains($page_mentions, term))"}]

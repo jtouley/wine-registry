@@ -25,9 +25,9 @@ select
     cast(j4."__j4_opened_on" as date) as "fault_opened_on",
     cast(j4."__j4_found_on" as date) as "fault_found_on",
     coalesce(cast(({{ said_of_the_fault("noted_at", "fault_noted_at", "fault_opened_on", "fault_found_on") }}) as boolean), false) as "is_faulty"
-from {{ ref('raw_tasting_notes') }} as src
+from {{ ref('stg_tasting_notes') }} as src
 left join (select "bottle_id" as "__key1", "wine_id" as "__j2_wine_id" from {{ ref('int_bottles') }}) as j2 on src."bottle_id" = j2."__key1"
 left join (select "kind" as "__key1", "id" as "__key2", "noted_at" as "__j3_noted_at" from {{ ref('int_first_lines') }}) as j3 on j3."__key1" = 'tasting' and src."note_id" = j3."__key2"
 left join (select "bottle_id" as "__key1", "noted_at" as "__j4_noted_at", "opened_on" as "__j4_opened_on", "found_on" as "__j4_found_on" from {{ ref('int_faulty_bottles') }}) as j4 on src."bottle_id" = j4."__key1"
 left join (select "bottle_id" as "__key1", true as "__j1_there" from {{ ref('int_bottles') }}) as j1 on src."bottle_id" = j1."__key1"
-where ({{ stands("taken_back") }}) and "is_on_record"
+where (not is_taken_back) and "is_on_record"

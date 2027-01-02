@@ -1,0 +1,43 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: stg_tasting_notes
+name: "Tasting notes, with whether each was taken back"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The tasting notes as logged, and whether each was taken back."
+  usage: "Read it instead of raw_tasting_notes where only the notes that count are wanted: not is_taken_back."
+  limitations: "Private, as the notes are."
+schema:
+  - name: stg_tasting_notes
+    physicalName: stg_tasting_notes
+    physicalType: view
+    logicalType: object
+    description: "One row per tasting."
+    dataGranularityDescription: "One row per note_id."
+    customProperties:
+      - {property: layer, value: staging}
+      - {property: source, value: raw_tasting_notes}
+    properties:
+      - {name: note_id, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: bottle_id}
+      - {name: wine_id}
+      - {name: opened_at}
+      - {name: recorded_at, required: true}
+      - {name: photo_sha256}
+      - {name: photo_label}
+      - {name: acidity}
+      - {name: minerality}
+      - {name: tannin}
+      - {name: oak_perception}
+      - {name: finish_length}
+      - {name: personal_score_10}
+      - {name: note_text}
+      - {name: would_rebuy}
+      - {name: paired_dish}
+      - {name: own_bottle}
+      - {name: venue}
+      - {name: menu_price_usd}
+      - {name: menu_price_for}
+      - {name: is_taken_back, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It was taken back, so it counts nowhere. A line that says nothing of it was not.", customProperties: [{property: sourceField, value: taken_back}, {property: default, value: false}]}

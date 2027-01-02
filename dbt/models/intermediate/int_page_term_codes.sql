@@ -8,7 +8,7 @@ select
     cast(j1."__j1_code" as varchar) as "code",
     cast(j1."__j1_effect" as double) as "effect",
     cast((effect * factor) as double) as "moves",
-    cast((({{ is_meant("vocabulary", "factor") }}) and (vocabulary = 'word' or factor <> 1 or not ({{ only_names_it("term") }}))) as boolean) as "counts"
+    cast((({{ is_meant("vocabulary", "factor") }}) and (vocabulary = 'word' or factor <> 1 or not list_contains({{ covenant_setting_list(var("page_mentions"), "page_mentions", "VARCHAR[]") }}, term))) as boolean) as "counts"
 from {{ ref('int_page_terms') }} as src
 left join (select "vocabulary" as "__key1", "term" as "__key2", "axis" as "__j1_axis", "code" as "__j1_code", "effect" as "__j1_effect" from {{ ref('int_tasting_terms') }}) as j1 on src."vocabulary" = j1."__key1" and src."term" = j1."__key2"
 where "counts"

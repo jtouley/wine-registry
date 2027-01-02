@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_contradictions
 name: "Events that contradict others"
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: wine
 description:
@@ -38,6 +38,7 @@ schema:
         description: "What is wrong with it."
       - {name: is_possible, required: true, description: "It counts all the same."}
       - {name: settled_type, description: "What became of the order."}
+      - {name: came_to, logicalType: string, physicalType: VARCHAR, required: true, description: "What became of the order, in words.", customProperties: [{property: sourceField, value: settled_type}, {property: mapped, value: {map: {acquired: arrived, arrived_broken: came broken}, otherwise: was cancelled}}, {property: default, value: was cancelled}]}
       - name: is_settled_otherwise
         logicalType: boolean
         physicalType: BOOLEAN
@@ -52,7 +53,7 @@ schema:
         logicalType: string
         physicalType: VARCHAR
         description: "The event that it contradicts, in words."
-        customProperties: [{property: expression, value: "case contradiction when 'after_the_end' then replace(end_type, '_', ' ') || ' on ' when 'settled_otherwise' then order_came_to(settled_type) || ' on ' end"}]
+        customProperties: [{property: expression, value: "case contradiction when 'after_the_end' then replace(end_type, '_', ' ') || ' on ' when 'settled_otherwise' then came_to || ' on ' end"}]
       - name: other_day
         logicalType: timestamp
         physicalType: TIMESTAMP

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_tasting_notes
 name: Tasting notes by wine
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: wine
 description:
@@ -18,8 +18,8 @@ schema:
     dataGranularityDescription: "One row per note_id."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: raw_tasting_notes}
-      - {property: filter, value: "stands(taken_back)"}
+      - {property: source, value: stg_tasting_notes}
+      - {property: filter, value: not is_taken_back}
       - {property: keep, value: [is_on_record]}
       - {property: joins, value: {bottle: {model: int_bottles, "on": {bottle_id: bottle_id}}, first_line: {model: int_first_lines, "on": {kind: {value: tasting}, id: note_id}}, fault: {model: int_faulty_bottles, "on": {bottle_id: bottle_id}}}}
     properties:

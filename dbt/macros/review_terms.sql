@@ -42,11 +42,6 @@
     ({{ vocabulary }} <> 'word' or {{ factor }} = 1)
 {%- endmacro %}
 
-{#- The words of a page that only name the acidity say nothing of how much there is, unless they deny it. -#}
-{% macro only_names_it(term) -%}
-    {{ term }} in ({{ listed(var("page_mentions")) }})
-{%- endmacro %}
-
 {#- The code of what the terms of a text come to: "acidity+" or "acidity-" by the sum of those of that axis, and "taste:citrus",
     "sweet:off dry" or "made:lees" for a word of `portrait` in ontology/tasting_taxonomy.yaml. -#}
 {% macro said_as(vocabulary, axis, code, moved) -%}

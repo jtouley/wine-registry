@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_spans
 name: "Since when and until when a bottle was here"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -40,7 +40,7 @@ schema:
         logicalType: timestamp
         physicalType: TIMESTAMP
         description: "Since when it was here, UTC. Null when nobody said."
-        customProperties: [{property: expression, value: "case when came_with_an_order then arrived_at when not was_ordered then day_begins(bought_on) end"}]
+        customProperties: [{property: expression, value: "case when came_with_an_order then arrived_at when not was_ordered then cast(bought_on as timestamp) at time zone $time_zone at time zone 'UTC' end"}]
       - name: settled_place
         logicalType: integer
         physicalType: INTEGER

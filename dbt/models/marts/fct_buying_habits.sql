@@ -19,4 +19,4 @@ select
     cast(src."to_confirm" as varchar) as "to_confirm"
 from {{ ref('raw_buying_habits') }} as src
 left join (select "appellation_id" as "__key1", "name" as "__j1_name" from {{ ref('dim_appellations') }}) as j1 on src."place" = j1."__key1"
-where ({{ stands("taken_back") }}) and exists (select 1 from {{ ref('int_buying_standing') }} as m1 where m1."statement_id" = src."statement_id")
+where (not taken_back) and exists (select 1 from {{ ref('int_buying_standing') }} as m1 where m1."statement_id" = src."statement_id")

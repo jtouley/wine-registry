@@ -26,4 +26,4 @@ select
     cast((coalesce(last_maker, case when publisher_kind = 'producer' then ({{ clean("publisher") }}) end)) as varchar) as "maker",
     cast(src."about" as varchar) as "about"
 from {{ ref('raw_web_facts') }} as src
-where read_as = 'page' and ({{ stands("taken_back") }})
+where read_as = 'page' and taken_back is not true

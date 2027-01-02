@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_bottle_entries
 name: "What says that a bottle was here"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -18,7 +18,7 @@ schema:
     dataGranularityDescription: "One row per entry_id."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: [{model: raw_bottle_events, filter: "event_type in ('acquired', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other')", columns: {entry_id: event_id, what: event_type}}, {model: raw_tasting_notes, filter: "stands(taken_back)", columns: {entry_id: note_id}, values: {what: a tasting}}]}
+      - {property: source, value: [{model: raw_bottle_events, filter: "event_type in ('acquired', 'opened', 'consumed', 'gifted', 'corked', 'flawed_premox', 'flawed_other')", columns: {entry_id: event_id, what: event_type}}, {model: stg_tasting_notes, filter: not is_taken_back, columns: {entry_id: note_id}, values: {what: a tasting}}]}
     properties:
       - {name: entry_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, description: "The event or the tasting."}
       - {name: bottle_id, description: "The bottle."}

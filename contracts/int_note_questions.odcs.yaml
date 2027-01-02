@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_note_questions
 name: "Tasting notes on bottles that are not on record"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -18,8 +18,8 @@ schema:
     dataGranularityDescription: "One row per bottle_id."
     customProperties:
       - {property: layer, value: intermediate}
-      - {property: source, value: raw_tasting_notes}
-      - {property: filter, value: stands(taken_back) and bottle_id is not null}
+      - {property: source, value: stg_tasting_notes}
+      - {property: filter, value: not is_taken_back and bottle_id is not null}
       - {property: matching, value: [{model: int_bottles, "on": {bottle_id: bottle_id}, rows: drop}, {model: int_mistaken_bottles, "on": {bottle_id: bottle_id}, rows: drop}]}
       - {property: grain, value: [bottle_id]}
     properties:

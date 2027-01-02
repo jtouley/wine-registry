@@ -7,7 +7,7 @@ select
     cast(bool_or(src."ends_an_order") as boolean) as "came_with_an_order",
     cast(min(src."occurred_at") filter (where src."ends_an_order") as timestamp) as "arrived_at",
     cast(last(src."purchase_date" order by src."place" asc, src."event_id" asc, src."purchase_date" asc) filter (where src."names_a_purchase_day") as date) as "bought_on",
-    cast((case when came_with_an_order then arrived_at when not was_ordered then ({{ day_begins("bought_on") }}) end) as timestamp) as "acquired_at",
+    cast((case when came_with_an_order then arrived_at when not was_ordered then cast(bought_on as timestamp) at time zone {{ covenant_setting(var("time_zone"), "time_zone", "VARCHAR") }} at time zone 'UTC' end) as timestamp) as "acquired_at",
     cast(min(src."place") filter (where src."settles_an_order") as integer) as "settled_place",
     cast(first(src."event_type" order by src."place" asc, src."event_id" asc, src."event_type" asc) filter (where src."settles_an_order") as varchar) as "settled_type",
     cast(first(src."occurred_at" order by src."place" asc, src."event_id" asc, src."occurred_at" asc) filter (where src."settles_an_order") as timestamp) as "settled_at",
