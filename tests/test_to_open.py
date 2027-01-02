@@ -653,3 +653,21 @@ def test_what_they_said_in_general_orders_wines_of_a_colour_they_praised_none_of
     events = {"only": ("Quill Aligoté", "Wren Chablis", "Merle Morgon"), "drunk": ("Merle Morgon",)}
     assert named(ask("cheese", said=[red], **events))[0] == "Quill Aligoté"
     assert named(ask("cheese", said=[FULL, red], **events))[0] == "Wren Chablis"
+
+
+@pytest.mark.parametrize(
+    ("question", "first"),
+    [
+        ({"feel_like": "something crisp"}, "Vole Sancerre"),
+        ({"feel_like": "a crisp red"}, "Merle Morgon"),
+        ({"feel_like": "something crisp", "only": ("Merle Morgon",)}, "Merle Morgon"),
+        ({"feel_like": "fresh"}, "Merle Morgon"),
+        ({"feel_like": "light and fresh"}, "Vole Sancerre"),
+        ({"dishes": ("crispy pork",)}, "Merle Morgon"),
+    ],
+    ids=["crisp", "a crisp red", "only reds at home", "fresh", "light and fresh", "crispy food"],
+)
+def test_a_word_said_of_whites_puts_them_before_an_open_red(ask, question, first):
+    question = {"only": ("Merle Morgon", *CRISP_WHITES)} | question
+    events = {"change": OPEN_RED, "opened": {"Merle Morgon": "2026-12-30"}}
+    assert named(ask(*question.pop("dishes", ()), **events, **question))[0] == first
