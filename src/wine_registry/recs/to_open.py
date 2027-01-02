@@ -20,7 +20,7 @@ from .dish import read as read_dish
 from .liking import Liking, Places
 from .liking import read as read_liking
 from .pairing import as_wine, chosen, judge_bottles, one_per_wine
-from .rules import tells_nothing
+from .rules import how_met, tells_nothing
 from .said import Said
 from .wishes import Limits, Taste, both, checked, split_price, to_ask_first
 
@@ -97,6 +97,8 @@ def _answer(
     ranked = one_per_wine(judged)
     most = config()["pairing"]["bottles_named"]
     sound = [b for b in ranked if not b["_is_over"] and not b["_heard"].against]
+    # What they ask for now goes first, then a grape on record before one that is only likely.
+    sound.sort(key=lambda b: (not _is_as_asked(b, question.tastes), "guess" in b["_facts"]))
     shown = [b for b in sound if b["_how_well"] != POOR][:most]
     least = min((steps.suits_the_food(b) for b in shown), default=0)
     left_out = [
@@ -131,6 +133,11 @@ def _answer(
     return {k: v for k, v in answer.items() if v not in (None, [])}
 
 
+def _is_as_asked(bottle: Mapping[str, Any], tastes: Sequence[Taste]) -> bool:
+    """Whether it is all that was asked, and not only somewhat."""
+    return all(how_met(taste, bottle["_facts"]) >= 1 for taste in tastes)
+
+
 def _none(choice: Choice, sound: Sequence[Any], ranked: Sequence[Any], said_elsewhere: bool) -> str | None:
     """Why no wine is named. None where another key of the answer says why."""
     if sound:
@@ -146,6 +153,7 @@ def _entry(bottle: Mapping[str, Any]) -> dict[str, Any]:
     heard, facts = bottle["_heard"], bottle["_facts"]
     why = heard.because or next(iter(bottle["_reasons"] or bottle["reasons"]), None)
     but = [
+        *([facts["guess"]] if "guess" in facts else []),
         *([heard.against] if heard.against else _beside_the_warning(heard.doubts, bottle["_grips"])),
         *([bottle["_grips"]] if bottle["_grips"] else []),
         *_goes_anyway(bottle),
@@ -172,7 +180,7 @@ def _entry(bottle: Mapping[str, Any]) -> dict[str, Any]:
 
 def _beside_the_warning(doubts: Sequence[str], grips: str | None) -> list[str]:
     """The warning says it of tannin already."""
-    return [d for d in doubts if not (grips and d.startswith("A ") and "tannin" in d)]
+    return [d for d in doubts if not (grips and (d in grips or (d.startswith("A ") and "tannin" in d)))]
 
 
 def _goes_anyway(bottle: Mapping[str, Any]) -> list[str]:
@@ -180,7 +188,6 @@ def _goes_anyway(bottle: Mapping[str, Any]) -> list[str]:
     if bottle["drink_status"] != "DRINK_SOON" and bottle["status"] != "opened":
         return []
     heard = bottle["_heard"]
-    is_near = heard.likeness is None or heard.likeness >= config()["pairing"]["good_from"]
-    if heard.level > 0 or (is_near and not heard.doubts):
+    if heard.level > 0 or not heard.is_off_style:
         return []
     return ["It should go soon, but by what you have said it is not your usual style."]

@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
+from itertools import combinations
 from typing import Any
 
 import duckdb
@@ -43,6 +44,7 @@ class Heard:
     because: str | None = None  # what they liked, in their words
     against: str | None = None  # why it is not offered, in their words
     doubts: Sequence[str] = ()
+    is_off_style: bool = False  # what speaks for many wines is against calling it their style
 
     @property
     def taste(self) -> float:
@@ -81,6 +83,11 @@ class Said:
             and a["feeling"] == _DISLIKED
             and not a["corrected_by"]
         ]
+        # A grape or a place praised through wines of some colours counts for those; said in general, for every colour.
+        colours: dict[str, set[str | None]] = {}
+        for a in said:
+            if a["aspect_kind"] in ("grape", "place") and a["term"] and a["feeling"] == _LIKED:
+                colours.setdefault(a["term"], set()).add(a["its_colour"])
         self._of_names = [
             (named, a)
             for a in _last_words(
@@ -88,18 +95,35 @@ class Said:
             )
             for named in read_liking(places, ontology.name(a["aspect_kind"], a["term"]))[0].likes.named
         ]
+        self._praised_in = {
+            named.name: colours[a["term"]]
+            for named, a in self._of_names
+            if a["feeling"] == _LIKED and None not in colours[a["term"]]
+        }
         self._looks = {
             a["term"]: a
-            for a in _last_words((a for a in said if a["aspect_kind"] == "style" and a["term"]), "term")
+            for a in _last_words(
+                _general([a for a in said if a["aspect_kind"] == "style" and a["term"]]), "term"
+            )
             if a["feeling"] == _DISLIKED
         }
-        wanted, unwanted = _wishes(said)
+        wanted, unwanted = _wishes(_general(said))
         self._too_much = read_liking(places, None, ", ".join(unwanted) or None)[0].tastes
         self._tannin = _bothering_tannin(said)
-        self._liked = _likings(places, self._of_wines, self._of_makers, self._of_names, wanted, unwanted)
+        self._liked = _likings(
+            places, self._of_wines, self._of_makers, self._of_names, self._praised_in, wanted, unwanted
+        )
+        # What they say of wine in general, for a wine of a colour that none of those speaks for.
+        self._in_general = read_liking(places, ", ".join(wanted) or None, ", ".join(unwanted) or None)[0]
+        # One liked wine or maker alone makes no style; a grape or a place they like does, and so do two of them.
+        liked = [a for a in (*self._of_wines, *self._of_makers) if a["feeling"] == _LIKED]
+        self._has_style = bool(wanted or unwanted or _speaks_widely(liked)) or any(
+            a["feeling"] == _LIKED for _, a in self._of_names
+        )
 
     def of(self, bottle: Mapping[str, Any], wine: Wine) -> Heard:
-        fits = [fit.points for liking in self._liked if (fit := liking.fit(wine))]
+        counted = [liking for colours, liking in self._liked if not colours or wine.colour in colours]
+        fits = [fit.points for liking in counted or [self._in_general] if (fit := liking.fit(wine))]
         asked = [named for named in self._asked if named.holds(wine)]
         level, because, against, doubts = self._verdict(bottle, wine, asked)
         looks = [(look, a) for look, a in self._looks.items() if look in _looks_of(bottle)]
@@ -107,10 +131,18 @@ class Said:
             against, because, level = _quoted(held), None, 0
         elif looks:
             doubts, level = [*doubts, *(_quoted(a) for _, a in looks)], level if level > 0 else -1
+        likely = []
         if level == 0 and not against:
-            doubts = [*doubts, *self._likely_too_much(bottle, wine)]
+            likely = self._likely_too_much(bottle, wine)
+            doubts = [*doubts, *likely]
             level = -1 if doubts else 0
-        return Heard(level, max(fits, default=None), because, against, doubts)
+        likeness = max(fits, default=None)
+        # Far from their style: from all they liked, of whatever colour.
+        of_all = [fit.points for _, liking in self._liked if (fit := liking.fit(wine))]
+        is_far = bool(of_all) and max(of_all) < config()["pairing"]["good_from"]
+        of_its_name = any(named.holds(wine) and a["feeling"] != _LIKED for named, a in self._of_names)
+        is_off_style = bool(likely or looks or of_its_name) or (self._has_style and is_far)
+        return Heard(level, likeness, because, against, doubts, is_off_style)
 
     def _verdict(
         self, bottle: Mapping[str, Any], wine: Wine, asked: Sequence[Named]
@@ -124,25 +156,44 @@ class Said:
         if found is None:
             found, level = next((a for a in self._of_makers if _is_by(a, bottle)), None), 1
         if found is None:
-            held = [(named, a) for named, a in self._of_names if named.holds(wine)]
+            held = [(n, a) for n, a in self._of_names if self._holds(n, a, wine)]
             found = held[0][1] if held else None
             if found and found["feeling"] == _DISLIKED:
                 return _of_disliked_names(held, asked)
         if found is None:
-            return 0, None, None, []
+            return self._of_complaints(bottle)
         if found["feeling"] == _LIKED:
             # Liked, and still with something against this very wine: "good, but softer than the other".
             since = _when(found) if level == 2 else ("", "")  # a later word on this wine goes before
-            but = self._complaint(bottle["wine_id"], since)
+            but = self._complaint(bottle, since)
             return (-1, None, None, [_quoted(but)]) if but else (level, _quoted(found), None, [])
         if found["feeling"] == _DISLIKED:
             return 0, None, _quoted(found), []
         return -1, None, None, [_quoted(found)]
 
-    def _complaint(self, wine_id: str, since: tuple[str, str]) -> Mapping[str, Any] | None:
-        """The latest one of this wine that is no older than `since`."""
+    def _holds(self, named: Named, aspect: Mapping[str, Any], wine: Wine) -> bool:
+        """Praise given through wines of some colours holds no wine of another."""
+        colours = self._praised_in.get(named.name) if aspect["feeling"] == _LIKED else None
+        return named.holds(wine) and (not colours or wine.colour in colours)
+
+    def _of_complaints(self, bottle: Mapping[str, Any]) -> tuple[int, str | None, str | None, list[str]]:
+        """Of a wine they said nothing else of: perhaps a complaint of this very one, or of its maker."""
+        but = self._complaint(bottle, ("", ""))
+        return (-1, None, None, [_quoted(but)]) if but else (0, None, None, [])
+
+    def _complaint(self, bottle: Mapping[str, Any], since: tuple[str, str]) -> Mapping[str, Any] | None:
+        """The latest one of this wine or its maker that is no older than `since`."""
         return next(
-            (a for a in self._complaints if wine_id in (a["wine_ids"] or ()) and _when(a) >= since), None
+            (
+                a
+                for a in self._complaints
+                if (
+                    bottle["wine_id"] in (a["wine_ids"] or ())
+                    or (a["about_kind"] == "winery" and _is_by(a, bottle))
+                )
+                and _when(a) >= since
+            ),
+            None,
         )
 
     def _asks_for(self, look: str, asked: Sequence[Named]) -> bool:
@@ -209,8 +260,10 @@ def _last_words(said: Iterable[Mapping[str, Any]], of: str) -> list[Mapping[str,
 
 
 def _quoted(aspect: Mapping[str, Any]) -> str:
-    # Of a wine or a maker, whose it was said of; a grape or a place may have been named in passing.
-    of = f" of {clean(aspect['name'], 80)}" if aspect["aspect_kind"] == "whole" and aspect["name"] else ""
+    # Whose it was said of, where it was one wine or maker; a grape or a place may have been named in passing.
+    is_of_one = aspect["aspect_kind"] == "whole" or aspect["subject"] or len(aspect["wine_ids"] or ()) == 1
+    is_of_one = is_of_one and aspect["aspect_kind"] not in ("grape", "place")
+    of = f" of {clean(aspect['name'], 80)}" if is_of_one and aspect["name"] else ""
     day = f" on {date.fromisoformat(str(aspect['said_on'])):%-d %B %Y}" if aspect["said_on"] else ""
     return f"You said{of}{day}: “{clean(aspect['quote'], 160)}”."
 
@@ -247,9 +300,30 @@ def _when(aspect: Mapping[str, Any]) -> tuple[str, str]:
     return str(aspect["said_on"] or ""), str(aspect["noted_at"] or "")
 
 
-def _subject(aspect: Mapping[str, Any]) -> tuple[str, ...]:
-    """What it was said of: these wines, this name, or wine in general."""
-    return tuple(aspect["wine_ids"] or ()) or (str(aspect["subject"] or ""),)
+def _of_whom(aspect: Mapping[str, Any]) -> tuple[set[str], set[str]]:
+    """The wines a remark speaks of, and their makers. A remark of a maker has no wines; one of wine in general, neither."""
+    makers = set(aspect["wineries"] or ())
+    if aspect["about_kind"] == "winery":
+        return set(), makers or {str(aspect["subject"])}
+    return set(aspect["wine_ids"] or ()) or ({str(aspect["subject"])} if aspect["subject"] else set()), makers
+
+
+def _is_general(aspect: Mapping[str, Any]) -> bool:
+    return not any(_of_whom(aspect))
+
+
+def _same(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """Whether two remarks may speak of the same: wines that overlap, a maker and a wine of theirs, or both of wine in
+    general."""
+    (wines, makers), (others, their) = _of_whom(one), _of_whom(other)
+    if _is_general(one) or _is_general(other):
+        return _is_general(one) and _is_general(other)
+    return bool(wines & others) if wines and others else bool(makers & their)
+
+
+def _speaks_widely(remarks: Sequence[Mapping[str, Any]]) -> bool:
+    """Said of wine in general, or of two that are not the same."""
+    return any(map(_is_general, remarks)) or any(not _same(a, b) for a, b in combinations(remarks, 2))
 
 
 def _side_on_tannin(aspect: Mapping[str, Any]) -> bool | None:
@@ -280,25 +354,52 @@ def _is_of_tannin(aspect: Mapping[str, Any]) -> bool:
 
 def _bothering_tannin(said: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     """What they said against tannin and have not since said the opposite of, about the same thing. The latest first."""
-    sides = [(a, side) for a in said if (side := _side_on_tannin(a)) is not None]
-    last: dict[tuple[str, ...], bool] = {}
-    for a, side in sides:
-        last.setdefault(_subject(a), side)
-    return [a for a, side in sides if side and last[_subject(a)]]
+    found: list[Mapping[str, Any]] = []
+    answers: list[Mapping[str, Any]] = []
+    for a in said:
+        if (side := _side_on_tannin(a)) is False:
+            answers.append(a)
+        elif side and not any(_same(a, later) for later in answers):
+            found.append(a)
+    return found
+
+
+def _general(said: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Without what was said of one wine or maker only, for or against: that is no taste of theirs. It counts for every
+    wine when it was said of wine in general, or when the same was said of another too."""
+    of: dict[object, list[Mapping[str, Any]]] = {}
+    for a in said:
+        if a["feeling"] in (_LIKED, _DISLIKED):
+            of.setdefault(_pull(a), []).append(a)
+    widely = {pull for pull, remarks in of.items() if _speaks_widely(remarks)}
+    return [a for a in said if _is_general(a) or (a["feeling"] in (_LIKED, _DISLIKED) and _pull(a) in widely)]
+
+
+def _pull(aspect: Mapping[str, Any]) -> object:
+    """What it pulls towards: a style for or against, or one end of a quality."""
+    is_for = aspect["feeling"] == _LIKED
+    if aspect["aspect_kind"] in ("axis", "word") and (
+        word := _known_word(aspect["aspect_kind"], aspect["term"])
+    ):
+        axis, is_high = _end_of(word)
+        return axis, is_high == (is_for == (aspect["amount"] != "a_little"))
+    return aspect["term"], is_for
 
 
 def _wishes(said: Iterable[Mapping[str, Any]]) -> tuple[list[str], list[str]]:
     """The tastes they want and those they don't, in words that wishes.read knows. "I like little oak" asks for none. Of
     two remarks of one thing that pull one quality opposite ways, the later counts."""
     wanted: dict[str, bool] = {}
-    ends: dict[tuple[tuple[str, ...], str], bool] = {}  # is the high end of the quality wanted
+    taken: list[tuple[Mapping[str, Any], str, bool]] = []  # the quality, and is its high end wanted
     for a in said:
         if a["aspect_kind"] not in ("axis", "word") or a["feeling"] not in (_LIKED, _DISLIKED):
             continue
         if word := _known_word(a["aspect_kind"], a["term"]):
             is_wanted = (a["feeling"] == _LIKED) == (a["amount"] != "a_little")
             axis, is_high = _end_of(word)
-            if ends.setdefault((_subject(a), axis), is_high == is_wanted) == (is_high == is_wanted):
+            to_high = is_high == is_wanted
+            if not any(x == axis and end != to_high and _same(a, later) for later, x, end in taken):
+                taken.append((a, axis, to_high))
                 wanted.setdefault(word, is_wanted)
     return [w for w, is_wanted in wanted.items() if is_wanted], [
         w for w, is_wanted in wanted.items() if not is_wanted
@@ -330,16 +431,20 @@ def _likings(
     of_wines: Sequence[Mapping[str, Any]],
     of_makers: Sequence[Mapping[str, Any]],
     of_names: Sequence[tuple[Any, Mapping[str, Any]]],
+    praised_in: Mapping[str, set[str | None]],
     wanted: Sequence[str],
     unwanted: Sequence[str],
-) -> list[Liking]:
-    """What a bottle is compared with: each wine, maker, place and grape they liked, by itself, with the tastes they want."""
+) -> list[tuple[set[str | None], Liking]]:
+    """What a bottle is compared with: each wine, maker, place and grape they liked, by itself, with the tastes they want, and
+    the colours it was praised in: none, when it counts for all."""
     wines = _last_words([*of_wines, *of_makers], "name")
-    liked = [(a["name"], a["its_colour"]) for a in wines if a["feeling"] == _LIKED]
-    liked += [(named.name, None) for named, a in of_names if a["feeling"] == _LIKED]
+    liked = [
+        (a["name"], a["its_colour"], {a["its_colour"]} - {None}) for a in wines if a["feeling"] == _LIKED
+    ]
+    liked += [(n.name, None, praised_in.get(n.name, set())) for n, a in of_names if a["feeling"] == _LIKED]
     less = ", ".join(unwanted)
     found = [
-        read_liking(places, ", ".join([name, *wanted]), less, colour)[0]
-        for name, colour in liked[: config()["liking"]["most_said_before"]] or [("", None)]
+        (colours, read_liking(places, ", ".join([name, *wanted]), less, colour)[0])
+        for name, colour, colours in liked[: config()["liking"]["most_said_before"]] or [("", None, set())]
     ]
-    return [replace(liking, known="you have liked") for liking in found]
+    return [(colours, replace(liking, known="you have liked")) for colours, liking in found]

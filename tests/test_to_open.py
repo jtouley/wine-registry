@@ -69,7 +69,7 @@ TOO_TANNIC = said(
 def ask(tables):
     """`ask(*dishes, said=[...])`: a question to a cellar with one bottle of each wine."""
 
-    def build(*dishes, said=(), only=(), opened=None, change=None, shuffle=None, **question):
+    def build(*dishes, said=(), only=(), opened=None, change=None, shuffle=None, drunk=(), **question):
         here, known, queue, places = [], [], [], {}
         for at, (name, wine) in enumerate(AT_HOME.items()):
             if only and name not in only:
@@ -79,9 +79,10 @@ def ask(tables):
             taste = dict(zip(AXES, axes, strict=True)) | {"colour": colour, "grapes": [grape]}
             about = own | taste | {"display_name": name, "producer": maker, "appellation": place}
             about |= {"status": "in_cellar", "storage_unit": "basement_fridge_1", "rack_slot": f"A{at}"}
-            here.append(
-                about | {"drink_status": status, "as_of": "2026-12-31"} | (change or {}).get(name, {})
-            )
+            if name not in drunk:  # still a wine on record
+                here.append(
+                    about | {"drink_status": status, "as_of": "2026-12-31"} | (change or {}).get(name, {})
+                )
             node = ontology.resolve(place)
             known.append(
                 {"wine_id": name, "display_name": name, "producer": maker} | taste | {"appellation_id": node}
@@ -427,3 +428,228 @@ def test_a_newer_liking_of_tannic_wines_answers_it(ask):
     later = said("I like them tannic", aspect_kind="word", term="tannic")
     remarks = [dated(TOO_TANNIC, "2025-03-01"), dated(later, "2026-12-01")]
     assert "Very tannic" not in str(ask("wagyu steak", said=remarks, only=("Osprey Barbaresco",)))
+
+
+# --- a complaint of one wine, and a grape that is only likely --------------------------------------------------------
+
+THIN = [
+    {"aspect_kind": "word", "term": "thin"},
+    {"aspect_kind": "axis", "term": "body", "amount": "a_little"},
+]
+
+
+def of_one(words: str, wine: str, **about: Any) -> dict[str, Any]:
+    return said(words, subject=wine, wine_ids=[wine], about_kind="wine", feeling="disliked", **about)
+
+
+@pytest.mark.parametrize("about", THIN, ids=["word", "axis"])
+@pytest.mark.parametrize(
+    "question", [{"feel_like": "crisp"}, {"dishes": ("raw oysters",)}], ids=["crisp", "oysters"]
+)
+def test_a_complaint_of_one_wine_is_told_of_that_wine_alone(ask, question, about):
+    question = dict(question)
+    dishes = question.pop("dishes", ())
+    remarks = [likes("Sancerre"), of_one("too thin", "Quill Aligoté", **about)]
+    wines = ("Quill Aligoté", "Wren Chablis", "Vole Sancerre")
+    soon = {name: {"drink_status": "DRINK_SOON"} for name in wines}
+    answer = ask(*dishes, said=remarks, only=wines, change=soon, **question)
+    plain = ask(*dishes, said=remarks[:1], only=wines, change=soon, **question)
+    of_it = {b["wine"]: b for b in answer["wines"]}
+    assert "You said of Quill Aligoté on 1 December 2026: “too thin”." in of_it.pop("Quill Aligoté")["but"]
+    assert list(of_it.values()) == [b for b in plain["wines"] if b["wine"] != "Quill Aligoté"]
+    assert "liked less" not in str(answer)
+
+
+@pytest.mark.parametrize(
+    "remarks",
+    [
+        [said("I don't like light wines", aspect_kind="word", term="light", feeling="disliked")],
+        [of_one("thin", name, aspect_kind="word", term="thin") for name in ("Merle Morgon", "Finch Chablis")],
+    ],
+    ids=["said in general", "said of two wines"],
+)
+def test_what_they_say_in_general_or_of_several_wines_counts_for_every_wine(ask, remarks):
+    answer = ask("raw oysters", said=remarks, only=("Quill Aligoté",), change={"Quill Aligoté": {"status": "opened"}},
+                 opened={"Quill Aligoté": "2026-12-31"})  # fmt: skip
+    but = " ".join(answer["wines"][0]["but"])
+    assert "you said you liked less" in but and "not your usual style" in but
+
+
+def test_one_complaint_of_a_colour_keeps_no_other_wine_back(ask):
+    remark = of_one("too white for me", "Finch Chablis", aspect_kind="style", term="white")
+    assert "Wren Chablis" in named(ask("raw oysters", said=[remark], only=CHABLIS))
+
+
+ROSES = {
+    "Loir Tilleul": {"colour": "rose", "grapes": [], "usual_grapes": ["grenache", "cinsault"]},
+    "Vole Sancerre": {"colour": "rose", "grapes": ["grenache"], "drink_status": "PEAK"},
+}
+
+
+def test_a_wine_that_is_only_likely_of_the_grape_comes_after_and_says_so(ask):
+    answer = ask(only=tuple(ROSES), change=ROSES, asked=Limits(only=("Grenache",)))
+    assert named(answer) == ["Vole Sancerre", "Loir Tilleul"]
+    recorded, guessed = (" ".join(b.get("but", [])) for b in answer["wines"])
+    assert "guess" in guessed and "guess" not in recorded
+    assert answer["kept_to"] == ['Kept to "Grenache", on record or guessed.']
+    alone = ask(only=("Vole Sancerre",), change=ROSES, asked=Limits(only=("Grenache",)))
+    assert alone["kept_to"] == ['Kept to "Grenache".'] and "guess" not in str(alone)
+
+
+# --- of whom a remark speaks ----------------------------------------------------------------------------------------
+
+
+def of_maker(words: str, maker: str, **about: Any) -> dict[str, Any]:
+    return said(
+        words, **{"subject": maker, "wine_ids": [], "wineries": [maker], "about_kind": "winery"} | about
+    )
+
+
+def thin_of(*wines: str, words: str = "too thin", maker: str = "Domaine Quill") -> dict[str, Any]:
+    subject = wines[0] if len(wines) == 1 else None
+    about = {"aspect_kind": "word", "term": "thin", "feeling": "disliked", "about_kind": "wine"}
+    return said(words, subject=subject, wine_ids=list(wines), wineries=[maker], **about)
+
+
+THIN_MAKER = of_maker(
+    "Domaine Quill is always too thin", "Domaine Quill", aspect_kind="word", term="thin", feeling="disliked"
+)
+SOON = {name: {"drink_status": "DRINK_SOON"} for name in AT_HOME}
+
+
+def test_a_complaint_of_a_maker_is_told_on_their_wines_alone(ask):
+    answer = ask("raw oysters", said=[THIN_MAKER], only=("Quill Aligoté", "Wren Chablis"))
+    but = {b["wine"]: " ".join(b.get("but", [])) for b in answer["wines"]}
+    assert (
+        "You said of Domaine Quill on 1 December 2026: “Domaine Quill is always too thin”."
+        in but["Quill Aligoté"]
+    )
+    assert "thin" not in but["Wren Chablis"] and "liked less" not in str(answer)
+
+
+@pytest.mark.parametrize(
+    ("remarks", "is_general"),
+    [
+        ([thin_of("Quill Aligoté"), thin_of("Quill Aligoté", "Quill 2020", words="still thin")], False),
+        ([THIN_MAKER, thin_of("Quill Aligoté")], False),
+        ([thin_of("Merle Morgon", "Finch Chablis", words="both too thin")], False),
+        ([THIN_MAKER, thin_of("Finch Chablis", maker="Domaine Finch")], True),
+        ([thin_of("Merle Morgon"), thin_of("Finch Chablis", maker="Domaine Finch")], True),
+    ],
+    ids=["overlapping ids", "maker and their wine", "one remark of two", "maker and another's", "two wines"],
+)
+def test_a_complaint_is_a_taste_only_when_said_of_two(ask, remarks, is_general):
+    answer = ask("raw oysters", said=remarks, only=("Vole Sancerre",))
+    assert ("liked less" in str(answer)) is is_general
+
+
+def test_a_later_liking_that_overlaps_answers_a_complaint_of_tannin(ask):
+    old = TOO_TANNIC | {
+        "subject": "Osprey Barbaresco",
+        "wine_ids": ["Osprey Barbaresco"],
+        "about_kind": "wine",
+    }
+    new = LOVES_TANNIN | {"wine_ids": ["Osprey Barbaresco", "Osprey 2019"], "about_kind": "wine"}
+    remarks = [dated(old, "2025-03-01"), dated(new, "2026-12-01")]
+    assert "Very tannic" not in str(ask("wagyu steak", said=remarks, only=("Osprey Barbaresco",)))
+
+
+@pytest.mark.parametrize(
+    ("remark", "asked"),
+    [(NO_WHITE, Limits(colour="white")), (NO_CHARDONNAY, Limits(only=("Chardonnay",)))],
+    ids=["colour", "grape"],
+)
+def test_what_they_said_in_general_and_ask_against_still_makes_it_not_their_style(ask, remark, asked):
+    answer = ask("raw oysters", said=[remark], only=("Wren Chablis",), change=SOON, asked=asked)
+    assert "not your usual style" in " ".join(answer["wines"][0]["but"])
+
+
+def praised(wine: str) -> list[dict[str, Any]]:
+    about = {"subject": wine, "wine_ids": [wine], "about_kind": "wine"}
+    return [
+        of(wine, f"so crisp, loved the {wine}", "liked"),
+        said(f"so crisp {wine}", aspect_kind="axis", term="acidity", **about),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("remarks", "bottle", "is_a_style"),
+    [
+        (praised("Quill Aligoté"), "Loir Tilleul", False),
+        ([*praised("Quill Aligoté"), *praised("Merle Morgon")], "Osprey Barbaresco", True),
+        (
+            [*praised("Quill Aligoté"), likes("Chablis") | {"wine_ids": ["Quill Aligoté"]}],
+            "Loir Tilleul",
+            True,
+        ),
+    ],
+    ids=["one wine", "two wines", "its place named too"],
+)
+def test_praise_of_one_wine_makes_no_style(ask, remarks, bottle, is_a_style):
+    only = (bottle, "Quill Aligoté", "Merle Morgon")
+    drunk = ("Quill Aligoté", "Merle Morgon")
+    answer = ask("roast chicken", said=remarks, only=only, drunk=drunk, change=SOON)
+    assert ("not your usual style" in str(answer)) is is_a_style
+
+
+# --- what is asked now goes first -----------------------------------------------------------------------------------
+
+# Praise of a place given through a white wine; the red at home from there is open.
+OPEN_RED = {"Merle Morgon": {"status": "opened"}}
+PRAISE = (likes("Morgon") | {"wine_ids": ["Wren Chablis"], "subject": "Wren Chablis"},)
+CRISP_WHITES = ("Vole Sancerre", "Quill Aligoté")
+
+
+@pytest.mark.parametrize("acidity", [3, 4], ids=["not crisp", "crisp"])
+@pytest.mark.parametrize(
+    "question", [{"feel_like": "something crisp"}, {"dishes": ("roast chicken",)}], ids=["crisp", "chicken"]
+)
+def test_an_open_red_is_not_put_first_by_praise_of_a_white(ask, question, acidity):
+    question = dict(question)
+    dishes = question.pop("dishes", ())
+    red_there = {"Merle Morgon": OPEN_RED["Merle Morgon"] | {"acidity": acidity}}
+    events = {"only": ("Merle Morgon", "Wren Chablis", *CRISP_WHITES), "drunk": ("Wren Chablis",)}
+    events |= {"change": red_there, "opened": {"Merle Morgon": "2026-12-30"}}
+    thin = thin_of("Quill Aligoté")
+    answer = ask(*dishes, said=[*PRAISE, thin], **events, **question)
+    assert "I love Morgon" not in str(answer)
+    if acidity == 3 and not dishes:
+        assert named(answer)[-1] == "Merle Morgon"
+
+
+def test_praise_said_in_general_counts_for_every_colour(ask):
+    [red] = ask("roast chicken", said=[likes("Morgon")], only=("Merle Morgon",))["wines"]
+    assert "I love Morgon" in red["why"]
+
+
+def test_a_wine_that_is_not_as_asked_goes_after_those_that_are(ask):
+    soft = {"Merle Morgon": {"acidity": 3}}
+    answer = ask(
+        feel_like="something crisp", said=[likes("Morgon")], only=("Merle Morgon", *CRISP_WHITES), change=soft
+    )
+    assert named(answer)[-1] == "Merle Morgon"
+
+
+FULL = said("I like full-bodied wines", aspect_kind="word", term="full bodied")
+
+
+@pytest.mark.parametrize(
+    "remarks",
+    [
+        [FULL, of("Merle Morgon", "Loved it", "liked")],
+        [of("Merle Morgon", "Loved it", "liked"), of("Osprey Barbaresco", "Loved that", "liked")],
+    ],
+    ids=["said in general beside a liked red", "two liked reds"],
+)
+def test_likings_of_reds_still_say_that_a_white_is_far_from_their_style(ask, remarks):
+    reds = ("Merle Morgon", "Osprey Barbaresco")
+    answer = ask("roast chicken", said=remarks, only=("Loir Tilleul", *reds), drunk=reds, change=SOON)
+    [white] = [*answer.get("wines", []), *answer.get("comes_nearest", [])]
+    assert "not your usual style" in " ".join(white["but"])
+
+
+def test_what_they_said_in_general_orders_wines_of_a_colour_they_praised_none_of(ask):
+    red = of("Merle Morgon", "Loved it", "liked")
+    events = {"only": ("Quill Aligoté", "Wren Chablis", "Merle Morgon"), "drunk": ("Merle Morgon",)}
+    assert named(ask("cheese", said=[red], **events))[0] == "Quill Aligoté"
+    assert named(ask("cheese", said=[FULL, red], **events))[0] == "Wren Chablis"

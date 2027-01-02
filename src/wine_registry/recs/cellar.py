@@ -264,7 +264,12 @@ def _by_name(
     unwanted = [*limits.leave_out, *(n for name in refused for n in _wines_in(name, known, choice))]
     if here:
         choice.bottles = [b for b in choice.bottles if any(known.fits(n, b) for n in here)]
-        choice.limits.append(f"Kept to {_listed(here)}.")
+        guessed = [
+            b for b in choice.bottles if not any(known.fits(n, {**b, "usual_grapes": []}) for n in here)
+        ]
+        for bottle in guessed:
+            bottle["guess"] = f"No grape is on record for it: {_listed(here)} is a guess from its place."
+        choice.limits.append(f"Kept to {_listed(here)}{', on record or guessed' if guessed else ''}.")
         choice.named = here
     if unwanted:
         choice.bottles = [b for b in choice.bottles if not any(known.fits(n, b) for n in unwanted)]
