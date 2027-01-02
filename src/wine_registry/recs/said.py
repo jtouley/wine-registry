@@ -113,6 +113,8 @@ class Said:
         self._liked = _likings(
             places, self._of_wines, self._of_makers, self._of_names, self._praised_in, wanted, unwanted
         )
+        # What they say of wine in general, for a wine of a colour that none of those speaks for.
+        self._in_general = read_liking(places, ", ".join(wanted) or None, ", ".join(unwanted) or None)[0]
         # One liked wine or maker alone makes no style; a grape or a place they like does, and so do two of them.
         liked = [a for a in (*self._of_wines, *self._of_makers) if a["feeling"] == _LIKED]
         self._has_style = bool(wanted or unwanted or _speaks_widely(liked)) or any(
@@ -120,11 +122,8 @@ class Said:
         )
 
     def of(self, bottle: Mapping[str, Any], wine: Wine) -> Heard:
-        fits = [
-            fit.points
-            for colours, liking in self._liked
-            if (not colours or wine.colour in colours) and (fit := liking.fit(wine))
-        ]
+        counted = [liking for colours, liking in self._liked if not colours or wine.colour in colours]
+        fits = [fit.points for liking in counted or [self._in_general] if (fit := liking.fit(wine))]
         asked = [named for named in self._asked if named.holds(wine)]
         level, because, against, doubts = self._verdict(bottle, wine, asked)
         looks = [(look, a) for look, a in self._looks.items() if look in _looks_of(bottle)]
@@ -138,7 +137,9 @@ class Said:
             doubts = [*doubts, *likely]
             level = -1 if doubts else 0
         likeness = max(fits, default=None)
-        is_far = likeness is not None and likeness < config()["pairing"]["good_from"]
+        # Far from their style: from all they liked, of whatever colour.
+        of_all = [fit.points for _, liking in self._liked if (fit := liking.fit(wine))]
+        is_far = bool(of_all) and max(of_all) < config()["pairing"]["good_from"]
         of_its_name = any(named.holds(wine) and a["feeling"] != _LIKED for named, a in self._of_names)
         is_off_style = bool(likely or looks or of_its_name) or (self._has_style and is_far)
         return Heard(level, likeness, because, against, doubts, is_off_style)

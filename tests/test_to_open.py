@@ -628,3 +628,28 @@ def test_a_wine_that_is_not_as_asked_goes_after_those_that_are(ask):
         feel_like="something crisp", said=[likes("Morgon")], only=("Merle Morgon", *CRISP_WHITES), change=soft
     )
     assert named(answer)[-1] == "Merle Morgon"
+
+
+FULL = said("I like full-bodied wines", aspect_kind="word", term="full bodied")
+
+
+@pytest.mark.parametrize(
+    "remarks",
+    [
+        [FULL, of("Merle Morgon", "Loved it", "liked")],
+        [of("Merle Morgon", "Loved it", "liked"), of("Osprey Barbaresco", "Loved that", "liked")],
+    ],
+    ids=["said in general beside a liked red", "two liked reds"],
+)
+def test_likings_of_reds_still_say_that_a_white_is_far_from_their_style(ask, remarks):
+    reds = ("Merle Morgon", "Osprey Barbaresco")
+    answer = ask("roast chicken", said=remarks, only=("Loir Tilleul", *reds), drunk=reds, change=SOON)
+    [white] = [*answer.get("wines", []), *answer.get("comes_nearest", [])]
+    assert "not your usual style" in " ".join(white["but"])
+
+
+def test_what_they_said_in_general_orders_wines_of_a_colour_they_praised_none_of(ask):
+    red = of("Merle Morgon", "Loved it", "liked")
+    events = {"only": ("Quill Aligoté", "Wren Chablis", "Merle Morgon"), "drunk": ("Merle Morgon",)}
+    assert named(ask("cheese", said=[red], **events))[0] == "Quill Aligoté"
+    assert named(ask("cheese", said=[FULL, red], **events))[0] == "Wren Chablis"
