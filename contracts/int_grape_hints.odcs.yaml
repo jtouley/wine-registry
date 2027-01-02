@@ -1,0 +1,46 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grape_hints
+name: "What may tell the grape of a wine"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What is known of the grapes of each wine, and what its label, its place and its colour say of them."
+  usage: "int_grape_candidates has each hint by itself."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_grape_hints
+    physicalName: int_grape_hints
+    physicalType: view
+    logicalType: object
+    description: "One row per wine, but for those of a place that makes another kind of wine than its grapes suggest."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_traits}
+      - {property: joins, value: {made: {model: ontology_made_as, "on": {colour: colour}}}}
+      - {property: keep, value: [not is_unlike_grape]}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - name: colour
+      - {name: told_sparkling}
+      - {name: grapes}
+      - name: grapes_basis
+      - {name: unknown_grapes}
+      - {name: label_blend}
+      - name: is_unlike_grape
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Its place makes another kind of wine than its grapes suggest."
+        customProperties: [{property: from, value: int_wine_place_styles.unlike_grape}, {property: default, value: false}]
+      - name: grape_of_the_place
+        description: "The grape that its place implies, to tell how the wine ages."
+        customProperties: [{property: from, value: ontology_implied_grapes.grape_id}]
+      - {name: style_of_the_colour, description: "The one style of a rosé or an orange wine, whatever it is of.", customProperties: [{property: from, value: made.grape_id}]}
+      - name: is_told_by_place
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Its place may stand in: never for a stated grape that the ontology does not know."
+        customProperties: [{property: expression, value: "grape_of_the_place is not null and grapes_basis <> 'stated' and unknown_grapes = [] and label_blend is null"}]

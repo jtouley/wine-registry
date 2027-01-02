@@ -1,0 +1,58 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_said_marks
+name: "Whether a code is typical, or they disagree"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "Whether each code is said often enough, and where both ends of an axis are."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_said_marks
+    physicalName: int_portrait_said_marks
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and code."
+    dataGranularityDescription: "One row per subject_id and code."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_said_counts}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: code, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: axis, required: true}
+      - {name: times, required: true}
+      - {name: is_axis, required: true}
+      - {name: speak, required: true}
+      - name: speakers
+        logicalType: number
+        physicalType: DOUBLE
+        required: true
+        description: "How many speak of the axis."
+        customProperties: [{property: expression, value: "sum(times) over (partition by subject_id, axis)"}]
+      - name: fewer
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "How many say its rarer end."
+        customProperties: [{property: expression, value: "min(times) over (partition by subject_id, axis)"}]
+      - name: ends
+        logicalType: integer
+        physicalType: INTEGER
+        required: true
+        description: "How many of its ends are said."
+        customProperties: [{property: expression, value: "count(*) over (partition by subject_id, axis)"}]
+      - name: is_split
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "They disagree on it: each end has so much of all, and the smaller so much of those that speak of it."
+        customProperties: [{property: expression, value: "is_axis and ends = 2 and fewer >= $disagree_of_all * speak and fewer >= $disagree_of_speakers * speakers"}]
+      - name: is_said
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is said often enough to be typical."
+        customProperties: [{property: expression, value: "case when is_axis then not is_split and times >= $axis_of_all * speak and times >= $axis_of_speakers * speakers else times >= greatest(least($word_at_least, speak), $word_of_all * speak) end"}]

@@ -24,6 +24,9 @@ nobody knows (`without_a_window`). `uv run wine-registry reminders` lists the bo
 `find_wine_shops` needs a shop listing, a file you make yourself once: [DATA_SOURCES.md](DATA_SOURCES.md#wine-shops) says how, and
 what each source is and under which licence.
 
+When the new tables look wrong, `uv run wine-registry build --back` uses the ones of the build before again, until the next
+build: any new entry, a new day or an update of the program starts one.
+
 ## Correct a mistake
 
 `uv run wine-registry correct <bottle_id> vintage=2022` changes any field of the seed file, and shows old and new before it

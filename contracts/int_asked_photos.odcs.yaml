@@ -1,0 +1,68 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_asked_photos
+name: "Photos that may be asked about"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The photos the review queue may ask about, with the bottle each belongs to and what was read on it."
+  usage: "mart_review_queue asks for each."
+  limitations: "Nothing is asked about one that is of no bottle. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_asked_photos
+    physicalName: int_asked_photos
+    physicalType: view
+    logicalType: object
+    description: "One row per photo."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: stg_photos}
+      - {property: keep, value: [not is_of_no_bottle]}
+      - {property: joins, value: {use: {model: int_photo_uses, "on": {photo_sha256: photo_sha256}}, like_it: {model: int_photo_uses, "on": {photo_sha256: near_duplicate_of}}, read: {model: int_photo_labels, "on": {photo_sha256: photo_sha256}}}}
+    properties:
+      - {name: photo_sha256, required: true, description: "The photo.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: photo_role
+      - name: extraction_status
+      - {name: unread_bottles, description: "How many bottles on it nobody could read."}
+      - {name: near_duplicate_of, description: "Another photo that it is almost the same as."}
+      - {name: bottle_id, customProperties: [{property: from, value: use.bottle_id}]}
+      - {name: wine_id, customProperties: [{property: from, value: use.wine_id}]}
+      - {name: labels, description: "The wine labels that were read on it.", customProperties: [{property: from, value: read.labels}]}
+      - name: shows_no_wine
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Every label on it is of another drink."
+        customProperties: [{property: from, value: read.shows_no_wine}, {property: default, value: false}]
+      - name: is_of_a_drink
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Of a wine they drank that added no bottle."
+        customProperties: [{property: from, value: use.is_of_a_drink}, {property: default, value: false}]
+      - name: is_of_no_bottle
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It led to no bottle that was ever in the cellar."
+        customProperties: [{property: from, value: use.is_of_no_bottle}, {property: default, value: false}]
+      - name: is_of_the_gone
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Of bottles whose wines have no bottle left."
+        customProperties: [{property: from, value: use.is_of_the_gone}, {property: default, value: false}]
+      - name: is_like_the_gone
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The photo it is almost the same as is of such bottles."
+        customProperties: [{property: from, value: like_it.is_of_the_gone}, {property: default, value: false}]
+      - name: is_like_no_bottle
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The photo it is almost the same as led to no bottle."
+        customProperties: [{property: from, value: like_it.is_of_no_bottle}, {property: default, value: false}]

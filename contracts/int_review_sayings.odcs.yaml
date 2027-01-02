@@ -1,0 +1,36 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_review_sayings
+name: "What each review says, code by code"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the terms of each review come to: an axis with + or - by their sum, or a word that a portrait counts."
+  usage: "int_review_codes has them in one list."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_review_sayings
+    physicalName: int_review_sayings
+    physicalType: view
+    logicalType: object
+    description: "One row per review and code."
+    dataGranularityDescription: "One row per text and code."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_review_term_codes}
+      - {property: grain, value: [reference_id, vocabulary, axis, code]}
+      - {property: keep, value: [says_something]}
+    properties:
+      - {name: reference_id}
+      - name: vocabulary
+      - name: axis
+        description: "The axis."
+      - {name: code, description: "The code of a word."}
+      - {name: moved, logicalType: number, physicalType: DOUBLE, description: "How far its terms move the axis.", customProperties: [{property: measure, value: {sum: moves}}]}
+      - name: said
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The code. Null when the terms of an axis come to nothing."
+        customProperties: [{property: expression, value: "said_as(vocabulary, axis, code, moved)"}]
+      - {name: says_something, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "They come to something.", customProperties: [{property: expression, value: said is not null}]}

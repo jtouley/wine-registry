@@ -1,0 +1,24 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_versions
+name: "Remarks that took the place of others"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "A remark and all that took its place, one after the other, each with the words that came first."
+  usage: "Of all with the same first words, int_taste_remarks keeps one."
+  limitations: "Its reason was given `since` it was first noted: one that corrects nothing new only puts the words right. Written by hand: a remark can have been replaced any number of times. Private."
+schema:
+  - name: int_taste_versions
+    physicalName: int_taste_versions
+    physicalType: table
+    logicalType: object
+    description: "One row per remark."
+    dataGranularityDescription: "One row per remark_id."
+    customProperties: [{property: layer, value: intermediate}]
+    properties:
+      - {name: remark_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The remark.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: first_content, logicalType: string, physicalType: VARCHAR, required: true, description: "What was said first of all that it goes back to."}
+      - {name: since, logicalType: timestamp, physicalType: TIMESTAMP, required: true, description: "When its reason was first given, UTC."}
+      - {name: said_before, logicalType: array, physicalType: "STRUCT(said_on DATE, words VARCHAR)[]", required: true, description: "What was said before in its place, the latest first."}

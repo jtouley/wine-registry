@@ -1,0 +1,47 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_said_codes
+name: "What each one says there"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What every review and page of the chosen level says."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_said_codes
+    physicalName: int_portrait_said_codes
+    physicalType: table
+    logicalType: object
+    description: "One row per wine, review or page, and code."
+    dataGranularityDescription: "One row per subject_id, source_id and code."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_evidence}
+      - {property: elements, value: {of: codes, element: code}}
+      - {property: joins, value: {chosen: {model: int_portrait_levels, "on": {subject_id: subject_id}}, wine: {model: int_portrait_subjects, "on": {subject_id: subject_id}}}}
+      - {property: filter, value: level = chosen.level}
+      - {property: keep, value: [is_asked]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: source_id, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: code, logicalType: string, physicalType: VARCHAR, required: true, description: "The code.", primaryKey: true, primaryKeyPosition: 3}
+      - {name: speak, description: "How many reviews and pages speak there.", customProperties: [{property: from, value: chosen.speak}]}
+      - name: is_asked
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Nobody asks a white for its tannin: words like \"structured\" are not meant so there."
+        customProperties: [{property: expression, value: "not (code in ('tannin+', 'tannin-') and coalesce(wine.colour, '') in ('white', 'rose'))"}]
+      - name: is_axis
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is an end of an axis."
+        customProperties: [{property: expression, value: "right(code, 1) in ('+', '-')"}]
+      - name: axis
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "The axis, or the code itself."
+        customProperties: [{property: expression, value: "case when is_axis then code[:-2] else code end"}]

@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_words_after_terms
+name: "What makes a pair of a word when it follows"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "For each word that begins a term of two words, the words that end one."
+  usage: "int_tasting_terms: the word alone is no term before one of them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_words_after_terms
+    physicalName: int_words_after_terms
+    physicalType: view
+    logicalType: object
+    description: "One row per vocabulary and first word."
+    dataGranularityDescription: "One row per vocabulary and first_word."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_term_pairs}
+      - {property: grain, value: [vocabulary, first_word]}
+    properties:
+      - {name: vocabulary, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: first_word, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words that end such a term, in the order of the alphabet.", items: {logicalType: string}, customProperties: [{property: expression, value: "list(distinct second_word order by second_word)"}]}

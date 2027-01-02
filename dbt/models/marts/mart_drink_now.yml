@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_drink_now
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -29,10 +29,21 @@ models:
   - name: colour_basis
     data_type: varchar
     description: 'Where the colour comes from, as dim_wines.colour_basis: likely_* is a guess and is said
-      so.'
+      so. Values: stated = Stated as the colour, by the owner or from a photo.; label = A word of the
+      appellation, the cuvée or the classification as stated, for example Blanc or Rosé.; appellation
+      = The only colour its appellation makes. Not when its stated grapes are all of another colour: one
+      of the two is then wrong, and the colour stays unknown.; page = On a page that the owner''s assistant
+      read. It counts where neither the owner nor the label tells the colour.; grape = The colour its
+      stated grapes share, which its appellation makes too. A rosé whose label does not say so is taken
+      for a red wine, except in a place known for rosé, where the colour stays unknown.; likely_wine =
+      Most likely, never stated: the colour of most outside wines of the same maker, place and name (int_likely_colours).;
+      likely_place = Most likely, never stated: the colour of most outside wines of its appellation (int_likely_colours).;
+      unknown = No colour..'
   - name: drink_status
     data_type: varchar
-    description: As in mart_cellar_current.
+    description: 'As in mart_cellar_current. Values: HOLD = Before drink_from.; EARLY_WINDOW = Ready,
+      before its peak.; PEAK = Inside its peak years.; DRINK_SOON = After its peak and not later than
+      drink_by, or a bottle with a storage risk that is not past it.; PAST_PEAK = After drink_by..'
   - name: urgency_tier
     data_type: varchar
     description: 'How soon to act. Values: DRINK_IMMEDIATELY = Open, past its peak, or with a storage
@@ -52,8 +63,22 @@ models:
       curve. Null without a window.'
   - name: window_source
     data_type: varchar
-    description: Where the window comes from (dim_wines.window_source). Under owner_override the owner
+    description: 'Where the window comes from (dim_wines.window_source). Under owner_override the owner
       stated a peak year or both; the *_is_estimate columns say which years are estimates all the same.
+      Values: owner_override = The owner stated a peak year or both. The other years can still be estimates:
+      see the *_is_estimate columns.; published = Windows that critics, shops or the producer published
+      for this wine and vintage, from pages that were read: from the earliest first year to the latest
+      last one, with the years they all share as the peak. window_note names each. Where two share no
+      year, or one page has two of the same voice, none is used, and window_note says so.; appellation
+      = Vintage plus the ageing curve of the appellation tier, shifted by the vintage chart. Where the
+      tier has none and nobody stated the grape, the curve of the grape that the rules of the place make
+      its main one, if those usual there age alike: an estimate from the place, which gives way to Vivino''s
+      window.; vivino = Vivino''s drinking window for this wine and vintage.; grape = Vintage plus the
+      ageing curve of the main stated grape. Of a rosé or orange wine that of its colour, whatever its
+      grapes.; label = Vintage plus the ageing curve of the kind of blend that its cuvée or classification
+      names, such as a Meritage. Nobody stated a grape the ontology knows.; colour = Vintage plus the
+      ageing curve of every rosé or orange wine, where no stated grape and no named blend has one.; none
+      = No vintage, no colour or no curve; the window is null..'
   - name: storage_unit
     data_type: varchar
     description: Where it is kept.
@@ -65,7 +90,9 @@ models:
     description: Temperature it is kept at, °C.
   - name: storage_temp_basis
     data_type: varchar
-    description: 'Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis).'
+    description: 'Who says so: bottle, storage_unit, or assumed when nobody did (fct_cellar_inventory.storage_temp_basis).
+      Values: bottle = The owner, of this bottle, while it stood where it is.; storage_unit = The owner,
+      of the unit it is kept in.; assumed = Nobody: it is the default of raw_bottle_events..'
   - name: serve_temp_min_c
     data_type: double
     description: Serving temperature, lower end, °C.
@@ -89,7 +116,10 @@ models:
       on one for an old wine (ontology/serving.yaml).'
   - name: glass
     data_type: varchar
-    description: Glass to use (dim_wines.glass).
+    description: 'Glass to use (dim_wines.glass). Values: burgundy_bowl = Wide, round red wine glass,
+      as for Burgundy.; ap_white = All-purpose white wine glass.; bordeaux = Tall red wine glass, as for
+      Bordeaux.; universal = Any wine glass.; tulip = Tall, narrow glass, as for Champagne.; dessert =
+      Small glass, as for sweet wine..'
   - name: reason
     data_type: varchar
     description: Why it stands where it does, in words. A year the owner did not state is called an estimate.
@@ -113,7 +143,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_bottle_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "bottle_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "bottle_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_bottle_id)') else not (value = 0.0) end
           union all
           select 'bottle_id_in_mart_cellar_current' as rule, cast(value as double) as value
@@ -121,7 +151,7 @@ models:
           where case when value is null or not isfinite(value) then error('no number (bottle_id_in_mart_cellar_current)') else not (value = 0.0) end
           union all
           select 'not_null_queue_position' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "queue_position" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "queue_position" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_queue_position)') else not (value = 0.0) end
           union all
           select 'unique_queue_position' as rule, cast(value as double) as value
@@ -129,52 +159,80 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_queue_position)') else not (value = 0.0) end
           union all
           select 'between_queue_position' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "queue_position" < 1.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "queue_position" < 1.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_queue_position)') else not (value = 0.0) end
           union all
           select 'not_null_wine_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_id)') else not (value = 0.0) end
           union all
           select 'not_null_display_name' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "display_name" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "display_name" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_display_name)') else not (value = 0.0) end
           union all
           select 'not_null_urgency_tier' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "urgency_tier" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "urgency_tier" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_urgency_tier)') else not (value = 0.0) end
           union all
           select 'not_null_window_source' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "window_source" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "window_source" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_window_source)') else not (value = 0.0) end
           union all
           select 'not_null_storage_temp_c' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "storage_temp_c" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "storage_temp_c" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_storage_temp_c)') else not (value = 0.0) end
           union all
           select 'not_null_storage_temp_basis' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "storage_temp_basis" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "storage_temp_basis" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_storage_temp_basis)') else not (value = 0.0) end
           union all
           select 'not_null_reason' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "reason" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "reason" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_reason)') else not (value = 0.0) end
           union all
           select 'not_null_as_of' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "as_of" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "as_of" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_as_of)') else not (value = 0.0) end
           union all
           select 'drink_by_says_whether_it_is_an_estimate' as rule, cast(value as double) as value
           from (select (SELECT COUNT(*) FROM {object} WHERE (drink_by IS NULL) != (drink_by_is_estimate IS NULL))) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (drink_by_says_whether_it_is_an_estimate)') else not (value = 0.0) end
           union all
+          select 'enum_colour' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "colour" IS NOT NULL AND "colour" NOT IN ('white', 'red', 'rose', 'orange')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_colour)') else not (value = 0.0) end
+          union all
+          select 'enum_colour_basis' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "colour_basis" IS NOT NULL AND "colour_basis" NOT IN ('stated', 'label', 'appellation', 'page', 'grape', 'likely_wine', 'likely_place', 'unknown')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_colour_basis)') else not (value = 0.0) end
+          union all
+          select 'enum_drink_status' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "drink_status" IS NOT NULL AND "drink_status" NOT IN ('HOLD', 'EARLY_WINDOW', 'PEAK', 'DRINK_SOON', 'PAST_PEAK')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_drink_status)') else not (value = 0.0) end
+          union all
           select 'enum_urgency_tier' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "urgency_tier" IS NOT NULL AND "urgency_tier" NOT IN ('DRINK_IMMEDIATELY', 'DRINK_WITHIN_A_YEAR', 'ENJOY_NOW', 'HOLD', 'UNKNOWN')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_urgency_tier)') else not (value = 0.0) end
           union all
+          select 'enum_window_source' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "window_source" IS NOT NULL AND "window_source" NOT IN ('owner_override', 'published', 'appellation', 'vivino', 'grape', 'label', 'colour', 'none')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_window_source)') else not (value = 0.0) end
+          union all
+          select 'enum_storage_unit' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "storage_unit" IS NOT NULL AND "storage_unit" NOT IN ('upstairs_pantry_fridge', 'basement_fridge_1', 'basement_fridge_2', 'walk_in_cellar', 'kitchen_fridge')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_storage_unit)') else not (value = 0.0) end
+          union all
+          select 'enum_storage_temp_basis' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "storage_temp_basis" IS NOT NULL AND "storage_temp_basis" NOT IN ('bottle', 'storage_unit', 'assumed')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_storage_temp_basis)') else not (value = 0.0) end
+          union all
           select 'enum_serve_temp_basis' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "serve_temp_basis" IS NOT NULL AND "serve_temp_basis" NOT IN ('stated', 'appellation', 'grape', 'label', 'colour')) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (enum_serve_temp_basis)') else not (value = 0.0) end
+          union all
+          select 'enum_glass' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "glass" IS NOT NULL AND "glass" NOT IN ('burgundy_bowl', 'ap_white', 'bordeaux', 'universal', 'tulip', 'dessert')) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (enum_glass)') else not (value = 0.0) end
         reads:
           '{mart_cellar_current}': mart_cellar_current
       config:

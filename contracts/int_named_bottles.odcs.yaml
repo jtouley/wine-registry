@@ -1,0 +1,30 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_named_bottles
+name: "The bottles that are here, by name"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each bottle in the cellar or open with the name of its wine, for what may be missing of it."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_named_bottles
+    physicalName: int_named_bottles
+    physicalType: view
+    logicalType: object
+    description: "One row per bottle whose status is in_cellar or opened."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottles}
+      - {property: filter, value: is_here}
+    properties:
+      - {name: bottle_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, required: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: display_name, required: true, customProperties: [{property: from, value: int_wine_enriched.display_name}]}
+      - {name: storage_unit}
+      - {name: purchase_price_usd}
+      - {name: merchant}
+      - {name: photo_sha256}

@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_compared_grapes
+name: "Stated grapes beside the rules of their place"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each stated grape of a wine in the cellar whose place has a list of all the grapes that it allows."
+  usage: "int_questions puts all questions together."
+  limitations: "A list with gaps says nothing of a grape that is not in it, and an American viticultural area has none. Private. Not exported."
+schema:
+  - name: int_compared_grapes
+    physicalName: int_compared_grapes
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and grape."
+    dataGranularityDescription: "One row per wine_id and grape_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_asked_wines}
+      - {property: elements, value: {of: grapes, element: grape_id, position: place}}
+      - {property: joins, value: {rules: {model: ontology_appellations, "on": {appellation_id: appellation_id}}, grape: {model: ontology_grapes, "on": {grape_id: grape_id}}}}
+      - {property: filter, value: "is_here and grapes_basis = 'stated'"}
+      - {property: keep, value: [is_not_listed]}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: place, logicalType: integer, physicalType: BIGINT, required: true, description: "Its place among them, from 1.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: grape_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The grape."}
+      - {name: grape_name, required: true, customProperties: [{property: from, value: grape.name}]}
+      - {name: allowed, required: true, customProperties: [{property: from, value: rules.prescribed_grapes}]}
+      - {name: place_name, required: true, customProperties: [{property: from, value: rules.name}]}
+      - {name: display_name, required: true}
+      - {name: is_not_listed, logicalType: boolean, physicalType: BOOLEAN, description: "The list of its place is whole, and it is not on it.", customProperties: [{property: expression, value: "rules.prescribed_is_complete and not grape.is_blend and not list_contains(rules.prescribed_grapes, grape_id)"}]}

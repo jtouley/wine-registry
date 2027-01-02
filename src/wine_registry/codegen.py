@@ -18,9 +18,14 @@ from covenant.project import Project
 from .settings import ROOT
 
 
+def project() -> Project:
+    """What covenant.yaml says."""
+    return Project.load(ROOT)
+
+
 def tables() -> Tables:
     """Every contract as covenant reads it. Raises ValueError naming what is wrong with one."""
-    return load_tables(Project.load(ROOT))
+    return load_tables(project())
 
 
 def kept_rows(staged: Mapping[str, Path]) -> Iterator[tuple[str, str]]:
@@ -36,9 +41,9 @@ def kept_rows(staged: Mapping[str, Path]) -> Iterator[tuple[str, str]]:
 
 
 def _sync(write: bool) -> list[str]:
-    project = Project.load(ROOT)
-    known = load_tables(project)
-    return sync(project, known, generate(project, known), write)
+    here = project()
+    known = load_tables(here)
+    return sync(here, known, generate(here, known), write)
 
 
 def drift() -> list[str]:

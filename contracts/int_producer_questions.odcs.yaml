@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_producer_questions
+name: "Photos with a label without a producer"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each photo with such labels."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_producer_questions
+    physicalName: int_producer_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per photo."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_nameless_labels}
+      - {property: grain, value: [photo_sha256]}
+    properties:
+      - {name: photo_sha256, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: labels, logicalType: string, physicalType: VARCHAR, description: "What could be read of them.", customProperties: [{property: expression, value: "string_agg(called, '; ' order by label_number)"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat('No producer could be read on the label of ', coalesce(labels, 'a wine'), ', so no wine was recorded. Who made it? Send the photo again with the producer.')"}]}

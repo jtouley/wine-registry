@@ -1,0 +1,37 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_appellations
+name: Places a wine can come from
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The ontology's places with what is known of each, with the French and Italian ones of the EU register."
+  usage: "dim_appellations is this table for readers. The models read it here."
+  limitations: "Written at each build from ontology/ and the stored register. dim_appellations says what is missing from it."
+schema:
+  - name: ontology_appellations
+    physicalName: ontology_appellations
+    physicalType: table
+    logicalType: object
+    description: "One row per place: a country, a region, an appellation, a cru or a climat."
+    dataGranularityDescription: "One row per appellation_id."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "Canonical id: a path of slugs, or the file number of the register."}
+      - {name: name, logicalType: string, physicalType: VARCHAR, required: true, description: "Name as commonly written."}
+      - {name: level, logicalType: string, physicalType: VARCHAR, required: true, description: "Level in the hierarchy.", enum: [{value: country}, {value: region}, {value: subregion}, {value: appellation}, {value: cru_tier}, {value: climat}]}
+      - {name: parent_id, logicalType: string, physicalType: VARCHAR, description: "The place above; null for a country."}
+      - {name: country, logicalType: string, physicalType: VARCHAR, required: true, description: "Country, in English."}
+      - {name: region, logicalType: string, physicalType: VARCHAR, description: "Region, in English; null where none is held."}
+      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, required: true, description: "Names from the country down to this place, joined by ' → '."}
+      - {name: aliases, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Other names a label may print.", items: {logicalType: string}}
+      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Colours the place covers, when known.", items: {logicalType: string}}
+      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Usual grapes, the main ones first: rows of ontology_grapes.", items: {logicalType: string}}
+      - {name: prescribed_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grapes the register names for the place.", items: {logicalType: string}}
+      - {name: prescribed_unknown, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Names of that list that the ontology does not know.", items: {logicalType: string}}
+      - {name: prescribed_is_complete, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether prescribed_grapes is every grape the place allows."}
+      - {name: soils, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Characteristic soils.", items: {logicalType: string}}
+      - {name: climate, logicalType: string, physicalType: VARCHAR, description: "Broad climate type."}
+      - {name: pdo_id, logicalType: string, physicalType: VARCHAR, description: "EU file number."}
+      - {name: source, logicalType: string, physicalType: VARCHAR, required: true, description: "Where the place comes from.", enum: [{value: ontology}, {value: pdo_register}]}

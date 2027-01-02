@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: stg_photos
+name: "Photos and how their reading ended"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What a photo shows, how its reading ended, and how many bottles in it could not be read."
+  usage: "Read it for the state of a photo; stg_extractions has the labels that were read on it."
+  limitations: "A model wrote the reading, so a value that is no number is empty here and does not stop the build."
+schema:
+  - name: stg_photos
+    physicalName: stg_photos
+    physicalType: view
+    logicalType: object
+    description: "One row per photo."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: staging}
+      - {property: source, value: raw_bottle_photos}
+    properties:
+      - {name: photo_sha256, required: true, description: "Latest photo linked to the bottle.", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: photo_role
+      - name: extraction_status
+      - {name: near_duplicate_of}
+      - name: unread_bottles
+        logicalType: integer
+        physicalType: INTEGER
+        description: "How many bottles in it the reading saw and could not read. None said is 0; null when the reading gave no number."
+        customProperties: [{property: expression, value: "try_cast(coalesce(json_extract_string(extracted_json, '$.unread_bottles'), '0') as integer)"}]

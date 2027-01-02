@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: stg_photo_labels
+name: "The labels of a photo, as a list"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What was read from each photo, taken out of its JSON as one list, in the order the labels stand in it."
+  usage: "stg_extractions has a row for each."
+  limitations: "A reading that holds no list is empty."
+schema:
+  - name: stg_photo_labels
+    physicalName: stg_photo_labels
+    physicalType: view
+    logicalType: object
+    description: "One row per photo that was read."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: staging}
+      - {property: source, value: raw_bottle_photos}
+      - {property: filter, value: extracted_json is not null}
+    properties:
+      - {name: photo_sha256, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: labels, logicalType: array, physicalType: "STRUCT(producer VARCHAR, cuvee VARCHAR, vintage VARCHAR, appellation_label VARCHAR, not_wine VARCHAR)[]", description: "Each label as it was read.", items: {logicalType: object, physicalType: "STRUCT(producer VARCHAR, cuvee VARCHAR, vintage VARCHAR, appellation_label VARCHAR, not_wine VARCHAR)", properties: [{name: producer, logicalType: string, physicalType: VARCHAR, description: "As it was read."}, {name: cuvee, logicalType: string, physicalType: VARCHAR, description: "As it was read."}, {name: vintage, logicalType: string, physicalType: VARCHAR, description: "As it was read."}, {name: appellation_label, logicalType: string, physicalType: VARCHAR, description: "As it was read."}, {name: not_wine, logicalType: string, physicalType: VARCHAR, description: "As it was read."}]}, customProperties: [{property: expression, value: "json_transform(extracted_json, '{\"labels\": [{\"producer\": \"VARCHAR\", \"cuvee\": \"VARCHAR\", \"vintage\": \"VARCHAR\", \"appellation_label\": \"VARCHAR\", \"not_wine\": \"VARCHAR\"}]}').labels"}]}

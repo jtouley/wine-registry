@@ -9,8 +9,9 @@ from typing import Any
 
 import duckdb
 import pytest
+from conftest import made
 
-from wine_registry import ontology, search, settings
+from wine_registry import ontology, search
 
 Row = dict[str, Any]
 Find = Callable[..., Row]
@@ -135,15 +136,56 @@ def names(
         "CREATE TABLE ontology_names AS SELECT 'alder valley' AS name_norm, 'alder' AS appellation_id"
     )
     con.execute(
-        "CREATE TABLE ontology_appellations AS SELECT 'alder' AS appellation_id,"
-        " 'Testland → Upper Osmond → Alder Valley' AS hierarchy"
+        "CREATE TABLE ontology_appellations AS SELECT 'alder' AS appellation_id, 'Testland' AS country,"
+        " 'Testland → Upper Osmond → Alder Valley' AS hierarchy, ['red', 'white'] AS colours"
     )
-    for name in ("mart_wine_names", "mart_wine_words"):
-        sql = (settings.DBT / "models/marts" / f"{name}.sql").read_text()
-        con.execute(f"DROP TABLE {name}")
-        con.execute(f"CREATE TABLE {name} AS {rendered(sql)}")
+    con.execute("CREATE TABLE int_appellation_bases AS SELECT 'alder' AS appellation_id, 'alder' AS base_id")
+    con.execute(
+        "CREATE TABLE int_variety_grapes AS SELECT DISTINCT variety, false AS is_blend, [variety] AS words"
+        " FROM dim_reference_wines"
+    )
+    con.execute("CREATE TABLE corpus AS FROM dim_reference_wines")
+    con.execute(
+        "CREATE TABLE int_outside_wines AS SELECT reference_id, colour AS wine_colour, grape_id FROM dim_reference_wines"
+    )
+    made(
+        con,
+        rendered,
+        *("int_named_places", "int_outside_labels", "int_outside_titles"),
+        *("int_outside_names", "mart_wine_names", "int_outside_name_words", "mart_wine_words"),
+    )
     con.execute("UPDATE mart_wine_words SET producers = 10000 WHERE list_contains(?, word)", [COMMON])
     return con
+
+
+@pytest.mark.parametrize(
+    ("title", "vintage", "name"),
+    [
+        ("Rodell Stone 2015 Estate Merlot (Alder Valley)", 2015, "Estate Merlot"),
+        ("Rodell Stone Estate 2015 Merlot 2015 (Alder Valley)", 2015, "Estate  Merlot 2015"),  # the first
+        ("Rodell Stone 2015", 2015, None),
+        ("Rodell Stone 20155 Lot 12015", 2015, "20155 Lot 12015"),  # no year
+        ("Rodell Stone 2015-16 Merlot", 2015, "-16 Merlot"),
+        ("Rodell Stone NV Brut", None, "Brut"),
+        ("Rodell Stone NV  Brut 2015", 2015, "Brut 2015"),
+        ("Rodell Stone Brut NV", None, "Brut"),
+        ("Rodell Stone NVidia Brut", None, "NVidia Brut"),
+        ("Rodell Stone Block 1910", None, "Block 1910"),
+        ("Brut", 2015, "Brut"),
+    ],
+)
+def test_the_year_is_taken_off_a_title_once_and_only_where_it_is_one(
+    rendered: Callable[..., str], title: str, vintage: int | None, name: str | None
+):
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE corpus AS SELECT 'x' AS reference_id, $title AS title, $producer AS producer, NULL AS note_text,"
+        " $vintage::INTEGER AS vintage, NULL::INTEGER[] AS vintages, 'Merlot' AS variety, 'Testland' AS country,"
+        " NULL::VARCHAR AS region, 'Alder Valley' AS appellation_label",
+        {"title": title, "vintage": vintage, "producer": HOUSE},
+    )
+    [row] = made(con, rendered, "int_outside_labels")
+    assert row["wine_name"] == name
 
 
 @pytest.fixture

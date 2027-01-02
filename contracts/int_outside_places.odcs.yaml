@@ -1,0 +1,43 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_places
+name: "Where the place of an outside wine lies"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What the title of each outside wine is made of, with where its place lies and the text that describes it."
+  usage: "int_outside_titles has its words. int_outside_descriptions has each description once."
+  limitations: "Only its key is checked here."
+schema:
+  - name: int_outside_places
+    physicalName: int_outside_places
+    physicalType: view
+    logicalType: object
+    description: "One row per outside wine of a known producer."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_labels}
+      - {property: joins, value: {place: {model: int_named_places, "on": {name_norm: place_norm}}}}
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: producer}
+      - {name: vintage}
+      - {name: vintages}
+      - {name: variety}
+      - {name: appellation_label}
+      - {name: region}
+      - {name: country}
+      - {name: has_text, required: true}
+      - {name: place, description: "Its place, as the source writes it."}
+      - {name: wine_name, description: "Its name."}
+      - {name: place_norm, required: true}
+      - {name: made_by, required: true}
+      - {name: hierarchy, description: "Where its place lies.", customProperties: [{property: from, value: place.hierarchy}]}
+      - name: description
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Its grape and its place, with what that lies in, because a label may name the vineyard and a person \"Burgundy\"."
+        customProperties: [{property: expression, value: "concat_ws(' ', variety, appellation_label, region, country, hierarchy)"}]

@@ -1,0 +1,33 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_palate_centre
+name: "The centre of what was written"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The weighted mean of the embeddings, number by number."
+  usage: "int_palate_note has them as one vector."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_palate_centre
+    physicalName: int_palate_centre
+    physicalType: view
+    logicalType: object
+    description: "One row per number."
+    dataGranularityDescription: "One row per basis and dimension."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_palate_numbers}
+      - {property: grain, value: [basis, dimension]}
+    properties:
+      - name: basis
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+      - {name: dimension, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - name: mean
+        logicalType: number
+        physicalType: DOUBLE
+        description: "The mean. The order makes the sums the same on every run, to the last digit."
+        customProperties: [{property: expression, value: "sum(value * weight order by taste_id, part) / sum(weight order by taste_id, part)"}]

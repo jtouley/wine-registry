@@ -1,0 +1,49 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_published_voices
+name: "Who published a drinking window"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The drinking windows that others published for a wine and its vintage. Each voice counts by its latest word; when it gives no day, all stand."
+  usage: "int_published_windows puts them side by side."
+  limitations: "Third-party words: private use."
+schema:
+  - name: int_published_voices
+    physicalName: int_published_voices
+    physicalType: table
+    logicalType: object
+    description: "One row for each who states one on a page."
+    dataGranularityDescription: "One row per reading_id, place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_published_years}
+      - {property: keep, value: [is_the_latest]}
+    properties:
+      - {name: reading_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: place, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: wine_id, required: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: finding_id, required: true}
+      - {name: url, required: true}
+      - {name: recorded_at, required: true}
+      - {name: stated_by, required: true}
+      - {name: who, required: true}
+      - {name: voice}
+      - {name: worked_out_from}
+      - {name: is_counted, required: true}
+      - {name: stated_on, description: "When it was stated. Null when the page gives no day."}
+      - {name: first_year, required: true}
+      - {name: last_year, required: true}
+      - name: is_the_latest
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is the latest word of that voice."
+        customProperties: [{property: expression, value: "stated_on is null or stated_on = max(stated_on) over (partition by wine_id, who)"}]
+      - name: is_one_of_two
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The page has two different windows of the same voice, so none can be believed."
+        customProperties: [{property: expression, value: "min(first_year) over (partition by wine_id, who, finding_id, stated_on) <> max(first_year) over (partition by wine_id, who, finding_id, stated_on) or min(last_year) over (partition by wine_id, who, finding_id, stated_on) <> max(last_year) over (partition by wine_id, who, finding_id, stated_on)"}]

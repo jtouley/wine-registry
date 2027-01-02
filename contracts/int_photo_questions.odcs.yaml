@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_photo_questions
+name: "Photos that were not read"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each photo of which nothing, or not everything, could be read."
+  usage: "int_questions puts all questions together."
+  limitations: "The bottles nobody could read are on no record, so they are asked about even when the others are gone. Private. Not exported."
+schema:
+  - name: int_photo_questions
+    physicalName: int_photo_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per photo."
+    dataGranularityDescription: "One row per photo_sha256."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_asked_photos}
+      - {property: filter, value: "extraction_status <> 'read' and not is_of_the_gone or extraction_status = 'read' and photo_role = 'haul_group' and coalesce(unread_bottles, 1) > 0"}
+    properties:
+      - {name: photo_sha256, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottle_id}
+      - {name: wine_id}
+      - {name: severity, logicalType: string, physicalType: VARCHAR, required: true, description: "How much rests on it.", customProperties: [{property: expression, value: "case when extraction_status = 'skipped' then 'missing_detail' else 'check' end"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "case extraction_status when 'read' then concat(coalesce(cast(unread_bottles as varchar), 'Some'), ' of the bottles in this group photo had no label that could be read.') when 'illegible' then concat('Nothing could be read in this ', photo_role, ' photo.') when 'refused' then concat('The model declined to read this ', photo_role, ' photo.') when 'failed' then concat('Reading this ', photo_role, ' photo failed; it can be read again.') else concat('This ', photo_role, ' photo was not read.') end"}]}

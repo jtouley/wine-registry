@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_taste_correction_pairs
+name: "Which remark puts which one right"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each remark with the earlier one that it puts right: what took the place of the one it names, unless that is about another wine or came after it with a reason of its own."
+  usage: "int_taste_corrections takes the last for each."
+  limitations: "Private: the owner's words."
+schema:
+  - name: int_taste_correction_pairs
+    physicalName: int_taste_correction_pairs
+    physicalType: view
+    logicalType: object
+    description: "One row per remark that is put right, and what says so."
+    dataGranularityDescription: "One row per remark_id, corrected_by and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_corrected}
+      - {property: pairs, value: {old: {model: int_taste_remarks, "on": {first_content: corrected_content}}}}
+      - {property: filter, value: "since > old.since and case when is_of_something_on_record and old.is_of_something_on_record then list_has_any(subjects, old.subjects) else (is_of_something_on_record or about_name is not null) and (old.is_of_something_on_record or old.about_name is not null) end"}
+    properties:
+      - {name: remark_id, required: true, primaryKey: true, primaryKeyPosition: 1, description: "The earlier remark.", customProperties: [{property: from, value: old.remark_id}]}
+      - {name: corrected_by, required: true, primaryKey: true, primaryKeyPosition: 2, description: "The remark that gives the reason now.", customProperties: [{property: sourceField, value: remark_id}]}
+      - {name: place, required: true, primaryKey: true, primaryKeyPosition: 3}
+      - {name: since, required: true}

@@ -1,0 +1,84 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_names
+name: "The words of each wine on record"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What each wine, here, on order or gone, is called and where it is from, in words."
+  usage: "int_portrait_subjects makes the keys of them."
+  limitations: "It names wines of the owner's. Not exported."
+schema:
+  - name: int_portrait_names
+    physicalName: int_portrait_names
+    physicalType: table
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per subject_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_enriched}
+      - {property: joins, value: {node: {model: ontology_appellations, "on": {appellation_id: appellation_id}}, base: {model: int_appellation_bases, "on": {appellation_id: appellation_id}}}}
+    properties:
+      - name: subject_id
+        required: true
+        description: "The wine."
+        primaryKey: true
+        primaryKeyPosition: 1
+        customProperties: [{property: sourceField, value: wine_id}]
+        unique: true
+      - {name: producer}
+      - {name: vintage}
+      - {name: colour}
+      - {name: grapes, required: true}
+      - name: main_grape
+        logicalType: string
+        physicalType: VARCHAR
+        description: "What its kind goes by: its main grape, else the only one that is usual there."
+        customProperties: [{property: expression, value: "coalesce(grapes[1], case when len(usual_grapes) = 1 then usual_grapes[1] end)"}]
+      - name: first_grape
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its main grape, as stated."
+        customProperties: [{property: expression, value: "grapes[1]"}]
+      - name: name_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The words of its name."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "words_of(concat_ws(' ', cuvee, classification))"}]
+      - name: place_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Those of its place."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "words_of(concat_ws(' ', appellation_label, appellation_name))"}]
+      - name: producer_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Those of its producer."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "words_of(coalesce(producer, ''))"}]
+      - name: house_words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Those of its producer as spelled, in their order."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "house(coalesce(producer, ''))"}]
+      - name: place_key
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The place as in dim_appellations.hierarchy, else its normalised name."
+        customProperties: [{property: expression, value: "coalesce(hierarchy, nullif(normalise(coalesce(appellation_label, region, country, '')), ''))"}]
+      - {name: base_hierarchy, customProperties: [{property: from, value: base.base_hierarchy}]}
+      - name: at_country
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "Nothing finer than its country is known of its place."
+        customProperties: [{property: expression, value: "coalesce(node.level = 'country', appellation_label is null and region is null)"}]

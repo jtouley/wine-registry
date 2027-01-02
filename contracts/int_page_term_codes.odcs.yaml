@@ -1,0 +1,41 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_term_codes
+name: "What each term of a page means"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The terms that stand in each page, with the axis that each moves or the code that it has."
+  usage: "int_page_sayings puts them together."
+  limitations: "Only its key is checked here."
+schema:
+  - name: int_page_term_codes
+    physicalName: int_page_term_codes
+    physicalType: view
+    logicalType: object
+    description: "One row per page and term."
+    dataGranularityDescription: "One row per text, vocabulary and term."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_terms}
+      - {property: keep, value: [counts]}
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - name: vocabulary
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+      - {name: term, required: true, primaryKey: true, primaryKeyPosition: 3}
+      - {name: factor, required: true, primaryKey: true, primaryKeyPosition: 4}
+      - name: axis
+        description: "The axis that it moves."
+        customProperties: [{property: from, value: int_tasting_terms.axis}]
+      - {name: code, description: "The code of a word that a portrait counts.", customProperties: [{property: from, value: int_tasting_terms.code}]}
+      - {name: effect, customProperties: [{property: from, value: int_tasting_terms.effect}]}
+      - {name: moves, logicalType: number, physicalType: DOUBLE, description: "The same with its factor.", customProperties: [{property: expression, value: "effect * factor"}]}
+      - name: counts
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It says something: a word that is denied does not."
+        customProperties: [{property: expression, value: "is_meant(vocabulary, factor) and (vocabulary = 'word' or factor <> 1 or not only_names_it(term))"}]

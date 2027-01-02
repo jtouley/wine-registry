@@ -1,148 +1,43 @@
--- What is stated about each wine. For each field the strongest source that states it wins, then its latest line.
--- A wine that only the event log knows is here too, with nothing stated. One that is known only from bottles entered by
--- mistake, or from tastings that were taken back, is not.
-{% set text_fields = [
-    "producer", "cuvee", "appellation_label", "classification", "region_label", "country_label", "importer", "barcode",
-    "window_override_reason",
-] %}
-{% set fields = [
-    "colour", "sweetness", "is_sparkling", "abv", "oak_regime", "soil",
-    "acidity", "minerality", "body", "tannin", "oak_level", "fruit_ripeness", "aromatic_spice",
-    "serve_temp_min_c", "serve_temp_max_c", "decant_minutes",
-] %}
-with named as (
-    select wine_id, bottle_id in (select bottle_id from {{ ref('int_bottle_events') }}) as counts
-    from {{ ref('raw_bottle_events') }}
-    where wine_id is not null
-    union all
-    select wine_id, taken_back is not true as counts from {{ ref('raw_tasting_notes') }} where wine_id is not null
-),
-
-mistaken as (
-    select wine_id from named group by wine_id having not bool_or(counts)
-),
-
-ranked as (
-    select
-        -- A photo that shows no sign of a sparkling wine does not say that the wine is still.
-        * replace (case when is_sparkling or source <> 'extraction' then is_sparkling end as is_sparkling),
-        row_number() over (
-            partition by wine_id
-            order by list_position({{ var("sources") }}, source), recorded_at desc, record_id
-        ) as strength
-    from {{ ref('raw_wine_records') }}
-    where wine_id not in (select wine_id from mistaken)
-),
-
--- The grapes that each line names, by id in the ontology, else by normalised name.
-named_grapes as (
-    select r.wine_id, r.strength, r.recorded_at, r.name, r.place, r.grape_shares[r.place] as share,
-        coalesce(g.grape_id, {{ normalise("r.name") }}) as grape
-    from (select *, unnest(grapes) as name, generate_subscripts(grapes, 1) as place from ranked) as r
-    left join {{ staged('ontology_grape_names') }} as g on g.name_norm = {{ normalise("r.name") }}
-),
-
-blends as (
-    select wine_id, strength, recorded_at, list(grape order by place) as named, count(share) > 0 as has_shares
-    from named_grapes
-    group by all
-),
-
--- The strongest line counts, with its shares. When it states none, names and shares are those of the strongest line that
--- does and names all of its grapes: one written later, or one that names no other grape. Never shares alone: they belong
--- to the names beside them.
-counted as (
-    select b.wine_id, b.named, b.strength, min(s.strength) as with_shares
-    from (select * from blends qualify strength = min(strength) over (partition by wine_id)) as b
-    left join blends as s
-        on s.wine_id = b.wine_id and not b.has_shares and s.has_shares and list_has_all(s.named, b.named)
-        and (s.recorded_at > b.recorded_at or list_has_all(b.named, s.named))
-    group by all
-),
-
--- They come in the order of the line that counts, and what only the other one names comes last: a label that adds the
--- shares doesn't say which grape is the main one. wines.merged in Python has the same rule.
-made_of as (
-    select
-        wine_id,
-        list(name order by first_place nulls last, place) as grapes,
-        case when count(share) > 0 then list(share order by first_place nulls last, place) end as grape_shares
-    from (
-        select n.*, case when c.with_shares is not null then list_position(c.named, n.grape) end as first_place
-        from counted as c
-        inner join named_grapes as n on n.wine_id = c.wine_id and n.strength = coalesce(c.with_shares, c.strength)
-    )
-    group by wine_id
-),
-
-merged as (
-    select
-        wine_id,
-        {% for field in text_fields %}
-        arg_min({{ clean(field) }}, strength) as {{ field }},
-        {% endfor %}
-        {% for field in fields %}
-        arg_min({{ field }}, strength) as {{ field }},
-        {% endfor %}
-        -- Which facts only reference data gives. A page goes before those (int_wine_facts).
-        list_filter([
-            {% for fact in ["appellation_label", "region_label", "country_label", "colour", "abv"] %}
-            case
-                when list_contains({{ var("web_facts")["weaker_than_a_page"] }}, arg_min(source, strength) filter (where {{ fact }} is not null))
-                    then '{{ fact }}'
-            end{{ "," if not loop.last }}
-            {% endfor %}
-        ], lambda fact: fact is not null) as only_in_reference_data,
-        arg_min(vintage, strength) as stated_vintage,
-        min(strength) filter (where vintage is not null) as vintage_strength,
-        case when arg_min(is_nv, strength) then min(strength) filter (where is_nv is not null) end as nv_strength,
-        case when arg_min(no_year_on_label, strength) then min(strength) filter (where no_year_on_label is not null) end
-            as no_year_strength,
-        arg_min(peak_start, strength) as stated_peak_start,
-        min(strength) filter (where peak_start is not null) as start_strength,
-        arg_min(peak_end, strength) as stated_peak_end,
-        min(strength) filter (where peak_end is not null) as end_strength
-    from ranked
-    group by wine_id
-),
-
--- A vintage, "non-vintage" and "the label states no year" exclude each other: the strongest statement stands.
-dated as (
-    select
-        * exclude (stated_vintage, vintage_strength, nv_strength, no_year_strength),
-        case least(vintage_strength, nv_strength, no_year_strength)
-            when vintage_strength then 'stated'
-            when nv_strength then 'non_vintage'
-            when no_year_strength then 'not_on_label'
-            else 'unknown'
-        end as vintage_status,
-        case when vintage_status = 'stated' then stated_vintage end as vintage
-    from merged
-),
-
--- Lines that are sound one by one can still give a peak before the vintage, or one that ends before it starts. The
--- stronger year stands; mart_review_queue names the one left out.
-possible as (
-    select
-        *,
-        case when stated_peak_start < vintage then null else stated_peak_start end as possible_start,
-        case when stated_peak_end < vintage then null else stated_peak_end end as possible_end
-    from dated
-),
-
-settled as (
-    select
-        p.* exclude (start_strength, end_strength, possible_start, possible_end),
-        m.grapes,
-        m.grape_shares,
-        case when possible_start > possible_end and start_strength > end_strength then null else possible_start end as peak_start,
-        case when possible_start > possible_end and end_strength > start_strength then null else possible_end end as peak_end
-    from possible as p
-    left join made_of as m on m.wine_id = p.wine_id
-)
-
-select * from settled
-union all by name
-select distinct wine_id, 'unknown' as vintage_status
-from {{ ref('int_bottle_events') }}
-where wine_id is not null and wine_id not in (select wine_id from merged)
+-- Generated by covenant from contracts/int_wine_claims.odcs.yaml. Do not edit.
+select
+    cast(src."wine_id" as varchar) as "wine_id",
+    cast(j1."__j1_producer" as varchar) as "producer",
+    cast(j1."__j1_cuvee" as varchar) as "cuvee",
+    cast(j1."__j1_appellation_label" as varchar) as "appellation_label",
+    cast(j1."__j1_classification" as varchar) as "classification",
+    cast(j1."__j1_region_label" as varchar) as "region_label",
+    cast(j1."__j1_country_label" as varchar) as "country_label",
+    cast(j1."__j1_importer" as varchar) as "importer",
+    cast(j1."__j1_barcode" as varchar) as "barcode",
+    cast(j1."__j1_window_override_reason" as varchar) as "window_override_reason",
+    cast(j1."__j1_colour" as varchar) as "colour",
+    cast(j1."__j1_sweetness" as varchar) as "sweetness",
+    cast(j1."__j1_is_sparkling" as boolean) as "is_sparkling",
+    cast(j1."__j1_abv" as double) as "abv",
+    cast(j1."__j1_oak_regime" as varchar) as "oak_regime",
+    cast(j1."__j1_soil" as varchar) as "soil",
+    cast(j1."__j1_acidity" as double) as "acidity",
+    cast(j1."__j1_minerality" as double) as "minerality",
+    cast(j1."__j1_body" as double) as "body",
+    cast(j1."__j1_tannin" as double) as "tannin",
+    cast(j1."__j1_oak_level" as double) as "oak_level",
+    cast(j1."__j1_fruit_ripeness" as double) as "fruit_ripeness",
+    cast(j1."__j1_aromatic_spice" as double) as "aromatic_spice",
+    cast(j1."__j1_serve_temp_min_c" as double) as "serve_temp_min_c",
+    cast(j1."__j1_serve_temp_max_c" as double) as "serve_temp_max_c",
+    cast(j1."__j1_decant_minutes" as integer) as "decant_minutes",
+    cast(j1."__j1_only_in_reference_data" as varchar[]) as "only_in_reference_data",
+    coalesce(cast(j1."__j1_vintage_status" as varchar), 'unknown') as "vintage_status",
+    cast(j1."__j1_known_vintage" as integer) as "vintage",
+    cast(j1."__j1_stated_peak_start" as integer) as "stated_peak_start",
+    cast(j1."__j1_stated_peak_end" as integer) as "stated_peak_end",
+    cast(j1."__j1_possible_start" as integer) as "possible_start",
+    cast(j1."__j1_possible_end" as integer) as "possible_end",
+    cast(j1."__j1_is_impossible" as boolean) as "is_impossible",
+    cast(j1."__j1_peak_start" as integer) as "peak_start",
+    cast(j1."__j1_peak_end" as integer) as "peak_end",
+    cast(j2."__j2_grapes" as varchar[]) as "grapes",
+    cast(j2."__j2_grape_shares" as double[]) as "grape_shares"
+from {{ ref('int_wines_on_record') }} as src
+left join (select "wine_id" as "__key1", "producer" as "__j1_producer", "cuvee" as "__j1_cuvee", "appellation_label" as "__j1_appellation_label", "classification" as "__j1_classification", "region_label" as "__j1_region_label", "country_label" as "__j1_country_label", "importer" as "__j1_importer", "barcode" as "__j1_barcode", "window_override_reason" as "__j1_window_override_reason", "colour" as "__j1_colour", "sweetness" as "__j1_sweetness", "is_sparkling" as "__j1_is_sparkling", "abv" as "__j1_abv", "oak_regime" as "__j1_oak_regime", "soil" as "__j1_soil", "acidity" as "__j1_acidity", "minerality" as "__j1_minerality", "body" as "__j1_body", "tannin" as "__j1_tannin", "oak_level" as "__j1_oak_level", "fruit_ripeness" as "__j1_fruit_ripeness", "aromatic_spice" as "__j1_aromatic_spice", "serve_temp_min_c" as "__j1_serve_temp_min_c", "serve_temp_max_c" as "__j1_serve_temp_max_c", "decant_minutes" as "__j1_decant_minutes", "only_in_reference_data" as "__j1_only_in_reference_data", "vintage_status" as "__j1_vintage_status", "known_vintage" as "__j1_known_vintage", "stated_peak_start" as "__j1_stated_peak_start", "stated_peak_end" as "__j1_stated_peak_end", "possible_start" as "__j1_possible_start", "possible_end" as "__j1_possible_end", "is_impossible" as "__j1_is_impossible", "peak_start" as "__j1_peak_start", "peak_end" as "__j1_peak_end" from {{ ref('int_stated_claims') }}) as j1 on src."wine_id" = j1."__key1"
+left join (select "wine_id" as "__key1", "grapes" as "__j2_grapes", "grape_shares" as "__j2_grape_shares" from {{ ref('int_wine_blends') }}) as j2 on src."wine_id" = j2."__key1"

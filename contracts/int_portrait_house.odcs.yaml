@@ -1,0 +1,45 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_portrait_house
+name: "Those in the wine's colour"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "A maker may sell one name in two colours: only the wine's own counts, and none when that is not known and they differ."
+  usage: "A step of a portrait. int_portraits has the whole."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_portrait_house
+    physicalName: int_portrait_house
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and review."
+    dataGranularityDescription: "One row per subject_id and reference_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_portrait_house_spelled}
+      - {property: keep, value: [is_its_colour]}
+    properties:
+      - {name: subject_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: vintage}
+      - {name: has_text, required: true}
+      - {name: codes, required: true}
+      - {name: grape_id}
+      - {name: is_within}
+      - {name: is_of_year, required: true}
+      - {name: is_of_kind_grape}
+      - {name: is_named_so}
+      - {name: grape_fits}
+      - name: any_colour
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "Its colour, or a question mark."
+        customProperties: [{property: sourceField, value: colour}, {property: default, value: "?"}]
+      - name: is_its_colour
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It is in the wine's colour; where that is not known, the reviews of its maker know only one."
+        customProperties: [{property: expression, value: "case when wanted_colour is not null then colour = wanted_colour else colour is not null and min(any_colour) over (partition by subject_id) = max(any_colour) over (partition by subject_id) end"}]

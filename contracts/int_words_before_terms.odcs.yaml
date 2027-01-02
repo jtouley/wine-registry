@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_words_before_terms
+name: "What makes a pair of a word when it stands before it"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "For each word that ends a term of two words, the words that begin one."
+  usage: "int_tasting_terms: the word alone is no term after one of them."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_words_before_terms
+    physicalName: int_words_before_terms
+    physicalType: view
+    logicalType: object
+    description: "One row per vocabulary and second word."
+    dataGranularityDescription: "One row per vocabulary and second_word."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_term_pairs}
+      - {property: grain, value: [vocabulary, second_word]}
+    properties:
+      - {name: vocabulary, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: second_word, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: words, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "The words that begin such a term, in the order of the alphabet.", items: {logicalType: string}, customProperties: [{property: expression, value: "list(distinct first_word order by first_word)"}]}

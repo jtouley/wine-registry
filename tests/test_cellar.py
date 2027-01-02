@@ -106,7 +106,7 @@ def test_a_front_label_becomes_a_bottle_with_its_wine_and_photo(lake):
     )
     assert (state["purchase_price_usd"], state["merchant"]) == (30, "A shop")
     assert state["acquired_at"].startswith("2026-01-05") and state["photo_sha256"] == result["photo_sha256"]
-    assert state["storage_temp_c"] == contracts.load("raw_bottle_events").custom("default", "storage_temp_c")
+    assert state["storage_temp_c"] == contracts.load("raw_bottle_events").custom("assumed", "storage_temp_c")
     assert facts(lake, bottle_id) == WINE | {"abv": 12.5, "is_nv": False}
     [photo] = lake.rows("raw_bottle_photos")
     sha = result["photo_sha256"]

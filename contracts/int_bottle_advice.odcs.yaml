@@ -1,0 +1,35 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_advice
+name: "What is said of each bottle"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Why each bottle stands where it does in the queue, and what to watch for, in sentences and their parts."
+  usage: "mart_drink_now hands on the reason and the warning."
+  limitations: "A year that the owner did not state is called an estimate. Private. Not exported."
+schema:
+  - name: int_bottle_advice
+    physicalName: int_bottle_advice
+    physicalType: view
+    logicalType: object
+    description: "One row per bottle whose status is in_cellar or opened."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottle_readiness}
+    properties:
+      - {name: bottle_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: open_reason, logicalType: string, physicalType: VARCHAR, description: "For an open bottle: since when.", customProperties: [{property: expression, value: "case when is_open and open_since is null then 'Open, nobody said since when: finish it first.' when is_open then concat('Open since ', strftime(local(open_since), '%Y-%m-%d'), ': finish it first.') end"}]}
+      - {name: past_reason, logicalType: string, physicalType: VARCHAR, description: "For one that is past its window or was stored warm.", customProperties: [{property: expression, value: "case when at_risk and is_past then concat('It stood on a warm shop shelf before it was bought, and its ', window_to, ' ended in ', drink_by, '.') when at_risk then 'It stood on a warm shop shelf before it was bought, so it may have aged early.' when is_past then concat('Its ', window_to, ' ended in ', drink_by, '.') end"}]}
+      - {name: peak_reason, logicalType: string, physicalType: VARCHAR, description: "For one at its peak or after it.", customProperties: [{property: expression, value: "case when drink_status = 'DRINK_SOON' then concat('Its ', peak_to, ' ended in ', peak_end, ' and its ', window_to, ' ends in ', drink_by, '.') when is_in_its_last_peak_year then concat('This is the last year of its ', best_years, '.') when drink_status = 'PEAK' and best_years = window_to then concat('In its ', window_to, ' until ', drink_by, '.') when drink_status = 'PEAK' then concat('At its ', peak_to, ' until ', peak_end, '.') end"}]}
+      - {name: early_reason, logicalType: string, physicalType: VARCHAR, description: "For one before its peak.", customProperties: [{property: expression, value: "case when drink_status = 'EARLY_WINDOW' and drink_from_is_estimate then concat('Ready to drink by the estimate; its ', peak_from, ' starts in ', peak_start, '.') when drink_status = 'EARLY_WINDOW' then concat('Ready to drink; its ', peak_from, ' starts in ', peak_start, '.') when drink_status = 'HOLD' and drink_from_is_estimate then concat('By the estimate it is not ready before ', drink_from, '.') when drink_status = 'HOLD' then concat('Not ready before ', drink_from, '.') end"}]}
+      - {name: lacks_a_year, logicalType: string, physicalType: VARCHAR, description: "For one without a window: that its vintage is missing.", customProperties: [{property: expression, value: "case when vintage_status = 'unknown' and colour is null then 'its vintage and its colour are not known.' when vintage_status = 'unknown' then 'its vintage is not known.' when vintage_status = 'non_vintage' then 'it is a non-vintage wine.' when vintage_status = 'not_on_label' then 'its label states no year.' end"}]}
+      - {name: lacks_a_place, logicalType: string, physicalType: VARCHAR, description: "For one without a window: that its place is missing.", customProperties: [{property: expression, value: "case when place is null then 'it has no appellation on record.' when appellation_id is null then 'its appellation is not in the ontology.' end"}]}
+      - {name: lacks_a_curve, logicalType: string, physicalType: VARCHAR, required: true, description: "For one without a window: that no curve is found for its grape or its colour.", customProperties: [{property: expression, value: "case when lacks_grape and unknown_grapes <> [] then concat('the grape on record, ', names_of(unknown_grapes), ', is not one the ontology knows.') when colour is null then 'its colour is not known.' when is_sparkling then 'no ageing curve covers this sparkling wine.' when lacks_grape then 'nobody stated its grape.' else 'no ageing curve covers this wine.' end"}]}
+      - {name: whose_years, logicalType: string, physicalType: VARCHAR, description: "Whose years these are, where nothing is more pressing.", customProperties: [{property: expression, value: "case when not is_open and not at_risk then whose_years_note end"}]}
+      - {name: reason, logicalType: string, physicalType: VARCHAR, required: true, description: "Why it stands where it does, in words.", customProperties: [{property: expression, value: "concat_ws(' ', coalesce(open_reason, past_reason, peak_reason, early_reason, 'No drinking window: ' || coalesce(lacks_a_year, lacks_a_place, lacks_a_curve)), whose_years)"}]}
+      - {name: may_be_faded, logicalType: string, physicalType: VARCHAR, description: "That the wine may be past its best before its time or by the years.", customProperties: [{property: expression, value: "case when at_risk then 'Watch for premature oxidation: ' when is_past and drink_by_is_estimate then 'By the estimate it may have faded: ' when is_past then 'It may have faded: ' end || 'taste it before you serve it, and have a backup bottle.'"}]}
+      - {name: how_to_serve_it_old, logicalType: string, physicalType: VARCHAR, description: "How to serve a red wine after its peak.", customProperties: [{property: expression, value: "case when is_an_old_red and peak_end_is_estimate then 'By the estimate its peak is over. ' when is_an_old_red then 'Its peak is over. ' end || $after_peak_advice"}]}
+      - {name: serving_warning, logicalType: string, physicalType: VARCHAR, description: "What to watch for when opening it. Null for an open bottle.", customProperties: [{property: expression, value: "case when not is_open then nullif(concat_ws(' ', may_be_faded, how_to_serve_it_old), '') end"}]}

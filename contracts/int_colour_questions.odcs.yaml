@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_colour_questions
+name: "Wines whose colour is asked for"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine in the cellar whose colour is not on record, with what its place makes and what the wine goes without."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_colour_questions
+    physicalName: int_colour_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_asked_wines}
+      - {property: filter, value: "is_here and list_contains(questions, 'unknown_colour')"}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: either, logicalType: string, physicalType: VARCHAR, description: "The colours of its place, one or the other.", customProperties: [{property: expression, value: "replace(array_to_string(place_colours[:-2], ', ') || ' or ' || place_colours[-1], 'rose', 'rosé')"}]}
+      - {name: what_its_place_makes, logicalType: string, physicalType: VARCHAR, required: true, description: "That in a sentence. Empty when they are not known.", customProperties: [{property: expression, value: "case when len(place_colours) > 1 then concat(': ', place_name, ' can be ', either) when len(place_colours) = 1 then concat(': ', place_name, ' makes only ', place_colours[1], ' wine, of other grapes') else '' end"}]}
+      - {name: what_it_has, logicalType: string, physicalType: VARCHAR, required: true, description: "What the wine has as long as its colour is not known.", customProperties: [{property: expression, value: 'nullif(lacking, '''')'}, {property: default, value: only what was stated for it}]}
+      - {name: until_then, logicalType: string, physicalType: VARCHAR, required: true, description: "What holds until somebody states it.", customProperties: [{property: expression, value: "case when starts_with(colour_basis, 'likely') then concat('Until it is stated, the wine counts as most likely ', replace(colour, 'rose', 'rosé')) when grapes_basis <> 'stated' then 'Until it or the grape is stated, the wine has ' || what_it_has else 'Until it is stated, the wine has ' || what_it_has end"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat('The colour of ', display_name, ' is not on record, and its label does not tell', what_its_place_makes, '. ', until_then, '.')"}]}

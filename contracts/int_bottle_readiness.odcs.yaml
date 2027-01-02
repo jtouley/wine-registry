@@ -1,0 +1,76 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_bottle_readiness
+name: "Where each bottle stands today"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each bottle that is in the cellar or open, with where it stands in the window of its wine, and what a sentence on it calls those years."
+  usage: "mart_cellar_current has the status, int_bottle_advice the sentences."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_bottle_readiness
+    physicalName: int_bottle_readiness
+    physicalType: view
+    logicalType: object
+    description: "One row per bottle whose status is in_cellar or opened."
+    dataGranularityDescription: "One row per bottle_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottles}
+      - {property: filter, value: is_here}
+    properties:
+      - {name: bottle_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: wine_id, required: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: storage_unit}
+      - {name: rack_slot}
+      - {name: storage_temp_c, required: true}
+      - {name: storage_temp_basis, required: true}
+      - {name: provenance_risk}
+      - {name: display_name, required: true, customProperties: [{property: from, value: int_wine_enriched.display_name}]}
+      - {name: colour, customProperties: [{property: from, value: int_wine_enriched.colour}]}
+      - {name: colour_basis, customProperties: [{property: from, value: int_wine_enriched.colour_basis}]}
+      - {name: is_sparkling, required: true, customProperties: [{property: from, value: int_wine_enriched.is_sparkling}]}
+      - {name: vintage_status, required: true, customProperties: [{property: from, value: int_wine_enriched.vintage_status}]}
+      - {name: appellation_id, customProperties: [{property: from, value: int_wine_enriched.appellation_id}]}
+      - {name: place, logicalType: string, physicalType: VARCHAR, description: "Its place: the name of the resolved appellation, else as stated.", customProperties: [{property: from, value: int_wine_enriched.appellation_name}, {property: default, value: {from: int_wine_enriched.appellation_label}}]}
+      - {name: lacks_grape, required: true, customProperties: [{property: from, value: int_wine_enriched.lacks_grape}]}
+      - {name: unknown_grapes, required: true, customProperties: [{property: from, value: int_wine_enriched.unknown_grapes}]}
+      - {name: serve_temp_min_c, customProperties: [{property: from, value: int_wine_enriched.serve_temp_min_c}]}
+      - {name: serve_temp_max_c, customProperties: [{property: from, value: int_wine_enriched.serve_temp_max_c}]}
+      - {name: serve_temp_basis, customProperties: [{property: from, value: int_wine_enriched.serve_temp_basis}]}
+      - {name: decant_minutes, customProperties: [{property: from, value: int_wine_enriched.decant_minutes}]}
+      - {name: decant_is_stated, customProperties: [{property: from, value: int_wine_enriched.decant_is_stated}]}
+      - {name: glass, customProperties: [{property: from, value: int_wine_enriched.glass}]}
+      - {name: drink_from, customProperties: [{property: from, value: int_drink_windows.drink_from}]}
+      - {name: drink_from_is_estimate, customProperties: [{property: from, value: int_drink_windows.drink_from_is_estimate}]}
+      - {name: peak_start, customProperties: [{property: from, value: int_drink_windows.peak_start}]}
+      - {name: peak_start_is_estimate, customProperties: [{property: from, value: int_drink_windows.peak_start_is_estimate}]}
+      - {name: peak_end, customProperties: [{property: from, value: int_drink_windows.peak_end}]}
+      - {name: peak_end_is_estimate, customProperties: [{property: from, value: int_drink_windows.peak_end_is_estimate}]}
+      - {name: drink_by, customProperties: [{property: from, value: int_drink_windows.drink_by}]}
+      - {name: drink_by_is_estimate, customProperties: [{property: from, value: int_drink_windows.drink_by_is_estimate}]}
+      - {name: window_source, required: true, customProperties: [{property: from, value: int_drink_windows.window_source}]}
+      - {name: whose_years_note, logicalType: string, physicalType: VARCHAR, description: "Whose years those of its window are, in a sentence.", customProperties: [{property: from, value: int_drink_windows.published_note}, {property: default, value: {from: int_drink_windows.grape_note}}]}
+      - {name: is_open, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is open.", customProperties: [{property: expression, value: "status = 'opened'"}]}
+      - {name: open_since, logicalType: timestamp, physicalType: TIMESTAMP, description: "When it was opened, UTC. Null for a closed one, and when nobody said.", customProperties: [{property: expression, value: "case when is_open then last_opened_at end"}]}
+      - {name: at_risk, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It stood on a warm shop shelf before it was bought.", customProperties: [{property: expression, value: "provenance_risk = 'retail_warm_shelf'"}, {property: default, value: false}]}
+      - name: drink_status
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Where the bottle stands on as_of. Null when it has no window and no storage risk."
+        enum:
+          - {value: HOLD, description: "Before drink_from."}
+          - {value: EARLY_WINDOW, description: "Ready, before its peak."}
+          - {value: PEAK, description: "Inside its peak years."}
+          - {value: DRINK_SOON, description: "After its peak and not later than drink_by, or a bottle with a storage risk that is not past it."}
+          - {value: PAST_PEAK, description: "After drink_by."}
+        customProperties: [{property: expression, value: "case when year($as_of) > drink_by then 'PAST_PEAK' when provenance_risk = 'retail_warm_shelf' then 'DRINK_SOON' when year($as_of) < drink_from then 'HOLD' when year($as_of) < peak_start then 'EARLY_WINDOW' when year($as_of) <= peak_end then 'PEAK' when year($as_of) <= drink_by then 'DRINK_SOON' end"}]
+      - {name: is_past, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is past the last year of its window.", customProperties: [{property: expression, value: "drink_status = 'PAST_PEAK'"}, {property: default, value: false}]}
+      - {name: is_in_its_last_peak_year, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "This year is the last of its peak.", customProperties: [{property: expression, value: "drink_status = 'PEAK' and peak_end = year($as_of)"}, {property: default, value: false}]}
+      - {name: is_an_old_red, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is served as an old wine: after its peak, of a colour that throws a sediment. A style without a decanting time has none at any age, and what somebody stated of the wine stands.", customProperties: [{property: expression, value: "year($as_of) > peak_end and list_contains($after_peak_colours, colour) and decant_minutes > 0 and not decant_is_stated"}, {property: default, value: false}]}
+      - {name: peak_from, logicalType: string, physicalType: VARCHAR, required: true, description: "What a sentence calls the first year of its peak: one that the owner did not state is called an estimate.", customProperties: [{property: expression, value: "case when peak_start_is_estimate then 'estimated peak' else 'peak' end"}]}
+      - {name: peak_to, logicalType: string, physicalType: VARCHAR, required: true, description: "The same for the last year of its peak.", customProperties: [{property: expression, value: "case when peak_end_is_estimate then 'estimated peak' else 'peak' end"}]}
+      - {name: window_to, logicalType: string, physicalType: VARCHAR, required: true, description: "The same for the last year of its window.", customProperties: [{property: expression, value: "case when window_source = 'published' then 'published window' when drink_by_is_estimate then 'estimated window' else 'window' end"}]}
+      - {name: best_years, logicalType: string, physicalType: VARCHAR, required: true, description: "What its best years are called. Who publishes one window says when to drink a wine, and nothing of a peak inside it.", customProperties: [{property: expression, value: "case when window_source = 'published' and peak_start = drink_from and peak_end = drink_by then window_to else peak_to end"}]}

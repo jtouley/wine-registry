@@ -1,11 +1,15 @@
 """The ODCS contracts, read at run time: they define every table, vocabulary and quality rule.
 
+A column that is handed on from the table below says only its name there. What it takes over, such as its type, stands in
+contracts/full.json, which covenant writes: working that out takes seconds, and an app that starts doesn't have them.
+
 Nothing here knows a table by name. A column, an allowed value or a rule is changed in contracts/*.odcs.yaml, and
 `wine-registry codegen --write` carries it into dbt.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from collections.abc import Iterable, Iterator, Mapping
@@ -29,8 +33,12 @@ _PYTHON_TYPES: dict[str, tuple[type, ...]] = {
     "date": (date,),
     "array": (list, tuple),
     "vector": (list, tuple),
-    "object": (dict, list, str),
+    "object": (dict,),  # JSON text would be stored as one string
 }
+_LOGICAL = {
+    "VARCHAR": "string", "INTEGER": "integer", "BIGINT": "integer", "HUGEINT": "integer", "FLOAT": "number",
+    "DOUBLE": "number", "BOOLEAN": "boolean", "DATE": "date", "TIMESTAMP": "timestamp", "STRUCT": "object", "MAP": "object", "JSON": "object",
+}  # fmt: skip
 _COUNT = "SELECT COUNT(*) FROM "
 _NAMED = 3  # rows that an error names for each broken rule
 # A larger number could be written to the lake, and then no build could read it back.
@@ -117,7 +125,8 @@ class Contract:
 
     @property
     def layer(self) -> str:
-        """raw (JSONL in the lake), mart (built by dbt) or interface (the shape of an answer)."""
+        """raw (JSONL in the lake), staging, intermediate or mart (built by dbt) or interface (the shape of an answer). A file that
+        the build writes for dbt has none: its stagedBy names the module that writes it."""
         return self.custom("layer")
 
     def enum(self, column: str) -> tuple[Any, ...]:
@@ -133,7 +142,38 @@ def load(name: str) -> Contract:
     path = CONTRACTS / f"{name}.odcs.yaml"
     if not path.exists():
         raise KeyError(f"no contract called {name}")
-    return Contract(name, path, read_yaml(path))
+    return Contract(name, path, _in_full(name, read_yaml(path)))
+
+
+@cache
+def _written_in_full() -> Mapping[str, Mapping[str, Mapping[str, Any]]]:
+    """Each column of each table as covenant wrote it down."""
+    known = json.loads((CONTRACTS / "full.json").read_text(encoding="utf-8"))
+    tables = [table for contract in known["contracts"] for table in contract["tables"]]
+    return {table["name"]: {column["name"]: column for column in table["columns"]} for table in tables}
+
+
+def _in_full(name: str, doc: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The contract with what its columns take over from the table below."""
+    [table] = doc["schema"]
+    if not any(c["property"] == "source" for c in table.get("customProperties", [])):
+        return doc
+    known = _written_in_full()[name]
+    return {
+        **doc,
+        "schema": [{**table, "properties": [_taken(known[p["name"]]) | p for p in table["properties"]]}],
+    }
+
+
+def _taken(column: Mapping[str, Any]) -> dict[str, Any]:
+    kind = column["type"]
+    found = {"physicalType": kind, "logicalType": _logical(kind), "description": column["description"]}
+    return found | ({"enum": column["enum"]} if column["enum"] else {})
+
+
+def _logical(kind: str) -> str:
+    """ODCS's name for a DuckDB type."""
+    return "array" if kind.endswith("]") else _LOGICAL[re.split(r"\W", kind)[0]]
 
 
 @cache
@@ -166,8 +206,6 @@ def meaning(table: str, column: str, value: str) -> str:
 def _is_a(prop: Mapping[str, Any], value: Any) -> bool:
     """To Python a bool is an int and a datetime is a date; to a contract they are not."""
     kind = prop["logicalType"]
-    if prop.get("properties"):
-        return isinstance(value, dict)  # JSON text would be stored as one string
     lookalikes: dict[str, type] = {"integer": bool, "number": bool, "date": datetime}
     return isinstance(value, _PYTHON_TYPES[kind]) and not (
         kind in lookalikes and isinstance(value, lookalikes[kind])
@@ -484,6 +522,9 @@ def _named_rows(con: duckdb.DuckDBPyConnection, check: Check) -> list[str]:
 # --- the files themselves -------------------------------------------------------------------------------------------
 
 
+_LAYERS = ("raw", "staging", "intermediate", "mart", "interface")
+
+
 def file_problems() -> list[str]:
     """Problems of the contract files: what covenant finds, the ODCS schema first, and this repository's own few rules."""
     from . import codegen
@@ -497,8 +538,8 @@ def file_problems() -> list[str]:
         contract = load(name)
         if contract.doc["id"] != name or contract.object["name"] != name:
             problems.append(f"{name}: id, table and file name differ")
-        if contract.layer not in ("raw", "mart", "interface"):
-            problems.append(f"{name}: customProperty layer is missing")
+        if contract.layer not in _LAYERS and not contract.custom("stagedBy"):
+            problems.append(f"{name}: customProperty layer or stagedBy is missing")
         for p in contract.properties:
             problems += _column_problems(f"{name}.{p['name']}", p)
         checks(name)  # raises on a rule that cannot run

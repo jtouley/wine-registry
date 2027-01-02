@@ -9,14 +9,15 @@ models:
       enforced: true
   meta:
     contract: mart_wine_descriptions
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: finding_id
     data_type: varchar
     description: The page, the wine and the year (raw_web_facts).
   - name: wine_id
     data_type: varchar
-    description: The wine, when it is on record.
+    description: 'The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines
+      leaves such a page out.'
   - name: wine_name
     data_type: varchar
     description: 'Producer and wine: as the page has them, or the display name of a wine on record.'
@@ -50,31 +51,31 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_finding_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "finding_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "finding_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_finding_id)') else not (value = 0.0) end
           union all
           select 'not_null_wine_name' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wine_name" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wine_name" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wine_name)') else not (value = 0.0) end
           union all
           select 'not_null_taste_words' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "taste_words" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "taste_words" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_taste_words)') else not (value = 0.0) end
           union all
           select 'not_null_url' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "url" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "url" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_url)') else not (value = 0.0) end
           union all
           select 'not_null_publisher' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "publisher" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "publisher" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_publisher)') else not (value = 0.0) end
           union all
           select 'not_null_publisher_kind' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "publisher_kind" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "publisher_kind" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_publisher_kind)') else not (value = 0.0) end
           union all
           select 'not_null_read_on' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "read_on" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "read_on" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_read_on)') else not (value = 0.0) end
           union all
           select 'enum_publisher_kind' as rule, cast(value as double) as value

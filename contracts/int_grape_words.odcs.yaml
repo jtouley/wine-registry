@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grape_words
+name: "The words of each grape's names"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The words of all names of a grape, which say nothing of what a wine of it is called."
+  usage: "int_portrait_names takes them out of the name of a wine."
+  limitations: "Names that nobody wrote into the ontology are missing."
+schema:
+  - name: int_grape_words
+    physicalName: int_grape_words
+    physicalType: table
+    logicalType: object
+    description: "One row per grape."
+    dataGranularityDescription: "One row per grape_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_grape_names}
+      - {property: grain, value: [grape_id]}
+    properties:
+      - {name: grape_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Its words, in the order of the alphabet."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(list_distinct(flatten(list(words_of(name_norm) order by name_norm))))"}]

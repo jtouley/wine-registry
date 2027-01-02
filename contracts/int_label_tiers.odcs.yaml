@@ -1,0 +1,27 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_tiers
+name: "The tiers that a cuvée states"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each tier in the cuvée of a wine, moved behind the place: \"Chablis\" and \"Les Inconnus Premier Cru\"."
+  usage: "int_label_readings reads the label with it."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_tiers
+    physicalName: int_label_tiers
+    physicalType: view
+    logicalType: object
+    description: "One row per wine and tier."
+    dataGranularityDescription: "One row per wine_id and tier."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_label_texts}
+      - {property: elements, value: {of: tiers, element: tier}}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: tier, logicalType: string, physicalType: VARCHAR, required: true, description: "The tier.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: with_tier, logicalType: string, physicalType: VARCHAR, description: "The place with the tier behind it.", customProperties: [{property: expression, value: "case when ends_with(label, tier) then label else label || ' ' || tier end"}]}
+      - {name: rest_behind, logicalType: string, physicalType: VARCHAR, description: "The same with the rest of the cuvée behind it.", customProperties: [{property: expression, value: "with_tier || ' ' || trim(replace(cuvee_words, ' ' || tier || ' ', ' '))"}]}

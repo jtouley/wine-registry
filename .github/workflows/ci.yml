@@ -29,23 +29,40 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
-      - uses: jtouley/covenant/.github/actions/setup@5df910d4d86f95324f9168981611e359b5ef10fd # v0.1.0
-      - uses: jtouley/covenant/.github/actions/lint@5df910d4d86f95324f9168981611e359b5ef10fd # v0.1.0
+      - uses: jtouley/covenant/.github/actions/setup@0d1b9a4a9f355d30edefbf79be7c270fec37ada6 # v0.6.0
+      - uses: jtouley/covenant/.github/actions/lint@0d1b9a4a9f355d30edefbf79be7c270fec37ada6 # v0.6.0
       - run: make validate-odcs
 
-  # Every test. No network, no secret, no real data.
+  # Every test, in two parts of about the same length. No network, no secret, no real data. A new test file runs in
+  # `library` until it is named in BUILDS.
   test:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [library, builds]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      BUILDS: tests/test_warehouse.py tests/test_taste.py tests/test_cli.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
-      - uses: jtouley/covenant/.github/actions/setup@5df910d4d86f95324f9168981611e359b5ef10fd # v0.1.0
-      - run: make test
+      - uses: jtouley/covenant/.github/actions/setup@0d1b9a4a9f355d30edefbf79be7c270fec37ada6 # v0.6.0
+      - env:
+          PART: ${{ matrix.part }}
+        run: |
+          # shellcheck disable=SC2086 # names, split on purpose
+          case "$PART" in
+            builds) tests="$BUILDS" ;;
+            library) tests="$(printf -- '--ignore=%s ' $BUILDS)" ;;
+          esac
+          # shellcheck disable=SC2086 # arguments, split on purpose
+          uv run --no-sync pytest -n auto --durations=15 $tests
       # Every fixture some test requests. It collects the whole suite, so it is not a commit hook.
-      - run: uv run --no-sync covenant lint dead-fixtures
+      - if: matrix.part == 'library'
+        run: uv run --no-sync covenant lint dead-fixtures
 
   # The one check to require. always(): GitHub counts a skipped required check as passed.
   result:

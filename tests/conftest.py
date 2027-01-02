@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import itertools
 import json
+import re
 import shutil
 import socket
 import threading
@@ -25,7 +26,7 @@ import yaml
 from huggingface_hub.errors import RemoteEntryNotFoundError
 from PIL import Image
 
-from wine_registry import contracts, finished, ontology, renewal, settings, warehouse
+from wine_registry import contracts, finished, renewal, settings, warehouse
 from wine_registry import lake as lake_module
 from wine_registry.enrichment import embeddings, openfoodfacts, outside
 from wine_registry.ingest import cellar
@@ -150,23 +151,43 @@ def script() -> Callable[[str], ModuleType]:
 
 
 @pytest.fixture
-def rendered() -> Callable[[str], str]:
-    """The SQL of a model or macro, reading tables of the same names as the models and staged files."""
+def rendered() -> Callable[..., str]:
+    """The SQL of a model or macro, reading tables of the same names as the models and staged files; `others` are settings
+    in the place of the project's."""
     variables = {
         "name_steps": settings.ontology("name_normalisation")["steps"],
         "same_wine_without": settings.config("search")["same_wine_without"],
         "review_colours": settings.ontology("colour_words")["reviews"],
         "main_grape_from": settings.ontology("grapes")["main_grape_from"],
-        "sources": list(contracts.enum("raw_wine_records", "source")),
         "taste_steps": settings.ontology("tasting_taxonomy")["negation"]["steps"],
         "not_tastes": settings.ontology("tasting_taxonomy")["portrait"]["not_tastes"],
         "web_facts": settings.config("web_facts"),
+        "recommendations": settings.config("recommendations"),
+        "portrait": settings.config("search")["portrait"],
+        "page_mentions": settings.ontology("tasting_taxonomy")["mentions"],
+        "title_colours": settings.ontology("colour_words")["titles"],
     }
-    names = {"ref": str, "staged": str, "axes": lambda: list(ontology.axes()), "var": variables.__getitem__}
 
-    def render(sql: str) -> str:
+    def render(sql: str, **others: Any) -> str:
+        names = {
+            "execute": True,
+            "modules": {"re": re},  # dbt gives it, and covenant's macros read a setting with it
+            "ref": str,
+            "staged": str,
+            "var": {**variables, **others}.__getitem__,
+        }
         macros = "".join(
-            (settings.DBT / "macros" / f"{name}.sql").read_text() for name in ("text", "review_terms")
+            (settings.DBT / "macros" / f"{name}.sql").read_text()
+            for name in (
+                "text",
+                "review_terms",
+                "grapes",
+                "structure",
+                "portrait",
+                "covenant/setting",
+                "covenant/setting_or_null",
+                "covenant/setting_list",
+            )
         )
         # An HTML file would be escaped. This is SQL from a string, in which a < has to stay one.
         of_sql = jinja2.Environment(
@@ -175,6 +196,32 @@ def rendered() -> Callable[[str], str]:
         return of_sql.from_string(macros + sql).render(names)
 
     return render
+
+
+def made(
+    con: duckdb.DuckDBPyConnection, rendered: Callable[[str], str], *models: str
+) -> list[dict[str, Any]]:
+    """The rows of the last of these models, each built on the ones before it. A model between them that the test
+    neither names nor gives is built too."""
+    paths = {path.stem: path for path in (settings.DBT / "models").rglob("*.sql")}
+    held = (
+        "SELECT table_name, comment FROM duckdb_tables() UNION ALL SELECT view_name, NULL FROM duckdb_views()"
+    )
+    given = {name for name, comment in con.execute(held).fetchall() if comment is None}
+    done = set()
+
+    def build(model: str) -> None:
+        sql = paths[model].read_text()
+        for below in re.findall(r"ref\('(\w+)'\)", sql):
+            if below not in given | done | {*models}:
+                build(below)
+        con.execute(f"CREATE OR REPLACE TABLE {model} AS {rendered(sql)}")
+        con.execute(f"COMMENT ON TABLE {model} IS 'made'")
+        done.add(model)
+
+    for model in models:
+        build(model)
+    return con.table(models[-1]).to_arrow_table().to_pylist()
 
 
 @pytest.fixture
@@ -200,11 +247,16 @@ def tables() -> Tables:
 
 
 def export(
-    lake: Lake, tables: Tables, *bottles: str, shops: Iterable[Mapping[str, Any]] = (), **manifest: Any
+    lake: Lake,
+    tables: Tables,
+    *bottles: str,
+    shops: Iterable[Mapping[str, Any]] = (),
+    words: Iterable[Mapping[str, Any]] = (),
+    **manifest: Any,
 ) -> None:
     """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now."""
     cellar = [{"bottle_id": b, "display_name": b} for b in bottles]
-    con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops])
+    con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops], mart_review_words=[*words])
     (lake.root / "manifest.json").unlink(missing_ok=True)
     (lake.root / "warehouse").mkdir(exist_ok=True)
     known = {}
@@ -430,6 +482,7 @@ def rebuilds(tables, monkeypatch):
 
     rebuilds = Builds()
     rebuilds.wait.set()
+    monkeypatch.setattr(warehouse, "own_queries", lambda lake, make=True: {})  # which would start dbt
 
     def ensure_fresh(lake):
         made_of = {"raw_sha256": lake.fingerprint(), "raw_files": [*lake.sources()]}

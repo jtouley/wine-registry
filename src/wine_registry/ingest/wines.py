@@ -204,7 +204,7 @@ def when(wine: Mapping[str, Any]) -> str:
 
 
 def name(wine: Mapping[str, Any], wine_id: str = "") -> str:
-    """What a wine is called, from what is stated of it: the display_name of dbt's int_wine_enriched, which has the same
+    """What a wine is called, from what is stated of it: the display_name of dbt's int_wine_names, which has the same
     rule. A classification or a vineyard that the rest says already is left out, and so is the grape. The `wine_id`
     stands in where no name but the grape was stated."""
     producer, cuvee, place, rank = (_visible(wine.get(f) or "") for f in NAMES)

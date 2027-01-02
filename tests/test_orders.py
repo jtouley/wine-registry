@@ -188,9 +188,10 @@ def test_there_is_no_field_for_what_an_order_says_of_the_person(lake):
     with pytest.raises(contracts.ContractError, match="order_id must match"):
         line = {"event_id": "e", "bottle_id": str(uuid.uuid4()), "wine_id": "w", "event_type": "ordered"}
         lake.append("raw_bottle_events", [line | {"recorded_at": settings.utcnow(), "order_id": "A-4711-X"}])
-    of_a_shop = ("dim_wine_shops", "address")  # from an open listing of shops, not of a person or an order
+    # From an open listing of shops, not of a person or an order: the listing, and the table made from it.
+    of_a_shop = {("dim_wine_shops", "address"), ("wine_shops", "address")}
     everywhere = {(table, c) for table in contracts.names() for c in contracts.load(table).columns}
-    columns = {c for _, c in everywhere - {of_a_shop}}
+    columns = {c for _, c in everywhere - of_a_shop}
     assert not {c for c in columns if re.search("address|card|payment|tracking|order_n|customer|email", c)}
     assert sum(count(lake).values()) == 0
 

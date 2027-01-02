@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_tasting_terms
+name: "Terms that a text is searched for"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The terms that move an axis of the structure, with how far (axis), and the words a portrait counts, with their code (word)."
+  usage: "macros/review_terms.sql finds them in a text."
+  limitations: "A term is one or two words. A pair uses up its words: \"oak\" is none right after \"no\"."
+schema:
+  - name: int_tasting_terms
+    physicalName: int_tasting_terms
+    physicalType: table
+    logicalType: object
+    description: "One row per vocabulary and term."
+    dataGranularityDescription: "One row per vocabulary, term."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_vocabulary}
+      - {property: joins, value: {after: {model: int_words_after_terms, "on": {vocabulary: vocabulary, first_word: term}}, before: {model: int_words_before_terms, "on": {vocabulary: vocabulary, second_word: term}}}}
+    properties:
+      - {name: vocabulary, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: term, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: axis}
+      - {name: effect}
+      - {name: code}
+      - {name: first_word, logicalType: string, physicalType: VARCHAR, required: true, description: "Its first word.", customProperties: [{property: expression, value: "split_part(term, ' ', 1)"}]}
+      - {name: is_pair, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It is of two words.", customProperties: [{property: expression, value: "contains(term, ' ')"}]}
+      - {name: not_before, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words that make a pair of it when they follow.", items: {logicalType: string}, customProperties: [{property: from, value: after.words}, {property: default, value: []}]}
+      - {name: not_after, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Words that make a pair of it when they stand before it.", items: {logicalType: string}, customProperties: [{property: from, value: before.words}, {property: default, value: []}]}

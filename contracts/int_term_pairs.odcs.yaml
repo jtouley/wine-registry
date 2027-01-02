@@ -1,0 +1,27 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_term_pairs
+name: "The terms of two words"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each term of two words, taken apart."
+  usage: "int_words_after_terms and int_words_before_terms put them together by each word."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_term_pairs
+    physicalName: int_term_pairs
+    physicalType: view
+    logicalType: object
+    description: "One row per vocabulary and term of two words."
+    dataGranularityDescription: "One row per vocabulary and term."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_taste_vocabulary}
+      - {property: filter, value: "contains(term, ' ')"}
+    properties:
+      - {name: vocabulary, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: term, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: first_word, logicalType: string, physicalType: VARCHAR, required: true, description: "Its first word.", customProperties: [{property: expression, value: "split_part(term, ' ', 1)"}]}
+      - {name: second_word, logicalType: string, physicalType: VARCHAR, required: true, description: "Its second word.", customProperties: [{property: expression, value: "split_part(term, ' ', 2)"}]}

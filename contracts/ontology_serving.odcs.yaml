@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_serving
+name: How warm a colour is served
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The usual range of a still wine of each colour, when no more is known of it."
+  usage: "After the style of the place and of the grape."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it."
+schema:
+  - name: ontology_serving
+    physicalName: ontology_serving
+    physicalType: table
+    logicalType: object
+    description: "One row per colour."
+    dataGranularityDescription: "One row per colour."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: colour, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The colour of the wine.", enum: [{value: white}, {value: red}, {value: rose}, {value: orange}]}
+      - {name: serve_temp_min_c, logicalType: number, physicalType: DOUBLE, required: true, description: "The coolest it is served, °C."}
+      - {name: serve_temp_max_c, logicalType: number, physicalType: DOUBLE, required: true, description: "The warmest it is served, °C."}

@@ -1,0 +1,24 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_colour_reviews
+name: "The reviews that name a colour"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The few reviews that name a colour, or say white before the grape of their wine, as they are searched."
+  usage: "int_review_clauses finds out which of them say it of their own wine."
+  limitations: "A wine without a grape on record is left out: its review is not read. Third-party data: private use."
+schema:
+  - name: int_colour_reviews
+    physicalName: int_colour_reviews
+    physicalType: view
+    logicalType: object
+    description: "One row per review that names a colour."
+    dataGranularityDescription: "One row per reference_id."
+    customProperties: [{property: layer, value: intermediate}, {property: source, value: corpus}, {property: filter, value: note_text is not null and variety is not null}, {property: keep, value: [names_a_colour]}]
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: review, logicalType: string, physicalType: VARCHAR, required: true, description: "The review in lower case.", customProperties: [{property: expression, value: nfc_normalize(lower(note_text))}]}
+      - {name: white_grape, logicalType: string, physicalType: VARCHAR, required: true, description: "The word white and its grape, one space around each word.", customProperties: [{property: expression, value: "concat(' white', spaced_words(variety))"}]}
+      - {name: names_a_colour, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "It has one of the words for a rosé or a white wine, or calls its grape white.", customProperties: [{property: expression, value: "regexp_matches(review, array_to_string(list_concat($called_rose, $called_white), '|')) or contains(review, trim(white_grape))"}]}

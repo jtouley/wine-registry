@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_noted_lines
+name: "When each line on a bottle was written"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The lines of the events and those of the tastings, one below the other."
+  usage: "int_first_lines takes the first of each."
+  limitations: "Private: it names the owner's bottles. Not exported."
+schema:
+  - name: int_noted_lines
+    physicalName: int_noted_lines
+    physicalType: view
+    logicalType: object
+    description: "One row per line."
+    dataGranularityDescription: "One row per line, which has no key: it may be written again."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: noKey, value: "two computers that correct one event or tasting before they hear of each other can write lines of one time (bottle_event_lines, tasting_note_lines); int_first_lines has each once"}
+      - {property: source, value: [{model: bottle_event_lines, columns: {id: event_id}, values: {kind: event}}, {model: tasting_note_lines, columns: {id: note_id}, values: {kind: tasting}}]}
+    properties:
+      - {name: kind, logicalType: string, physicalType: VARCHAR, required: true, description: "What it is.", enum: [{value: event}, {value: tasting}]}
+      - {name: id, required: true, description: "Its id."}
+      - {name: recorded_at, required: true}

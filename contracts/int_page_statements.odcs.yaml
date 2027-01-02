@@ -1,0 +1,40 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_statements
+name: "What each page says of its wine"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "What each page that counts says of its wine: of a page that was read more than once, the last reading that gives the fact."
+  usage: "int_page_facts takes the strongest kind of page for each fact."
+  limitations: "Third-party words: private use."
+schema:
+  - name: int_page_statements
+    physicalName: int_page_statements
+    physicalType: view
+    logicalType: object
+    description: "One row per fact and page."
+    dataGranularityDescription: "One row per finding_id, fact."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_page_lines}
+      - {property: latest, value: {key: [finding_id, fact], order: [recorded_at desc, reading_id desc]}}
+    properties:
+      - {name: finding_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - name: fact
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+      - {name: reading_id, required: true}
+      - {name: wine_id, required: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: recorded_at, required: true}
+      - {name: said, required: true}
+      - {name: alike}
+      - {name: place_in_line, required: true}
+      - {name: page}
+      - {name: abv}
+      - {name: names}
+      - {name: shares}
+      - {name: keys}
+      - {name: knows_all_grapes}

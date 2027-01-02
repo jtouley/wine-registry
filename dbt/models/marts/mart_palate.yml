@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_palate
-    contract_version: 0.1.1
+    contract_version: 0.2.0
   columns:
   - name: palate_id
     data_type: varchar
@@ -63,51 +63,51 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_palate_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "palate_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "palate_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_palate_id)') else not (value = 0.0) end
           union all
           select 'not_null_basis' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "basis" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "basis" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_basis)') else not (value = 0.0) end
           union all
           select 'not_null_wines_used' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wines_used" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wines_used" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_wines_used)') else not (value = 0.0) end
           union all
           select 'between_wines_used' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "wines_used" < 1.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "wines_used" < 1.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_wines_used)') else not (value = 0.0) end
           union all
           select 'between_acidity' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "acidity" < 0.0 or "acidity" > 5.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("acidity" < 0.0 OR isnan("acidity")) or "acidity" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_acidity)') else not (value = 0.0) end
           union all
           select 'between_minerality' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "minerality" < 0.0 or "minerality" > 5.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("minerality" < 0.0 OR isnan("minerality")) or "minerality" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_minerality)') else not (value = 0.0) end
           union all
           select 'between_body' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "body" < 0.0 or "body" > 5.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("body" < 0.0 OR isnan("body")) or "body" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_body)') else not (value = 0.0) end
           union all
           select 'between_tannin' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "tannin" < 0.0 or "tannin" > 5.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("tannin" < 0.0 OR isnan("tannin")) or "tannin" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_tannin)') else not (value = 0.0) end
           union all
           select 'between_oak_level' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "oak_level" < 0.0 or "oak_level" > 5.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("oak_level" < 0.0 OR isnan("oak_level")) or "oak_level" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_oak_level)') else not (value = 0.0) end
           union all
           select 'between_fruit_ripeness' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "fruit_ripeness" < 0.0 or "fruit_ripeness" > 5.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("fruit_ripeness" < 0.0 OR isnan("fruit_ripeness")) or "fruit_ripeness" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_fruit_ripeness)') else not (value = 0.0) end
           union all
           select 'between_aromatic_spice' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "aromatic_spice" < 0.0 or "aromatic_spice" > 5.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("aromatic_spice" < 0.0 OR isnan("aromatic_spice")) or "aromatic_spice" > 5.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_aromatic_spice)') else not (value = 0.0) end
           union all
           select 'not_null_as_of' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "as_of" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "as_of" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_as_of)') else not (value = 0.0) end
           union all
           select 'enum_basis' as rule, cast(value as double) as value

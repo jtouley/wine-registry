@@ -1,0 +1,39 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_blend_grapes
+name: "The grapes of a blend, one by one"
+version: 0.3.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes of the line that says what a wine is made of."
+  usage: "int_wine_blends has them together. What only the other line names comes last."
+  limitations: "Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_wine_blend_grapes
+    physicalName: int_wine_blend_grapes
+    physicalType: view
+    logicalType: object
+    description: "One row per grape of a wine."
+    dataGranularityDescription: "One row per wine_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_statement_grapes}
+      - {property: keep, value: [is_taken]}
+    properties:
+      - {name: wine_id, required: true, description: "The wine.", primaryKey: true, primaryKeyPosition: 1}
+      - {name: name}
+      - {name: share}
+      - {name: grape, description: "The grape."}
+      - {name: place, required: true, description: "Its place in that line.", primaryKey: true, primaryKeyPosition: 2}
+      - {name: strength, description: "The line."}
+      - {name: taken_strength, customProperties: [{property: from, value: int_wine_blend_choices.strength}]}
+      - name: in_the_order_of
+        description: "The order of the strongest line."
+        customProperties: [{property: from, value: int_wine_blend_choices.in_the_order_of}]
+      - name: place_in_the_strongest
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Its place in the strongest line, when another one is taken."
+        customProperties: [{property: expression, value: "list_position(in_the_order_of, grape)"}]
+      - {name: is_taken, logicalType: boolean, physicalType: BOOLEAN, description: "Its line is the one.", customProperties: [{property: expression, value: "strength = taken_strength"}]}

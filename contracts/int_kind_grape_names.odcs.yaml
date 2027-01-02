@@ -1,0 +1,25 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_kind_grape_names
+name: "The names of the grapes that are no blend"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each name of a grape that is no blend."
+  usage: "int_label_grapes looks for them on a label."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_kind_grape_names
+    physicalName: int_kind_grape_names
+    physicalType: view
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name_norm."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_grape_names}
+      - {property: matching, value: [{model: int_kind_grapes, "on": {grape_id: grape_id}, rows: keep}]}
+    properties:
+      - {name: name_norm, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: grape_id, required: true}

@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: dim_wine_shops
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: shop_id
     data_type: varchar
@@ -69,43 +69,43 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_shop_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "shop_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "shop_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_shop_id)') else not (value = 0.0) end
           union all
           select 'not_null_name' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "name" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "name" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_name)') else not (value = 0.0) end
           union all
           select 'not_null_listed_as' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "listed_as" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "listed_as" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_listed_as)') else not (value = 0.0) end
           union all
           select 'not_null_latitude' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "latitude" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "latitude" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_latitude)') else not (value = 0.0) end
           union all
           select 'between_latitude' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "latitude" < -90.0 or "latitude" > 90.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("latitude" < -90.0 OR isnan("latitude")) or "latitude" > 90.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_latitude)') else not (value = 0.0) end
           union all
           select 'not_null_longitude' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "longitude" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "longitude" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_longitude)') else not (value = 0.0) end
           union all
           select 'between_longitude' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "longitude" < -180.0 or "longitude" > 180.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("longitude" < -180.0 OR isnan("longitude")) or "longitude" > 180.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_longitude)') else not (value = 0.0) end
           union all
           select 'not_null_is_open_stated' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "is_open_stated" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "is_open_stated" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_open_stated)') else not (value = 0.0) end
           union all
           select 'between_confidence' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "confidence" < 0.0 or "confidence" > 1.0)) as measured(value)
+          from (select (select count(*) FILTER (WHERE ("confidence" < 0.0 OR isnan("confidence")) or "confidence" > 1.0) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (between_confidence)') else not (value = 0.0) end
           union all
           select 'not_null_release' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "release" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "release" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_release)') else not (value = 0.0) end
           union all
           select 'enum_listed_as' as rule, cast(value as double) as value

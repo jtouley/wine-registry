@@ -1,0 +1,24 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_kind_grapes
+name: "The grapes that a kind of wine goes by"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The kind of a wine is its grape at its place. A blend is no kind of its own, since each maker's is another."
+  usage: "int_portrait_subjects looks up the main grape of a wine here."
+  limitations: "Grapes that the ontology lacks are missing."
+schema:
+  - name: int_kind_grapes
+    physicalName: int_kind_grapes
+    physicalType: table
+    logicalType: object
+    description: "One row per grape that is no blend."
+    dataGranularityDescription: "One row per grape_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: ontology_grapes}
+      - {property: filter, value: not is_blend}
+    properties:
+      - {name: grape_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_appellations
 name: Appellations and the regions above them
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -18,30 +18,24 @@ schema:
     logicalType: object
     description: "One row per node of the regional ontology."
     dataGranularityDescription: "One row per appellation_id."
-    customProperties: [{property: layer, value: mart}]
+    customProperties: [{property: layer, value: mart}, {property: source, value: ontology_appellations}]
     properties:
-      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, description: "Canonical id: a path of slugs such as fr-burgundy-chablis-1er-cru, or the PDO file number in lower case for rows known only from the PDO dataset.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
-      - {name: name, logicalType: string, physicalType: VARCHAR, required: true, description: "Name as commonly written."}
+      - {name: appellation_id, description: "Canonical id: a path of slugs such as fr-burgundy-chablis-1er-cru, or the PDO file number in lower case for rows known only from the PDO dataset.", primaryKey: true, primaryKeyPosition: 1, required: true, unique: true}
+      - {name: name, required: true}
       - name: level
-        logicalType: string
-        physicalType: VARCHAR
         required: true
-        description: "Level in the hierarchy."
-        enum: [{value: country}, {value: region}, {value: subregion}, {value: appellation}, {value: cru_tier}, {value: climat}]
-      - {name: parent_id, logicalType: string, physicalType: VARCHAR, description: "The node above; null for a country.", relationships: [{to: dim_appellations.appellation_id}]}
-      - {name: country, logicalType: string, physicalType: VARCHAR, required: true, description: "Country, in English."}
+      - {name: parent_id, description: "The node above; null for a country.", relationships: [{to: dim_appellations.appellation_id}]}
+      - {name: country, required: true}
       - name: region
-        logicalType: string
-        physicalType: VARCHAR
         description: "Region, in English. Null for a country and for rows known only from the PDO dataset."
         enum: [{value: Alsace}, {value: Beaujolais}, {value: Bordeaux}, {value: Burgundy}, {value: Champagne}, {value: Corsica}, {value: Jura}, {value: Languedoc-Roussillon}, {value: Loire}, {value: Provence}, {value: Rhône}, {value: Savoie}, {value: Southwest France}, {value: Abruzzo}, {value: Alto Adige}, {value: Campania}, {value: Emilia-Romagna}, {value: Friuli-Venezia Giulia}, {value: Liguria}, {value: Lombardy}, {value: Marche}, {value: Piedmont}, {value: Puglia}, {value: Sardinia}, {value: Sicily}, {value: Trentino}, {value: Tuscany}, {value: Umbria}, {value: Valle d'Aosta}, {value: Veneto}, {value: Basilicata}, {value: Lazio}, {value: Calabria}, {value: Catalonia}, {value: Galicia}, {value: Jerez}, {value: Ribera del Duero}, {value: Rioja}, {value: Rueda}, {value: Bierzo}, {value: Toro}, {value: Castilla y León}, {value: Navarra}, {value: Campo de Borja}, {value: Calatayud}, {value: Cariñena}, {value: La Mancha}, {value: Jumilla}, {value: Yecla}, {value: Alicante}, {value: Utiel-Requena}, {value: Basque Country}, {value: Douro}, {value: Vinho Verde}, {value: Dão}, {value: Bairrada}, {value: Alentejo}, {value: Lisboa}, {value: Tejo}, {value: Setúbal}, {value: Madeira}, {value: Mosel}, {value: Nahe}, {value: Pfalz}, {value: Rheingau}, {value: Rheinhessen}, {value: Baden}, {value: Franken}, {value: Ahr}, {value: Lower Austria}, {value: Burgenland}, {value: Styria}, {value: Vienna}, {value: California}, {value: Finger Lakes}, {value: Oregon}, {value: Washington}, {value: Michigan}, {value: South Australia}, {value: Victoria}, {value: Margaret River}, {value: Hunter Valley}, {value: Tasmania}, {value: Marlborough}, {value: Central Otago}, {value: Hawke's Bay}, {value: Martinborough}, {value: Waipara Valley}, {value: Mendoza}, {value: Salta}, {value: San Juan}, {value: Patagonia}, {value: Central Valley}, {value: Aconcagua Valley}, {value: Casablanca Valley}, {value: San Antonio Valley}, {value: Limarí Valley}, {value: Itata Valley}, {value: Stellenbosch}, {value: Swartland}, {value: Western Cape}, {value: Paarl}, {value: Franschhoek}, {value: Constantia}, {value: Walker Bay}, {value: Elgin}, {value: Santorini}, {value: Nemea}, {value: Naoussa}, {value: Tokaj}]
-      - {name: hierarchy, logicalType: string, physicalType: VARCHAR, required: true, description: "Names from the country down to this node, joined by ' → '."}
-      - {name: aliases, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Other names a label may print. May be empty.", items: {logicalType: string}}
-      - {name: colours, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Colours the appellation covers, when known. May be empty.", items: {logicalType: string}}
-      - {name: grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids (ontology/grapes.yaml) usual here, over all colours, the main ones first. No rule: a wine of another grape is not wrong. May be empty.", items: {logicalType: string}}
-      - {name: prescribed_grapes, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Grape ids of the varieties the EU register names for the place, main and secondary, over all colours. They are the rules as the register has them now: an older wine may have been made under others. May have gaps: only where prescribed_is_complete is a grape that is not here against a rule. Empty where the place prescribes none, or where no list is held: everywhere but France and Italy, and there for wines with a protected geographical indication.", items: {logicalType: string}}
-      - {name: prescribed_unknown, logicalType: array, physicalType: "VARCHAR[]", required: true, description: "Varieties of that list whose names the ontology does not know, or knows for another grape, as the register writes them.", items: {logicalType: string}}
-      - {name: prescribed_is_complete, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Whether prescribed_grapes is every grape the place allows: all names of the list are known, and the rules leave no room for others (rules_name_every_grape in ontology/regions_hierarchy.yaml). False means not checked, never that a grape is wrong; false too where the list is empty."}
+      - {name: hierarchy, required: true, description: "Names from the country down to this node, joined by ' → '."}
+      - {name: aliases, required: true, description: "Other names a label may print. May be empty."}
+      - {name: colours, required: true, description: "Colours the appellation covers, when known. May be empty."}
+      - {name: grapes, required: true, description: "Grape ids (ontology/grapes.yaml) usual here, over all colours, the main ones first. No rule: a wine of another grape is not wrong. May be empty."}
+      - {name: prescribed_grapes, required: true, description: "Grape ids of the varieties the EU register names for the place, main and secondary, over all colours. They are the rules as the register has them now: an older wine may have been made under others. May have gaps: only where prescribed_is_complete is a grape that is not here against a rule. Empty where the place prescribes none, or where no list is held: everywhere but France and Italy, and there for wines with a protected geographical indication."}
+      - {name: prescribed_unknown, required: true, description: "Varieties of that list whose names the ontology does not know, or knows for another grape, as the register writes them."}
+      - {name: prescribed_is_complete, required: true, description: "Whether prescribed_grapes is every grape the place allows: all names of the list are known, and the rules leave no room for others (rules_name_every_grape in ontology/regions_hierarchy.yaml). False means not checked, never that a grape is wrong; false too where the list is empty."}
       - name: soils
         logicalType: array
         physicalType: "VARCHAR[]"
@@ -51,17 +45,11 @@ schema:
           logicalType: string
           enum: [{value: kimmeridgian_limestone}, {value: portlandian_limestone}, {value: clay_limestone}, {value: fissured_limestone}, {value: gravel}, {value: gravel_limestone}, {value: sand}, {value: clay}, {value: granite}, {value: pink_granite}, {value: schist}, {value: slate}, {value: volcanic}, {value: chalk}, {value: calcareous_marl}, {value: sandstone}, {value: loess}, {value: alluvial}, {value: galets_roules}, {value: flint}]
       - name: climate
-        logicalType: string
-        physicalType: VARCHAR
-        description: "Broad climate type."
         enum: [{value: cool_continental}, {value: continental}, {value: moderate_maritime}, {value: mediterranean}, {value: alpine}, {value: warm_dry}]
-      - {name: pdo_id, logicalType: string, physicalType: VARCHAR, description: "EU file number.", logicalTypeOptions: {pattern: "^PDO-[A-Z]{2}-[A-Z]?[0-9]+$"}}
+      - {name: pdo_id, logicalType: string, physicalType: VARCHAR, logicalTypeOptions: {pattern: "^PDO-[A-Z]{2}-[A-Z]?[0-9]+$"}}
       - name: source
-        logicalType: string
-        physicalType: VARCHAR
         required: true
         description: "Where the node comes from."
-        enum: [{value: ontology}, {value: pdo_register}]
     quality:
       - id: usual_grapes_are_allowed
         dimension: consistency

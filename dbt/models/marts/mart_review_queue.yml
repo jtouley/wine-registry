@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_review_queue
-    contract_version: 0.4.0
+    contract_version: 0.5.0
   columns:
   - name: item_id
     data_type: varchar
@@ -79,19 +79,19 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_item_id' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "item_id" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "item_id" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_item_id)') else not (value = 0.0) end
           union all
           select 'not_null_kind' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "kind" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "kind" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_kind)') else not (value = 0.0) end
           union all
           select 'not_null_severity' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "severity" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "severity" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_severity)') else not (value = 0.0) end
           union all
           select 'not_null_detail' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "detail" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "detail" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_detail)') else not (value = 0.0) end
           union all
           select 'enum_kind' as rule, cast(value as double) as value

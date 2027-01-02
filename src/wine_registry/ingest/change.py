@@ -89,7 +89,7 @@ def _fill_in_the_temperature(state: dict[str, Any], unit: Mapping[str, Any]) -> 
     if state["status"] in NEVER_HERE:
         state["storage_temp_basis"] = None
         return
-    assumed = contracts.load(EVENTS).custom("default", "storage_temp_c")
+    assumed = contracts.load(EVENTS).custom("assumed", "storage_temp_c")
     said = {"bottle": state["storage_temp_c"], "storage_unit": unit.get("storage_temp_c"), "assumed": assumed}
     state["storage_temp_basis"] = next(who for who, degrees in said.items() if degrees is not None)
     state["storage_temp_c"] = said[state["storage_temp_basis"]]

@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_order_questions
+name: "Orders that should have come"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each order with bottles that should have arrived by now."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_order_questions
+    physicalName: int_order_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per order."
+    dataGranularityDescription: "One row per order_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_bottles}
+      - {property: joins, value: {wine: {model: int_wine_enriched, "on": {wine_id: wine_id}}}}
+      - {property: filter, value: "status = 'on_order'"}
+      - {property: grain, value: [order_id]}
+      - {property: keep, value: [is_overdue]}
+    properties:
+      - {name: order_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: bottles, logicalType: integer, physicalType: BIGINT, required: true, description: "How many are still on order.", customProperties: [{property: measure, value: {count: rows}}]}
+      - {name: shop, logicalType: string, physicalType: VARCHAR, description: "The shop.", customProperties: [{property: measure, value: {min: merchant}}]}
+      - {name: ordered_on, logicalType: date, physicalType: DATE, description: "The day it was ordered.", customProperties: [{property: measure, value: {min: purchase_date}}]}
+      - {name: due, logicalType: date, physicalType: DATE, description: "The day by which all of it should have come. Null when nobody said.", customProperties: [{property: measure, value: {max: expected_by}}]}
+      - {name: wines, logicalType: string, physicalType: VARCHAR, description: "What was ordered.", customProperties: [{property: expression, value: "string_agg(distinct wine.display_name, '; ' order by wine.display_name)"}]}
+      - {name: is_overdue, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "That day is over.", customProperties: [{property: expression, value: "due < $as_of"}, {property: default, value: false}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat(bottles, case when bottles = 1 then ' bottle' else ' bottles' end, ' on order', ' from ' || shop, ' since ' || ordered_on, ' (', wines, ') should have come by ', due, '. Did they? Record the arrival, a cancellation, or when it is expected now.')"}]}

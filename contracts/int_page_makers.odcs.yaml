@@ -1,0 +1,66 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_page_makers
+name: "Whose wine a page speaks of"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The readings that speak of a wine and its year, and whether they are of another producer's wine: then a page is no page of this one."
+  usage: "mart_review_queue names those of another. The rule is that of web.is_another_maker in Python."
+  limitations: "While nobody stated a producer, two pages that name two cannot both be right, so neither counts. Third-party words: private use."
+schema:
+  - name: int_page_makers
+    physicalName: int_page_makers
+    physicalType: table
+    logicalType: object
+    description: "One row per reading."
+    dataGranularityDescription: "One row per reading_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_pages_of_wines}
+    properties:
+      - {name: reading_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: finding_id, required: true}
+      - {name: wine_id, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: wine_name}
+      - {name: url}
+      - {name: publisher}
+      - {name: publisher_kind}
+      - {name: read_on}
+      - {name: published_on}
+      - {name: page_vintage}
+      - {name: producer}
+      - {name: appellation_label}
+      - {name: colour}
+      - {name: grapes}
+      - {name: grape_shares}
+      - {name: abv}
+      - {name: taste_words}
+      - {name: recorded_at}
+      - {name: has_windows, required: true}
+      - {name: last_about}
+      - {name: maker}
+      - {name: wine_vintage, description: "The year of the wine."}
+      - {name: is_of_its_year, required: true, description: "It speaks of the wine in the year on record."}
+      - {name: theirs, required: true}
+      - {name: ours, required: true}
+      - name: makers_differ
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The pages of the wine name two producers."
+        customProperties: [{property: from, value: int_makers_on_pages.are_two}, {property: default, value: false}]
+      - name: is_of_another
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It is of another producer's wine."
+        customProperties: [{property: expression, value: "theirs <> [] and case when ours <> [] then not list_has_any(theirs, ours) else makers_differ end"}]
+      - name: pages
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "The page, as it is named to the owner: once for each way in which its readings write who publishes it."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_sort(list_distinct(list(clean(publisher) || ', ' || url) over (partition by finding_id)))"}]

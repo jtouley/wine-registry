@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure whether what sets a wine apart from its kind in other years comes back in a year held out.
 
-Targets are stored reviews with a year, picked by a seeded hash. The evidence is found by the portrait macro itself: for
+Targets are stored reviews with a year, picked by a seeded hash. The evidence is found by the portrait's own query: for
 `wine` the same wine in other years, for `maker` the maker's other wines at the place, for the kind the grape at the place
 without the maker. Words: those of the evidence said at a clearly higher rate than by the kind (smoothed towards it), their
 hit rate in the target against the kind's rate of the same words (lift). Axes: the kind's mean moved towards the wine's by
@@ -17,6 +17,7 @@ import argparse
 import random
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -49,27 +50,39 @@ def targets(con: duckdb.DuckDBPyConnection, count: int, seed: str = "20261225", 
     )
 
 
+def what_each_can_say(con: duckdb.DuckDBPyConnection) -> str:
+    """The portrait's query over `batch`, up to the step that says which review speaks of what."""
+    asked, last = portrait.query(con), "int_portrait_evidence"
+    if asked is None:
+        raise SystemExit("the tables hold no query for portraits: run `wine-registry build`")
+    names = [*asked.steps]
+    steps = {name: asked.steps[name] for name in names[: names.index(last) + 1]}
+    # The columns that `evidence` reads.
+    asked = replace(
+        asked, steps=steps, gives=dict.fromkeys(("subject_id", "level", "source_id", "codes"), "")
+    )
+    return asked.sql(portrait.relations(asked), {portrait.SUBJECTS: "batch"})
+
+
 def evidence(con: duckdb.DuckDBPyConnection, first: int) -> list[dict[str, Any]]:
     """The reviews of every level for one batch of targets, the target itself and its year left out."""
     con.execute(
-        """
+        f"""
         CREATE OR REPLACE TEMP TABLE batch AS
-        SELECT subject_id, maker_key, list_filter(core, lambda w: NOT list_contains(place_words, w)) AS name, core,
-            house_name, house_kind, place_words, place_key, place_key AS at_place, false AS at_country, colour,
-            CASE WHEN grape_id IS NULL THEN []::VARCHAR[] ELSE [grape_id] END AS grapes, grape_id AS kind_grape, vintage
-        FROM targets WHERE subject_id > ? AND subject_id <= ?
-        """,
+        SELECT r.subject_id::VARCHAR AS subject_id, r.vintage, {portrait.AS_SUBJECT}
+        FROM targets AS r WHERE r.subject_id > ? AND r.subject_id <= ?
+        """,  # noqa: S608
         [first, first + TOGETHER],
     )
-    query = portrait.sql("mart_review_words", "batch", only_evidence=True)
+    query = what_each_can_say(con)
     return queries.rows(
         con,
         f"""
         WITH found AS ({query})
-        SELECT f.subject_id, f.level, f.source_id, f.codes, w.acidity, w.minerality, w.body, w.tannin, w.oak_level,
+        SELECT t.subject_id, f.level, f.source_id, f.codes, w.acidity, w.minerality, w.body, w.tannin, w.oak_level,
             w.fruit_ripeness, w.aromatic_spice
         FROM found AS f
-        INNER JOIN targets AS t USING (subject_id)
+        INNER JOIN targets AS t ON t.subject_id::VARCHAR = f.subject_id
         INNER JOIN mart_review_words AS r ON r.reference_id = f.source_id
         INNER JOIN dim_reference_wines AS w ON w.reference_id = f.source_id
         WHERE f.source_id <> t.reference_id
@@ -127,22 +140,17 @@ def _wanted(con: duckdb.DuckDBPyConnection) -> dict[int, dict[str, Any]]:
 APART = ("wine", "maker")
 REPORTED, TUNING = 6000, 4000  # targets of the report, then those that only choose k
 KS = (1, 2, 4, 8, 16, 32)
-AT_LEAST, PRIOR, TIMES, ABOVE = (
-    2,
-    5,
-    1.5,
-    0.05,
-)  # rule2: reviews, pseudocount, rate over the kind's, and by so much
+APART_RULE = settings.config("search")["portrait"]["apart"]
 
 
 def _sets_apart(evidence: Summary, kind: Summary) -> dict[str, float]:
     """The words the evidence says clearly more than the kind, each with the kind's share of it."""
-    found = {}
+    found, rule = {}, APART_RULE
     for code, said in evidence.codes.items():
         rate = kind.codes[code] / kind.reviews
-        smoothed = (said + PRIOR * rate) / (evidence.reviews + PRIOR)
-        counted = code.startswith(("taste:", "sweet:", "made:")) and said >= AT_LEAST
-        if counted and smoothed >= max(TIMES * rate, rate + ABOVE):
+        smoothed = (said + rule["prior"] * rate) / (evidence.reviews + rule["prior"])
+        counted = code.startswith(("taste:", "sweet:", "made:")) and said >= rule["at_least"]
+        if counted and smoothed >= max(rule["times"] * rate, rate + rule["above"]):
             found[code] = rate
     return found
 
@@ -181,7 +189,7 @@ def _of_target(
 ) -> Iterator[tuple[int, str, Any, Any]]:
     for level in APART:
         evidence = levels.get(level)
-        if evidence and evidence.reviews >= AT_LEAST:
+        if evidence and evidence.reviews >= APART_RULE["at_least"]:
             words = _sets_apart(evidence, kind)
             hits = (sum(w in target["codes"] for w in words), sum(words.values())) if words else None
             yield subject, level, hits, _axis_errors(target, evidence, kind)

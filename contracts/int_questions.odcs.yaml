@@ -1,0 +1,89 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_questions
+name: "Every open question, whatever it is about"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "What somebody has to look at or say, one kind below the other."
+  usage: "mart_review_queue gives each its id."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_questions
+    physicalName: int_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per open question."
+    dataGranularityDescription: "One row per kind and what it is about."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: noKey, value: "what a question is about stands in one of five columns; mart_review_queue, which alone reads it, makes one id of them and refuses one that is there twice"}
+      - property: source
+        value:
+          - {model: int_asked_wines, filter: "list_contains(questions, 'unmatched_appellation') and (appellation_label is not null or is_here)", values: {kind: unmatched_appellation, severity: blocks_enrichment, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "case when appellation_label is null then display_name || ' has no appellation on record.' else concat('\"', appellation_label, '\" (', display_name, ') is not an appellation the ontology knows.') end"}}}
+          - {model: int_asked_wines, filter: "is_here and list_contains(questions, 'unknown_vintage')", values: {kind: unknown_vintage, severity: blocks_enrichment, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "concat(display_name, ' has neither a vintage nor NV on record, so ', case when window_source = 'none' then 'it has no drinking window.' else 'the peak years the owner stated cannot be compared with an ageing curve.' end)"}}}
+          - {model: int_colour_questions, values: {kind: unknown_colour, severity: blocks_enrichment, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_grape_questions, values: {kind: unknown_grape, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_asked_wines, filter: "is_here and list_contains(questions, 'grape_not_stated')", values: {kind: grape_not_stated, severity: blocks_enrichment, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "concat('Nobody stated the grape of ', display_name, ' (', replace(colour, 'rose', 'rosé'), '), and ', place_name, ' does not tell it, so the wine has ', lacking, '.', ' The ' || missing_peak_year || ' year of its peak would give a window too.')"}}}
+          - {model: int_asked_wines, filter: "is_here and list_contains(questions, 'no_ageing_curve')", values: {kind: no_ageing_curve, severity: blocks_enrichment, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "concat('No ageing curve covers ', display_name, ' (', case when is_sparkling then 'sparkling ' end, replace(colour, 'rose', 'rosé'), '), so it has no drinking window. State the first and the last year of its peak.')"}}}
+          - {model: int_asked_wines, filter: "is_here and list_contains(questions, 'missing_peak_year')", values: {kind: missing_peak_year, severity: blocks_enrichment, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "concat('The ', missing_peak_year, ' year of the peak of ', display_name, ' is missing: only ', a_stated_peak_year, ' was stated, as the ', case missing_peak_year when 'last' then 'first' else 'last' end, ' year, and no ageing curve gives the other, so it has no drinking window.')"}}}
+          - {model: int_peak_questions, values: {kind: contradictory_peak, severity: check, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_window_questions, values: {kind: published_windows_disagree, severity: check, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_maker_questions, values: {kind: page_of_another_producer, severity: check, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_dispute_questions, values: {kind: pages_disagree, severity: check, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_page_questions, values: {kind: page_contradicts, severity: check, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_event_questions, values: {kind: contradictory_event, severity: check, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_mistakes_in_doubt, values: {kind: mistake_in_doubt, severity: check, wine_id: null, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "concat('Bottle ', bottle_id, ' of ' || wine_id, ' was taken back as entered by mistake, and this was written after that: ', entries, '. None of it counts. If there was such a bottle, bring it back with bring_back_bottle.')"}}}
+          - {model: int_note_questions, values: {kind: note_without_bottle, severity: check, wine_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_rule_questions, values: {kind: grape_not_authorised, severity: check, bottle_id: null, photo_sha256: null, order_id: null, storage_unit: null}}
+          - {model: int_named_bottles, filter: "storage_unit is null", values: {kind: unplaced_bottle, severity: missing_detail, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "display_name || ' has no storage unit.'"}}}
+          - {model: int_storage_units, filter: "name_taken_by is not null", values: {kind: storage_name_taken, severity: check, wine_id: null, bottle_id: null, photo_sha256: null, order_id: null, detail: {expression: "concat(storage_unit, ' and ', name_taken_by, ' were both named \"', stated_name, '\". ', name_taken_by, ' got the name last and has it; give ', storage_unit, ' another one.')"}}}
+          - {model: int_named_bottles, filter: "purchase_price_usd is null", values: {kind: missing_price, severity: missing_detail, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "display_name || ' has no purchase price.'"}}}
+          - {model: int_named_bottles, filter: "merchant is null", values: {kind: missing_merchant, severity: missing_detail, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "display_name || ' has no shop.'"}}}
+          - {model: int_named_bottles, filter: "photo_sha256 is null", values: {kind: no_photo, severity: missing_detail, photo_sha256: null, order_id: null, storage_unit: null, detail: {expression: "display_name || ' has no photo.'"}}}
+          - {model: int_asked_photos, filter: "near_duplicate_of is not null and not is_like_no_bottle and not is_of_a_drink and photo_role not in ('shelf_scan', 'pour_color') and not shows_no_wine and not (is_of_the_gone and is_like_the_gone)", values: {kind: near_duplicate_photo, severity: check, order_id: null, storage_unit: null, detail: {expression: "concat('The photo of ', coalesce(labels, 'a bottle nobody could read'), ' looks like an earlier one (', left(near_duplicate_of, 12), '): the same bottle twice?')"}}}
+          - {model: int_photo_questions, values: {kind: unread_photo, order_id: null, storage_unit: null}}
+          - {model: int_producer_questions, values: {kind: missing_producer, severity: check, wine_id: null, bottle_id: null, order_id: null, storage_unit: null}}
+          - {model: int_order_questions, values: {kind: overdue_order, severity: check, wine_id: null, bottle_id: null, photo_sha256: null, storage_unit: null}}
+    properties:
+      - name: kind
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What is open."
+        enum:
+          - {value: unmatched_appellation, description: "The wine's appellation is not in dim_appellations. The wine is kept out of dim_wines until it is."}
+          - {value: unknown_vintage, description: "Neither a vintage nor NV was stated."}
+          - {value: unknown_colour, description: "Nobody stated the colour, and neither the label, the appellation nor the grape tells it. The wine has no structure and no computed window."}
+          - {value: unknown_grape, description: "A stated grape is not in the ontology: a misread label, or a gap. The usual grapes of the place do not stand in for it, so without another stated grape the wine may have no structure and no window."}
+          - {value: grape_not_stated, description: "Nobody stated the grape, and the place leaves too much open to take one for granted, so the wine has no structure, no window, or neither. One line for all of it."}
+          - {value: no_ageing_curve, description: "Appellation, colour and vintage are known, but no ageing curve covers the wine, for example a sparkling wine from a place known for still ones. It has no drinking window until the owner states one."}
+          - {value: missing_peak_year, description: "The owner stated only the first or only the last peak year, and no curve gives the other, so the wine has no drinking window."}
+          - {value: contradictory_peak, description: "The peak years stated in several lines lie before the vintage or cross. The stronger one stands, the other was left out."}
+          - {value: published_windows_disagree, description: "Published drinking windows share no year, or one page has two of the same voice, so none is used, or none of theirs meets the peak the owner stated, which stands."}
+          - {value: page_of_another_producer, description: "A page names another producer than the one on record, or two pages name two while nobody stated one. Nothing of such a page is used."}
+          - {value: pages_disagree, description: "Pages of one kind, the producer's own or all others, say different things about what nobody else states. None of it is used."}
+          - {value: page_contradicts, description: "A page says something else than the owner or the label, whose word stands."}
+          - {value: contradictory_event, description: "An event of the bottle contradicts its other events: drunk twice, opened before it was acquired, never acquired, both arrived and cancelled, or moved while it was on order. What cannot have happened was left out of its history."}
+          - {value: mistake_in_doubt, description: "A bottle that was taken back as entered by mistake, and arrived, was opened, drunk or tasted by an entry written after that, on another computer. It stays out of the cellar until it is brought back."}
+          - {value: note_without_bottle, description: "A tasting note about a bottle that is not on record. It was left out of fct_tasting_notes."}
+          - {value: grape_not_authorised, description: "A stated grape is not in the EU register's list for the appellation: a misread label, or a gap in the ontology. The list is only compared where it is every grape the rules allow (dim_appellations.prescribed_is_complete)."}
+          - {value: unplaced_bottle, description: "No storage unit recorded."}
+          - {value: storage_name_taken, description: "Two storage units were given one name, each on another computer. The one that got it last has it; the other has none until it gets another."}
+          - {value: missing_price}
+          - {value: missing_merchant}
+          - {value: no_photo, description: "No photo linked to the bottle."}
+          - {value: near_duplicate_photo, description: "The photo looks like an earlier one: the same bottle twice?"}
+          - {value: unread_photo, description: "The photo was refused, failed, illegible or not read."}
+          - {value: missing_producer, description: "A label of a wine the owner has, had or drank names no producer, and nobody said who made it. No wine was recorded for it."}
+          - {value: overdue_order, description: "What is still on order was to arrive by now, as it was said. An order of which nobody said when it is to arrive is not asked about."}
+      - name: severity
+        required: true
+        enum: [{value: blocks_enrichment}, {value: check}, {value: missing_detail}]
+      - {name: wine_id, description: "The wine concerned."}
+      - {name: bottle_id, description: "The bottle concerned."}
+      - {name: photo_sha256, description: "The photo concerned."}
+      - {name: order_id, description: "The order concerned."}
+      - {name: storage_unit, description: "The storage unit concerned."}
+      - {name: detail, required: true, description: "What to look at, in words."}

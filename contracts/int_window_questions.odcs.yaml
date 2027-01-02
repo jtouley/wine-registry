@@ -1,0 +1,26 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_window_questions
+name: "Wines whose published windows do not agree"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine in the cellar whose published drinking windows are not used, or none of which meets the peak that the owner stated."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_window_questions
+    physicalName: int_window_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_asked_wines}
+      - {property: joins, value: {published: {model: int_published_windows, "on": {wine_id: wine_id}}, own: {model: int_drink_windows, "on": {wine_id: wine_id}}}}
+      - {property: filter, value: "is_here and (published.why_unused is not null or own.window_source = 'owner_override' and (own.peak_end < published.span[1] or own.peak_start > published.span[4]))"}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "case when published.why_unused is not null then concat('The drinking windows published for ', display_name, ' are not used, because ', published.why_unused, ': ', published.said, '.') else concat('The peak stated for ', display_name, ', ', own.peak_start, ' to ', own.peak_end, ', lies outside every published drinking window. The owner''s years stand. Published: ', published.said, '.') end"}]}

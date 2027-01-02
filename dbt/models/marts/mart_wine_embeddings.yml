@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: mart_wine_embeddings
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: text_sha
     data_type: varchar
@@ -30,15 +30,15 @@ models:
           where case when value is null or not isfinite(value) then error('no number (unique_key)') else not (value = 0.0) end
           union all
           select 'not_null_text_sha' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "text_sha" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "text_sha" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_text_sha)') else not (value = 0.0) end
           union all
           select 'not_null_embedding' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "embedding" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "embedding" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_embedding)') else not (value = 0.0) end
           union all
           select 'not_null_embedding_model' as rule, cast(value as double) as value
-          from (select (select count(*) from {object} where "embedding_model" is null)) as measured(value)
+          from (select (select count(*) FILTER (WHERE "embedding_model" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_embedding_model)') else not (value = 0.0) end
           union all
           select 'pattern_text_sha' as rule, cast(value as double) as value

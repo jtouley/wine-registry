@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_wine_grape_kinds
+name: "Each grape of a wine with its colour"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "The grapes of each wine, with the colour of a still wine of each."
+  usage: "int_wine_grapes has them together."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_wine_grape_kinds
+    physicalName: int_wine_grape_kinds
+    physicalType: view
+    logicalType: object
+    description: "One row per grape of a wine."
+    dataGranularityDescription: "One row per wine_id and place."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_grape_shares}
+      - {property: joins, value: {kind: {model: ontology_grapes, "on": {grape_id: known_as}}}}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: known_as}
+      - {name: unknown_name}
+      - {name: place, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: name}
+      - {name: share, description: "Its share, percent."}
+      - {name: weight, description: "What it is placed by."}
+      - {name: colour, description: "The colour of a still wine of it.", customProperties: [{property: from, value: kind.colour}]}

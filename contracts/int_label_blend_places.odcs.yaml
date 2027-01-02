@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_label_blend_places
+name: "The blends that a label may name"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each name of a kind of blend, such as Meritage, in what the label of a wine without a stated grape calls it."
+  usage: "int_label_blend_names keeps those at the end of a name."
+  limitations: "No rule is checked here."
+schema:
+  - name: int_label_blend_places
+    physicalName: int_label_blend_places
+    physicalType: view
+    logicalType: object
+    description: "One row per wine, name on its label and name of a blend."
+    dataGranularityDescription: "One row per wine_id, part, name_norm and grape_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_label_own_names}
+      - {property: pairs, value: {blend: {model: ontology_label_blends, "on": {}}}}
+      - {property: joins, value: {label: {model: int_wine_labels, "on": {wine_id: wine_id}}, after: {model: int_word_lists, "on": {role: {value: after_a_blend}}}}}
+      - {property: matching, value: [{model: int_label_grapes, "on": {wine_id: wine_id}, rows: drop}]}
+      - {property: filter, value: "label.stated_grapes = [] and contains(own_name, concat(' ', blend.name_norm, ' '))"}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: part, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: name_norm, required: true, primaryKey: true, primaryKeyPosition: 3, customProperties: [{property: from, value: blend.name_norm}]}
+      - {name: grape_id, required: true, primaryKey: true, primaryKeyPosition: 4, customProperties: [{property: from, value: blend.grape_id}]}
+      - {name: colour, description: "The colour of the wine.", customProperties: [{property: from, value: int_wine_colours.colour}]}
+      - {name: ends_the_name, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Nothing follows it but words that may, so it says what the wine is: not in \"Claret Vineyard\".", customProperties: [{property: expression, value: "list_has_all(list_append(after.words, ''), string_split(trim(split_part(own_name, concat(' ', blend.name_norm, ' '), 2)), ' '))"}]}

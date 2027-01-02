@@ -1,0 +1,28 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_short_for_allowed
+name: "Stated grapes that may be short for an allowed one"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each stated grape that the place does not list, and that can be the short name of one that it does."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_short_for_allowed
+    physicalName: int_short_for_allowed
+    physicalType: view
+    logicalType: object
+    description: "One row per wine, grape and what it may mean."
+    dataGranularityDescription: "One row per wine_id, place, grape_id and may_mean."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_compared_grapes}
+      - {property: pairs, value: {short: {model: ontology_short_names, "on": {grape_id: grape_id}}}}
+      - {property: filter, value: "list_contains(allowed, short.may_mean)"}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: place, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: grape_id, required: true, primaryKey: true, primaryKeyPosition: 3, customProperties: [{property: from, value: short.grape_id}]}
+      - {name: may_mean, required: true, primaryKey: true, primaryKeyPosition: 4, customProperties: [{property: from, value: short.may_mean}]}

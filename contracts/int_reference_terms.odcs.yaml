@@ -1,0 +1,27 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_reference_terms
+name: "Terms in each review"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "The terms that stand in what each stored review says, and whether they are denied."
+  usage: "Read int_reference_words for what they come to."
+  limitations: "Made of the reviews of outside wines, which are not the owner's. No rule is checked here, since each check would search all reviews again."
+schema:
+  - name: int_reference_terms
+    physicalName: int_reference_terms
+    physicalType: view
+    logicalType: object
+    description: "One row per review, term and factor."
+    dataGranularityDescription: "One row per reference_id, vocabulary, term and factor."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_written_terms}
+      - {property: grain, value: [reference_id, vocabulary, term, factor]}
+    properties:
+      - {name: reference_id, required: true, primaryKey: true, primaryKeyPosition: 1}
+      - {name: vocabulary, required: true, primaryKey: true, primaryKeyPosition: 2, description: "What the term is for."}
+      - {name: term, required: true, primaryKey: true, primaryKeyPosition: 3}
+      - {name: factor, required: true, primaryKey: true, primaryKeyPosition: 4, description: "How much it counts: less than nothing when it is denied."}

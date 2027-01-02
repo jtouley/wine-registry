@@ -1,0 +1,29 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_grape_questions
+name: "Wines with a grape that is not known"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each wine in the cellar with a stated grape that the ontology does not know."
+  usage: "int_questions puts all questions together."
+  limitations: "Private. Not exported."
+schema:
+  - name: int_grape_questions
+    physicalName: int_grape_questions
+    physicalType: view
+    logicalType: object
+    description: "One row per wine."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_asked_wines}
+      - {property: filter, value: "is_here and unknown_grapes <> []"}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true, relationships: [{to: int_wine_claims.wine_id}]}
+      - {name: is_in_the_way, logicalType: boolean, physicalType: BOOLEAN, required: true, description: "Something of the wine is missing because of it.", customProperties: [{property: expression, value: "list_contains(questions, 'unknown_grape')"}]}
+      - {name: severity, logicalType: string, physicalType: VARCHAR, required: true, description: "How much rests on it.", customProperties: [{property: expression, value: "case when is_in_the_way then 'blocks_enrichment' else 'check' end"}]}
+      - {name: what_it_lacks, logicalType: string, physicalType: VARCHAR, description: "What is missing, in words.", customProperties: [{property: expression, value: "case when is_in_the_way then ', so the wine has ' || lacking end"}]}
+      - {name: another_way, logicalType: string, physicalType: VARCHAR, description: "That a peak year would do as well.", customProperties: [{property: expression, value: "case when is_in_the_way then concat(' The ' || missing_peak_year || ' year of its peak would give a window too.') end"}]}
+      - {name: detail, logicalType: string, physicalType: VARCHAR, required: true, description: "The question, in words.", customProperties: [{property: expression, value: "concat(names_of(unknown_grapes), ' (', display_name, ') is not a grape the ontology knows', what_it_lacks, '.', ' ' || grape_note, ' State the grape again as the label spells it, or add the name to the ontology.', another_way)"}]}

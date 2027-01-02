@@ -468,6 +468,7 @@ NAPA = {"appellation_label": "Napa Valley"}
 ESTATE = {"publisher": "Rodell Stone", "publisher_kind": "producer", "producer": "Mas Essai"}
 MUSTERS_OWN = {"publisher": "Weingut Muster", "publisher_kind": "producer"}
 TWO = {"grapes": ["Merlot", "Syrah"]}
+TWICE = "https://shop.example/in-barolo/1"
 OF_ANOTHER = {"abv": 12.5, "grapes": ["Charbono"], "windows": [window(A, 2023, 2026)], "taste_words": CRISP}
 FACTS: dict[str, tuple[Row, list[Row]]] = {
     # Only a name is on the label. The producer's page goes before a shop's, and each gives what the other doesn't have.
@@ -489,9 +490,13 @@ FACTS: dict[str, tuple[Row, list[Row]]] = {
         NAPA | {"source": "extraction", "cuvee": "Gemello", "vintage": 2022, "colour": "red"},
         [OF_ANOTHER | {"colour": "white"}],
     ),
+    # One page, read twice: the readings write in two ways who publishes it.
     "in-barolo": (
         {"source": "extraction", "cuvee": "Vicino", "vintage": 2022, "appellation_label": "Barolo"},
-        [OF_ANOTHER | {"appellation_label": "Chianti Classico"}],
+        [
+            OF_ANOTHER | {"url": TWICE, "appellation_label": "Chianti Classico"},
+            {"url": TWICE, "appellation_label": "Chianti Classico", "publisher": "Quayside Wines Ltd."},
+        ],
     ),
     "agrees": (
         {"source": "extraction", "cuvee": "Vero", "vintage": 2020, "colour": "red", "abv": 14.0}
@@ -1201,6 +1206,15 @@ def test_a_page_with_another_place_or_colour_is_of_another_wine_and_gives_nothin
     assert listed["window_source"] != "published"
     assert wine not in {row["wine_id"] for row in marts["mart_wine_descriptions"]}
     assert f"{said}, so nothing of it is used (Quayside" in disagreement(marts, wine, "page_contradicts")
+
+
+@pytest.mark.dbt
+def test_a_page_is_named_in_each_way_that_its_readings_write_its_publisher(marts: dict[str, list[Row]]):
+    otherwise = "the place Chianti Classico, on record Barolo, so nothing of it is used"
+    said = disagreement(marts, "in-barolo", "page_contradicts")
+    assert said.count(TWICE) == 2
+    for publisher in ("Quayside Wines", "Quayside Wines Ltd."):
+        assert f"{otherwise} ({publisher}, {TWICE})" in said
 
 
 @pytest.mark.dbt

@@ -1,0 +1,258 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_stated_claims
+name: "What counts of all that was stated"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "For each wine and field, what the strongest line that states it says."
+  usage: "int_wine_claims adds the wines that only the event log knows."
+  limitations: "A vintage, non-vintage and that the label states no year exclude each other: the strongest statement stands. Lines that are sound one by one can still give a peak before the vintage, or one that ends before it starts: the stronger year stands, and mart_review_queue names the one left out. Private: it names the owner's wines. Not exported."
+schema:
+  - name: int_stated_claims
+    physicalName: int_stated_claims
+    physicalType: table
+    logicalType: object
+    description: "One row per wine that somebody stated something of."
+    dataGranularityDescription: "One row per wine_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_wine_statements}
+      - {property: grain, value: [wine_id]}
+    properties:
+      - {name: wine_id, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: producer
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Producer."
+        customProperties: [{property: measure, value: {first: producer, by: [strength], where: [has producer]}}]
+      - name: cuvee
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Cuvée, vineyard or climat."
+        customProperties: [{property: measure, value: {first: cuvee, by: [strength], where: [has cuvee]}}]
+      - name: appellation_label
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Appellation as stated."
+        customProperties: [{property: measure, value: {first: appellation_label, by: [strength], where: [has appellation_label]}}]
+      - name: classification
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Classification stated apart from the appellation, for example Riserva."
+        customProperties: [{property: measure, value: {first: classification, by: [strength], where: [has classification]}}]
+      - name: region_label
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Region as stated. Null when nobody stated one."
+        customProperties: [{property: measure, value: {first: region_label, by: [strength], where: [has region_label]}}]
+      - name: country_label
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Country as stated."
+        customProperties: [{property: measure, value: {first: country_label, by: [strength], where: [has country_label]}}]
+      - name: importer
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Importer."
+        customProperties: [{property: measure, value: {first: importer, by: [strength], where: [has importer]}}]
+      - name: barcode
+        logicalType: string
+        physicalType: VARCHAR
+        description: "EAN or UPC digits."
+        customProperties: [{property: measure, value: {first: barcode, by: [strength], where: [has barcode]}}]
+      - name: window_override_reason
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The owner's reason alone, as they gave it for the window or for the bottle. It is a reason for the years only when window_source is owner_override. Null when they gave none, also where window_note then holds the chart's note."
+        customProperties: [{property: measure, value: {first: window_override_reason, by: [strength], where: [has window_override_reason]}}]
+      - name: colour
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Colour. Null when nothing tells it: mart_review_queue then asks for it, and the wine has no computed window."
+        customProperties: [{property: measure, value: {first: colour, by: [strength], where: [has colour]}}]
+      - name: sweetness
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Sweetness, when stated."
+        customProperties: [{property: measure, value: {first: sweetness, by: [strength], where: [has sweetness]}}]
+      - name: is_sparkling
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "True for a sparkling or lightly sparkling wine: stated, else by a word of its label, else when its appellation makes no other. False also when nothing says."
+        customProperties: [{property: measure, value: {first: is_sparkling, by: [strength], where: [has is_sparkling]}}]
+      - name: abv
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Alcohol by volume, percent."
+        customProperties: [{property: measure, value: {first: abv, by: [strength], where: [has abv]}}]
+      - name: oak_regime
+        logicalType: string
+        physicalType: VARCHAR
+        description: "How it was raised, when stated."
+        customProperties: [{property: measure, value: {first: oak_regime, by: [strength], where: [has oak_regime]}}]
+      - {name: soil, logicalType: string, physicalType: VARCHAR, description: "Soil, when stated.", customProperties: [{property: measure, value: {first: soil, by: [strength], where: [has soil]}}]}
+      - {name: acidity, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", customProperties: [{property: measure, value: {first: acidity, by: [strength], where: [has acidity]}}]}
+      - name: minerality
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5."
+        customProperties: [{property: measure, value: {first: minerality, by: [strength], where: [has minerality]}}]
+      - {name: body, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", customProperties: [{property: measure, value: {first: body, by: [strength], where: [has body]}}]}
+      - {name: tannin, logicalType: number, physicalType: DOUBLE, description: "0 to 5.", customProperties: [{property: measure, value: {first: tannin, by: [strength], where: [has tannin]}}]}
+      - name: oak_level
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5."
+        customProperties: [{property: measure, value: {first: oak_level, by: [strength], where: [has oak_level]}}]
+      - name: fruit_ripeness
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5."
+        customProperties: [{property: measure, value: {first: fruit_ripeness, by: [strength], where: [has fruit_ripeness]}}]
+      - name: aromatic_spice
+        logicalType: number
+        physicalType: DOUBLE
+        description: "0 to 5."
+        customProperties: [{property: measure, value: {first: aromatic_spice, by: [strength], where: [has aromatic_spice]}}]
+      - name: serve_temp_min_c
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Serving temperature, lower end, °C."
+        customProperties: [{property: measure, value: {first: serve_temp_min_c, by: [strength], where: [has serve_temp_min_c]}}]
+      - name: serve_temp_max_c
+        logicalType: number
+        physicalType: DOUBLE
+        description: "Serving temperature, upper end, °C."
+        customProperties: [{property: measure, value: {first: serve_temp_max_c, by: [strength], where: [has serve_temp_max_c]}}]
+      - name: decant_minutes
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Decanting time as stated, else that of its style; 0 for none. For a red wine after its peak see mart_drink_now."
+        customProperties: [{property: measure, value: {first: decant_minutes, by: [strength], where: [has decant_minutes]}}]
+      - name: only_weak_appellation_label
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Only reference data gives appellation_label."
+        customProperties: [{property: measure, value: {first: is_weaker_than_a_page, by: [strength], where: [has appellation_label]}}]
+      - name: only_weak_region_label
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Only reference data gives region_label."
+        customProperties: [{property: measure, value: {first: is_weaker_than_a_page, by: [strength], where: [has region_label]}}]
+      - name: only_weak_country_label
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Only reference data gives country_label."
+        customProperties: [{property: measure, value: {first: is_weaker_than_a_page, by: [strength], where: [has country_label]}}]
+      - name: only_weak_colour
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Only reference data gives colour."
+        customProperties: [{property: measure, value: {first: is_weaker_than_a_page, by: [strength], where: [has colour]}}]
+      - name: only_weak_abv
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "Only reference data gives abv."
+        customProperties: [{property: measure, value: {first: is_weaker_than_a_page, by: [strength], where: [has abv]}}]
+      - name: only_in_reference_data
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Which facts only reference data gives. A page goes before those."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "list_where(['appellation_label', 'region_label', 'country_label', 'colour', 'abv'], [coalesce(only_weak_appellation_label, false), coalesce(only_weak_region_label, false), coalesce(only_weak_country_label, false), coalesce(only_weak_colour, false), coalesce(only_weak_abv, false)])"}]
+      - name: stated_vintage
+        logicalType: integer
+        physicalType: INTEGER
+        description: "The year, as stated."
+        customProperties: [{property: measure, value: {first: vintage, by: [strength], where: [has vintage]}}]
+      - name: vintage_strength
+        logicalType: integer
+        physicalType: BIGINT
+        description: "The strongest line with a year."
+        customProperties: [{property: measure, value: {min: strength, where: [has vintage]}}]
+      - name: says_non_vintage
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "It is a non-vintage wine."
+        customProperties: [{property: measure, value: {first: is_nv, by: [strength], where: [has is_nv]}}]
+      - name: nv_line
+        logicalType: integer
+        physicalType: BIGINT
+        description: "The strongest line that says whether it is one."
+        customProperties: [{property: measure, value: {min: strength, where: [has is_nv]}}]
+      - {name: nv_strength, logicalType: integer, physicalType: BIGINT, description: "The strongest line that says so.", customProperties: [{property: expression, value: case when says_non_vintage then nv_line end}]}
+      - name: says_no_year
+        logicalType: boolean
+        physicalType: BOOLEAN
+        description: "The label states no year."
+        customProperties: [{property: measure, value: {first: no_year_on_label, by: [strength], where: [has no_year_on_label]}}]
+      - name: no_year_line
+        logicalType: integer
+        physicalType: BIGINT
+        description: "The strongest line that says whether it does."
+        customProperties: [{property: measure, value: {min: strength, where: [has no_year_on_label]}}]
+      - name: no_year_strength
+        logicalType: integer
+        physicalType: BIGINT
+        description: "The strongest line that says so."
+        customProperties: [{property: expression, value: case when says_no_year then no_year_line end}]
+      - name: vintage_status
+        logicalType: string
+        physicalType: VARCHAR
+        required: true
+        description: "What is known of its year."
+        customProperties: [{property: expression, value: "case least(vintage_strength, nv_strength, no_year_strength) when vintage_strength then 'stated' when nv_strength then 'non_vintage' when no_year_strength then 'not_on_label' else 'unknown' end"}]
+      - name: known_vintage
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Its vintage year; null for a non-vintage wine and when it is not known."
+        customProperties: [{property: expression, value: "case when vintage_status = 'stated' then stated_vintage end"}]
+      - name: stated_peak_start
+        logicalType: integer
+        physicalType: INTEGER
+        description: "First peak year as stated."
+        customProperties: [{property: measure, value: {first: peak_start, by: [strength], where: [has peak_start]}}]
+      - name: start_strength
+        logicalType: integer
+        physicalType: BIGINT
+        description: "The strongest line with a first peak year."
+        customProperties: [{property: measure, value: {min: strength, where: [has peak_start]}}]
+      - name: stated_peak_end
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Last peak year as stated."
+        customProperties: [{property: measure, value: {first: peak_end, by: [strength], where: [has peak_end]}}]
+      - name: end_strength
+        logicalType: integer
+        physicalType: BIGINT
+        description: "The strongest line with a last peak year."
+        customProperties: [{property: measure, value: {min: strength, where: [has peak_end]}}]
+      - name: possible_start
+        logicalType: integer
+        physicalType: INTEGER
+        description: "The first peak year, unless it lies before the vintage."
+        customProperties: [{property: expression, value: "case when stated_peak_start >= coalesce(known_vintage, stated_peak_start) then stated_peak_start end"}]
+      - name: possible_end
+        logicalType: integer
+        physicalType: INTEGER
+        description: "The last peak year, unless it lies before the vintage."
+        customProperties: [{property: expression, value: "case when stated_peak_end >= coalesce(known_vintage, stated_peak_end) then stated_peak_end end"}]
+      - name: is_impossible
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "The peak would end before it starts."
+        customProperties: [{property: expression, value: "possible_start > possible_end"}, {property: default, value: false}]
+      - name: peak_start
+        logicalType: integer
+        physicalType: INTEGER
+        description: "First peak year."
+        customProperties: [{property: expression, value: "case when not (is_impossible and start_strength > end_strength) then possible_start end"}]
+      - name: peak_end
+        logicalType: integer
+        physicalType: INTEGER
+        description: "Last peak year."
+        customProperties: [{property: expression, value: "case when not (is_impossible and end_strength > start_strength) then possible_end end"}]

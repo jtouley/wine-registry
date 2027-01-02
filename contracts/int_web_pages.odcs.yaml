@@ -1,0 +1,65 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_web_pages
+name: "What was read on web pages"
+version: 0.2.0
+status: draft
+domain: wine
+description:
+  purpose: "Each reading of a web page, with what the page is about and whose wine it speaks of."
+  usage: "An extract, an AI's answer and a reading that was taken back are not here."
+  limitations: "What a page is about is as its last reading has it. Third-party words: private use."
+schema:
+  - name: int_web_pages
+    physicalName: int_web_pages
+    physicalType: table
+    logicalType: object
+    description: "One row per reading."
+    dataGranularityDescription: "One row per reading_id."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: raw_web_facts}
+      - {property: filter, value: "read_as = 'page' and stands(taken_back)"}
+    properties:
+      - {name: reading_id, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - {name: finding_id, required: true, description: "The page, the wine and the year."}
+      - {name: wine_id, description: "The wine it was looked up for, also one that was entered by mistake: int_pages_of_wines leaves such a page out."}
+      - {name: wine_name, description: "Producer and wine, as the page has them."}
+      - {name: url, description: "Vivino page."}
+      - {name: publisher, description: "Who publishes it."}
+      - {name: publisher_kind, description: "Whose word it is.", enum: [{value: producer}, {value: other}]}
+      - {name: read_on, description: "The day the words were read."}
+      - {name: published_on}
+      - {name: page_vintage}
+      - {name: producer, description: "Producer, as the page has it."}
+      - {name: appellation_label, description: "Appellation, as the page has it."}
+      - {name: colour, description: "Colour, as the page has it."}
+      - {name: grapes, description: "Grapes, as the page has them."}
+      - {name: grape_shares, description: "Share of each, percent."}
+      - {name: abv, description: "Alcohol, percent, as the page has it."}
+      - {name: taste_words, description: "The exact words of the page on its taste. Null when it has none."}
+      - {name: recorded_at, description: "When the reading was written down, UTC."}
+      - {name: windows, logicalType: array, physicalType: JSON}
+      - name: has_windows
+        logicalType: boolean
+        physicalType: BOOLEAN
+        required: true
+        description: "It states a drinking window."
+        customProperties: [{property: expression, value: "json_array_length(windows) > 0"}, {property: default, value: false}]
+      - name: last_about
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Whether it speaks of the wine in its year, or whatever the year, as its last reading has it."
+        customProperties: [{property: expression, value: "last_value(about) over (partition by finding_id order by recorded_at, reading_id rows between unbounded preceding and unbounded following)"}]
+      - {name: named_maker, logicalType: string, physicalType: VARCHAR, description: "The producer that this reading names.", customProperties: [{property: expression, value: "clean(producer)"}]}
+      - name: last_maker
+        logicalType: string
+        physicalType: VARCHAR
+        description: "The producer that the page names, as its last reading with one has it."
+        customProperties: [{property: expression, value: "last_value(named_maker ignore nulls) over (partition by finding_id order by recorded_at, reading_id rows between unbounded preceding and unbounded following)"}]
+      - name: maker
+        logicalType: string
+        physicalType: VARCHAR
+        description: "Its maker: the producer it names, or the one whose own page it is."
+        customProperties: [{property: expression, value: "coalesce(last_maker, case when publisher_kind = 'producer' then clean(publisher) end)"}]
+      - name: about

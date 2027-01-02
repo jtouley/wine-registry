@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: int_outside_descriptions
+name: "Descriptions of the outside wines"
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Each grape and place that an outside wine is described by, with its words: a tenth as many as there are wines."
+  usage: "int_outside_titles looks the description of a wine up in it."
+  limitations: "Third-party data: private use."
+schema:
+  - name: int_outside_descriptions
+    physicalName: int_outside_descriptions
+    physicalType: table
+    logicalType: object
+    description: "One row per description."
+    dataGranularityDescription: "One row per description."
+    customProperties:
+      - {property: layer, value: intermediate}
+      - {property: source, value: int_outside_places}
+      - {property: grain, value: [description]}
+    properties:
+      - {name: description, required: true, primaryKey: true, primaryKeyPosition: 1, unique: true}
+      - name: words
+        logicalType: array
+        physicalType: "VARCHAR[]"
+        required: true
+        description: "Its words."
+        items: {logicalType: string}
+        customProperties: [{property: expression, value: "words_of(description)"}]

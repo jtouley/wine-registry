@@ -11,8 +11,7 @@
 #   after_peak             how a wine after its peak is served (ontology/serving.yaml)
 #   main_grape_from        the share from which a grape speaks for a wine (ontology/grapes.yaml)
 #   recommendations        config/recommendations.yaml with the owner's profile laid over it
-#   sources                sources of a wine record, strongest first (contracts/raw_wine_records)
-#   portrait               `portrait` of config/search.yaml, for the portrait macro
+#   portrait               `portrait` of config/search.yaml, for the int_portrait_* models
 #   page_mentions          words that say nothing of an axis on a page (mentions in ontology/tasting_taxonomy.yaml)
 #   web_facts              config/web_facts.yaml: when pages contradict each other or the label
 #   default_storage_temp_c assumed until the owner states another, of a bottle or its unit (contracts/raw_bottle_events)
@@ -31,5 +30,130 @@ flags:
 models:
   wine_registry:
     +materialized: table
+    base:
+      # Each is read by a mart or two, and holds much text or long vectors: a table would store them twice.
+      corpus: {+materialized: view}
+      embeddings: {+materialized: view}
+      vivino_wines: {+materialized: view}
+      wine_shops: {+materialized: view}
+    intermediate:
+      # The rows of other tables one below the other, or with a column more: a table would store them twice.
+      int_bottle_entries: {+materialized: view}
+      int_page_sayings: {+materialized: view}
+      int_page_term_codes: {+materialized: view}
+      int_page_texts: {+materialized: view}
+      int_review_sayings: {+materialized: view}
+      int_review_term_codes: {+materialized: view}
+      int_best_of_grape: {+materialized: view}
+      int_corpus_labels: {+materialized: view}
+      int_label_bases: {+materialized: view}
+      int_liked_tastings: {+materialized: view}
+      int_listed_shops: {+materialized: view}
+      int_listed_words: {+materialized: view}
+      int_named_grapes: {+materialized: view}
+      int_outside_places: {+materialized: view}
+      int_outside_peers: {+materialized: view}
+      int_outside_structures: {+materialized: view}
+      int_own_tastings: {+materialized: view}
+      int_owned_blends: {+materialized: view}
+      int_owned_wines: {+materialized: view}
+      int_palate_centre: {+materialized: view}
+      int_palate_note: {+materialized: view}
+      int_palate_numbers: {+materialized: view}
+      int_palate_sources: {+materialized: view}
+      int_palate_structure: {+materialized: view}
+      int_palate_texts: {+materialized: view}
+      int_place_own_words: {+materialized: view}
+      int_ranked_wines: {+materialized: view}
+      int_usual_note_similarity: {+materialized: view}
+      int_varieties: {+materialized: view}
+      int_vivino_vintages: {+materialized: view}
+      int_wines_in_each_colour: {+materialized: view}
+      int_wines_once_here: {+materialized: view}
+      int_bottle_stays: {+materialized: view}
+      int_bottles_of_the_gone: {+materialized: view}
+      int_photo_mentions: {+materialized: view}
+      int_photo_uses: {+materialized: view}
+      int_storage_statements: {+materialized: view}
+      int_wine_mentions: {+materialized: view}
+      int_aspect_makers: {+materialized: view}
+      int_grape_lists: {+materialized: view}
+      int_grape_names: {+materialized: view}
+      int_grapes_written: {+materialized: view}
+      int_remark_subjects: {+materialized: view}
+      int_grape_candidates: {+materialized: view}
+      int_grape_hints: {+materialized: view}
+      int_grape_hints_stated: {+materialized: view}
+      int_named_places: {+materialized: view}
+      int_label_blend_styles: {+materialized: view}
+      int_label_names: {+materialized: view}
+      int_label_places: {+materialized: view}
+      int_sparkling_places: {+materialized: view}
+      int_stated_grapes: {+materialized: view}
+      int_styles: {+materialized: view}
+      int_usual_grape_colours: {+materialized: view}
+      int_wine_grape_kinds: {+materialized: view}
+      int_wine_known_places: {+materialized: view}
+      int_wine_usual_grapes: {+materialized: view}
+      int_countries: {+materialized: view}
+      int_country_names: {+materialized: view}
+      int_makers_on_pages: {+materialized: view}
+      int_offered_grapes: {+materialized: view}
+      int_own_places: {+materialized: view}
+      int_page_claims: {+materialized: view}
+      int_page_grape_lines: {+materialized: view}
+      int_page_share_gaps: {+materialized: view}
+      int_page_share_lines: {+materialized: view}
+      int_page_share_offers: {+materialized: view}
+      int_page_shares_otherwise: {+materialized: view}
+      int_pages_of_wines: {+materialized: view}
+      int_pages_unused: {+materialized: view}
+      int_place_names: {+materialized: view}
+      int_published_once: {+materialized: view}
+      int_published_years: {+materialized: view}
+      int_wine_blend_grapes: {+materialized: view}
+      int_wine_blend_lines: {+materialized: view}
+      int_wine_lines: {+materialized: view}
+      int_wines_on_record: {+materialized: view}
+      # Cheap to work out and read once or twice: dbt needs longer to write a small table than these take to be read.
+      int_entries_of_the_mistaken: {+materialized: view}
+      int_grape_spellings: {+materialized: view}
+      int_wine_statement_grapes: {+materialized: view}
+      int_faulty_bottles: {+materialized: view}
+      int_contradictions: {+materialized: view}
+      int_asked_photos: {+materialized: view}
+      int_page_terms: {+materialized: view}
+      int_page_evidence: {+materialized: view}
+      int_page_statements: {+materialized: view}
+      int_newest_page_facts: {+materialized: view}
+      int_outside_colour_shares: {+materialized: view}
+      int_likely_colours: {+materialized: view}
+      int_wine_label_blends: {+materialized: view}
+      int_taste_said: {+materialized: view}
+      int_portrait_house_spelled: {+materialized: view}
+      int_portrait_house: {+materialized: view}
+      int_faulty_remarks: {+materialized: view}
+      int_page_contradictions: {+materialized: view}
+      int_portrait_apart_offers: {+materialized: view}
+      int_portrait_levels: {+materialized: view}
+      int_aspect_subjects: {+materialized: view}
+      int_outside_scores: {+materialized: view}
+      int_portrait_said_marks: {+materialized: view}
+      int_portrait_apart_marks: {+materialized: view}
+      int_portraits: {+materialized: view}
+      # A row for each word of a review: int_review_word_lists holds the same words in a row for each review.
+      int_review_taste_words: {+materialized: view}
+      int_written_words: {+materialized: view}
+      # Read once: a table would only store every review's words, or every wine's, again.
+      int_lacked_facts: {+materialized: view}
+      int_outside_name_words: {+materialized: view}
+      int_reference_moves: {+materialized: view}
+      int_reference_terms: {+materialized: view}
+      int_review_texts: {+materialized: view}
+    marts:
+      mart_wine_embeddings: {+materialized: view}
+      # The same rows as int_review_words and int_outside_names.
+      mart_review_words: {+materialized: view}
+      mart_wine_names: {+materialized: view}
     staging:
       +materialized: view

@@ -9,6 +9,7 @@ always be rebuilt.
     raw/outside/<sha256>                            a file of an outside source as sent, or a table cut from one
     raw/external_snapshots/<name>.parquet           tables made of such files, from before those were stored
     warehouse/<table>.parquet, manifest.json        rebuilt; replaced by a sync
+    warehouse/queries/<name>.json                   the SQL of that build's queries
     profile.yaml                                    the owner's own settings, if any
 
 A sync sends these and nothing else that lies in the folder. Tables and settings can replace what is in the dataset, so
@@ -481,6 +482,7 @@ class Lake:
         added = [name for name, p in found.items() if _kinds().fullmatch(name) and _is_regular(p)]
         rebuilt = [
             *(f"warehouse/{mart}.parquet" for mart in contracts.names("mart")),
+            *(p.relative_to(self.root).as_posix() for p in self.root.glob("warehouse/queries/*.json")),
             "manifest.json",
             PROFILE,
         ]

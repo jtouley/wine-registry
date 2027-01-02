@@ -1,0 +1,23 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: ontology_names
+name: What places are called
+version: 0.1.0
+status: draft
+domain: wine
+description:
+  purpose: "Every name of a place, in the form names are matched in, with the place it means."
+  usage: "Join name_norm to a name that went through normalise."
+  limitations: "Written at each build from ontology/, so a change there is a change here. Nobody edits it. A name that could mean two places means the one ontology.py chose. No name of a country is here."
+schema:
+  - name: ontology_names
+    physicalName: ontology_names
+    physicalType: table
+    logicalType: object
+    description: "One row per name."
+    dataGranularityDescription: "One row per name_norm."
+    customProperties: [{property: stagedBy, value: ontology}]
+    properties:
+      - {name: name_norm, logicalType: string, physicalType: VARCHAR, primaryKey: true, primaryKeyPosition: 1, required: true, unique: true, description: "The name, normalised."}
+      - {name: appellation_id, logicalType: string, physicalType: VARCHAR, required: true, description: "The place: a row of ontology_appellations."}
+      - {name: depth, logicalType: integer, physicalType: INTEGER, required: true, description: "How many places down from the country it lies.", logicalTypeOptions: {minimum: 1}}
