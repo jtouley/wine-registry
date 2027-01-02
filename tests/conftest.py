@@ -247,11 +247,16 @@ def tables() -> Tables:
 
 
 def export(
-    lake: Lake, tables: Tables, *bottles: str, shops: Iterable[Mapping[str, Any]] = (), **manifest: Any
+    lake: Lake,
+    tables: Tables,
+    *bottles: str,
+    shops: Iterable[Mapping[str, Any]] = (),
+    words: Iterable[Mapping[str, Any]] = (),
+    **manifest: Any,
 ) -> None:
     """What a build leaves behind: tables with these bottles in the cellar, made of the lines that are there now."""
     cellar = [{"bottle_id": b, "display_name": b} for b in bottles]
-    con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops])
+    con = tables(mart_cellar_current=cellar, dim_wine_shops=[*shops], mart_review_words=[*words])
     (lake.root / "manifest.json").unlink(missing_ok=True)
     (lake.root / "warehouse").mkdir(exist_ok=True)
     known = {}
@@ -477,6 +482,7 @@ def rebuilds(tables, monkeypatch):
 
     rebuilds = Builds()
     rebuilds.wait.set()
+    monkeypatch.setattr(warehouse, "own_queries", lambda lake, make=True: {})  # which would start dbt
 
     def ensure_fresh(lake):
         made_of = {"raw_sha256": lake.fingerprint(), "raw_files": [*lake.sources()]}

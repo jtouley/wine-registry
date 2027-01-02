@@ -24,7 +24,7 @@ type Make = Callable[[str], Path]
 
 @pytest.fixture
 def make(lake: Lake, tables, tmp_path: Path) -> Make:
-    """A folder as a build with dbt leaves it: its one bottle and its query are called what it is."""
+    """A folder as a build with dbt leaves it, with a query: its one bottle is called what it is."""
 
     def made(name: str) -> Path:
         away = Lake(tmp_path / f"away-{name}")
@@ -57,14 +57,6 @@ def asked(lake: Lake) -> list[str]:
         return bottles(con)
 
 
-def of_the_query(con: duckdb.DuckDBPyConnection) -> str:
-    """Which build the query is of that this connection has."""
-    query = portrait.query(con)
-    assert query
-    [row] = query.ask({portrait.SUBJECTS: [{"asked": "x"}]}, con=con)
-    return str(row["build"])
-
-
 def there(lake: Lake) -> set[str]:
     return {path.name for path in builds.folder_of(lake).iterdir() if path.is_dir()}
 
@@ -75,7 +67,7 @@ def test_a_question_reads_one_build_from_beginning_to_end(lake: Lake, make: Make
         for name in ("second", "third", "fourth"):
             use(lake, make(name))
         for held in (con, reading.con):
-            assert (bottles(held), of_the_query(held)) == (["first"], "first")
+            assert bottles(held) == ["first"]
         assert there(lake) == {"first", "third", "fourth"}
     del con, held
     assert asked(lake) == ["fourth"]
@@ -93,7 +85,7 @@ def test_questions_asked_while_builds_go_live_never_mix_two(lake: Lake, make: Ma
             while not done.is_set():
                 with warehouse.connect(lake) as con:
                     [first] = bottles(con)
-                    assert of_the_query(con) == first and bottles(con) == [first]
+                    assert bottles(con) == [first]
                     seen.add(first)
         except Exception as e:
             wrong.append(e)
@@ -127,6 +119,19 @@ def test_tables_that_an_older_version_wrote_are_read_and_taken_over(lake: Lake, 
     (lake.root / "manifest.json").unlink()  # and is about to do so once more
     assert asked(lake) == ["old again"]
     assert builds.the_one_before(lake) is not None
+
+
+@pytest.mark.usefixtures("no_text_model")
+def test_the_tables_from_before_the_folders_can_be_gone_back_to(lake: Lake, tables):
+    """Also when nothing read them before the first build here."""
+    lake.root.mkdir(exist_ok=True)
+    export(lake, tables, "old")
+    warehouse.build(lake)
+    (lake.root / f"warehouse/queries/{portrait.QUERY}.json").write_text("another")
+    warehouse.go_back(lake)
+    assert asked(lake) == ["old"]
+    with warehouse.connect(lake) as con:
+        assert portrait.query(con)  # its own still
 
 
 def test_an_older_version_that_is_running_reads_the_new_tables(lake: Lake, make: Make):

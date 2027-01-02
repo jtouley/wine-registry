@@ -1,7 +1,7 @@
 """What a wine is like, put together from what stored reviews say (the int_portrait_* models), and said in words.
 
 The cellar's own wines have their row in mart_wine_summaries. For a wine that look_up_wine found, the SQL of those models is
-asked with that wine: the build kept it beside its tables (covenant.yaml, queries). No review is quoted and no model is
+asked with that wine: a build here keeps it (covenant.yaml, queries). No review is quoted and no model is
 asked: words are counted.
 """
 
@@ -49,7 +49,7 @@ _TYPICAL = {
 
 
 def query(con: duckdb.DuckDBPyConnection) -> Query | None:
-    """The query of the build whose tables this connection has. None in tables of a version from before it."""
+    """The query that this connection can be asked with (warehouse.own_queries). None where there is none."""
     try:
         rows = queries.rows(con, f"SELECT folder FROM {QUERIES} WHERE name = ?", [QUERY])  # noqa: S608
     except duckdb.CatalogException:
@@ -70,8 +70,6 @@ def of_found(
     if not asked:
         return [None for _ in found]
     try:
-        if (of_the_build := query(con)) is None:
-            return [None for _ in found]
         subjects = queries.rows(
             con,
             f"""
@@ -85,10 +83,14 @@ def of_found(
             """,  # noqa: S608
             [list(column) for column in zip(*asked, strict=True)],
         )
+        # The query last: nothing is made for a wine that no review words are kept of.
+        if not subjects or (of_the_build := query(con)) is None:
+            return [None for _ in found]
         said = of_the_build.ask({SUBJECTS: subjects}, con=con, relations=relations(of_the_build))
-    except WarehouseError:  # tables of an older version have no such mart
-        return [None for _ in found]
-    except AskError as e:  # nor can this version ask tables that another one made: the answer goes without
+    except (
+        WarehouseError,
+        AskError,
+    ) as e:  # such as tables that another version made: the answer goes without
         _log.warning("no portraits of outside wines: %s", e)
         return [None for _ in found]
     rows = {row["subject_id"]: row for row in said}

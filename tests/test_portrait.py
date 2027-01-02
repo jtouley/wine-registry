@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -29,7 +28,7 @@ from wine_registry import (
     warehouse,
 )
 from wine_registry.enrichment import corpora, embeddings
-from wine_registry.lake import HubError, Lake
+from wine_registry.lake import Lake
 
 Row = dict[str, Any]
 HOUSE, CHABLIS = "Domaine Quillon", "France → Burgundy → Chablis"
@@ -190,14 +189,13 @@ def test_many_wines_are_listed_without_portraits(on_record: duckdb.DuckDBPyConne
 
 @pytest.fixture
 def elsewhere(portrait_lake: Lake, hub: FakeHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lake:
-    """A computer that has the address of the dataset and the installed program, and no dbt files."""
+    """A computer that has the address of the dataset and the program, and has built nothing."""
     lakes = [Lake(tmp_path / name) for name in ("home", "elsewhere")]
     shutil.copytree(portrait_lake.root, lakes[0].root)
     lakes[1].root.mkdir()
     for lake in lakes:
         (lake.root / ".remote.json").write_text('{"dataset": "someone/cellar"}')
     lakes[0].push("Sync")
-    monkeypatch.setattr(settings, "DBT", tmp_path / "nowhere")
     monkeypatch.setattr(finished, "LOOK_AGAIN_AFTER", -1.0)
     return lakes[1]
 
@@ -211,29 +209,19 @@ def _of_the_found(lake: Lake) -> Row | None:
 
 
 @pytest.mark.usefixtures("no_text_model")
-def test_a_computer_that_only_asks_gets_the_query_with_the_tables(elsewhere: Lake, hub: FakeHub):
+def test_a_computer_that_has_built_nothing_has_the_portrait_of_a_found_wine(
+    elsewhere: Lake, hub: FakeHub, monkeypatch: pytest.MonkeyPatch
+):
+    """As a server right after a restart: it has no query of the dataset's, and none from a build of its own."""
+    monkeypatch.setattr(warehouse, "ensure_fresh", lambda _: pytest.fail("nothing is to be built"))
     said = _of_the_found(elsewhere)
     assert said and said["of"] == "reviews of this very wine, of this year"
-    name = f"warehouse/queries/{portrait.QUERY}.json"
-    assert name in hub.asked
-    hub.asked.clear()
-    assert _of_the_found(elsewhere) == said and name not in hub.asked, "it is kept"
-    shutil.rmtree(elsewhere.root / ".build")
-    hub.at(hub.sha)[name] = hub.files[name] + b" "
-    with pytest.raises(HubError, match="did not arrive as the dataset's manifest"):
-        _of_the_found(elsewhere)
-
-
-@pytest.mark.usefixtures("no_text_model")
-def test_a_dataset_of_the_version_before_answers_without_the_portrait_of_a_found_wine(
-    elsewhere: Lake, hub: FakeHub
-):
-    manifest = json.loads(hub.files["manifest.json"])
-    del manifest["outputs"]
-    hub.at(hub.sha)["manifest.json"] = json.dumps(manifest).encode()
-    assert _of_the_found(elsewhere) is None
-    with finished.tables(elsewhere) as reading:
-        assert portrait.of_wines(reading.con, ["of-the-year"])["of-the-year"]["reviews"] == 1
+    assert not [name for name in hub.asked if "queries" in name] and builds.made_last(elsewhere) is None
+    hub.commits.append([])  # what another computer sent, looked at before the connection goes
+    with finished.tables(elsewhere):
+        pass
+    hub.down = OSError("the line went dead")
+    assert _of_the_found(elsewhere) == said
 
 
 def test_tables_that_do_not_fit_the_query_give_no_portrait_and_say_so(

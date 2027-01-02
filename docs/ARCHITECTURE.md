@@ -183,9 +183,10 @@ spelled otherwise. A long list ends after 200 lines and says how much it left ou
 ## What a wine is like
 
 `mart_wine_summaries` has one portrait for each wine on record, and `look_up_wine` makes the same for an outside wine it
-found, with the same SQL: `queries` in `covenant.yaml` has each build keep what dbt ran for the `int_portrait_*` models, beside its
-tables, and `portrait.py` asks that with the found wine. So both follow the rules of one build, and the app needs no dbt file.
-Tables from before that have no portrait of a found wine until the next build. No review is quoted and no model asked: `mart_review_words` holds for each
+found, with the same SQL: `queries` in `covenant.yaml` names what dbt ran for the `int_portrait_*` models, and `portrait.py`
+asks that with the found wine. The app takes that SQL from `.build/query/`: a build here writes it there, and where none
+has, `warehouse.own_queries` runs those models alone over no lines, which takes some 20 s and 300 MB in each of two processes.
+No review is quoted and no model asked: `mart_review_words` holds for each
 stored review which axes it moves and which words of `ontology/tasting_taxonomy.yaml` it has, and the portrait counts them.
 Scores and prices are left out.
 
@@ -567,7 +568,8 @@ is not what they like, so the cellar itself is never read as a taste.
   A close spelling is read as the food it is near, and said; a word that stays unknown is asked about when nothing else named could be
   what the dish is about, so that no wine is picked for the garlic. Whose dish it is, or where it comes from, is no ingredient.
   The tool is `pair_with_food` (`recs/to_open.py`): at most three bottles. They are ordered one step after the other
-  (`recs/steps.py`): what suits the food, in the words of the answer, then their taste, then what is running out. Their taste is
+  (`recs/steps.py`): what suits the food, in the words of the answer, then their taste, then what is running out; a wine that is not all
+  they ask of it now comes after those that are, with a dish after those that suit it as well. Their taste is
   what they said (`recs/said.py`, from `fct_taste_aspects`); a wine they didn't like is not offered, but
   what they ask for now goes before an older dislike of that colour, grape or place, which is then a doubt. An opened bottle is
   offered, here and by `get_drink_now_queue`, for the days its kind keeps (`open_bottle` in `config/recommendations.yaml`), and not
