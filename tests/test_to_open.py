@@ -588,7 +588,10 @@ def praised(wine: str) -> list[dict[str, Any]]:
 def test_praise_of_one_wine_makes_no_style(ask, remarks, bottle, is_a_style):
     only = (bottle, "Quill Aligoté", "Merle Morgon")
     drunk = ("Quill Aligoté", "Merle Morgon")
-    answer = ask("roast chicken", said=remarks, only=only, drunk=drunk, change=SOON)
+    flat = {
+        "Osprey Barbaresco": SOON["Osprey Barbaresco"] | {"acidity": 2}
+    }  # far from "crisp" said of two wines
+    answer = ask("roast chicken", said=remarks, only=only, drunk=drunk, change=SOON | flat)
     assert ("not your usual style" in str(answer)) is is_a_style
 
 
@@ -634,18 +637,21 @@ FULL = said("I like full-bodied wines", aspect_kind="word", term="full bodied")
 
 
 @pytest.mark.parametrize(
-    "remarks",
+    ("remarks", "white"),
     [
-        [FULL, of("Merle Morgon", "Loved it", "liked")],
-        [of("Merle Morgon", "Loved it", "liked"), of("Osprey Barbaresco", "Loved that", "liked")],
+        ([FULL, of("Merle Morgon", "Loved it", "liked")], "Quill Aligoté"),
+        (
+            [of("Merle Morgon", "Loved it", "liked"), of("Osprey Barbaresco", "Loved that", "liked")],
+            "Loir Tilleul",
+        ),
     ],
     ids=["said in general beside a liked red", "two liked reds"],
 )
-def test_likings_of_reds_still_say_that_a_white_is_far_from_their_style(ask, remarks):
+def test_likings_of_reds_still_say_that_a_white_is_far_from_their_style(ask, remarks, white):
     reds = ("Merle Morgon", "Osprey Barbaresco")
-    answer = ask("roast chicken", said=remarks, only=("Loir Tilleul", *reds), drunk=reds, change=SOON)
-    [white] = [*answer.get("wines", []), *answer.get("comes_nearest", [])]
-    assert "not your usual style" in " ".join(white["but"])
+    answer = ask("roast chicken", said=remarks, only=(white, *reds), drunk=reds, change=SOON)
+    [found] = [*answer.get("wines", []), *answer.get("comes_nearest", [])]
+    assert "not your usual style" in " ".join(found["but"])
 
 
 def test_what_they_said_in_general_orders_wines_of_a_colour_they_praised_none_of(ask):
@@ -678,3 +684,18 @@ def test_with_a_dish_what_suits_it_goes_before_what_they_ask(ask):
     question = {"feel_like": "something full-bodied", "only": wines}
     assert named(ask("mushroom risotto", **question)) == ["Wren Chablis", "Osprey Barbaresco"]
     assert named(ask(**question))[0] == "Osprey Barbaresco"
+
+
+def test_a_wine_near_what_they_said_in_general_is_not_far_from_their_style(ask):
+    crisp = said("I like crisp wines", aspect_kind="word", term="crisp")
+    red = of("Merle Morgon", "Loved it", "liked")
+    events = {"only": ("Quill Aligoté", "Merle Morgon"), "drunk": ("Merle Morgon",), "change": SOON}
+    assert "not your usual style" not in str(ask("raw oysters", said=[crisp, red], **events))
+
+
+@pytest.mark.parametrize("term", ["full bodied", "full-bodied", "Full_Bodied"])
+def test_a_stored_word_is_read_however_it_is_joined(ask, term):
+    full = said("I like full-bodied wines", aspect_kind="word", term=term)
+    red = of("Merle Morgon", "Loved it", "liked")
+    events = {"only": ("Quill Aligoté", "Wren Chablis", "Merle Morgon"), "drunk": ("Merle Morgon",)}
+    assert named(ask("cheese", said=[full, red], **events))[0] == "Wren Chablis"
