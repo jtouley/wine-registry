@@ -45,6 +45,10 @@ nicknames:
   burg: burgundy
   nebb: nebbiolo
 
+# Words said mostly of whites, rosés and sparkling wines, at least three times as often as of reds in the outside reviews
+# ("crisp": 18.2% of whites, 24.4% of rosés, 3.5% of reds). Asked for with no colour, such wines go before reds.
+said_of_whites: [crisp, crisper, zesty, zippy, refreshing]
+
 # A taste, by the axis and the end of it that is meant. Said with a "not", it is the other end.
 tastes:
   body:

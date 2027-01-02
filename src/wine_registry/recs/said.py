@@ -66,7 +66,7 @@ class Said:
         now: Liking,
         named: Sequence[str],
     ) -> None:
-        of_any = rows(con, _TASTE)
+        of_any = [_as_stored_alike(a) for a in rows(con, _TASTE)]
         said = [
             a for a in of_any if a["than"] is None
         ]  # a comparison says how two differ, not what they like
@@ -115,6 +115,7 @@ class Said:
         )
         # What they say of wine in general, for a wine of a colour that none of those speaks for.
         self._in_general = read_liking(places, ", ".join(wanted) or None, ", ".join(unwanted) or None)[0]
+        self._wanted_in_general = read_liking(places, ", ".join(wanted))[0]
         # One liked wine or maker alone makes no style; a grape or a place they like does, and so do two of them.
         liked = [a for a in (*self._of_wines, *self._of_makers) if a["feeling"] == _LIKED]
         self._has_style = bool(wanted or unwanted or _speaks_widely(liked)) or any(
@@ -137,8 +138,10 @@ class Said:
             doubts = [*doubts, *likely]
             level = -1 if doubts else 0
         likeness = max(fits, default=None)
-        # Far from their style: from all they liked, of whatever colour.
-        of_all = [fit.points for _, liking in self._liked if (fit := liking.fit(wine))]
+        # Far from their style: from all they liked, of whatever colour, and from what they said in general that they want.
+        # What they don't care for brings no wine near.
+        everything = [self._wanted_in_general, *(liking for _, liking in self._liked)]
+        of_all = [fit.points for liking in everything if (fit := liking.fit(wine))]
         is_far = bool(of_all) and max(of_all) < config()["pairing"]["good_from"]
         of_its_name = any(named.holds(wine) and a["feeling"] != _LIKED for named, a in self._of_names)
         is_off_style = bool(likely or looks or of_its_name) or (self._has_style and is_far)
@@ -250,6 +253,15 @@ class Said:
             return False
         last = next((a for a in self._of_wines if wine_id in (a["wine_ids"] or ())), None)
         return last is not None and last["feeling"] == _LIKED and _when(last) > _when(aspect)
+
+
+def _as_stored_alike(aspect: dict[str, Any]) -> dict[str, Any]:
+    """ "full_bodied" and "full-bodied" are "full bodied"; an axis or a style goes by the ontology's id."""
+    kind, term = aspect["aspect_kind"], aspect["term"]
+    if kind not in ("axis", "word", "style") or not term:
+        return aspect
+    plain = " ".join(term.lower().replace("_", " ").replace("-", " ").split())
+    return aspect | {"term": vocabulary.term_id(kind, term) or plain}
 
 
 def _last_words(said: Iterable[Mapping[str, Any]], of: str) -> list[Mapping[str, Any]]:
