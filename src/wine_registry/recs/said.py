@@ -115,6 +115,7 @@ class Said:
         )
         # What they say of wine in general, for a wine of a colour that none of those speaks for.
         self._in_general = read_liking(places, ", ".join(wanted) or None, ", ".join(unwanted) or None)[0]
+        self._wanted_in_general = read_liking(places, ", ".join(wanted))[0]
         # One liked wine or maker alone makes no style; a grape or a place they like does, and so do two of them.
         liked = [a for a in (*self._of_wines, *self._of_makers) if a["feeling"] == _LIKED]
         self._has_style = bool(wanted or unwanted or _speaks_widely(liked)) or any(
@@ -137,8 +138,9 @@ class Said:
             doubts = [*doubts, *likely]
             level = -1 if doubts else 0
         likeness = max(fits, default=None)
-        # Far from their style: from all they liked, of whatever colour, and from what they said in general.
-        everything = [self._in_general, *(liking for _, liking in self._liked)]
+        # Far from their style: from all they liked, of whatever colour, and from what they said in general that they want.
+        # What they don't care for brings no wine near.
+        everything = [self._wanted_in_general, *(liking for _, liking in self._liked)]
         of_all = [fit.points for liking in everything if (fit := liking.fit(wine))]
         is_far = bool(of_all) and max(of_all) < config()["pairing"]["good_from"]
         of_its_name = any(named.holds(wine) and a["feeling"] != _LIKED for named, a in self._of_names)

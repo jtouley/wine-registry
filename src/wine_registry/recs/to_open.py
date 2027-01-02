@@ -35,6 +35,7 @@ class _Question:
     limits: Limits
     tastes: tuple[Taste, ...]
     remarks: list[str]
+    words: frozenset[str]  # every taste word of the question, also one whose quality a later word names again
 
 
 def to_open(
@@ -77,7 +78,8 @@ def _read(
     limits = both(given, replace(said, max_price_usd=said.max_price_usd if price is None else price))
     tastes = {t.axis: t for t in (*reading.wishes.tastes, *now.tastes)}
     remarks += [r for r in left_open if not r.endswith("?")]
-    return _Question(reading, now, limits, tuple(tastes.values()), remarks)
+    words = frozenset(t.said for t in (*reading.wishes.tastes, *now.likes.wishes.tastes))
+    return _Question(reading, now, limits, tuple(tastes.values()), remarks, words)
 
 
 def _answer(
@@ -144,8 +146,9 @@ def _asked_order(choice: Choice, question: _Question) -> Callable[[Mapping[str, 
     what is no red."""
     limits = question.limits
     is_named = limits.colour or limits.colours or choice.named or question.now.likes.named
-    words = settings.ontology("wine_wishes")["said_of_whites"]
-    is_of_whites = not is_named and any(taste.said in words for taste in question.tastes)
+    is_of_whites = not is_named and not question.words.isdisjoint(
+        settings.ontology("wine_wishes")["said_of_whites"]
+    )
     by_food = bool(question.reading.dishes)
 
     def order(bottle: Mapping[str, Any]) -> tuple[float, ...]:
