@@ -27,6 +27,9 @@ sql_functions: [array_cosine_similarity, array_extract, array_to_string, concat_
   regexp_extract_all, row, sha256, string_split, strip_accents, struct_pack, to_json]
 # What a contract may name with a $: a variable that the build gets from config/, ontology/ or the clock.
 settings:
+  page_mentions: {type: "VARCHAR[]"}
+  same_wine_without: {type: "VARCHAR[]"}
+  time_zone: {type: VARCHAR}
   abv_may_differ: {type: DOUBLE, var: web_facts.abv_may_differ}
   after_peak_advice: {type: VARCHAR, var: after_peak.advice}
   after_peak_colours: {type: "VARCHAR[]", var: after_peak.colours}
@@ -71,7 +74,6 @@ rules:
   clean: {arguments: [VARCHAR], returns: VARCHAR, macro: clean, description: "A text without control and invisible characters; null when nothing is left"}
   colour_in_title: {arguments: [VARCHAR, VARCHAR], returns: VARCHAR, macro: colour_in_title, variables: [title_colours], description: "The colour that a title plainly states"}
   cru_of: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: cru_of, description: "What of the words of a wine says which cru it is"}
-  day_begins: {arguments: [DATE], returns: TIMESTAMP, macro: day_begins, variables: [time_zone], description: "The time in UTC at which a day begins on the clock of the owner's computer"}
   designation: {arguments: ["VARCHAR[]", "VARCHAR[]"], returns: "VARCHAR[]", macro: designation, variables: [same_wine_without, portrait], description: "What a wine is called, without the words of others"}
   has_other_words: {arguments: [VARCHAR], returns: BOOLEAN, macro: has_other_words, variables: [not_tastes], description: "Whether a text has what only looks like a taste word"}
   house: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: house, variables: [name_steps], description: "The words of a producer as spelled, in their order"}
@@ -88,8 +90,6 @@ rules:
   name_key: {arguments: [VARCHAR], returns: VARCHAR, macro: name_key, description: "What two names are compared by"}
   names_of: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: names_of, description: "The names of a list in a sentence"}
   normalise: {arguments: [VARCHAR], returns: VARCHAR, macro: normalise, variables: [name_steps], description: "A name in the form names are matched in"}
-  only_names_it: {arguments: [VARCHAR], returns: BOOLEAN, macro: only_names_it, variables: [page_mentions], description: "Whether a term of a page only names an axis"}
-  order_came_to: {arguments: [VARCHAR], returns: VARCHAR, macro: order_came_to, description: "What became of an order, in words"}
   other_letters: {arguments: [VARCHAR], returns: VARCHAR, macro: other_letters, description: "The letters of a name that are not Latin"}
   own_words: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: own_words, variables: [recommendations], description: "The words of a maker that other makers don't share, else all it has"}
   runs_of: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: runs_of, description: "Every run of the words of a normalised name"}
@@ -98,10 +98,8 @@ rules:
   shifted: {arguments: [DOUBLE, DOUBLE], returns: DOUBLE, macro: shifted, description: "An axis moved by the words of a text, kept on the 0 to 5 scale"}
   soon_after_this_wine: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: soon_after_this_wine, description: "A pattern for any of these phrases within six words of where a review means its own wine"}
   spaced_words: {arguments: [VARCHAR], returns: VARCHAR, macro: spaced_words, description: "A text as lower-case words with one space around each"}
-  stands: {arguments: [BOOLEAN], returns: BOOLEAN, macro: stands, description: "Whether a line of the lake still counts"}
   structure_vector: {arguments: [DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE, DOUBLE], returns: "FLOAT[7]", macro: structure_vector, description: "The seven axes as one vector"}
   taste_words: {arguments: [VARCHAR, "VARCHAR[]"], returns: "VARCHAR[]", macro: taste_words, variables: [taste_steps], description: "The words of a text to look for terms in"}
-  telling_words: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: telling_words, variables: [same_wine_without], description: "The words of a name that tell a wine from another"}
   time_in_words: {arguments: [TIMESTAMP], returns: VARCHAR, macro: minute, variables: [time_zone], description: "A time of the lake for a sentence"}
   whole_share: {arguments: [DOUBLE], returns: DOUBLE, macro: whole_share, description: "The share of a grape that was named more than once"}
   without_other_words: {arguments: [VARCHAR], returns: VARCHAR, macro: without_other_words, variables: [not_tastes], description: "A text without what only looks like a taste word"}

@@ -12,5 +12,5 @@ select
     cast(src."bottle_id" as varchar) as "bottle_id",
     cast('a tasting' as varchar) as "what",
     cast(src."recorded_at" as timestamp) as "recorded_at"
-from {{ ref('raw_tasting_notes') }} as src
-where {{ stands("taken_back") }}
+from {{ ref('stg_tasting_notes') }} as src
+where not is_taken_back

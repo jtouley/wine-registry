@@ -4,6 +4,7 @@ select
     cast(min(src."held_wine") as varchar) as "wine_id",
     cast((bool_or(contradiction = 'never_acquired')) as boolean) as "was_never_acquired",
     cast(min(src."settled_type") filter (where src."is_settled_otherwise") as varchar) as "disputed",
+    cast(min(src."came_to") filter (where src."is_settled_otherwise") as varchar) as "disputed_came_to",
     cast((bool_or(contradiction = 'before_it_arrived')) as boolean) as "has_not_arrived",
     cast(bool_and(src."is_possible") as boolean) as "counts",
     cast((string_agg(said, '; ' order by place, event_id)) as varchar) as "said"

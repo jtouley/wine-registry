@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_outside_titles
 name: "The words of each outside wine"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -65,7 +65,7 @@ schema:
         physicalType: VARCHAR
         required: true
         description: "What the rows of one wine share of the name. Letters that are not Latin make no words to be found by, but they tell two wines apart."
-        customProperties: [{property: expression, value: "array_to_string(list_sort(telling_words(called)), ' ') || other_letters(coalesce(wine_name, ''))"}]
+        customProperties: [{property: expression, value: "array_to_string(list_sort(coalesce(nullif(list_filter(called, lambda w: not list_contains($same_wine_without, w)), []), called)), ' ') || other_letters(coalesce(wine_name, ''))"}]
       - name: producer_key
         logicalType: string
         physicalType: VARCHAR

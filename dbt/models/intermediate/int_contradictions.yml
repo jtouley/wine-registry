@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: int_contradictions
-    contract_version: 0.4.0
+    contract_version: 0.5.0
   columns:
   - name: event_id
     data_type: varchar
@@ -40,6 +40,9 @@ models:
   - name: settled_type
     data_type: varchar
     description: What became of the order.
+  - name: came_to
+    data_type: varchar
+    description: What became of the order, in words.
   - name: is_settled_otherwise
     data_type: boolean
     description: Another event says that something else became of the order.
@@ -87,6 +90,10 @@ models:
           select 'not_null_is_possible' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "is_possible" is null) from {object})) as measured(value)
           where case when value is null or not isfinite(value) then error('no number (not_null_is_possible)') else not (value = 0.0) end
+          union all
+          select 'not_null_came_to' as rule, cast(value as double) as value
+          from (select (select count(*) FILTER (WHERE "came_to" is null) from {object})) as measured(value)
+          where case when value is null or not isfinite(value) then error('no number (not_null_came_to)') else not (value = 0.0) end
           union all
           select 'not_null_other_day_is_named' as rule, cast(value as double) as value
           from (select (select count(*) FILTER (WHERE "other_day_is_named" is null) from {object})) as measured(value)

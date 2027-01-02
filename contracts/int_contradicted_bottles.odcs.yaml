@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_contradicted_bottles
 name: "Bottles with events that contradict each other"
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: wine
 description:
@@ -38,6 +38,7 @@ schema:
         physicalType: VARCHAR
         description: "What became of its order, when an event says otherwise."
         customProperties: [{property: measure, value: {min: settled_type, where: [is_settled_otherwise]}}]
+      - {name: disputed_came_to, logicalType: string, physicalType: VARCHAR, description: "The same, in words.", customProperties: [{property: measure, value: {min: came_to, where: [is_settled_otherwise]}}]}
       - name: has_not_arrived
         logicalType: boolean
         physicalType: BOOLEAN

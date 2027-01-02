@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: int_web_pages
 name: "What was read on web pages"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: wine
 description:
@@ -19,7 +19,7 @@ schema:
     customProperties:
       - {property: layer, value: intermediate}
       - {property: source, value: raw_web_facts}
-      - {property: filter, value: "read_as = 'page' and stands(taken_back)"}
+      - {property: filter, value: "read_as = 'page' and taken_back is not true"}
     properties:
       - {name: reading_id, required: true, description: "The reading (raw_web_facts).", primaryKey: true, primaryKeyPosition: 1, unique: true}
       - {name: finding_id, required: true, description: "The page, the wine and the year."}

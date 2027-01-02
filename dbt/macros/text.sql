@@ -66,13 +66,6 @@
     array_to_string(list_sort({{ maker_words(name) }}), ' ')
 {%- endmacro %}
 
-{#- The words of a wine's name that tell it from another, or all of them when it is made of nothing but the others. -#}
-{% macro telling_words(words) -%}
-    coalesce(
-        nullif(list_filter({{ words }}, lambda w: w not in ({{ listed(var("same_wine_without")) }})), []), {{ words }}
-    )
-{%- endmacro %}
-
 {#- The letters that normalise leaves out because they are not Latin. -#}
 {% macro other_letters(text) -%}
     regexp_replace(lower({{ text }}), '[\p{Latin}\P{L}ªº]+', '', 'g')
@@ -90,11 +83,6 @@
 {#- A time of the lake, which is UTC, on the clock of this computer: the one "today" is read from (settings.today). -#}
 {% macro local(moment) -%}
     ({{ moment }} at time zone 'UTC' at time zone {{ quoted(var("time_zone")) }})
-{%- endmacro %}
-
-{#- The time in UTC at which a day begins on that clock. -#}
-{% macro day_begins(day) -%}
-    (cast({{ day }} as timestamp) at time zone {{ quoted(var("time_zone")) }} at time zone 'UTC')
 {%- endmacro %}
 
 {#- A time of the lake for a sentence. -#}

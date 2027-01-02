@@ -10,9 +10,10 @@ select
     cast(src."contradiction" as varchar) as "contradiction",
     cast(src."is_possible" as boolean) as "is_possible",
     cast(src."settled_type" as varchar) as "settled_type",
+    coalesce(cast(case when src."settled_type" is null then null when src."settled_type" = 'acquired' then 'arrived' when src."settled_type" = 'arrived_broken' then 'came broken' else 'was cancelled' end as varchar), 'was cancelled') as "came_to",
     cast((contradiction = 'settled_otherwise' and event_type <> settled_type) as boolean) as "is_settled_otherwise",
     cast(made."__made_but" as varchar) as "but",
-    cast((case contradiction when 'after_the_end' then replace(end_type, '_', ' ') || ' on ' when 'settled_otherwise' then ({{ order_came_to("settled_type") }}) || ' on ' end) as varchar) as "other_event",
+    cast((case contradiction when 'after_the_end' then replace(end_type, '_', ' ') || ' on ' when 'settled_otherwise' then came_to || ' on ' end) as varchar) as "other_event",
     cast((case contradiction when 'after_the_end' then end_at when 'settled_otherwise' then settled_at when 'before_it_was_ordered' then ordered_at when 'before_it_was_acquired' then acquired_at end) as timestamp) as "other_day",
     cast((contradiction in ('after_the_end', 'settled_otherwise', 'before_it_was_ordered', 'before_it_was_acquired')) as boolean) as "other_day_is_named",
     cast((concat(replace(event_type, '_', ' '), ' on ', coalesce({{ minute("occurred_at") }}, 'a day nobody named'), but, other_event, case when other_day_is_named then coalesce({{ minute("other_day") }}, 'a day nobody named') end, ' (event_id ', event_id, ')')) as varchar) as "said"

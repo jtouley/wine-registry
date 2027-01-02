@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: int_contradicted_bottles
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   columns:
   - name: bottle_id
     data_type: varchar
@@ -24,6 +24,9 @@ models:
   - name: disputed
     data_type: varchar
     description: What became of its order, when an event says otherwise.
+  - name: disputed_came_to
+    data_type: varchar
+    description: The same, in words.
   - name: has_not_arrived
     data_type: boolean
     description: Something happens to it that it had to arrive for.

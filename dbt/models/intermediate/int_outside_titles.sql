@@ -21,7 +21,7 @@ select
     cast(({{ words_of("coalesce(wine_name, '')") }}) as varchar[]) as "called",
     cast(j3."__j3_house_words" as varchar[]) as "house_words",
     cast(j4."__j4_words" as varchar[]) as "described",
-    cast((array_to_string(list_sort({{ telling_words("called") }}), ' ') || ({{ other_letters("coalesce(wine_name, '')") }})) as varchar) as "name_key",
+    cast((array_to_string(list_sort(coalesce(nullif(list_filter(called, lambda w: not list_contains({{ covenant_setting_list(var("same_wine_without"), "same_wine_without", "VARCHAR[]") }}, w)), []), called)), ' ') || ({{ other_letters("coalesce(wine_name, '')") }})) as varchar) as "name_key",
     cast((array_to_string(list_sort(made_by), ' ') || ({{ other_letters("producer") }})) as varchar) as "producer_key"
 from {{ ref('int_outside_places') }} as src
 left join (select "reference_id" as "__key1", "wine_colour" as "__j1_wine_colour", "grape_id" as "__j1_grape_id" from {{ ref('int_outside_wines') }}) as j1 on src."reference_id" = j1."__key1"

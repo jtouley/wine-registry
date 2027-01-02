@@ -7,9 +7,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
+from conftest import made
 
-from wine_registry import ontology, settings, warehouse
+from wine_registry import contracts, ontology, settings, warehouse
 from wine_registry.contracts import ContractError
 from wine_registry.ingest import cellar
 from wine_registry.lake import Lake
@@ -492,6 +494,21 @@ def test_the_contract_refuses_a_line_that_makes_no_sense(lake: Lake, wrong: dict
 
 
 # --- in the tables ------------------------------------------------------------------------------------------------------
+
+
+def test_a_line_that_was_taken_back_is_not_among_the_habits(rendered):
+    """Both are of a statement that stands, so the line's own `taken_back` alone decides."""
+    con = duckdb.connect()
+    columns = contracts.load("raw_buying_habits").columns
+    con.execute(f"CREATE TABLE raw_buying_habits ({', '.join(f'{c} {t}' for c, t in columns.items())})")
+    for habit, taken_back in (("counts", False), ("taken back", True)):
+        con.execute(
+            "INSERT INTO raw_buying_habits (habit_id, statement_id, taken_back) VALUES (?, 's', ?)",
+            [habit, taken_back],
+        )
+    con.execute("CREATE TABLE int_buying_standing AS SELECT 's' AS statement_id")
+    con.execute("CREATE TABLE dim_appellations (appellation_id VARCHAR, name VARCHAR)")
+    assert [row["habit_id"] for row in made(con, rendered, "fct_buying_habits")] == ["counts"]
 
 
 @pytest.mark.dbt
