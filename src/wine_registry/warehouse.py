@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 import warnings
@@ -33,6 +34,7 @@ from typing import Any
 import duckdb
 from covenant.build import questions
 from covenant.build.unchanged import Unchanged
+from covenant.project import ServedRows
 
 from . import builds, codegen, contracts, ontology, settings
 from .enrichment import SnapshotWarning, corpora, embeddings, outside, shops, vivino
@@ -131,7 +133,7 @@ def connect(lake: Lake) -> duckdb.DuckDBPyConnection:
         build, handle = held
         weakref.finalize(con, os.close, handle)  # no build clears these tables while the connection is there
         _add_marts(con, build)
-        add_queries(con, dict.fromkeys(build.queries, build.folder))
+        add_queries(con, own_queries(lake, make=False))
     except WarehouseError:
         con.close()
         raise
@@ -146,8 +148,63 @@ def _add_marts(con: duckdb.DuckDBPyConnection, build: builds.Build) -> None:
             )
 
 
+def own_queries(lake: Lake, *, make: bool = True) -> dict[str, Path]:
+    """The queries that the app asks with, each with the folder it is in.
+
+    They are this code's own, kept apart from the tables: a build here writes them, and where none has, `make` does.
+    """
+    folder = _query_folder(lake, definitions(lake))
+    files = _query_files(folder)
+    if make and not all(file.is_file() for file in files.values()):
+        with locked(_folder(lake) / "query.lock", LOCK_SECONDS, "the queries have been written"):
+            if not all(file.is_file() for file in files.values()):
+                _make_queries(lake, folder)
+    return {name: folder for name, file in files.items() if file.is_file()}
+
+
+def _make_queries(lake: Lake, folder: Path) -> None:
+    """Build only the models of the queries, over no lines at all: their SQL is the same whatever the lines are."""
+    asked = codegen.project().config.queries.values()
+    models = {f"+{query.model}" for query in asked}  # and the tables that a query reads
+    models |= {f"+{s.served}" for q in asked for s in q.inputs.values() if isinstance(s, ServedRows)}
+    with tempfile.TemporaryDirectory(dir=_folder(lake), prefix="query-") as name:
+        apart = Path(name)
+        staged, database = apart / "staged", apart / "registry.duckdb"
+        staged.mkdir()
+        try:
+            with (
+                warnings.catch_warnings(),
+                locked(apart / "lock", LOCK_SECONDS, "dbt has been running") as lock,
+            ):
+                warnings.simplefilter("ignore")  # that there is nothing to read
+                stage_all(Lake(apart / "lake"), staged)
+                flags = ["--select", *sorted(models), "--exclude-resource-type", "test"]
+                _run_dbt(apart, database, _variables(lake, settings.today()), flags, lock)
+            where = (codegen.project(), codegen.tables(), database, apart / "target")
+            questions.write(*where, folder, folder.name)
+        except (ValueError, OSError, LakeError, duckdb.Error) as e:
+            raise WarehouseError(f"the queries could not be written: {e}") from e
+
+
+def _query_folder(lake: Lake, defined: str) -> Path:
+    return _folder(lake) / "query" / defined
+
+
+def _query_files(folder: Path) -> dict[str, Path]:
+    return {name: folder / builds.QUERIES / f"{name}.json" for name in codegen.project().config.queries}
+
+
+def _keep_queries(new: Path, folder: Path) -> None:
+    """A copy of its own of each, not a second name."""
+    for name, file in _query_files(folder).items():
+        file.parent.mkdir(parents=True, exist_ok=True)
+        aside = file.with_suffix(".partial")
+        shutil.copyfile(_query_files(new)[name], aside)
+        aside.replace(file)
+
+
 def add_queries(con: duckdb.DuckDBPyConnection, folders: Mapping[str, Path]) -> None:
-    """A table that names the queries of the build whose tables the connection has, each with the folder it is in."""
+    """A table that names the queries that the connection can be asked with, each with the folder it is in."""
     rows = ", ".join(f"({contracts.literal(name)}, {_literal(folder)})" for name, folder in folders.items())
     con.execute(
         f"CREATE VIEW {QUERIES} AS SELECT * FROM (VALUES {rows or '(NULL, NULL)'}) AS q (name, folder)"  # noqa: S608
@@ -232,8 +289,11 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     except (ValueError, OSError, LakeError, duckdb.Error) as e:
         raise WarehouseError(f"the data could not be prepared: {e}") from e
     before = builds.made_last(lake)
-    if before is None:
-        memory.unlink(missing_ok=True)  # what is left out is taken from that build, so everything runs
+    own = _query_folder(lake, inputs["definitions_sha256"])
+    if before is None or not all(file.is_file() for file in _query_files(own).values()):
+        memory.unlink(
+            missing_ok=True
+        )  # what is left out is taken from that build and its queries: run everything
     run = Unchanged(
         memory,
         database,
@@ -257,10 +317,11 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
     try:
         asked = questions.write(
             *(codegen.project(), known.result(), database, folder / "target", new, new.name),
-            before=before.folder if before else None,
+            before=own,
         )
     except ValueError as e:  # a contract that doesn't hold together, or SQL that no app can ask
         raise WarehouseError(f"the queries of this build could not be written: {e}") from e
+    _keep_queries(new, own)
     combined = _sha256("\n".join(f"{name}:{t['sha256']}" for name, t in tables.items()).encode())
     manifest = {
         "as_of": as_of.isoformat(),
@@ -279,6 +340,8 @@ def _build(lake: Lake, as_of: date, lock: int, download: bool = False) -> BuildR
         "outputs": {builds.QUERIES: asked},
     }
     (new / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    with builds.in_use(lake):  # tables from before the folders get one first, so that one can go back to them
+        pass
     builds.put_in_use(lake, new, made_now=True)
     run.remember(folder / "target")
     rows = {name: t["rows"] for name, t in tables.items()}

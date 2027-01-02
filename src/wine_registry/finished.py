@@ -6,8 +6,9 @@ costs only the tables that changed:
 
     <lake>/.build/finished/state.json                    the commit last looked at, and its manifest
     <lake>/.build/finished/<table>-<sha256>.parquet      a table of it
-    <lake>/.build/finished/queries-<sha256>/queries/     a query of it, that the app asks with
     <lake>/.build/finished/lines/raw/...                 its lines, for a question about their source
+
+The SQL that the app asks with is not fetched: it is this code's own (warehouse.own_queries).
 
 Two sets of tables can be read: the dataset's, and the build in use on this computer (builds.py), which a question holds.
 A manifest names the lines its tables were made of, and that decides. This computer's own are read when they hold a line that
@@ -18,7 +19,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import threading
 import time
 import warnings
@@ -298,7 +298,7 @@ def _waiting(files: _Files) -> _Waiting:
             raise AnotherVersion
 
     def queries(con: duckdb.DuckDBPyConnection) -> None:
-        warehouse.add_queries(con, files.queries())
+        warehouse.add_queries(con, warehouse.own_queries(files.lake))
 
     return {name: partial(table, name) for name in contracts.names("mart")} | {warehouse.QUERIES: queries}
 
@@ -481,16 +481,6 @@ class _Files:
             raise AnotherVersion
         return self._file(name, f"{name}.parquet", _kept(self.lake, self.manifest, name), self._sha256(name))
 
-    def queries(self) -> dict[str, Path]:
-        """The folder of each query."""
-        found = {}
-        for name, sha256 in builds.queries_of(self.manifest).items():
-            file = f"{builds.QUERIES}/{name}.json"
-            folder = _folder(self.lake) / _query_folder(sha256)
-            self._file(name, file, folder / file, sha256)
-            found[name] = folder if self.held or not self.own else self.own.folder
-        return found
-
     def _sha256(self, name: str) -> str:
         return str(self.manifest["tables"][name]["sha256"])
 
@@ -542,24 +532,14 @@ def _kept(lake: Lake, manifest: Mapping[str, Any], name: str) -> Path:
     return _folder(lake) / f"{name}-{manifest['tables'][name]['sha256'][:16]}.parquet"
 
 
-def _query_folder(sha256: str) -> str:
-    return f"{builds.QUERIES}-{sha256[:12]}"
-
-
 def _drop_the_unused(lake: Lake, state: _State | None) -> None:
-    """Remove the tables and queries of older commits, but none that a question may still be reading."""
+    """Remove the tables of older commits, but none that a question may still be reading."""
     manifest = state.manifest if state else {"tables": {}}
     named = {_kept(lake, manifest, name) for name in manifest["tables"]}
     for path in {*_folder(lake).glob("*.parquet")} - named:
         with suppress(OSError):
             if time.time() - path.stat().st_atime > UNUSED_FOR:
                 path.unlink()
-    asked = {_query_folder(sha256) for sha256 in builds.queries_of(manifest).values()}
-    for folder in _folder(lake).glob(f"{builds.QUERIES}-*"):
-        if folder.name not in asked:
-            with suppress(OSError):
-                if time.time() - max(p.stat().st_atime for p in (folder, *folder.rglob("*"))) > UNUSED_FOR:
-                    shutil.rmtree(folder)
 
 
 def _alone(lake: Lake) -> AbstractContextManager[int]:

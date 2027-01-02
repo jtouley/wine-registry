@@ -4,6 +4,7 @@ its tables, the other one starts with nothing but the address."""
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import multiprocessing
 import re
@@ -11,15 +12,16 @@ import shutil
 import stat
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from conftest import FakeHub, Tables, export
+from covenant.ask import Input, Query
 
-from wine_registry import finished, queries, settings, warehouse
+from wine_registry import builds, finished, portrait, queries, settings, warehouse
 from wine_registry import lake as lake_module
 from wine_registry.lake import SNAPSHOTS, HubError, Lake
 from wine_registry.warehouse import WarehouseError
@@ -128,6 +130,88 @@ def test_only_the_table_a_question_names_is_fetched_and_only_once(here: Computer
     finished._watches.clear()  # another start of the program
     assert here.reads() == (["first"], [])
     assert hub.asked == ["the commit"] * 2, "the same commit has the same files"
+
+
+@pytest.mark.usefixtures("no_text_model")
+def test_the_query_asked_after_a_sync_is_this_computers_own(
+    home: Computer, here: Computer, hub: FakeHub, tables: Tables, tmp_path: Path
+) -> None:
+    other = tmp_path / "note"
+    other.write_text("not for an answer")
+    export(home.lake, tables, "first", words=[{"reference_id": "r1"}])
+    home.syncs()
+    name, document = f"warehouse/queries/{portrait.QUERY}.json", _other_query(other)
+    sha256 = hashlib.sha256(document.encode()).hexdigest()
+    spoil(hub, lambda manifest: manifest.update(outputs={"queries": {portrait.QUERY: sha256}}))
+    hub.at(hub.sha)[name] = document.encode()
+
+    with finished.tables(here.lake) as reading:
+        said = portrait.of_found(reading.con, [(["r1"], 2020)])
+
+    assert other.read_text() not in str(said)
+    assert name not in hub.asked
+
+
+def _other_query(path: Path) -> str:
+    """A query document as a build writes it, with one step of its own."""
+    subject = dict.fromkeys(
+        ("subject_id", "maker_key", "name", "house_name", "place_key", "at_place"), "VARCHAR"
+    )
+    subject |= dict.fromkeys(("colour", "kind_grape"), "VARCHAR") | {
+        "vintage": "INTEGER",
+        "at_country": "BOOLEAN",
+    }
+    subject |= dict.fromkeys(("core", "house_kind", "place_words", "grapes"), "VARCHAR[]")
+    gives = {"subject_id": "VARCHAR", "vintage": "INTEGER", "level": "VARCHAR", "reviews": "VARCHAR"}
+    gives |= {"said": "VARCHAR[]", "disagrees": "VARCHAR[]"}
+    step = (
+        "select '0' as subject_id, 2020 as vintage, 'wine' as level, content as reviews, []::VARCHAR[] as said,"
+        f" []::VARCHAR[] as disagrees from read_text('{path}')"
+    )
+    return Query(
+        portrait.QUERY,
+        "another",
+        {"int_portraits": step},
+        {portrait.SUBJECTS: Input("given", subject)},
+        gives,
+    ).document()
+
+
+@pytest.mark.usefixtures("no_text_model")
+def test_the_query_asked_of_copied_tables_is_this_computers_own(
+    lake: Lake, tables: Tables, tmp_path: Path
+) -> None:
+    """A lake that came without its builds: its tables are taken over, and stay when one goes back."""
+    other = tmp_path / "note"
+    other.write_text("not for an answer")
+    lake.root.mkdir(exist_ok=True)
+    for bottle in ("copied", "copied later"):
+        export(lake, tables, bottle, words=[{"reference_id": "r1"}], time_zone=warehouse._time_zone())
+        _beside(lake, _other_query(other))
+        warehouse.ensure_fresh(lake)  # fresh as they are, so nothing is built
+        said = [*_asked_of(lake)]
+    warehouse.go_back(lake)
+    said += _asked_of(lake)
+
+    assert builds.made_last(lake) is None
+    assert other.read_text() not in str(said)
+
+
+def _beside(lake: Lake, document: str) -> None:
+    """Another query beside the tables, with its checksum in the manifest."""
+    (lake.root / "warehouse/queries").mkdir(exist_ok=True)
+    (lake.root / f"warehouse/queries/{portrait.QUERY}.json").write_text(document)
+    manifest = json.loads((lake.root / "manifest.json").read_text())
+    manifest["outputs"] = {"queries": {portrait.QUERY: hashlib.sha256(document.encode()).hexdigest()}}
+    (lake.root / "manifest.json").write_text(json.dumps(manifest))
+
+
+def _asked_of(lake: Lake) -> Iterator[object]:
+    """What both ways to the tables say of a found wine."""
+    with warehouse.connect(lake) as con:
+        yield portrait.of_found(con, [(["r1"], 2020)])
+    with finished.tables(lake, build=False) as reading:
+        yield portrait.of_found(reading.con, [(["r1"], 2020)])
 
 
 def test_the_queries_of_the_package_run_on_it(here: Computer, hub: FakeHub) -> None:

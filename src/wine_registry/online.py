@@ -35,10 +35,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import Receive, Scope, Send
 
-from wine_registry import mcp_server, settings
+from wine_registry import mcp_server, settings, warehouse
 from wine_registry.lake import HubError, Lake, LakeError, lacks_key
 from wine_registry.renewal import TRY_AGAIN_AFTER
 from wine_registry.sign_in import MCP, SAVES, SignIn
+from wine_registry.warehouse import WarehouseError
 
 logger = logging.getLogger(__name__)
 HEALTH = "/healthz"
@@ -226,6 +227,10 @@ def _get_ready() -> None:
         else:
             break
     mcp_server.get_ready(by_the_rules_here=True)
+    try:
+        warehouse.own_queries(Lake())  # there already when that built; else made before somebody waits for it
+    except (WarehouseError, OSError, ValueError) as e:
+        logger.warning("No portraits of outside wines yet: %s", type(e).__name__)
 
 
 def _on_the_disk_of_the_system(folder: Path) -> bool:

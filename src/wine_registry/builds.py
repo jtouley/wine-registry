@@ -45,14 +45,9 @@ class Build:
     def table(self, name: str) -> Path:
         return self.folder / f"{name}.parquet"
 
-    @property
-    def queries(self) -> Mapping[str, str]:
-        """The queries that it can be asked with, each with its checksum."""
-        return queries_of(self.manifest)
-
 
 def queries_of(manifest: Mapping[str, Any]) -> Mapping[str, str]:
-    """None in a manifest of a version from before them."""
+    """The queries of a build, each with its checksum. None in a manifest of a version from before them."""
     return dict((manifest.get("outputs") or {}).get(QUERIES) or {})
 
 
