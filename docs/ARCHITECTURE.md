@@ -554,7 +554,8 @@ is not what they like, so the cellar itself is never read as a taste.
   A close spelling is read as the food it is near, and said; a word that stays unknown is asked about when nothing else named could be
   what the dish is about, so that no wine is picked for the garlic. Whose dish it is, or where it comes from, is no ingredient.
   The tool is `pair_with_food` (`recs/to_open.py`): at most three bottles. They are ordered one step after the other
-  (`recs/steps.py`): what suits the food, in the words of the answer, then their taste, then what is running out. Their taste is
+  (`recs/steps.py`): what suits the food, in the words of the answer, then their taste, then what is running out; a wine that is not all
+  they ask of it now comes after those that are. Their taste is
   what they said (`recs/said.py`, from `fct_taste_aspects`); a wine they didn't like is not offered, but
   what they ask for now goes before an older dislike of that colour, grape or place, which is then a doubt. An opened bottle is
   offered, here and by `get_drink_now_queue`, for the days its kind keeps (`open_bottle` in `config/recommendations.yaml`), and not

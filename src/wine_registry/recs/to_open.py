@@ -20,7 +20,7 @@ from .dish import read as read_dish
 from .liking import Liking, Places
 from .liking import read as read_liking
 from .pairing import as_wine, chosen, judge_bottles, one_per_wine
-from .rules import tells_nothing
+from .rules import how_met, tells_nothing
 from .said import Said
 from .wishes import Limits, Taste, both, checked, split_price, to_ask_first
 
@@ -97,7 +97,8 @@ def _answer(
     ranked = one_per_wine(judged)
     most = config()["pairing"]["bottles_named"]
     sound = [b for b in ranked if not b["_is_over"] and not b["_heard"].against]
-    sound.sort(key=lambda b: "guess" in b["_facts"])  # a grape on record goes before one that is only likely
+    # What they ask for now goes first, then a grape on record before one that is only likely.
+    sound.sort(key=lambda b: (not _is_as_asked(b, question.tastes), "guess" in b["_facts"]))
     shown = [b for b in sound if b["_how_well"] != POOR][:most]
     least = min((steps.suits_the_food(b) for b in shown), default=0)
     left_out = [
@@ -130,6 +131,11 @@ def _answer(
         "remarks": [*question.remarks, *choice.remarks],
     }
     return {k: v for k, v in answer.items() if v not in (None, [])}
+
+
+def _is_as_asked(bottle: Mapping[str, Any], tastes: Sequence[Taste]) -> bool:
+    """Whether it is all that was asked, and not only somewhat."""
+    return all(how_met(taste, bottle["_facts"]) >= 1 for taste in tastes)
 
 
 def _none(choice: Choice, sound: Sequence[Any], ranked: Sequence[Any], said_elsewhere: bool) -> str | None:
