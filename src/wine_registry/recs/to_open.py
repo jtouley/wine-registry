@@ -98,11 +98,7 @@ def _answer(
     ranked = one_per_wine(judged)
     most = config()["pairing"]["bottles_named"]
     sound = [b for b in ranked if not b["_is_over"] and not b["_heard"].against]
-    # What they ask for now goes first, then a grape on record before one that is only likely.
-    after = _goes_after_the_others(choice, question)
-    sound.sort(
-        key=lambda b: (not _is_as_asked(b, question.tastes), after(b["_facts"]), "guess" in b["_facts"])
-    )
+    sound.sort(key=_asked_order(choice, question))
     shown = [b for b in sound if b["_how_well"] != POOR][:most]
     least = min((steps.suits_the_food(b) for b in shown), default=0)
     left_out = [
@@ -142,13 +138,26 @@ def _is_as_asked(bottle: Mapping[str, Any], tastes: Sequence[Taste]) -> bool:
     return all(how_met(taste, bottle["_facts"]) >= 1 for taste in tastes)
 
 
-def _goes_after_the_others(choice: Choice, question: _Question) -> Callable[[Mapping[str, Any]], bool]:
-    """A red, when the word they ask with is one said of other wines and they name no colour or wine."""
+def _asked_order(choice: Choice, question: _Question) -> Callable[[Mapping[str, Any]], tuple[float, ...]]:
+    """A grape on record goes before one that is only likely; with a dish, what suits it better goes first; then what is all
+    that they ask for now; then, when the word they ask with is one said of other wines and they name no colour or wine,
+    what is no red."""
     limits = question.limits
     is_named = limits.colour or limits.colours or choice.named or question.now.likes.named
     words = settings.ontology("wine_wishes")["said_of_whites"]
     is_of_whites = not is_named and any(taste.said in words for taste in question.tastes)
-    return lambda bottle: is_of_whites and bottle["colour"] == "red" and not bottle["is_sparkling"]
+    by_food = bool(question.reading.dishes)
+
+    def order(bottle: Mapping[str, Any]) -> tuple[float, ...]:
+        facts = bottle["_facts"]
+        return (
+            "guess" in facts,
+            -steps.suits_the_food(bottle) * by_food,
+            not _is_as_asked(bottle, question.tastes),
+            is_of_whites and facts["colour"] == "red" and not facts["is_sparkling"],
+        )
+
+    return order
 
 
 def _none(choice: Choice, sound: Sequence[Any], ranked: Sequence[Any], said_elsewhere: bool) -> str | None:

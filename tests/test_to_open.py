@@ -671,3 +671,10 @@ def test_a_word_said_of_whites_puts_them_before_an_open_red(ask, question, first
     question = {"only": ("Merle Morgon", *CRISP_WHITES)} | question
     events = {"change": OPEN_RED, "opened": {"Merle Morgon": "2026-12-30"}}
     assert named(ask(*question.pop("dishes", ()), **events, **question))[0] == first
+
+
+def test_with_a_dish_what_suits_it_goes_before_what_they_ask(ask):
+    wines = ("Wren Chablis", "Osprey Barbaresco")
+    question = {"feel_like": "something full-bodied", "only": wines}
+    assert named(ask("mushroom risotto", **question)) == ["Wren Chablis", "Osprey Barbaresco"]
+    assert named(ask(**question))[0] == "Osprey Barbaresco"

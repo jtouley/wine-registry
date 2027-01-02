@@ -2106,8 +2106,8 @@ def pair_with_food(
     """Which of the bottles at home suit a meal, a taste, or both: "what goes with the salmon?", "something crisp tonight",
     "what next, with the cheese?". It saves nothing.
 
-    `wines` are at most three, the best first: by what suits the food, then by what they said they like, and only between
-    wines equal in both by which should go first. `why` is one reason, in their own words where they have any; `but` is what
+    `wines` are at most three, the best first: by what suits the food, then by what they ask of the wine now, then by what
+    they said they like, then by which should go first. `why` is one reason, in their own words where they have any; `but` is what
     speaks against it. how_well comes from rules for such dishes and such wines: nobody has tasted that bottle for it. The
     times to take a bottle out or decant it are estimates. A bottle open for more than a few days isn't offered:
     open_too_long names it. `question`: what is missing before a bottle can be named.
